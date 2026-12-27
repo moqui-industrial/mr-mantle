@@ -17,45 +17,46 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dmry8">
         <text>Bill of Materials is of one product and one organization, for a base quantity, and can name the
             routing it is made by.</text>
-        <link type="designs" ref="story/DefineProduction#an10m"/>
-        <link type="designs" ref="story/DefineProduction#az1b0"/>
+        <link type="designs" ref="story/DefineProduction#an10m" pin="5a40f2a6"/>
+        <link type="designs" ref="story/DefineProduction#az1b0" pin="9732686f"/>
         <link type="implements" artifact="entity:mantle.product.bom.ProductBom"/>
         <link type="implements" artifact="field:mantle.product.bom.ProductBom.baseQuantity"/>
     </statement>
     <statement id="dgmy0">
         <text>Line of a Bill of Materials is a component or a by-product, with its quantity, the scrap to expect and
             the dates it holds for.</text>
-        <link type="designs" ref="story/DefineProduction#an10m"/>
-        <link type="designs" ref="story/DefineProduction#aq85z"/>
-        <link type="designs" ref="story/DefineProduction#a1tt7"/>
+        <link type="designs" ref="story/DefineProduction#an10m" pin="5a40f2a6"/>
+        <link type="designs" ref="story/DefineProduction#aq85z" pin="199742bc"/>
+        <link type="designs" ref="story/DefineProduction#a1tt7" pin="04732165"/>
         <link type="implements" artifact="entity:mantle.product.bom.ProductBomItem"/>
         <link type="implements" artifact="field:mantle.product.bom.ProductBomItem.scrapFactor"/>
     </statement>
     <statement id="dscq1">
-        <text>Routing has operations in an order, each with its times, its work center and what must be recorded.</text>
-        <link type="designs" ref="story/DefineProduction#a78kc"/>
-        <link type="designs" ref="story/DefineProduction#az1b0"/>
+        <text>Routing has operations in an order, each with its times, its work center or that it needs none, and what must
+            be recorded.</text>
+        <link type="designs" ref="story/DefineProduction#a78kc" pin="924c33b5"/>
+        <link type="designs" ref="story/DefineProduction#az1b0" pin="9732686f"/>
         <link type="implements" artifact="entity:mantle.work.method.WorkEffortMethod"/>
         <link type="implements" artifact="entity:mantle.work.method.RoutingOperationStandard"/>
     </statement>
     <statement id="dlig6">
         <text>Operation has instructions, each a file that takes effect on a date.</text>
-        <link type="designs" ref="story/DefineProduction#at0kb"/>
-        <link type="designs" ref="story/MakeProducts#au3uy"/>
+        <link type="designs" ref="story/DefineProduction#at0kb" pin="f9f0e248"/>
+        <link type="designs" ref="story/MakeProducts#au3uy" pin="4605c123"/>
         <link type="implements" artifact="entity:mantle.work.effort.WorkEffortContent"/>
     </statement>
     <statement id="datqn">
         <text>Release of a method has its start date and its approval, and stays as evidence of what was in effect
             when.</text>
-        <link type="designs" ref="story/DefineProduction#a6216"/>
-        <link type="designs" ref="story/DefineProduction#a1tt7"/>
+        <link type="designs" ref="story/DefineProduction#a6216" pin="d54ec722"/>
+        <link type="designs" ref="story/DefineProduction#a1tt7" pin="04732165"/>
         <link type="implements" artifact="entity:mantle.work.method.MethodReleaseDecision"/>
     </statement>
     <statement id="dtabl">
         <text>Work Center is a facility with a calendar, capacities, hourly rates and alternates, each for a
             time.</text>
-        <link type="designs" ref="story/DefineProduction#atetu"/>
-        <link type="designs" ref="story/DefineProduction#a9p79"/>
+        <link type="designs" ref="story/DefineProduction#atetu" pin="de1fb7de"/>
+        <link type="designs" ref="story/DefineProduction#a9p79" pin="c6b5ac90"/>
         <link type="implements" artifact="entity:mantle.work.production.WorkCenter"/>
         <link type="implements" artifact="entity:mantle.work.production.WorkCenterCapacity"/>
         <link type="implements" artifact="entity:mantle.work.production.WorkCenterRate"/>

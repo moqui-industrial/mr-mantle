@@ -16,7 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>The products a store shows to the public, for shopping sites and search engines that fetch
         them.</description>
-    <link type="designs" ref="story/RunStore#aua3o"/>
+    <link type="designs" ref="story/RunStore#aua3o" pin="e41dc550"/>
     <link type="implements" artifact="service:mantle.product.StoreChannelServices.get#ShopFeed"/>
     <link type="implements" artifact="service:mantle.product.StoreChannelServices.build#StoreFeed"/>
     <format>XML (RSS 2.0 with the elements of Google Merchant), CSV or JSON, one item for each product.</format>

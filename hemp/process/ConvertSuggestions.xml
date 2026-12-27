@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Turn suggestions into orders" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PlanSupply#awhzz"/>
-    <link type="designs" ref="story/PlanSupply#a1kyc"/>
-    <link type="designs" ref="story/PlanSupply#a33ka"/>
+    <link type="designs" ref="story/PlanSupply#awhzz" pin="6e9b140a"/>
+    <link type="designs" ref="story/PlanSupply#a1kyc" pin="465f1b09"/>
+    <link type="designs" ref="story/PlanSupply#a33ka" pin="3e2a26dd"/>
     <link type="implements" artifact="service:mantle.product.SupplyPlanningServices.convert#PlanningSuggestions"/>
     <link type="implements" artifact="service:mantle.product.SupplyPlanningServices.convert#PlanningSuggestion"/>
     <link type="implements" artifact="service:mantle.facility.ReorderRuleServices.preview#ReorderLevels"/>

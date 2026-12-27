@@ -348,6 +348,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="refundPercent" type="number-decimal"><description>Follow-up 1: the share of the place's price and tax refunded,
             decided when it was cancelled (the accepted terms' rule, 100 for a place not yet confirmed, or staff's with a
             reason)</description></field>
+        <!-- hemp: mr-mantle:data-statement/EventRegistration#drf7y -->
+        <field name="refundTry" type="number-integer"><description>Which try its refund is at: 1 from its cancellation, one more each
+            time a refund that was declined is sent again. Each has an operation key of its own (EventRegistrationRefunds.js); empty
+            when it was cancelled before tries were counted</description></field>
+        <!-- hemp: mr-mantle:data-statement/EventRegistration#dc7ev -->
+        <field name="eventCancelled" type="text-indicator"><description>Y when it was cancelled because its event, or its date of a
+            recurring event, was cancelled (cancel#EventRegistrations): it stays cancelled when the event is restored</description></field>
         <relationship type="one" related="mantle.work.registration.EventRegistrationOffer" short-alias="offer"/>
         <relationship type="one" related="mantle.work.registration.EventTicketType" short-alias="ticketType"/>
         <relationship type="one" related="mantle.work.registration.EventReservation" short-alias="reservation"/>
@@ -393,7 +400,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusItem statusId="ErfRequested" statusTypeId="EventRegistrationRefund" sequenceNum="1" description="Refund requested"/>
             <moqui.basic.StatusItem statusId="ErfPending" statusTypeId="EventRegistrationRefund" sequenceNum="2" description="Refund pending with the payment provider"/>
             <moqui.basic.StatusItem statusId="ErfRefunded" statusTypeId="EventRegistrationRefund" sequenceNum="3" description="Refunded"/>
-            <moqui.basic.StatusItem statusId="ErfFailed" statusTypeId="EventRegistrationRefund" sequenceNum="4" description="Refund needs Accounting"/>
+            <moqui.basic.StatusItem statusId="ErfFailed" statusTypeId="EventRegistrationRefund" sequenceNum="4" description="Refund not confirmed"/>
             <moqui.basic.StatusItem statusId="ErfNone" statusTypeId="EventRegistrationRefund" sequenceNum="5" description="Nothing to refund"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ErfRequested" toStatusId="ErfPending" transitionName="Send"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ErfRequested" toStatusId="ErfRefunded" transitionName="Refund"/>
@@ -532,7 +539,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- follow-up 1: a new entry code by staff (the revision raised, the earlier code revoked) and a refund set against the terms -->
             <moqui.basic.Enumeration description="New entry code issued" enumId="EraCodeReissued" enumTypeId="EventRegistrationAction" sequenceNum="17"/>
             <moqui.basic.Enumeration description="Refund set against the terms" enumId="EraRefundOverride" enumTypeId="EventRegistrationAction" sequenceNum="18"/>
-            <moqui.basic.Enumeration description="Order invoiced and its payment captured" enumId="EraInvoiced" enumTypeId="EventRegistrationAction" sequenceNum="19"/>
+            <moqui.basic.Enumeration description="Order invoiced" enumId="EraInvoiced" enumTypeId="EventRegistrationAction" sequenceNum="19"/>
+            <moqui.basic.Enumeration description="Refund sent again" enumId="EraRefundAgain" enumTypeId="EventRegistrationAction" sequenceNum="20"/>
         </seed-data>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
@@ -601,4 +609,24 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
     <!-- ===== end of Marketing P18 ===== -->
+
+    <!-- An offer's registrations counted by the fields selected, with whether its event is cancelled or repeats, for the ones left open by
+        a cancelled event (EventRegistrationsCalledOff.js) -->
+    <view-entity entity-name="EventRegistrationOfferCount" package="mantle.work.registration">
+        <member-entity entity-alias="REG" entity-name="mantle.work.registration.EventRegistration"/>
+        <member-relationship entity-alias="OFR" join-from-alias="REG" relationship="offer"/>
+        <member-relationship entity-alias="WEFF" join-from-alias="OFR" relationship="workEffort"/>
+        <member-entity entity-alias="RECUR" entity-name="mantle.work.effort.WorkEffortRecurrence" join-from-alias="OFR" join-optional="true">
+            <key-map field-name="workEffortId"/></member-entity>
+        <alias name="eventRegistrationOfferId" entity-alias="OFR"/>
+        <alias name="workEffortId" entity-alias="OFR"/>
+        <alias name="organizationPartyId" entity-alias="OFR"/>
+        <alias name="occurrenceStart" entity-alias="OFR"/>
+        <alias name="publicTitle" entity-alias="OFR"/>
+        <alias name="timeZone" entity-alias="OFR"/>
+        <alias name="eventStatusId" entity-alias="WEFF" field="statusId"/>
+        <alias name="recurrenceWorkEffortId" entity-alias="RECUR" field="workEffortId"/>
+        <alias name="registrationStatusId" entity-alias="REG" field="statusId"/>
+        <alias name="registrationCount" entity-alias="REG" field="eventRegistrationId" function="count" type="number-integer"/>
+    </view-entity>
 </entities>

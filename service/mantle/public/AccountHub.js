@@ -145,6 +145,8 @@ function marketingOf(siteId, organizationPartyId, partyId) {
     const context = marketingPortal().preferencesContext(siteId, organizationPartyId, partyId)
     return context ? Object.assign(context, {reasons: optOutReasons}) : null
 }
+// Whether the signed-in account's address, on its party too, is verified.
+const ownAddressVerified = partyId => emailVerified() && !!accountMechOf(partyId)
 // The account's own email address on its party (the contact mech of its current address), or null.
 function accountMechOf(partyId) {
     const address = text(ec.user.userAccount?.emailAddress).toLowerCase()
@@ -280,6 +282,8 @@ function getEmailPreferences(p) {
         }))
     const topics = storeTopics().topics
     const marketing = marketingOf(site.siteId, publicApps().mount(site.siteId, "marketing")?.targetId || null, partyId)
+    // a list turned on is on at once, with no message to confirm it
+    if (marketing) marketing.acceptedAtOnce = ownAddressVerified(partyId)
     return {
         mode: "account",
         emailAddress: ec.user.userAccount.emailAddress || "",
@@ -374,7 +378,7 @@ function storeEmailPreferences(p) {
         storeMarketing(site, marketing, choices.marketing, {
             partyId,
             contactMechId: accountMechOf(partyId),
-            verifiedAccount: emailVerified() && !!accountMechOf(partyId)
+            verifiedAccount: ownAddressVerified(partyId)
         })
     }
     const stores = siteStores(site.siteId)

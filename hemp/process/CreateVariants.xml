@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Create the variants of a product" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ManageProducts#a01yd"/>
-    <link type="designs" ref="story/ManageProducts#aenen"/>
+    <link type="designs" ref="story/ManageProducts#a01yd" pin="a04789e9"/>
+    <link type="designs" ref="story/ManageProducts#aenen" pin="d401b4ff"/>
     <link type="implements" artifact="service:mantle.product.ProductServices.preview#VariantProducts"/>
     <link type="implements" artifact="service:mantle.product.ProductServices.create#VariantProducts"/>
     <link type="implements" artifact="service:mantle.product.ProductServices.create#VariantProduct"/>

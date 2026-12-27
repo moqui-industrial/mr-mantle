@@ -14,14 +14,14 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Record production" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/MakeProducts#axy6b"/>
-    <link type="designs" ref="story/MakeProducts#au3uy"/>
-    <link type="designs" ref="story/MakeProducts#ab4bj"/>
-    <link type="designs" ref="story/MakeProducts#ak9cv"/>
-    <link type="designs" ref="story/MakeProducts#abg8l"/>
-    <link type="designs" ref="story/MakeProducts#alshp"/>
-    <link type="designs" ref="story/MakeProducts#adu0s"/>
-    <link type="designs" ref="story/MakeProducts#a7qk1"/>
+    <link type="designs" ref="story/MakeProducts#axy6b" pin="08ea87df"/>
+    <link type="designs" ref="story/MakeProducts#au3uy" pin="4605c123"/>
+    <link type="designs" ref="story/MakeProducts#ab4bj" pin="92c6128a"/>
+    <link type="designs" ref="story/MakeProducts#ak9cv" pin="164978d0"/>
+    <link type="designs" ref="story/MakeProducts#abg8l" pin="76ae6e05"/>
+    <link type="designs" ref="story/MakeProducts#alshp" pin="da151854"/>
+    <link type="designs" ref="story/MakeProducts#adu0s" pin="3451b447"/>
+    <link type="designs" ref="story/MakeProducts#a7qk1" pin="bc588bd3"/>
     <link type="implements" artifact="service:mantle.work.ProductionServices.issue#ProductionMaterial"/>
     <link type="implements" artifact="service:mantle.work.ProductionServices.backflush#ProductionMaterials"/>
     <link type="implements" artifact="service:mantle.work.ProductionServices.start#ProductionOperation"/>

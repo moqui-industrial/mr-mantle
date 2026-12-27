@@ -854,7 +854,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="check" noun="PartyMerge" read-only="true">
         <description>Whether the caller may merge fromPartyId into toPartyId, as merge#Parties' guards would decide, without failing
             (mantle/party/PartyMerge.js; impl-sales P3, X15): allowed, how the caller is admitted (system, contactAdmin, owner,
-            sales) and, when refused, the reason code and message. Commons' Compare asks it before it offers a merge. With it, whether
+            sales, people: HR for one who is or was an employee, payroll for a payee of deductions) and, when refused, the reason code and message. Commons' Compare asks it before it offers a merge. With it, whether
             the caller may mark the pair not duplicates or undo it (notDuplicateAllowed), which Marble's Find Duplicates asks.</description>
         <in-parameters><parameter name="toPartyId" required="true"/><parameter name="fromPartyId" required="true"/></in-parameters>
         <out-parameters>
@@ -881,10 +881,13 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/MergeParties -->
     <service verb="merge" noun="Parties">
         <description>Merges fromPartyId into toPartyId: the merged party is disabled (mergedToPartyId) and its contact information,
-            roles, relationships, documents and history move to the kept one. The guards are here, so every caller meets them
+            roles, relationships, accounts, calendars, events, tasks, documents and history move to the kept one, and what
+            it has as an employee: assignments, pay, time, leave, reviews, holds (humanres/PeopleMerge.js). The guards are here, so every caller meets them
             (mantle/party/PartyMerge.js; design-drawers-commons §6, design-sales §4, X15; impl-sales P3): a caller that disabled
             authorization or runs as the system, a contact administrator (CONTACT_ADMIN), the owner of a personal contact merging
-            it, or, for an account of their organization, a Sales manager or administrator; for anyone but the system never the
+            it, for an account of their organization a Sales manager or administrator, or HR or payroll for the next; for anyone
+            but the system, one who is or was an employee is merged into another by HR of each of those employers and one who is
+            paid what is held back from pay by payroll of each such employer (PEOPLE_RIGHTS), and never the
             user's own party (OWN_PARTY) and, where either party has a user account, an account administrator who could be given
             all it holds and administers each organization an account would gain (ACCOUNT_MERGE, IDENTITY_PRIVILEGED,
             IDENTITY_ORGANIZATION); two parties of one kind and one owner
@@ -892,7 +895,11 @@ along with this software (see the LICENSE.md file). If not, see
             (PERMISSION_DENIED, PARTY_KIND_MISMATCH, ORGANIZATION_MISMATCH, DEPENDENCY_OTHER_ORGANIZATION,
             DEPENDENCY_UNAVAILABLE); Marketing's (impl-marketing P19): an active automation enrollment, a live registration of an
             occurrence not ended or a recipient waiting in a send of the merged party (ENROLLMENT_ACTIVE, ENROLLMENT_CONFLICT,
-            REGISTRATION_ACTIVE, RECIPIENT_PENDING); its list memberships and consent move with a withdrawal kept where the two
+            REGISTRATION_ACTIVE, RECIPIENT_PENDING); People's (humanres/PeopleMerge.js): two records that one person cannot have
+            (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT, PAY_ACCOUNT_CONFLICT, TIMESHEET_CONFLICT,
+            PEOPLE_LINE_CONFLICT, APPROVAL_RULE_CONFLICT, TRAINING_CONFLICT), a pay run being approved or paid (PAY_RUN_OPEN) or an
+            employer that would be its own payee (PAYEE_INVALID), each told to HR alone where the kept one is an employee; a department (DEPARTMENT_PARTY); an approved payment run that pays
+            the merged party (PAYMENT_RUN_OPEN); its list memberships and consent move with a withdrawal kept where the two
             parties disagree.</description>
         <in-parameters><parameter name="toPartyId" required="true"/><parameter name="fromPartyId" required="true"/>
             <parameter name="claimRegistration" type="Boolean"><description>A verified account's claim of the person a public
@@ -955,6 +962,11 @@ along with this software (see the LICENSE.md file). If not, see
                 // the period guards keep the duplicates' shared past while the moves run (PeriodGuard.js)
                 const endPeriodMerge = ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').beginMerge()
                 try { // the moves, not indented apart from the original
+                // the requests that wait for a decision on a record moved below go on waiting (bound to it again at the end)
+                const people = ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleMerge.js')
+                const bindApprovals = people.holdApprovals(fromPartyId)
+                // which employment an hour and a rate are of, while the employments still tell the two people apart
+                people.nameEmployments(toPartyId, fromPartyId)
                 // TODO: the Groovy original disabled entity ECAs for the merge (disableEntityEca and
                 //     enableEntityEca on the artifact execution facade), the script runtime does not have them so they run here
 
@@ -971,10 +983,11 @@ along with this software (see the LICENSE.md file). If not, see
                     if (ec.entity.find(newVal.getEntityName()).condition(newVal.getPrimaryKeys()).one() == null) newVal.create()
                     return newVal
                 }
-                // change one field of all records matching another, returns the count (what EntityFind.updateAll did)
-                const moveAll = (entityName, matchField, changeField) => {
+                // change one field of all records matching another but those that stay, returns the count (what EntityFind.updateAll did)
+                const moveAll = (entityName, matchField, changeField, stays = () => false) => {
                     let count = 0
                     for (const value of ec.entity.find(entityName).condition(matchField, fromPartyId).list()) {
+                        if (stays(value)) continue
                         value.set(changeField, toPartyId)
                         value.update()
                         count++
@@ -1047,6 +1060,18 @@ along with this software (see the LICENSE.md file). If not, see
                 // PartySetting
                 for (const value of ec.entity.find("mantle.party.PartySetting").condition("partyId", fromPartyId).list()) copyToParty(value)
 
+                // Calendar, before the accounts: a link that a closed account ended stays ended, and one that is open ends with the
+                // kept party's accounts from now on (CalendarLinks.js)
+                const calendars = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').merge(toPartyId, fromPartyId)
+                if (calendars.count) ec.message.addMessage(`Moved ${calendars.count} Calendars from Party ${fromPartyId} to ${toPartyId}`)
+                for (const calendarName of calendars.others) ec.message.addMessage(ec.resource.expand('Calendar ${calendarName} is no longer a default calendar. As it is shared, it goes to a new owner when the person leaves.', '', {calendarName}))
+                // the work it owns: as the organizer of an event, whose event it is, and its tasks, holidays and working hours
+                const hoursLeft = ec.resource.script('component://mr-mantle/service/mantle/work/BusinessTime.js').mergeWorkingHours(toPartyId, fromPartyId)
+                const ownWorkCount = moveAll("mantle.work.effort.WorkEffort", "ownerPartyId", "ownerPartyId", work => hoursLeft.includes(work.workEffortId))
+                // and its labels, which are its projects' (WorkLabels.js)
+                moveAll("mantle.work.effort.WorkEffortCategory", "ownerPartyId", "ownerPartyId")
+                if (ownWorkCount) ec.message.addMessage(`Moved ${ownWorkCount} Work Efforts from Party ${fromPartyId} to ${toPartyId}`)
+
                 // UserAccount
                 moveAll("moqui.security.UserAccount", "partyId", "partyId")
                 // what is still to come for the account or the person: a closing on its date or that waits, an open invitation; on
@@ -1060,6 +1085,9 @@ along with this software (see the LICENSE.md file). If not, see
                             value.partyId = toPartyId
                             value.update()
                         }
+                // what it has as an employee, a manager, an approver or a payee, beside the employments (relationships) moved above
+                const peopleCount = people.move(toPartyId, fromPartyId)
+                if (peopleCount) ec.message.addMessage(`Moved the employment, pay and approval records of Party ${fromPartyId} to ${toPartyId}`)
                 // an end of an employment that is set already is of the other's account too
                 ec.resource.script('component://mr-mantle/service/mantle/party/Lifecycle.js').endsToCome(toPartyId)
 
@@ -1071,6 +1099,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // PaymentMethod
                 methodCount = moveAll("mantle.account.method.PaymentMethod", "ownerPartyId", "ownerPartyId")
                 if (methodCount) ec.message.addMessage(`Moved ${methodCount} Payment Methods from Party ${fromPartyId} to ${toPartyId}`)
+                // its bills in the payment runs that are not approved yet, now that its bank accounts are the kept party's
+                ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').mergePayee(toPartyId, fromPartyId, true)
                 // a card still being added becomes the kept party's
                 moveAll("mantle.account.method.PaymentCardEntry", "partyId", "partyId")
 
@@ -1148,11 +1178,19 @@ along with this software (see the LICENSE.md file). If not, see
                 for (const role of roles) requestParties.transfer(role, toPartyId)
                 requestCount = roles.length
                 if (requestCount) ec.message.addMessage(`Moved ${requestCount} Request parties from Party ${fromPartyId} to ${toPartyId}`)
-                // the assignment rules' named parties (each at its place in the rule's order; a rule naming both keeps one) and
-                // fallback, so a rule never names a disabled party that is no longer its team's member
+                // the assignment rules' named parties (each at its place in the rule's order; a rule naming both keeps one), fallback
+                // and team, the queues' fallback and team, the team that follows up on feedback, a maintenance team's default assignee
+                // and who is responsible for a category, so none names a disabled party that is no longer its team's member, or a team
+                // that has no members any more
                 let ruleCount = moveKeyed("mantle.request.support.ServiceAssignmentRuleParty", "partyId")
                 ruleCount += moveAll("mantle.request.support.ServiceAssignmentRule", "fallbackPartyId", "fallbackPartyId")
-                if (ruleCount) ec.message.addMessage(`Moved ${ruleCount} assignment rule parties from Party ${fromPartyId} to ${toPartyId}`)
+                ruleCount += moveAll("mantle.request.support.ServiceAssignmentRule", "eligibleTeamPartyId", "eligibleTeamPartyId")
+                ruleCount += moveAll("mantle.request.support.ServiceQueue", "fallbackAssigneePartyId", "fallbackAssigneePartyId")
+                ruleCount += moveAll("mantle.request.support.ServiceQueue", "responsibleTeamPartyId", "responsibleTeamPartyId")
+                ruleCount += moveAll("mantle.request.support.FeedbackDeliveryPolicy", "followUpTeamPartyId", "followUpTeamPartyId")
+                ruleCount += moveAll("mantle.request.RequestCategory", "responsiblePartyId", "responsiblePartyId")
+                ruleCount += moveAll("mantle.work.maintenance.MaintenanceTeamDefaults", "defaultAssigneePartyId", "defaultAssigneePartyId")
+                if (ruleCount) ec.message.addMessage(`Moved ${ruleCount} assignment rule, queue and team settings from Party ${fromPartyId} to ${toPartyId}`)
                 // Includes party notes filed by the _NA_ role. Keep each event and its original author.
                 commPartyCount = moveKeyed("mantle.party.communication.CommunicationEventParty", "partyId")
                 if (commPartyCount) ec.message.addMessage(`Moved ${commPartyCount} Communication Event parties from Party ${fromPartyId} to ${toPartyId}`)
@@ -1239,6 +1277,9 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     row.delete()
                 }
+                bindApprovals()
+                if (peopleCount) ec.service.special().name('mantle.humanres.PeopleApprovalServices.reroute#MergedParty')
+                        .parameters({partyId: toPartyId}).runOnCommit()
                 } finally {
                     endPeriodMerge()
                     if (!mergeAuthzWasDisabled) ec.artifactExecution.enableAuthz()

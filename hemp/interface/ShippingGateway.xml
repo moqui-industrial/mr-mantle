@@ -16,10 +16,10 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>Rates, labels and tracking of many carriers through one service. docs/Shippo.md. Another gateway is
         a set of services of the same shape, named by its configuration.</description>
-    <link type="designs" ref="story/FulfillOrder#afp7k"/>
-    <link type="designs" ref="story/FulfillOrder#aooo8"/>
-    <link type="designs" ref="story/ReturnProducts#aq8y7"/>
-    <link type="designs" ref="story/SetUpFacilities#a06wm"/>
+    <link type="designs" ref="story/FulfillOrder#afp7k" pin="e253943a"/>
+    <link type="designs" ref="story/FulfillOrder#aooo8" pin="3e190cb6"/>
+    <link type="designs" ref="story/ReturnProducts#aq8y7" pin="25146726"/>
+    <link type="designs" ref="story/SetUpFacilities#a06wm" pin="67c68f51"/>
     <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.get#ShippingRatesBulk"/>
     <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.get#ShippingRate"/>
     <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.request#ShippingLabels"/>

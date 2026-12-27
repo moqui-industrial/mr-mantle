@@ -818,3 +818,54 @@ feature("a recovery of a paid advance passes neither what it has left when made 
         managerReads == ["PitPaidLeave", "PitPieces", "PitUnpaidLeave", "PitWorked"]
     }
 })
+
+feature("after a merge of two employed at one time, payroll pays each employment its own hours, and what was approved by a cutoff", {
+    when() {
+        const may = period(orgA, "2026-05-01", "2026-05-31", [state.sheets, state.attendanceGroup])
+        // Eve is paid by A for her weeks and Gus for his attendance; Fay, who is Eve too, worked for B on one of her days
+        const [eve, fay, gus, hal] = ["EVE", "FAY", "GUS", "HAL"].map(person)
+        const eveEmp = employ(eve, orgA),
+            gusEmp = employ(gus, orgA)
+        employ(fay, orgB)
+        assign(eveEmp, eve, state.sheets)
+        assign(gusEmp, gus, state.attendanceGroup)
+        entry(eve, sheet(eve, "2026-05-04", "TmshApproved"), "2026-05-04", 8)
+        entry(eve, sheet(eve, "2026-05-05", "TmshApproved"), "2026-05-05", 7)
+        entry(fay, sheet(fay, "2026-05-04", "TmshApproved"), "2026-05-04", 3)
+        const {attendanceDayId} = attendance(gusEmp, gus, "2026-05-05", 480, "AdsRecorded")
+        call("create#mantle.humanres.attendance.AttendancePunch", {
+            attendanceDayId,
+            partyId: gus,
+            partyRelationshipId: gusEmp,
+            organizationPartyId: orgA,
+            recordedDate: "2026-05-05T22:00:00Z"
+        })
+        const cutoffDate = Date.now()
+        const merged = [
+            [eve, fay],
+            [gus, hal]
+        ].map(([fromPartyId, toPartyId]) =>
+            code(run("john.doe", "mantle.party.DuplicateServices.merge#Parties", {fromPartyId, toPartyId}))
+        )
+        const late = entry(fay, sheet(fay, "2026-05-06", "TmshApproved"), "2026-05-06", 5, {vendorPartyId: orgA})
+        const [weeks, days] = [state.sheets, state.attendanceGroup].map(payrollGroupId =>
+            outcomes(run(state.payroll, S + "prepare#Inputs", {payrollGroupId, timePeriodId: may, cutoffDate}))
+        )
+        return {
+            merged,
+            weeks: weeks.FAY,
+            days: days.HAL,
+            eve: summary(eveEmp),
+            gus: summary(gusEmp),
+            isLateTaken: rows(INPUT + "Source", {recordEntityName: "mantle.work.time.TimeEntry", recordId: late}).length > 0
+        }
+    },
+    then({merged, weeks, days, eve, gus, isLateTaken}) {
+        merged == ["", ""]
+        weeks == "done" && days == "done"
+        eve == ["PitWorked 05-04 8", "PitWorked 05-05 7"]
+        gus == ["PitWorked 05-05 8"]
+        // approved after the cutoff: for the next preparation
+        !isLateTaken
+    }
+})

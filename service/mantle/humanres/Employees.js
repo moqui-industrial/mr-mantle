@@ -318,15 +318,7 @@ function findEmployees(p) {
         )
     }
     const term = String(p.term || "").trim()
-    if (term)
-        query = query.condition(
-            factory.makeCondition(
-                ["fromPartyId", "firstName", "lastName", "nickname"].map(field =>
-                    factory.makeCondition(field, "contains", term).ignoreCase()
-                ),
-                "or"
-            )
-        )
+    if (term) query = query.condition(lib.nameCondition(["fromPartyId", "firstName", "lastName", "nickname"], term))
     query = query
         .selectField([
             "partyRelationshipId",
@@ -491,6 +483,11 @@ function employee360(p) {
         employments: rows.map((row, index) => {
             const out = Object.assign({}, row)
             if (!idShown(employments[index])) delete out.partyRelationshipId
+            // to its HR the kinds of what waits for a new owner after a fixed term's end, never a thing's name, as beside a separation
+            if (hrRow(row) && row.state === "ended")
+                out.resourcesWaitText = ec.resource
+                    .script("component://mr-mantle/service/mantle/party/Lifecycle.js")
+                    .termResourcesWaiting(row.partyRelationshipId)
             return out
         }),
         managers: managerIds.map(partyId => ({partyId, personName: managerNames[partyId] || partyId})),

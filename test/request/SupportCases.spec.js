@@ -456,6 +456,17 @@ feature("a case type, the defaults and a queue saved again keep what is not give
         })
         const keptQueue = queue({description: "Support Spec Kept 2"})
         const anyType = queue({offeredTypeEnumIds: null})
+        // the queue's own name, parent and responsible party, on its category
+        const category = fields => {
+            queue(fields)
+            const row = one("mantle.request.RequestCategory", {requestCategoryId: made.requestCategoryId})
+            return [row.description, row.parentCategoryId, row.responsiblePartyId]
+        }
+        const categories = {
+            set: category({parentCategoryId: state.queue, responsiblePartyId: state.team}),
+            kept: category({visibilityEnumId: "SqvOrganization"}),
+            top: category({parentCategoryId: ""})
+        }
         // a case left in a queue that ends is still its organization's service managers', but not one of a restricted queue
         const leftIn = visibility => {
             const {requestCategoryId} = run(state.admin, S + "save#ServiceQueue", {
@@ -470,10 +481,13 @@ feature("a case type, the defaults and a queue saved again keep what is not give
             return [state.manager, state.agent].map(change)
         }
         const ended = {team: leftIn("SqvTeam"), restricted: leftIn("SqvRestricted")}
-        queue({end: true})
-        return {shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType, ended}
+        categories.ended = category({end: true})
+        return {shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType, categories, ended}
     },
-    then({shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType, ended}) {
+    then({shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType, categories, ended}) {
+        categories.set == ["Support Spec Kept 2", state.queue, state.team]
+        categories.kept == categories.set
+        categories.top == ["Support Spec Kept 2", null, state.team] && categories.ended == categories.top
         ended.team == ["", "RECORD_UNAVAILABLE"] && ended.restricted == ["RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE"]
         shown.caseWorkflowId == "CwfDefault" && shown.customerLabel == null
         unsent.caseWorkflowId == "CwfDefault" && unsent.serviceEnabled == "Y" && unsent.defaultPriority == 5
@@ -662,6 +676,11 @@ feature("update#Case, its moves and tags: another agent's case a manager's only;
     when() {
         const outsideTeam = run(state.agent, S + "update#Case", {requestId: state.case, assigneePartyId: state.reader})
         const toAgent2 = run(state.agent, S + "update#Case", {requestId: state.case, assigneePartyId: state.agent2, priority: 2})
+        // one notice of the assignment to the new assignee: the feed's notice of the changed request leaves them out
+        ec.factory.waitWorkerPoolEmpty(100)
+        const told = rows("moqui.security.user.NotificationMessageByUser", {userId: state.agent2})
+            .filter(row => JSON.parse(row.messageJson).requestId === state.case)
+            .map(row => row.topic)
         const notMine = run(state.agent, S + "update#Case", {requestId: state.case, priority: 3})
         // the same rule on a move and the tags: the case is agent2's now
         const notMineMove = run(state.agent, S + "transition#Case", {requestId: state.case, toStatusId: "ReqWaitingCustomer"})
@@ -698,6 +717,7 @@ feature("update#Case, its moves and tags: another agent's case a manager's only;
             typeAfter,
             outsideTeam,
             toAgent2,
+            told,
             notMine,
             notMineMove,
             notMineTags,
@@ -711,6 +731,7 @@ feature("update#Case, its moves and tags: another agent's case a manager's only;
     then(r) {
         code(r.outsideTeam) == "ASSIGNEE_UNAVAILABLE"
         r.toAgent2.error == ""
+        r.told.join() == "SupportCaseAssigned"
         code(r.notMine) == "CASE_NOT_YOURS"
         code(r.notMineMove) == "CASE_NOT_YOURS"
         code(r.notMineTags) == "CASE_NOT_YOURS"
@@ -851,7 +872,7 @@ feature("a case's status follows its workflow's StatusFlow: its own moves allowe
     then(r) {
         r.defaultCase.statusFlowId == "CwfDefault"
         r.plain.statusFlowId == null
-        r.made.error == "" && r.flow.statusTypeId == "Request"
+        r.made.error == "" && r.flow.statusTypeId == "Request" && r.flow.managedBy == "mr-mantle"
         code(r.byOne) == "PERMISSION_DENIED"
         r.flowMoves.includes("ReqSubmitted>ReqInProgress") && r.flowMoves.includes("ReqInProgress>ReqOnHold")
         !r.flowMoves.includes("ReqSubmitted>ReqCompleted") && !r.flowMoves.includes("ReqInProgress>ReqCompleted")
@@ -864,6 +885,65 @@ feature("a case's status follows its workflow's StatusFlow: its own moves allowe
         r.endedMoves.includes("ReqInProgress>ReqOnHold") && !r.endedMoves.includes("ReqInProgress>ReqCompleted")
         r.endedMoves.includes("ReqSubmitted>ReqCompleted")
         r.laterMoves.includes("ReqSubmitted>ReqInProgress") && r.laterMoves.includes("ReqSubmitted>ReqCompleted")
+    }
+})
+
+feature("only a case workflow is chosen and changed, but a setting keeps the flow it has; a need of a move that is not given stays", {
+    when() {
+        const flowId = prefix + "_OTHER_FLOW"
+        call("create#moqui.basic.StatusFlow", {statusFlowId: flowId, statusTypeId: "Request", description: "Kept in Tools"})
+        const save = parameters => run(state.admin, S + "save#ServiceDefaults", {organizationPartyId: org, ...parameters})
+        const move = (caseWorkflowId, parameters) =>
+            run("john.doe", S + "save#CaseWorkflow", {caseWorkflowId, statusId: "ReqSubmitted", toStatusId: "ReqInProgress", ...parameters})
+        const chosen = [
+            save({caseWorkflowId: flowId}),
+            run(state.admin, S + "save#ServiceRequestType", {
+                organizationPartyId: org,
+                requestTypeEnumId: "RqtInformation",
+                caseWorkflowId: flowId
+            }),
+            move(flowId)
+        ].map(code)
+        const policyOf = () => current("mantle.request.support.ServicePolicy", {organizationPartyId: org})[0]
+        const policy = policyOf()
+        const before = policy.caseWorkflowId
+        policy.caseWorkflowId = flowId
+        policy.update()
+        const kept = [save({caseWorkflowId: flowId, reopenWindowDays: 14}).error, policyOf().caseWorkflowId]
+        kept.push(save({caseWorkflowId: before}).error, policyOf().caseWorkflowId)
+        const caseWorkflowId = move(null, {description: "Spec needs", manageRequired: "Y"}).caseWorkflowId
+        // a workflow made before StatusFlow.managedBy was there
+        const flow = one("moqui.basic.StatusFlow", {statusFlowId: caseWorkflowId})
+        flow.managedBy = null
+        flow.update()
+        const again = move(caseWorkflowId).error
+        const needs = current("mantle.request.support.CaseTransition", {caseWorkflowId}).map(row => row.manageRequired)
+        const {error: noMove} = move(caseWorkflowId, {statusId: "ReqOnHold", toStatusId: "ReqWaitingCustomer"})
+        // a move that a user of another language saves has the Default flow's name as it was typed
+        const nameOf = statusFlowId =>
+            one("moqui.basic.StatusFlowTransition", {statusFlowId, statusId: "ReqSubmitted", toStatusId: "ReqReviewed"}).transitionName
+        const inSpanish = body => {
+            ec.user.setLocale("es")
+            try {
+                return body()
+            } finally {
+                ec.user.setLocale("en_US")
+            }
+        }
+        inSpanish(() =>
+            ec.service.sync().name(S + "save#CaseWorkflow").parameters({caseWorkflowId, statusId: "ReqSubmitted", toStatusId: "ReqReviewed"}).call()
+        )
+        const names = [nameOf(caseWorkflowId), nameOf("Default"), inSpanish(() => nameOf("Default"))]
+        return {names, before, chosen, kept, again, needs, noMove, managedBy: one("moqui.basic.StatusFlow", {statusFlowId: caseWorkflowId}).managedBy}
+    },
+    then({names, before, chosen, kept, again, needs, noMove, managedBy}) {
+        chosen == ["WORKFLOW_UNKNOWN", "WORKFLOW_UNKNOWN", "WORKFLOW_UNKNOWN"]
+        kept == ["", prefix + "_OTHER_FLOW", "", before]
+        names[0] == names[1] && names[2] != names[1]
+        again == ""
+        needs == ["Y"]
+        managedBy == "mr-mantle"
+        noMove.includes("A request does not move from On hold to Waiting for customer")
     }
 })
 

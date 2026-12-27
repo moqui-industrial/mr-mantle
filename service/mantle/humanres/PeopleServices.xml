@@ -194,7 +194,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="Employee360" allow-remote="false">
         <description>A person's record as the caller may read it (design §4 Employee360): the regions their access admits, each
             one they may not read absent from the answer. Overview (any reader the scope admits): the public work identity and
-            the employments the scope shows of the person (an HR reader's with their dates). EmploymentHistory
+            the employments the scope shows of the person (an HR reader's with their dates and, after a fixed term's end, the kinds
+            of what they own that waits for a new owner, resourcesWaitText). EmploymentHistory
             (the person, and an HR reader of an employer of theirs, past or present) and PersonalInfo (the person, and an HR
             reader of an employer that keeps it: one that employs them or will, or did while no other one does now): personalInfo holds the private contacts, birth date, gender
             and the revision store#PersonalInfo checks, the emergency contacts (P8, each with its own revision), and for HR the identifications other than tax ones, values masked.
@@ -758,7 +759,9 @@ along with this software (see the LICENSE.md file). If not, see
             whose step waiting the caller decides (a manager sees their report's transfer to approve it); each with its kind,
             dates, new terms as names, reason and, while it waits or once refused, its approval (state, who asked, the steps, the
             decisions, canDecide). An HR editor also reads of a separation that the account's access is still open and whom it
-            waits for (accessWaitsText). Never pay. Others get none.</description>
+            waits for (accessWaitsText), and with the last one from the employer that stands which kinds of things the person owns
+            wait for a new owner, by the kind's name alone, and that some of it could not be looked up (resourcesWaitText). Never
+            pay. Others get none.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="partyRelationshipId"/>
@@ -842,7 +845,10 @@ along with this software (see the LICENSE.md file). If not, see
             end HR set, Employment.termEndDate) with no separation closes the account as one does, unless the person is hired on or
             works for another organization then: the employer's HR editors and identity operators are told some days before
             (mantle@term-end-notice-days; closeDueAccounts, scheduleTermEnds). An administrator's account, and a term nobody was
-            told of before its end, wait for an identity operator.</description>
+            told of before its end, wait for an identity operator. What the person of a separation or term owns is looked up
+            on the date (IdentityServices.read#LeaverResources), what waits for a new owner is looked at each day for 90 days, and
+            their schedules pause once the access is ended. Of a term that ended while the person works on for another
+            organization the employer's own things alone are handed on, and nothing of the account changes.</description>
         <in-parameters>
             <parameter name="partyRelationshipIds" type="List"><description>Only the seats of these employments and the
                 accounts that close with their separations or terms; the decisions are routed for every employer</description></parameter>

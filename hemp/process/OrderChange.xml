@@ -16,11 +16,11 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>A change is proposed, decided and applied as a whole, and the customer can be shown what it
         means.</description>
-    <link type="designs" ref="story/ManageOrders#atc51"/>
-    <link type="designs" ref="story/ManageOrders#aebx5"/>
-    <link type="designs" ref="story/ManageOrders#ageeo"/>
-    <link type="designs" ref="story/ManageOrders#a476p"/>
-    <link type="designs" ref="story/ManageOrders#a0c8p"/>
+    <link type="designs" ref="story/ManageOrders#atc51" pin="284d6196"/>
+    <link type="designs" ref="story/ManageOrders#aebx5" pin="2da040e1"/>
+    <link type="designs" ref="story/ManageOrders#ageeo" pin="1fb1016c"/>
+    <link type="designs" ref="story/ManageOrders#a476p" pin="fa49df98"/>
+    <link type="designs" ref="story/ManageOrders#a0c8p" pin="8a6a2b5a"/>
     <link type="implements" artifact="service:mantle.order.OrderChangeServices.save#OrderChange"/>
     <link type="implements" artifact="service:mantle.order.OrderChangeServices.propose#OrderChange"/>
     <link type="implements" artifact="service:mantle.order.OrderChangeServices.preview#OrderChange"/>

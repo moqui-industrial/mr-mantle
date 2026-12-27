@@ -125,7 +125,7 @@ feature("two internal organizations, their operators, staff with sessions and ke
                 fromDate: effectiveTime - dayMillis
             })
         group("ULC_OPERATORS")
-        for (const permission of ["ADMIN_IDENTITY_VIEW", "ADMIN_IDENTITY_MANAGE", "CALENDAR_OWNER_CHANGE"])
+        for (const permission of ["ADMIN_IDENTITY_VIEW", "ADMIN_IDENTITY_MANAGE", "CALENDAR_OWNER_CHANGE", "REPORT_OWNER_CHANGE"])
             grant("ULC_OPERATORS", permission)
         group("ULC_STAFF")
         const member = (userGroupId, userId) =>
@@ -152,7 +152,7 @@ feature("two internal organizations, their operators, staff with sessions and ke
         person("Operator", [orgId])
         member("ULC_OPERATORS", users.Operator)
         person("Heir", [orgId])
-        for (const key of ["Leaver", "Later", "Broken"]) {
+        for (const key of ["Leaver", "Later", "Retried", "Broken"]) {
             person(key, [orgId])
             member("ULC_STAFF", users[key])
         }
@@ -172,6 +172,12 @@ feature("two internal organizations, their operators, staff with sessions and ke
             calendarKindEnumId: "CalkShared",
             isDefault: "N"
         }).calendarId
+        call("create#mantle.work.calendar.CalendarShare", {
+            calendarId,
+            userGroupId: "ULC_STAFF",
+            permissionEnumId: "CalpView",
+            fromDate: effectiveTime - dayMillis
+        })
     },
     then() {
         users.Operator && users.Shared && calendarId
@@ -292,23 +298,188 @@ feature("the calendars a leaver alone manages: an organization's, or its departm
     }
 })
 
-feature("a future end date is the account's terminateDate, so sign-in stops at that date with no job", {
+// CalendarOwners.js: what others use goes on, what is the person's alone stays
+feature("a leaver's own calendars that are shared go to a new owner as shared ones; the main one, the unshared and the working hours stay", {
+    when() {
+        const CALENDARS = "mantle.work.CalendarServices."
+        const calendar = (calendarName, fields = {}, shares = []) => {
+            const {calendarId} = call("create#mantle.work.calendar.Calendar", {
+                calendarName,
+                ownerPartyId: parties.Shared,
+                calendarKindEnumId: "CalkPersonal",
+                isDefault: "N",
+                createdDate: effectiveTime - dayMillis,
+                ...fields
+            })
+            for (const share of shares)
+                call("create#mantle.work.calendar.CalendarShare", {
+                    calendarId,
+                    permissionEnumId: "CalpView",
+                    fromDate: effectiveTime - 2 * dayMillis,
+                    ...share
+                })
+            return calendarId
+        }
+        const heir = {userId: users.Heir}
+        const own = {
+            main: calendar("Own main", {isDefault: "Y"}, [heir]),
+            shared: calendar("Own shared", {}, [heir]),
+            group: calendar("Own for a group", {}, [{userGroupId: "ULC_STAFF"}]),
+            alone: calendar("Own alone", {}, [{userId: users.Shared}]),
+            linked: calendar("Own with a link", {}, [{publishToken: "ulc-link-" + run}]),
+            ended: calendar("Own shared before", {}, [{...heir, thruDate: effectiveTime - dayMillis}]),
+            left: calendar("Own for who left", {calendarKindEnumId: "CalkShared"}, [{userId: users.Broken}, {partyId: parties.Broken}]),
+            hours: calendar("Own hours", {calendarKindEnumId: "CalkResource"}),
+            van: calendar("Own van", {calendarKindEnumId: "CalkResource", createdDate: effectiveTime - 1000})
+        }
+        // the heir's own, which the leaver was let to manage
+        const colleagues = calendar("Of the heir", {ownerPartyId: parties.Heir, calendarKindEnumId: "CalkShared"}, [
+            {userId: users.Shared, permissionEnumId: "CalpManage"}
+        ])
+        // of somebody who left, whom the leaver managed calendars for: the main one stays theirs
+        const [leftMain, leftTeam] = [["Of who left, main", {isDefault: "Y"}], ["Of who left, team", {}]].map(([name, fields]) =>
+            calendar(name, {ownerPartyId: parties.Broken, ...fields}, [{userId: users.Shared, permissionEnumId: "CalpManage"}, heir])
+        )
+        const nameOf = calendarId => one("mantle.work.calendar.Calendar", {calendarId}).calendarName
+        call("update#moqui.security.UserAccount", {userId: users.Broken, disabled: "Y"})
+        const out = as(operator(), () => {
+            const hand = calendarId =>
+                result(CALENDARS + "transfer#CalendarOwner", {calendarId, fromUserId: users.Shared, toUserId: users.Heir})
+            const listed = Array.from(result(CALENDARS + "find#OwnedCalendars", {userId: users.Shared}).resourceList)
+                .map(row => row.resourceName)
+                .filter(name => /^O[wf]/.test(name))
+            const stay = [own.main, own.alone, own.linked, own.ended, own.left, own.hours, colleagues, leftMain].map(hand)
+            const go = [own.shared, own.group, own.van].map(hand)
+            return {listed, stay, go}
+        })
+        ec.user.internalLoginUser("ulc.heir." + run)
+        const heirsMain = result(CALENDARS + "ensure#UserDefaultCalendar")
+        login("john.doe")
+        call("update#moqui.security.UserAccount", {userId: users.Broken, disabled: "N"})
+        return {...out, own, heirsMain, nameOf}
+    },
+    then({listed, stay, go, own, heirsMain, nameOf}) {
+        listed == ["Own for a group", "Own shared", "Own van", "Of who left, team"]
+        stay.every(out => !out.transferred && out.error.includes("stays with its"))
+        go.every(out => out.transferred == true && out.error == "")
+        for (const calendarId of [own.shared, own.group, own.van]) {
+            const row = one("mantle.work.calendar.Calendar", {calendarId})
+            row.ownerPartyId == parties.Heir && row.calendarKindEnumId == "CalkShared" && row.isDefault == "N"
+        }
+        one("mantle.work.calendar.Calendar", {calendarId: own.main}).ownerPartyId == parties.Shared
+        // who owns it needs no share of it, and the others keep theirs
+        rows("mantle.work.calendar.CalendarShare", {calendarId: own.shared, thruDate: null}).length == 0
+        rows("mantle.work.calendar.CalendarShare", {calendarId: own.group, thruDate: null}).length == 1
+        // the new owner's own events do not go to what they took over
+        heirsMain.created == true && nameOf(heirsMain.calendarId) == "Heir Lifecycle"
+    }
+})
+
+feature("a future end date is the account's terminateDate, so sign-in stops at that date with no job, and a pause waits for it", {
     when() {
         const jobsBefore = rows("moqui.service.job.ServiceJob", {}).length
         const ending = effectiveTime + 2 * dayMillis
         const started = as(operator(), () =>
-            result(S + "start#Lifecycle", {userId: users.Later, kind: "disable", effectiveDate: ending, reason: "Contract ends"})
+            result(S + "start#Lifecycle", {
+                userId: users.Later,
+                kind: "disable",
+                effectiveDate: ending,
+                reason: "Contract ends",
+                participantSteps: [
+                    {
+                        providerKey: "spec.schedules",
+                        title: "Report schedules paused",
+                        action: "pause",
+                        actionService: "org.moqui.report.ReportServices.pause#OwnedSchedules"
+                    }
+                ]
+            })
         )
-        return {started, ending, jobsAfter: rows("moqui.service.job.ServiceJob", {}).length, jobsBefore}
+        const states = () => steps(started.operationId).map(step => step.stepKind + ":" + step.statusId)
+        const set = states()
+        const job = () =>
+            call("mantle.humanres.PeopleServices.apply#DueAssignments", {
+                partyRelationshipIds: rows("mantle.party.PartyRelationship", {fromPartyId: parties.Later}).map(row => row.partyRelationshipId)
+            })
+        // the daily job before the date, then on it
+        job()
+        const before = states()
+        ec.user.setEffectiveTime(ending + 3600000)
+        try {
+            job()
+        } finally {
+            ec.user.setEffectiveTime(null)
+        }
+        return {
+            started,
+            ending,
+            set,
+            before,
+            onDate: states(),
+            finished: one("mantle.party.UserLifecycleOperation", {userLifecycleOperationId: started.operationId}).statusId,
+            jobsAfter: rows("moqui.service.job.ServiceJob", {}).length,
+            jobsBefore
+        }
     },
-    then({started, ending, jobsAfter, jobsBefore}) {
+    then({started, ending, set, before, onDate, finished, jobsAfter, jobsBefore}) {
         started.applied == true && started.statusId == "UlopScheduled"
         const account = one("moqui.security.UserAccount", {userId: users.Later})
         account.disabled != "Y" && Math.abs(Number(account.terminateDate) - ending) < 1000
-        steps(started.operationId)
-            .map(step => step.stepKind + ":" + step.statusId)
-            .join() == "endDate:UlstDone"
+        set.join() == "endDate:UlstDone,pause:UlstScheduled" && before.join() == set.join()
+        onDate.join() == "endDate:UlstDone,pause:UlstDone" && finished == "UlopCompleted"
         jobsAfter == jobsBefore
+    }
+})
+
+feature("a dated pause that fails is tried again each day, then waits for an operator, who is told when it fails and when it waits", {
+    when() {
+        const service = "org.moqui.report.ReportServices.pause#OwnedSchedules"
+        const ending = effectiveTime + 2 * dayMillis
+        const pause = providerKey => ({providerKey, title: "Report schedules paused", action: "pause", actionService: service})
+        const operationId = as(operator(), () =>
+            result(S + "start#Lifecycle", {
+                userId: users.Retried,
+                kind: "disable",
+                effectiveDate: ending,
+                reason: "Contract ends",
+                participantSteps: [pause("spec.back"), pause("spec.gone")]
+            })
+        ).operationId
+        const step = providerKey => steps(operationId).find(row => row.providerKey == providerKey)
+        const change = (providerKey, fields) =>
+            call("update#mantle.party.UserLifecycleOperationStep", {
+                userLifecycleOperationId: operationId,
+                stepSeqId: step(providerKey).stepSeqId,
+                ...fields
+            })
+        const partyRelationshipIds = rows("mantle.party.PartyRelationship", {fromPartyId: parties.Retried}).map(row => row.partyRelationshipId)
+        const told = () =>
+            rows("moqui.security.user.NotificationMessageUser", {userId: users.Operator}).filter(row =>
+                one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId})?.messageJson?.includes(operationId)
+            ).length
+        const runOn = day => {
+            ec.user.setEffectiveTime(ending + day * dayMillis + 3600000)
+            try {
+                call("mantle.humanres.PeopleServices.apply#DueAssignments", {partyRelationshipIds})
+            } finally {
+                ec.user.setEffectiveTime(null)
+            }
+            const [back, gone] = ["spec.back", "spec.gone"].map(step)
+            return [back.statusId, back.attemptCount, gone.statusId, gone.attemptCount, told()].join()
+        }
+        // the owner's service is not there on the date; the next day one of the two is
+        for (const providerKey of ["spec.back", "spec.gone"]) change(providerKey, {actionService: service + "Gone"})
+        const first = runOn(0)
+        change("spec.back", {actionService: service})
+        const second = runOn(1)
+        // the last of the two weeks' tries
+        change("spec.gone", {attemptCount: 13})
+        const last = runOn(13)
+        return {first, second, last, after: runOn(14), waits: step("spec.gone").reasonCode}
+    },
+    then({first, second, last, after, waits}) {
+        first == "UlstFailed,1,UlstFailed,1,1" && second == "UlstDone,2,UlstFailed,2,1"
+        last == "UlstDone,2,UlstWaiting,14,2" && after == last && waits == "OPERATOR_REQUIRED"
     }
 })
 

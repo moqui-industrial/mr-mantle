@@ -15,9 +15,9 @@ along with this software (see the LICENSE.md file). If not, see
 <process-outline title="A transaction is checked and posted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>Every posting ends here, whether it comes from a document or from an entry of Accountant.</description>
-    <link type="designs" ref="story/PostToLedger#af4co"/>
-    <link type="designs" ref="story/PostToLedger#adwyr"/>
-    <link type="designs" ref="story/ClosePeriod#agwx2"/>
+    <link type="designs" ref="story/PostToLedger#af4co" pin="5278ca8a"/>
+    <link type="designs" ref="story/PostToLedger#adwyr" pin="37e73263"/>
+    <link type="designs" ref="story/ClosePeriod#agwx2" pin="62ad31f0"/>
     <link type="implements" artifact="service:mantle.ledger.LedgerServices.post#AcctgTrans"/>
     <link type="implements" artifact="service:mantle.ledger.CloseServices.store#Lock"/>
     <link type="implements" artifact="service:mantle.ledger.CloseServices.grant#Exception"/>

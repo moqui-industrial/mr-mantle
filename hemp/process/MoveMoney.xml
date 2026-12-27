@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Money moves within the group" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ManageCash#akjl8"/>
-    <link type="designs" ref="story/ManageCash#a6jbl"/>
-    <link type="designs" ref="story/PostToLedger#amhj1"/>
+    <link type="designs" ref="story/ManageCash#akjl8" pin="00db3359"/>
+    <link type="designs" ref="story/ManageCash#a6jbl" pin="ec7701a5"/>
+    <link type="designs" ref="story/PostToLedger#amhj1" pin="775793ab"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.preview#InternalTransfer"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.create#InternalTransfer"/>
     <link type="implements" artifact="service:mantle.account.OrganizationSettlementServices.preview#OrganizationSettlement"/>

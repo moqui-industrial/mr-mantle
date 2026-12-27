@@ -234,7 +234,8 @@ function request(p) {
     const {payment, need} = scoped(p, true)
     if (approvedNow(payment, need)) denied("ALREADY_APPROVED", "Payment " + payment.paymentId + " is approved")
     const asked = ask(payment, need, p)
-    return {approvalId: asked.approvalId, statusId: asked.statusId}
+    const told = new Set((asked.steps || []).filter(step => !step.done).flatMap(step => Array.from(step.approverPartyIds || [])))
+    return {approvalId: asked.approvalId, statusId: asked.statusId, notifiedCount: told.size}
 }
 function approve(p) {
     if (!lib.access.has(PERMISSION)) denied("PERMISSION_DENIED", PERMISSION + " is required to approve a payment")

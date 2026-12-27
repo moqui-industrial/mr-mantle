@@ -17,16 +17,17 @@ along with this software (see the LICENSE.md file). If not, see
     <description>Beside the pay runs there is an older process with its own rules and rates for deductions, taxes
         and garnishments, entered by the organization. It runs only when someone starts it, and no approval is asked for
         before its invoices are made.</description>
-    <link type="designs" ref="story/PayEmployees#ao14t"/>
-    <link type="designs" ref="story/PayEmployees#ai58y"/>
-    <link type="designs" ref="story/PayEmployees#adfn7"/>
-    <link type="designs" ref="story/BusinessByTheClock#ajw8b"/>
+    <link type="designs" ref="story/PayEmployees#ao14t" pin="4791af9f"/>
+    <link type="designs" ref="story/PayEmployees#ai58y" pin="3324c2ba"/>
+    <link type="designs" ref="story/PayEmployees#adfn7" pin="68275f84"/>
+    <link type="designs" ref="story/BusinessByTheClock#ajw8b" pin="911456c1"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollServices.process#TimePeriodPay"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollServices.process#EmploymentPay"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollServices.get#EmploymentPayDetail"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollServices.create#PeriodPayments"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollDocumentServices.get#UsaIrsW2FormData"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollDocumentServices.generate#Efw2File"/>
+    <link type="code" file="service/mantle/humanres/PayPeriodAccess.js"/>
     <trigger>A pay period is over and someone starts its processing.</trigger>
     <step id="t2fhd"><text>Take the salary for the days of the period, or the time not paid yet at its
         rates.</text></step>

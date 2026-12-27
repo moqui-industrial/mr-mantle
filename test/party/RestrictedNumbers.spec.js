@@ -91,7 +91,8 @@ feature("a tax registration's number, tax account numbers and a door code are ci
             .flat()
             .flatMap(row => [row.oldValueText, row.newValueText])
             .filter(Boolean)
-            .every(text => sealed(String(text), "98-") && !/ACCT-|GATE-/.test(text))
+            // the whole number: a piece as short as "98-" is in a ciphertext by chance
+            .every(text => sealed(String(text), "98-7654321") && !/98-1112222|ACCT-|GATE-/.test(text))
     }
 })
 

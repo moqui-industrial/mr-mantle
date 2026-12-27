@@ -14,15 +14,15 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Open a case from a customer's request" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/HandleRequests#a72oi"/>
-    <link type="designs" ref="story/HandleRequests#aqt15"/>
-    <link type="designs" ref="story/HandleRequests#a5vof"/>
-    <link type="designs" ref="story/HandleRequests#aargd"/>
-    <link type="designs" ref="story/SetUpService#ad0ca"/>
-    <link type="designs" ref="story/SetUpService#ar82d"/>
-    <link type="designs" ref="story/SetUpService#agv0e"/>
-    <link type="designs" ref="story/SetUpService#agtls"/>
-    <link type="designs" ref="story/ModerateForum#aquq7"/>
+    <link type="designs" ref="story/HandleRequests#a72oi" pin="e2032fd0"/>
+    <link type="designs" ref="story/HandleRequests#aqt15" pin="4a750d83"/>
+    <link type="designs" ref="story/HandleRequests#a5vof" pin="14e10933"/>
+    <link type="designs" ref="story/HandleRequests#aargd" pin="df35642a"/>
+    <link type="designs" ref="story/SetUpService#ad0ca" pin="57aab21d"/>
+    <link type="designs" ref="story/SetUpService#ar82d" pin="f629e710"/>
+    <link type="designs" ref="story/SetUpService#agv0e" pin="2ad9ce74"/>
+    <link type="designs" ref="story/SetUpService#agtls" pin="c923e6b1"/>
+    <link type="designs" ref="story/ModerateForum#aquq7" pin="b6acdef8"/>
     <link type="implements" artifact="service:mantle.request.SupportCaseServices.create#Case"/>
     <link type="implements" artifact="service:mantle.request.SupportCaseServices.ensure#CaseProfile"/>
     <link type="implements" artifact="service:mantle.request.SupportCaseServices.assign#Case"/>

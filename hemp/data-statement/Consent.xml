@@ -17,34 +17,34 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dd2yf">
         <text>Consent is a fact with a date: a party granted it for a purpose, or withdrew it. The latest one
             counts.</text>
-        <link type="designs" ref="story/KeepLists#aly3k"/>
-        <link type="designs" ref="story/KeepLists#addnu"/>
-        <link type="designs" ref="story/KeepLists#a5cs7"/>
+        <link type="designs" ref="story/KeepLists#aly3k" pin="2beb4ebd"/>
+        <link type="designs" ref="story/KeepLists#addnu" pin="ce5897fa"/>
+        <link type="designs" ref="story/KeepLists#a5cs7" pin="1244ae55"/>
         <link type="implements" artifact="entity:mantle.party.PartyConsent"/>
     </statement>
     <statement id="dmxic">
         <text>Consent can be for one address, one list, one organization or one site, or for the party as a
             whole.</text>
-        <link type="designs" ref="story/KeepLists#aly3k"/>
-        <link type="designs" ref="story/KeepLists#aspzt"/>
+        <link type="designs" ref="story/KeepLists#aly3k" pin="2beb4ebd"/>
+        <link type="designs" ref="story/KeepLists#aspzt" pin="62441957"/>
         <link type="implements" artifact="entity:mantle.party.PartyConsent"/>
     </statement>
     <statement id="d5b0v">
         <text>Consent keeps where it came from and what the person agreed to.</text>
-        <link type="designs" ref="story/KeepLists#az6q2"/>
-        <link type="designs" ref="story/KeepLists#aunlp"/>
+        <link type="designs" ref="story/KeepLists#az6q2" pin="b26d3d05"/>
+        <link type="designs" ref="story/KeepLists#aunlp" pin="71f8af25"/>
         <link type="implements" artifact="field:mantle.party.PartyConsent.sourceEnumId"/>
         <link type="implements" artifact="field:mantle.party.PartyConsent.evidenceText"/>
     </statement>
     <statement id="dh14h">
         <text>Suppression blocks an address in a channel, for one organization or for all, with its reason and
             evidence.</text>
-        <link type="designs" ref="story/KeepLists#axjbu"/>
+        <link type="designs" ref="story/KeepLists#axjbu" pin="be6f576f"/>
         <link type="implements" artifact="entity:mantle.party.MessageSuppression"/>
     </statement>
     <statement id="d5jlw">
         <text>Suppression is ended with new evidence, not by a new subscription.</text>
-        <link type="designs" ref="story/KeepLists#axjbu"/>
+        <link type="designs" ref="story/KeepLists#axjbu" pin="be6f576f"/>
         <link type="implements" artifact="field:mantle.party.MessageSuppression.endEvidenceText"/>
     </statement>
 </data-concept>

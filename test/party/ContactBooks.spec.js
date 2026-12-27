@@ -287,10 +287,11 @@ feature("a personal contact: in a personal book, owned by its user, never in a s
             const listed = members(defaultBookId)
             const byPhone = members(defaultBookId, { text: "555-8133" }).contactList.map((contact) => contact.partyId)
             const byEmail = members(defaultBookId, { text: "robin.link" }).contactList.map((contact) => contact.partyId)
-            return { created, party, grandma, intoShared, addShared, listed, byPhone, byEmail }
+            const byBothNames = members(defaultBookId, { text: "linkable, robin" }).contactList.map((contact) => contact.partyId)
+            return { created, party, grandma, intoShared, addShared, listed, byPhone, byEmail, byBothNames }
         })
     },
-    then({ created, party, grandma, intoShared, addShared, listed, byPhone, byEmail }) {
+    then({ created, party, grandma, intoShared, addShared, listed, byPhone, byEmail, byBothNames }) {
         created.contactBookId == defaultBookId
         party.privateOwnerUserId == averyUserId
         party.ownerPartyId == "_NA_"
@@ -309,6 +310,7 @@ feature("a personal contact: in a personal book, owned by its user, never in a s
         listed.contactList.find((contact) => contact.partyId === privateId).jobTitle == "Buyer"
         byPhone == [privateId]
         byEmail == [robinId]
+        byBothNames == [robinId]
     },
 })
 

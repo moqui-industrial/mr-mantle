@@ -14,11 +14,11 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Customers are reminded of overdue invoices" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/CollectPayments#ad1vf"/>
-    <link type="designs" ref="story/CollectPayments#aiqy1"/>
-    <link type="designs" ref="story/CollectPayments#ak2qu"/>
-    <link type="designs" ref="story/BusinessByTheClock#acmc4"/>
-    <link type="designs" ref="story/CollectPayments#aykx8"/>
+    <link type="designs" ref="story/CollectPayments#ad1vf" pin="0669af96"/>
+    <link type="designs" ref="story/CollectPayments#aiqy1" pin="87449458"/>
+    <link type="designs" ref="story/CollectPayments#ak2qu" pin="16319451"/>
+    <link type="designs" ref="story/BusinessByTheClock#acmc4" pin="8d9bd026"/>
+    <link type="designs" ref="story/CollectPayments#aykx8" pin="19f4e46d"/>
     <link type="implements" artifact="service:mantle.account.CollectionServices.preview#Dunning"/>
     <link type="implements" artifact="service:mantle.account.CollectionServices.send#Dunning"/>
     <link type="implements" artifact="service:mantle.account.CollectionServices.store#Promise"/>

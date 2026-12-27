@@ -54,7 +54,8 @@ along with this software (see the LICENSE.md file). If not, see
             calendar it is in), partyStatusId and availabilityEnumId (the user's, else the first asked party's
             WorkEffortParty), bookingStatusId (of an asked facility or asset), recurring, recurringEventId (the series),
             instanceStart (the start of the instance it is, for a recurring event), startMillis and endMillis, freeBusyOnly,
-            location, ownerPartyId and ownerName (the organizer; none of the three for a free/busy event), homeZone (the zone the
+            location, ownerPartyId and ownerName (the organizer; none of the three for a free/busy event, which for a person and
+            for a publish link has no type, status or answer either), homeZone (the zone the
             event's times are local to: its recurrence's, its room's, its calendar's, else its organizer's for a viewer in one of
             the organizer's internal organizations, else the organizer's organization's; none for a free/busy event).
 
@@ -174,10 +175,9 @@ along with this software (see the LICENSE.md file). If not, see
             const calendarLevel = new Map()
             const calendarOrder = []
             if (publishToken) {
-                const share = ec.entity.find('mantle.work.calendar.CalendarShare').condition('publishToken', String(publishToken))
-                        .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().one()
+                const share = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').openShare(publishToken)
                 // a link with a password takes the grant its open gave (open#PublishedCalendar counts the wrong tries), never a password
-                const valid = share != null && !share.userId && !share.userGroupId && !share.partyId && (!share.passwordHash
+                const valid = share != null && (!share.passwordHash
                         || (publishGrant && ec.resource.checkGrant(`${share.calendarShareId}\n${share.passwordHash}`, `calendar:${share.calendarShareId}`, String(publishGrant))))
                 if (!valid) { ec.message.addError('This calendar link is not valid'); return }
                 calendarLevel.set(share.calendarId, Math.min(levels[share.permissionEnumId] || 1, 2))
@@ -432,8 +432,8 @@ along with this software (see the LICENSE.md file). If not, see
                         || viaOtherParty(member, workEffort, instance.seriesWorkEffortId || instance.workEffortId)
                 const partyRow = member.partyRows.find((row) => row.partyId === userPartyId) || member.partyRows[0] || null
                 const url = freeBusyOnly ? '' : calendarText.link(urlGString, workEffort)
-                // a Busy event tells a person its times alone, not its kind, its status or the party's answer
-                const timesOnly = freeBusyOnly && person
+                // a Busy event tells a person, and whoever has a publish link, its times alone, not its kind, its status or the party's answer
+                const timesOnly = freeBusyOnly && (person || !!publishToken)
                 eventList.push({id: instance.workEffortId, title: freeBusyOnly ? 'Busy' : calendarText.title(titleGString, workEffort),
                     start: instance.allDay ? instance.startDay : formatOf(instance.start),
                     end: instance.allDay ? instance.endDay : formatOf(instance.end), allDay: !!instance.allDay, url: url,
@@ -1553,7 +1553,8 @@ along with this software (see the LICENSE.md file). If not, see
             update#EventOccurrence, for the instance that starts at instanceStart:
             - this: the instance only, an EXDATE of the series' rule (an instance changed on its own is cancelled as well);
             - following: the series ends before it (UNTIL), and the instances changed after it are cancelled (the first
-              instance's following is all);
+              instance's following is all). The series keeps that its later dates were cancelled (WorkEffortRecurrence.cancelledRule),
+              not split off, until its rule is changed again;
             - all (the default): the series and its changed instances.
             With notify Y the attendees are told (send#EventInvitations to every attendee of the series, or of the event: a
             cancel when it is cancelled, the update otherwise; one that fails is logged). cancelledWorkEffortIds are the
@@ -1605,7 +1606,8 @@ along with this software (see the LICENSE.md file). If not, see
             const overrides = () => Array.from(eventRows.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('seriesWorkEffortId', seriesId).list())
             const workEffortOf = (id) => eventRows.find('mantle.work.effort.WorkEffort').condition('workEffortId', id).one()
             const seriesAllDay = toMillis(series.actualStartDate || series.estimatedStartDate) == null && series.allDayStart != null
-            const seriesStartMs = seriesAllDay ? toMillis(ec.l10n.parseTimestamp(String(series.allDayStart).substring(0, 10) + ' 00:00:00.000', pattern))
+            const {calendarDateText} = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+            const seriesStartMs = seriesAllDay ? toMillis(ec.l10n.parseTimestamp(calendarDateText(series.allDayStart) + ' 00:00:00.000', pattern))
                     : toMillis(series.actualStartDate || series.estimatedStartDate)
             // the instance's start as the rule gives it, and its day (the keys of the instances changed on their own: RecurrenceKeys.js)
             const keys = ec.resource.script('component://mr-mantle/service/mantle/work/RecurrenceKeys.js')
@@ -1648,7 +1650,12 @@ along with this software (see the LICENSE.md file). If not, see
                 } else {
                     const parts = String(recurrence.rrule).replace(/^RRULE:/i, '').split(';').filter((piece) => piece && !/^(COUNT|UNTIL)=/i.test(piece))
                     const until = seriesAllDay ? ec.l10n.format(String(key.keyMs - 43200000), 'yyyyMMdd') : new Date(key.keyMs - 1000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
-                    recurrence.set('rrule', parts.concat(['UNTIL=' + until]).join(';'))
+                    const rule = parts.concat(['UNTIL=' + until]).join(';')
+                    // that the dates after it are cancelled, and not in a series of their own (EventRegistrations.js calledOff); a
+                    // cancel before keeps the dates it cancelled
+                    if (!recurrence.cancelledRule || recurrence.cancelledRule !== recurrence.rrule) recurrence.set('ruleBeforeCancel', recurrence.rrule)
+                    recurrence.set('cancelledRule', rule)
+                    recurrence.set('rrule', rule)
                     eventRows.save(recurrence)
                     for (const assoc of overrides()) {
                         if (keys.startOf(assoc.recurrenceDate, seriesAllDay) < key.keyMs) continue
@@ -1697,7 +1704,9 @@ along with this software (see the LICENSE.md file). If not, see
             cancelled with it (cancelled without an EXDATE of their own). A restored work effort takes back the status it had
             before it was cancelled (the statusId audit log), else WeInPlanning. An instance or event that is not cancelled
             is refused. A series ended by a cancel of this and following (its UNTIL) is not restored here: change its
-            repeat. With notify Y the attendees are told as cancel#EventOccurrence tells them (send#EventInvitations, one that
+            repeat. Registrations that were cancelled with it (EventRegistrationServices cancel#EventRegistrations) stay cancelled
+            and their refunds stay made, which the message says. With notify Y the attendees are told as
+            cancel#EventOccurrence tells them (send#EventInvitations, one that
             fails is logged). restoredWorkEffortIds are the work efforts restored; exdate is the EXDATE taken off.
         </description>
         <in-parameters>
@@ -1764,6 +1773,7 @@ along with this software (see the LICENSE.md file). If not, see
             let notifyIds = [workEffortId]
             let resendAll = true
             const isRecurring = !!(recurrence?.rrule || link)
+            let restoredKeyMs = null
             if (isRecurring && (link || instanceStart) && series.statusId !== 'WeCancelled') {
                 // one instance: its EXDATE off the rule, the changed instance restored
                 let key = null
@@ -1785,6 +1795,7 @@ along with this software (see the LICENSE.md file). If not, see
                     eventRows.save(recurrence)
                 }
                 if (target) restore(target)
+                restoredKeyMs = key.keyMs
                 notifyIds = [seriesId]
                 resendAll = false
             } else {
@@ -1802,6 +1813,9 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (ec.message.hasError()) return
             message = ec.resource.expand('Event restored: ${name}', '', {name: row.workEffortName || workEffortId})
+            // registrations cancelled with it do not come back (EventRegistrationsCalledOff.js)
+            if (ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationsCalledOff.js').keptCancelled(seriesId, restoredKeyMs))
+                message += ' · ' + L('Registrations cancelled with it stay cancelled, and their refunds stay made')
             if (notify === 'Y' || notify === 'true' || notify === true) {
                 const told = new Set()
                 for (const id of notifyIds.concat(restoredWorkEffortIds.filter((id) => !notifyIds.includes(id)))) {

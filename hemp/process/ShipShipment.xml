@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Ship a shipment" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/FulfillOrder#aquab"/>
-    <link type="designs" ref="story/FulfillOrder#apcmp"/>
-    <link type="designs" ref="story/FulfillOrder#auwpm"/>
+    <link type="designs" ref="story/FulfillOrder#aquab" pin="24d4d92d"/>
+    <link type="designs" ref="story/FulfillOrder#apcmp" pin="d9faddcf"/>
+    <link type="designs" ref="story/FulfillOrder#auwpm" pin="e30cc002"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.ship#OutgoingShipment"/>
     <link type="implements" artifact="service:mantle.shipment.ShipmentServices.ship#Shipment"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.unship#Shipment"/>

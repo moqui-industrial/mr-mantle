@@ -86,6 +86,8 @@ function requirePermission(permission) {
 }
 // a party's name, another user's personal contact by its ID (EntityLib partyName)
 const partyName = partyId => lib.partyName(partyId)
+// a person's or an invitation's first and last name
+const fullName = named => [named?.firstName, named?.lastName].filter(Boolean).join(" ")
 function userName(userId) {
     const account = userId ? one(ACCOUNT, {userId}) : null
     return account ? account.userFullName || account.username : ""
@@ -411,7 +413,9 @@ function canSendMail() {
     const server = template?.emailServerId ? one("moqui.basic.email.EmailServer", {emailServerId: template.emailServerId}) : null
     return !!text(server?.smtpHost)
 }
-function acceptUrl(token, baseUrl) {
+// The site an invitation's link goes to: the one given, the mail template's or its server's, else the webapp's own: a link to
+// pass on by hand is a whole address too.
+function siteRoot(baseUrl) {
     let root = text(baseUrl)
     if (!root) {
         const template = one("moqui.basic.email.EmailTemplate", {emailTemplateId: TEMPLATE})
@@ -419,8 +423,10 @@ function acceptUrl(token, baseUrl) {
         else if (template?.emailServerId)
             root = text(one("moqui.basic.email.EmailServer", {emailServerId: template.emailServerId})?.webBaseUrl)
     }
-    return root.replace(/\/+$/, "") + "/i/" + token
+    if (!root && ec.web) root = text(ec.web.getWebappRootUrl(true, null))
+    return root.replace(/\/+$/, "")
 }
+const acceptUrl = (token, baseUrl) => siteRoot(baseUrl) + "/i/" + token
 // The invitation's mail through the outbound ledger (plans/archive/Data-Model-Review.md M7, 12 #41): one delivery a send (its event key the
 // invitation and its send number), queued in the issuing transaction and attempted once it commits; the ledger tries it again and
 // keeps its outcome. The link's token is made by the build at each attempt and only its hash kept, and no stored message keeps it.
@@ -438,7 +444,7 @@ function queueMail(row, baseUrl) {
         recordEntityName: INVITATION,
         recordId: row.userInvitationId,
         inTransaction: true,
-        bodyParameters: {invitationId: row.userInvitationId, sendCount: Number(row.sendCount), baseUrl: text(baseUrl) || null}
+        bodyParameters: {invitationId: row.userInvitationId, sendCount: Number(row.sendCount), baseUrl: siteRoot(baseUrl) || null}
     })
     ec.service
         .special()
@@ -789,15 +795,7 @@ function findInvitations(p) {
         .condition("organizationPartyId", "in", organizationIds.length ? organizationIds : ["_NA_"])
     const term = text(p.text)
     if (term) {
-        const factory = ec.entity.conditionFactory
-        found = found.condition(
-            factory.makeCondition(
-                ["emailAddress", "firstName", "lastName"].map(field =>
-                    factory.makeCondition(field, "contains", term).ignoreCase()
-                ),
-                "or"
-            )
-        )
+        found = found.condition(lib.nameCondition(["emailAddress", "firstName", "lastName"], term))
     }
     const state = text(p.state)
     const at = nowMs()
@@ -808,7 +806,7 @@ function findInvitations(p) {
     const limit = Math.max(1, Math.min(200, Number(p.pageSize || 50)))
     const offset = Math.max(0, Number(p.pageIndex || 0)) * limit
     const invitationList = all.slice(offset, offset + limit).map(({row, state}) => {
-        const person = row.partyId ? partyName(row.partyId) : [row.firstName, row.lastName].filter(Boolean).join(" ")
+        const person = row.partyId ? partyName(row.partyId) : fullName(row)
         return {
             invitationId: row.userInvitationId,
             emailAddress: row.emailAddress,
@@ -1065,7 +1063,7 @@ function getInvitationSummary(p) {
     return Object.assign(out, {
         inviterName: userName(row.inviterUserId),
         emailAddress: row.emailAddress,
-        personName: row.partyId ? own(row.partyId) : [row.firstName, row.lastName].filter(Boolean).join(" "),
+        personName: row.partyId ? own(row.partyId) : fullName(row),
         bundleList: bundleSummary(ids),
         expireDate: ms(row.expireDate),
         accountMode,
@@ -1148,7 +1146,8 @@ function acceptInvitation(p) {
             partyId,
             username,
             emailAddress: row.emailAddress,
-            userFullName: displayName || [row.firstName, row.lastName].filter(Boolean).join(" ") || null,
+            // left empty, it is the person's own name: of a person known before, the invitation has none
+            userFullName: displayName || fullName(row) || fullName(one("mantle.party.Person", {partyId})) || null,
             newPassword: String(p.newPassword),
             newPasswordVerify: String(p.newPasswordVerify)
         }).userId

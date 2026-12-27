@@ -51,11 +51,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="plannedDate" type="Timestamp"/>
             <parameter name="comments"/>
             <parameter name="countScheduleId"><description>The schedule a due count comes from.</description></parameter>
+            <parameter name="unlessOpen" type="Boolean" default="false"><description>For a scope of one location or one product:
+                a count of all of it that is open already is answered (existing true) and none is made.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="physicalInventoryId"/>
             <parameter name="lineCount" type="Integer"/>
             <parameter name="blindIndicator"/>
+            <parameter name="existing" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="counts" from="ec.resource.script('component://mr-mantle/service/mantle/product/InventoryCounts.js')"/>
@@ -63,6 +66,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="physicalInventoryId" from="answer.physicalInventoryId"/>
             <set field="lineCount" from="answer.lineCount"/>
             <set field="blindIndicator" from="answer.blindIndicator"/>
+            <set field="existing" from="answer.existing"/>
         </actions>
     </service>
     <service verb="request" noun="Count" allow-remote="false">
@@ -457,13 +461,16 @@ along with this software (see the LICENSE.md file). If not, see
             zero since its last count (a zero-confirmation schedule, not by scrap); and the planned ad hoc counts (Request a
             count, the short-pick recount) by their date. Each row: itemType (location, product or count), kind (periodic,
             annual, zero, request, shortPick), nextDate, overdue, lastCountDay, the schedule's mode, blind flag and assignee,
-            and an open count already there. assignedOnly keeps the user's own. Needs STOCK_COUNT, STOCK_COUNT_REVIEW or
+            and an open count of all of that location or product. assignedOnly keeps the user's own. Needs STOCK_COUNT, STOCK_COUNT_REVIEW or
             STOCK_ADJUST.</description>
         <in-parameters>
             <parameter name="facilityIds" type="List"/>
             <parameter name="facilityId"/>
             <parameter name="horizonDays" type="Integer" default="0"/>
             <parameter name="throughDate" type="Timestamp"/>
+            <parameter name="locationSeqId"><description>Only what is due there</description></parameter>
+            <parameter name="productId"><description>Only what is due of it</description></parameter>
+            <parameter name="physicalInventoryId"><description>Only this planned count</description></parameter>
             <parameter name="assignedOnly" type="Boolean" default="false"/>
             <parameter name="summaryOnly" type="Boolean" default="false"><description>Only dueCount, overdueCount and
                 truncated (Home's queue).</description></parameter>

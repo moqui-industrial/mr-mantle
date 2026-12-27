@@ -108,7 +108,7 @@ const siblingsOf = run =>
 function compOf(ctx, operation, run) {
     const id = operation.routingOperationWorkEffortId
     if (!id) return {routingOperation: null, comp: null}
-    // read once a pass, with its method facts (its work center and source)
+    // read once a pass, with its method facts (the template it was copied from)
     if (!ctx.routingOperations) ctx.routingOperations = new Map()
     if (!ctx.routingOperations.has(id))
         ctx.routingOperations.set(
@@ -132,17 +132,17 @@ function neighborsOf(ctx, operation, run) {
     )
     return {predecessors, successors}
 }
-// The centers the operation may run on: its routing operation's center, that center's alternates in effect (for the run's
-// product or every product), and the center it is on.
+// The centers the operation may run on: its center in the routing's release that its run was released with, that center's
+// alternates in effect (for the run's product or every product), and the center it is on. What the routing's draft says is of
+// the next release. A release that names no center for the operation leaves the choice to who schedules it (open).
 function qualifiedOf(ctx, operation, run) {
-    const {routingOperation, comp} = compOf(ctx, operation, run)
-    const home = comp?.workCenterFacilityId || routingOperation?.methodWorkCenterId || operation.workCenterFacilityId
-    const ids = new Set([home, operation.workCenterFacilityId].filter(Boolean))
+    const {comp} = compOf(ctx, operation, run)
+    const ids = new Set([comp?.workCenterFacilityId, operation.workCenterFacilityId].filter(Boolean))
     const output = rows(LINE, {workEffortId: run.workEffortId, lineRoleEnumId: "PrlrOutput"})[0]
     for (const centerId of Array.from(ids))
         for (const row of rows(ALTERNATE, {facilityId: centerId}).filter(row => lib.active(row)))
             if (!row.productId || row.productId === output?.productId) ids.add(row.alternateFacilityId)
-    return {home, ids}
+    return {ids, open: !!comp && !comp.workCenterFacilityId}
 }
 // The operation's standard hours, or null when they do not read.
 function hoursOf(ctx, operation, run) {
@@ -160,6 +160,12 @@ const conflict = (code, message) => ({code, message})
 function evaluate(ctx, userScope, operation, run, target) {
     const refusals = []
     const conflicts = []
+    if (!target.facilityId) {
+        refusals.push(
+            conflict("CENTER_REQUIRED", "Choose a work center: " + (operation.workEffortName || operation.workEffortId) + " has none")
+        )
+        return {refusals, conflicts, center: null}
+    }
     const center = time.centerOf(ctx, target.facilityId)
     if (
         !center ||
@@ -170,7 +176,7 @@ function evaluate(ctx, userScope, operation, run, target) {
         return {refusals, conflicts, center: null}
     }
     const qualified = qualifiedOf(ctx, operation, run)
-    if (!qualified.ids.has(center.facilityId))
+    if (!qualified.open && !qualified.ids.has(center.facilityId))
         refusals.push(
             conflict("CENTER_NOT_QUALIFIED", center.facilityName + " is not the operation's work center or one of its alternates")
         )
@@ -347,6 +353,8 @@ function targetOf(ctx, operation, run, p) {
             const current = time.intervalOf(operation, hours)
             thruMs = current ? fromMs + (current[1] - current[0]) : null
         }
+        // no center and no dates: no end yet, and the checks ask for the center (CENTER_REQUIRED)
+        if (thruMs == null && !facilityId) return {facilityId, fromMs, thruMs, hours, endComputed}
         if (thruMs == null)
             denied("END_REQUIRED", "Give the end: the hours of operation " + operation.workEffortId + " do not read")
         endComputed = true
@@ -377,11 +385,11 @@ function previewAnswer(ctx, userScope, operation, run, target) {
         fromStartText: current ? wall(current[0]) : "",
         fromEndText: current ? wall(current[1]) : "",
         facilityId: target.facilityId,
-        facilityName: checked.center?.facilityName || target.facilityId,
+        facilityName: checked.center?.facilityName || target.facilityId || "",
         startDate: new Date(target.fromMs),
-        endDate: new Date(target.thruMs),
+        endDate: target.thruMs == null ? null : new Date(target.thruMs),
         startText: wall(target.fromMs),
-        endText: wall(target.thruMs),
+        endText: target.thruMs == null ? "" : wall(target.thruMs),
         endComputed: target.endComputed,
         hours: hoursText(target.hours),
         refusals: checked.refusals,

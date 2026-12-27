@@ -16,8 +16,8 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <statement id="dsw6g">
         <text>Return is of a customer to the organization, or of the organization to a supplier.</text>
-        <link type="designs" ref="story/ReturnProducts#ad7h7"/>
-        <link type="designs" ref="story/ReturnToSupplier#afhmo"/>
+        <link type="designs" ref="story/ReturnProducts#ad7h7" pin="03360b04"/>
+        <link type="designs" ref="story/ReturnToSupplier#afhmo" pin="161d8a9e"/>
         <link type="implements" artifact="entity:mantle.order.return.ReturnHeader"/>
         <link type="implements" artifact="field:mantle.order.return.ReturnHeader.customerPartyId"/>
         <link type="implements" artifact="field:mantle.order.return.ReturnHeader.vendorPartyId"/>
@@ -25,39 +25,39 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="do3lj">
         <text>Return Item is a quantity of an order item, with the reason and what is given for it: a credit, a
             refund or a replacement.</text>
-        <link type="designs" ref="story/ReturnProducts#ad7h7"/>
-        <link type="designs" ref="story/ReturnProducts#a3dzh"/>
-        <link type="designs" ref="story/ReturnToSupplier#a3c16"/>
+        <link type="designs" ref="story/ReturnProducts#ad7h7" pin="03360b04"/>
+        <link type="designs" ref="story/ReturnProducts#a3dzh" pin="251c8911"/>
+        <link type="designs" ref="story/ReturnToSupplier#a3c16" pin="b5a324f8"/>
         <link type="implements" artifact="entity:mantle.order.return.ReturnItem"/>
         <link type="implements" artifact="field:mantle.order.return.ReturnItem.returnReasonEnumId"/>
         <link type="implements" artifact="field:mantle.order.return.ReturnItem.returnResponseEnumId"/>
     </statement>
     <statement id="dh0kx">
         <text>Return Item has both the quantity authorized and the quantity received.</text>
-        <link type="designs" ref="story/ReturnProducts#azpl2"/>
-        <link type="designs" ref="story/ReturnProducts#a4z9w"/>
+        <link type="designs" ref="story/ReturnProducts#azpl2" pin="9502f888"/>
+        <link type="designs" ref="story/ReturnProducts#a4z9w" pin="3b02c23f"/>
         <link type="implements" artifact="field:mantle.order.return.ReturnItem.returnQuantity"/>
         <link type="implements" artifact="field:mantle.order.return.ReturnItem.receivedQuantity"/>
     </statement>
     <statement id="dtzc0">
         <text>Return to a supplier has the supplier's return number.</text>
-        <link type="designs" ref="story/ReturnToSupplier#afhmo"/>
+        <link type="designs" ref="story/ReturnToSupplier#afhmo" pin="161d8a9e"/>
         <link type="implements" artifact="field:mantle.order.return.ReturnHeader.supplierRmaId"/>
     </statement>
     <statement id="dve18">
         <text>Return Policy of an organization says how many days a product can be returned, for which reasons and
             for what. It can be for one store, customer group or category.</text>
-        <link type="designs" ref="story/ReturnProducts#acibh"/>
-        <link type="designs" ref="story/ReturnProducts#a5v7w"/>
+        <link type="designs" ref="story/ReturnProducts#acibh" pin="a0d74e77"/>
+        <link type="designs" ref="story/ReturnProducts#a5v7w" pin="c980e051"/>
         <link type="implements" artifact="entity:mantle.order.return.ReturnPolicy"/>
         <link type="implements" artifact="entity:mantle.order.return.ReturnReasonPolicy"/>
         <link type="implements" artifact="field:mantle.order.return.ReturnPolicy.windowDays"/>
     </statement>
     <statement id="dvdn9">
         <text>Return has the history of its decisions, each with who, when and why.</text>
-        <link type="designs" ref="story/ReturnProducts#alpp0"/>
-        <link type="designs" ref="story/ReturnProducts#a5v7w"/>
-        <link type="designs" ref="story/ReturnProducts#a4z9w"/>
+        <link type="designs" ref="story/ReturnProducts#alpp0" pin="3579d7b0"/>
+        <link type="designs" ref="story/ReturnProducts#a5v7w" pin="c980e051"/>
+        <link type="designs" ref="story/ReturnProducts#a4z9w" pin="3b02c23f"/>
         <link type="implements" artifact="entity:mantle.order.return.ReturnEvent"/>
     </statement>
 </data-concept>

@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Commits and merge requests move tasks on" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/RunProjects#argx6"/>
-    <link type="designs" ref="story/RunProjects#a0ta6"/>
+    <link type="designs" ref="story/RunProjects#argx6" pin="08e3c96f"/>
+    <link type="designs" ref="story/RunProjects#a0ta6" pin="e51fbaa4"/>
     <link type="implements" artifact="service:mantle.work.GitServices.link#CommitReferences"/>
     <link type="implements" artifact="service:mantle.work.GitServices.apply#CommitKeywords"/>
     <link type="implements" artifact="service:mantle.work.GitServices.link#MergeRequestItems"/>

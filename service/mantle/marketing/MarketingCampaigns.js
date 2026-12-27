@@ -910,7 +910,9 @@ function findOwnedRoles(p) {
             organizationName(campaign.organizationPartyId),
         resourceKind: "assignment",
         transferable: true,
-        note: null
+        ofPerson: true,
+        note: null,
+        organizationPartyId: campaign.organizationPartyId ?? null
     }))
     return {resourceList}
 }

@@ -14,11 +14,11 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Look after groups and repositories for public code" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/HostCode#a5hku"/>
-    <link type="designs" ref="story/HostCode#aud6e"/>
-    <link type="designs" ref="story/HostCode#apc6p"/>
-    <link type="designs" ref="story/HostCode#awbld"/>
-    <link type="designs" ref="story/HostCode#abopg"/>
+    <link type="designs" ref="story/HostCode#a5hku" pin="126af9c2"/>
+    <link type="designs" ref="story/HostCode#aud6e" pin="57ba3f6c"/>
+    <link type="designs" ref="story/HostCode#apc6p" pin="65280dea"/>
+    <link type="designs" ref="story/HostCode#awbld" pin="a1db3656"/>
+    <link type="designs" ref="story/HostCode#abopg" pin="9bf3d2b6"/>
     <link type="implements" artifact="service:mantle.smithy.SmithyServices.store#Settings"/>
     <link type="implements" artifact="service:mantle.smithy.SmithyServices.request#Group"/>
     <link type="implements" artifact="service:mantle.smithy.SmithyServices.decide#GroupRequest"/>

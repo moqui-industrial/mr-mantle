@@ -14,12 +14,12 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Release a bill of materials or a routing" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/DefineProduction#a4lyq"/>
-    <link type="designs" ref="story/DefineProduction#a6216"/>
-    <link type="designs" ref="story/DefineProduction#a1tt7"/>
-    <link type="designs" ref="story/DefineProduction#an10m"/>
-    <link type="designs" ref="story/DefineProduction#az1b0"/>
-    <link type="designs" ref="story/DefineProduction#aq85z"/>
+    <link type="designs" ref="story/DefineProduction#a4lyq" pin="1d1c783e"/>
+    <link type="designs" ref="story/DefineProduction#a6216" pin="d54ec722"/>
+    <link type="designs" ref="story/DefineProduction#a1tt7" pin="04732165"/>
+    <link type="designs" ref="story/DefineProduction#an10m" pin="5a40f2a6"/>
+    <link type="designs" ref="story/DefineProduction#az1b0" pin="9732686f"/>
+    <link type="designs" ref="story/DefineProduction#aq85z" pin="199742bc"/>
     <link type="implements" artifact="service:mantle.product.BomServices.request#BomRelease"/>
     <link type="implements" artifact="service:mantle.product.BomServices.release#BomDraft"/>
     <link type="implements" artifact="service:mantle.work.RoutingServices.request#RoutingRelease"/>
@@ -28,9 +28,12 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="code" file="service/mantle/work/Routings.js"/>
     <trigger>The draft of a method is ready.</trigger>
     <step id="t4gbn"><text>Check for at least one component, units that convert, operations that are in the released
-        routing, shares of by-products that do not exceed the whole, and no product that contains itself on any date
-        known.</text></step>
-    <step id="tx3t6"><text>Tell those who may approve it; a draft that fails its checks is not sent.</text></step>
+        routing, shares of by-products that do not exceed the whole, no product that contains itself on any date
+        known, and no operation that waits for itself, which is refused already where it is entered. Each operation of a
+        routing has a work center or is marked as needing none, as work a supplier does; a draft may be kept without
+        either.</text></step>
+    <step id="tx3t6"><text>Tell those who may approve it; a draft that fails its checks is not sent, and each fault names
+        its operation.</text></step>
     <step id="tgdwv"><text>Refuse a release by who asked for it or wrote it, unless the organization allows
         that.</text></step>
     <step id="tioru"><text>Release from now or later, after every release before it.</text></step>

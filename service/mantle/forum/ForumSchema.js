@@ -1892,6 +1892,8 @@
             'registrationIds',
             'reason',
             'confirm',
+            // the page told of a full refund, as the event was called off: refused when it takes place again
+            'fullRefund',
             'operationId',
         ],
     },

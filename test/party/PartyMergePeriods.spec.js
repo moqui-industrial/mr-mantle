@@ -466,16 +466,252 @@ feature("the party who triages a project's requests or approves its work is the 
     }
 })
 
+feature("a merged person's calendars are the survivor's: their links end with the account that came with them", {
+    when() {
+        const CALENDAR = "mantle.work.calendar.Calendar",
+            SHARE = "mantle.work.calendar.CalendarShare",
+            ACCOUNT = "moqui.security.UserAccount"
+        const links = ec.resource.script("component://mr-mantle/service/mantle/work/CalendarLinks.js")
+        // a default calendar of the party's own with a link, and an account
+        const calendar = (partyId, account = {}) => {
+            call("create#" + CALENDAR, {
+                calendarId: partyId,
+                calendarName: "Calendar",
+                calendarKindEnumId: "CalkPersonal",
+                ownerPartyId: partyId,
+                isDefault: "Y"
+            })
+            call("create#" + ACCOUNT, {userId: partyId, username: partyId, partyId, ...account})
+            call("create#" + SHARE, {
+                calendarId: partyId,
+                permissionEnumId: "CalpView",
+                publishToken: "token-" + partyId,
+                fromDate: 0
+            })
+        }
+        const link = partyId => {
+            const {share, ended} = links.read("token-" + partyId)
+            return [ended ? "ended" : "open", share.thruDate != null].join()
+        }
+        // the merged one's account is open in the first pair, and past its end date in the second
+        const open = pair("CAL"),
+            over = pair("CALOVER")
+        for (const {fromPartyId, toPartyId} of [open, over]) {
+            calendar(fromPartyId, fromPartyId === over.fromPartyId ? {terminateDate: now - 86400000} : {})
+            calendar(toPartyId)
+        }
+        // the merged one's of the first pair is shared, and is no default one any more
+        call("create#" + SHARE, {calendarId: open.fromPartyId, userGroupId: "ADMIN", permissionEnumId: "CalpFreeBusy", fromDate: 0})
+        const refusal = merge(open)
+        const told = () => Array.from(ec.message.getMessages()).filter(text => text.includes("no longer a default")).length
+        const first = told()
+        const second = merge(over)
+        const calendars = [open, over].map(({toPartyId}) =>
+            Array.from(ec.entity.find(CALENDAR).condition({ownerPartyId: toPartyId}).orderBy("calendarId").useCache(false).list())
+                .map(row => row.calendarId.slice(-1) + row.isDefault)
+                .join()
+        )
+        const merged = [open.fromPartyId, open.toPartyId, over.fromPartyId, over.toPartyId].map(link)
+        for (const userId of [open.fromPartyId, open.toPartyId]) call("update#" + ACCOUNT, {userId, disabled: "Y"})
+        return {refusal: refusal + second, told: [first, told()], calendars, merged, closed: [link(open.fromPartyId), link(open.toPartyId)]}
+    },
+    then({refusal, told, calendars, merged, closed}) {
+        refusal == "" && told == [1, 1]
+        calendars == ["AN,BY", "AN,BY"]
+        merged == ["open,false", "open,false", "ended,true", "open,false"]
+        closed == ["ended,true", "ended,true"]
+    }
+})
+
+feature("a merged person's events, the calendars shared with them and their changes of employment are the survivor's", {
+    when() {
+        const CALENDAR = "mantle.work.calendar.Calendar",
+            SHARE = "mantle.work.calendar.CalendarShare",
+            WORK = "mantle.work.effort.WorkEffort",
+            CHANGE = "mantle.humanres.employment.EmploymentChange"
+        const {fromPartyId, toPartyId} = pair("WORK")
+        const calendar = (calendarId, ownerPartyId, ...shares) => {
+            call("create#" + CALENDAR, {calendarId, calendarName: calendarId, calendarKindEnumId: "CalkShared", ownerPartyId})
+            for (const [partyId, permissionEnumId, dates] of shares)
+                call("create#" + SHARE, {calendarId, partyId, permissionEnumId, fromDate: 0, ...dates})
+        }
+        calendar("PMRG_C1", org, [fromPartyId, "CalpManage"])
+        calendar("PMRG_C2", org, [fromPartyId, "CalpEdit"], [toPartyId, "CalpView"])
+        calendar("PMRG_C3", org, [fromPartyId, "CalpView"], [toPartyId, "CalpManage"])
+        calendar("PMRG_C4", toPartyId, [fromPartyId, "CalpEdit"])
+        // the higher one ends tomorrow, and one begins then
+        const tomorrow = now + 86400000
+        calendar("PMRG_C5", org, [org, "CalpManage"], [fromPartyId, "CalpManage", {thruDate: tomorrow}], [toPartyId, "CalpView"])
+        calendar("PMRG_C6", org, [fromPartyId, "CalpView", {fromDate: tomorrow}])
+        call("create#mantle.work.effort.WorkEffortCategory", {workEffortCategoryId: "PMRG_LABEL", ownerPartyId: fromPartyId})
+        const work = (workEffortId, ownerPartyId, workEffortTypeEnumId) =>
+            call("create#" + WORK, {
+                workEffortId,
+                workEffortName: workEffortId,
+                ownerPartyId,
+                workEffortTypeEnumId,
+                statusId: "WeApproved",
+                estimatedStartDate: now,
+                estimatedCompletionDate: now + 3600000
+            })
+        // an event in no calendar and a task of their own; of the working hours of both the survivor's count
+        work("PMRG_EVENT", fromPartyId, "WetEvent")
+        work("PMRG_TASK", fromPartyId, "WetTask")
+        work("PMRG_HOURS_A", fromPartyId, "WetAvailable")
+        work("PMRG_HOURS_B", toPartyId, "WetAvailable")
+        call("create#" + CHANGE, {employmentChangeId: "PMRG_CHANGE", partyId: fromPartyId, organizationPartyId: org})
+        call("create#moqui.security.UserAccount", {
+            userId: fromPartyId,
+            username: fromPartyId,
+            partyId: fromPartyId,
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+            passwordHashType: "SHA"
+        })
+        const refusal = merge({fromPartyId, toPartyId})
+        // the account that came with the merged one organizes the event as before
+        login(fromPartyId)
+        ec.artifactExecution.disableAuthz()
+        const {canEdit, isOrganizer} = call("mantle.work.EventServices.check#EventAccess", {workEffortId: "PMRG_EVENT"})
+        // both shares of the one stay, and are one again once somebody changes it
+        const ofC5 = () =>
+            Array.from(ec.entity.find(SHARE).condition({calendarId: "PMRG_C5", partyId: toPartyId}).conditionDate("fromDate", "thruDate", null).list())
+                .map(row => row.permissionEnumId)
+                .sort()
+                .join()
+        const two = ofC5()
+        call("mantle.work.CalendarServices.share#Calendar", {
+            calendarId: "PMRG_C5",
+            partyId: toPartyId,
+            permissionEnumId: "CalpFreeBusy"
+        })
+        const one = ofC5()
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        ec.user.setEffectiveTime(now)
+        const shares = Array.from(ec.entity.find(SHARE).condition({partyId: toPartyId, thruDate: null}).orderBy("calendarId").list())
+        return {
+            refusal,
+            shares: shares.map(row => row.calendarId.slice(-2) + row.permissionEnumId).join(),
+            left: ec.entity.find(SHARE).condition({partyId: fromPartyId, thruDate: null}).useCache(false).count(),
+            two,
+            one,
+            label: ec.entity
+                .find("mantle.work.effort.WorkEffortCategory")
+                .condition({workEffortCategoryId: "PMRG_LABEL"})
+                .useCache(false)
+                .one().ownerPartyId,
+            access: [canEdit, isOrganizer].join(),
+            work: Array.from(ec.entity.find(WORK).condition({ownerPartyId: toPartyId}).orderBy("workEffortId").useCache(false).list())
+                .map(row => row.workEffortId.slice(5) + ":" + row.statusId)
+                .join(),
+            change: ec.entity.find(CHANGE).condition({employmentChangeId: "PMRG_CHANGE"}).useCache(false).one().partyId,
+            toPartyId
+        }
+    },
+    then({refusal, shares, left, two, one, label, access, work, change, toPartyId}) {
+        refusal == ""
+        shares == "C1CalpManage,C2CalpEdit,C3CalpManage,C5CalpFreeBusy,C6CalpView"
+        left == 0
+        two == "CalpManage,CalpView" && one == "CalpFreeBusy"
+        label == toPartyId
+        access == "true,true"
+        work == "EVENT:WeApproved,HOURS_A:WeCancelled,HOURS_B:WeApproved,TASK:WeApproved"
+        change == toPartyId
+    }
+})
+
+feature("a merged organization's share of its own calendar stays with its people, and the survivor's working hours stay its own", {
+    when() {
+        const CALENDAR = "mantle.work.calendar.Calendar",
+            SHARE = "mantle.work.calendar.CalendarShare",
+            WORK = "mantle.work.effort.WorkEffort"
+        const [fromPartyId, toPartyId] = ["A", "B"].map(side => {
+            const partyId = "PMRG_TEAM_" + side
+            call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+            call("create#mantle.party.Organization", {partyId, organizationName: partyId})
+            for (const [name, calendarKindEnumId] of [
+                ["hours", "CalkResource"],
+                ["team", "CalkShared"]
+            ])
+                call("create#" + CALENDAR, {
+                    calendarId: partyId + name,
+                    calendarName: name,
+                    calendarKindEnumId,
+                    ownerPartyId: partyId
+                })
+            call("create#" + SHARE, {calendarId: partyId + "team", partyId, permissionEnumId: "CalpView", fromDate: 0})
+            const workEffortId = partyId + "hours"
+            call("create#" + WORK, {workEffortId, ownerPartyId: partyId, workEffortTypeEnumId: "WetAvailable", statusId: "WeApproved"})
+            call("create#mantle.work.calendar.CalendarWorkEffort", {calendarId: workEffortId, workEffortId, fromDate: 0})
+            return partyId
+        })
+        const refusal = merge({fromPartyId, toPartyId})
+        const shares = Array.from(ec.entity.find(SHARE).condition({partyId: toPartyId, thruDate: null}).orderBy("calendarId").list())
+        const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+        const calendars = Array.from(ec.entity.find(CALENDAR).condition({ownerPartyId: toPartyId}).orderBy("calendarId").list())
+        const work = Array.from(ec.entity.find(WORK).condition({ownerPartyId: toPartyId}).useCache(false).list())
+        // the merged one's hours were made first
+        return {
+            refusal,
+            shares: shares.map(row => row.calendarId.slice(10)).join(),
+            hours: zones.scheduleCalendarId(toPartyId),
+            calendars: calendars.map(row => row.calendarId.slice(10) + ":" + row.calendarKindEnumId).join(),
+            work: work.map(row => row.workEffortId.slice(10)).join()
+        }
+    },
+    then({refusal, shares, hours, calendars, work}) {
+        refusal == ""
+        shares == "Ateam,Bteam"
+        hours == "PMRG_TEAM_Bhours"
+        // each is open to the survivor, and free/busy reads the hours of the work it owns
+        calendars == "Ahours:CalkShared,Ateam:CalkShared,Bhours:CalkResource,Bteam:CalkShared"
+        work == "Bhours"
+    }
+})
+
 feature("an assignment rule's named parties and fallback are the survivor after a merge, each at its place, a rule naming both kept once", {
     when() {
         const {fromPartyId, toPartyId} = pair("RULE")
         const other = "PMRG_RULE_OTHER"
         call("create#mantle.party.Party", {partyId: other, partyTypeEnumId: "PtyPerson"})
         const RULE = "mantle.request.support.ServiceAssignmentRule",
-            NAMED = "mantle.request.support.ServiceAssignmentRuleParty"
+            NAMED = "mantle.request.support.ServiceAssignmentRuleParty",
+            QUEUE = "mantle.request.support.ServiceQueue",
+            CATEGORY = "mantle.request.RequestCategory",
+            FEEDBACK = "mantle.request.support.FeedbackDeliveryPolicy",
+            DEFAULTS = "mantle.work.maintenance.MaintenanceTeamDefaults"
         for (const assignmentRuleId of ["PMRG_RULE_1", "PMRG_RULE_2"])
             call("create#" + RULE, {assignmentRuleId, organizationPartyId: org, ruleName: assignmentRuleId, fromDate: now})
-        call("update#" + RULE, {assignmentRuleId: "PMRG_RULE_1", fallbackPartyId: fromPartyId})
+        call("update#" + RULE, {assignmentRuleId: "PMRG_RULE_1", fallbackPartyId: fromPartyId, eligibleTeamPartyId: fromPartyId})
+        // and the other settings that name a person or a team
+        const queue = {requestCategoryId: "PMRG_QUEUE"}
+        call("create#" + CATEGORY, {
+            ...queue,
+            description: "Merge queue",
+            ownerPartyId: org,
+            responsiblePartyId: fromPartyId
+        })
+        call("create#" + QUEUE, {
+            ...queue,
+            serviceQueueId: "PMRG_QUEUE",
+            fallbackAssigneePartyId: fromPartyId,
+            responsibleTeamPartyId: fromPartyId,
+            fromDate: now
+        })
+        const feedback = {feedbackDeliveryPolicyId: "PMRG_FEEDBACK"}
+        call("create#" + FEEDBACK, {...feedback, organizationPartyId: org, followUpTeamPartyId: fromPartyId, fromDate: now})
+        for (const [maintenanceTeamDefaultsId, fromDate, thruDate] of [
+            ["PMRG_DEFAULTS_1", now - 7200000, now - 3600000],
+            ["PMRG_DEFAULTS_2", now - 3600000, null]
+        ])
+            call("create#" + DEFAULTS, {
+                maintenanceTeamDefaultsId,
+                teamPartyId: other,
+                organizationPartyId: org,
+                defaultAssigneePartyId: fromPartyId,
+                fromDate,
+                thruDate
+            })
         for (const [assignmentRuleId, partyId, sequenceNum] of [
             ["PMRG_RULE_1", other, 1],
             ["PMRG_RULE_1", fromPartyId, 2],
@@ -488,22 +724,34 @@ feature("an assignment rule's named parties and fallback are the survivor after 
             Array.from(ec.entity.find(NAMED).condition({assignmentRuleId}).orderBy("sequenceNum").useCache(false).list())
                 .map(row => row.partyId + ":" + row.sequenceNum)
                 .join()
+        const stored = (entity, key) => ec.entity.find(entity).condition(key).useCache(false).one()
         return {
             refusal,
             fromPartyId,
             toPartyId,
             other,
+            settings: [
+                stored(RULE, {assignmentRuleId: "PMRG_RULE_1"}).eligibleTeamPartyId,
+                stored(QUEUE, queue).responsibleTeamPartyId,
+                stored(CATEGORY, queue).responsiblePartyId,
+                stored(FEEDBACK, feedback).followUpTeamPartyId,
+                stored(DEFAULTS, {maintenanceTeamDefaultsId: "PMRG_DEFAULTS_1"}).defaultAssigneePartyId,
+                stored(DEFAULTS, {maintenanceTeamDefaultsId: "PMRG_DEFAULTS_2"}).defaultAssigneePartyId
+            ],
             first: named("PMRG_RULE_1"),
             second: named("PMRG_RULE_2"),
             fallback: ec.entity.find(RULE).condition({assignmentRuleId: "PMRG_RULE_1"}).useCache(false).one().fallbackPartyId,
+            queueFallback: ec.entity.find(QUEUE).condition(queue).useCache(false).one().fallbackAssigneePartyId,
             left: ec.entity.find(NAMED).condition({partyId: fromPartyId}).useCache(false).count()
         }
     },
-    then({refusal, toPartyId, other, first, second, fallback, left}) {
+    then({refusal, toPartyId, other, first, second, fallback, queueFallback, settings, left}) {
         refusal == ""
         first == [other + ":1", toPartyId + ":2"].join()
         second == toPartyId + ":1"
         fallback == toPartyId
+        queueFallback == toPartyId
+        settings.length == 6 && settings.every(partyId => partyId === toPartyId)
         left == 0
     }
 })

@@ -5,7 +5,7 @@
 // - A slip is one employment of one approved run (Payslip.payrollRunEmploymentId), never keyed by employment and pay date, so a
 //   regular, an off-cycle and a correction slip of the same day are three slips. A correction names the slip it corrects (the
 //   original); its lines are the change, and the original stays as it was, retrievable beside it with the net effect.
-// - Preview mode (every pay group of this build, §5 Q3): an approved run's results become preview slips, payroll's alone, never
+// - Preview mode (every pay group calculated here, §5 Q3; one an external processor calculates may be live): an approved run's results become preview slips, payroll's alone, never
 //   issued and never an obligation. When the run's approval is taken back (it is selected or calculated again) its preview slips
 //   are withdrawn; approved again, they are made again in place. A final slip is P27's finalization's; issue#Payslip renders its
 //   statement once, stores it and tells the person (PayslipIssued, direct only, with no amount); a stored statement is never
@@ -123,8 +123,8 @@ function howRead(scope, slip) {
 const unavailable = id => denied("RECORD_UNAVAILABLE", "Payslip " + (id || "") + " is not available")
 
 // ===== slips made from an approved run (PayrollRuns.js) =====
-// An approved run's calculated employments as preview slips (preview mode: the group is not live, which every group of this build
-// is not; a live group's slips are P27's finalization's): each made, or made again in place with its lines replaced, from the
+// An approved run's calculated employments as preview slips (preview mode: the group is not live, which no group calculated
+// here is; a live group's slips are P27's finalization's): each made, or made again in place with its lines replaced, from the
 // employment's results; a final or issued slip is never touched. A slip of an employment no longer calculated (excluded since) is
 // withdrawn. Answers the number of slips made.
 function makeSlips(run) {
@@ -812,11 +812,24 @@ function legacyView(scope, legacyKey, who) {
             group: row.isEmployerPaid === "Y" ? "employer" : "earning",
             groupText: row.isEmployerPaid === "Y" ? "Employer costs" : "Recorded lines",
             kindText: row.isEmployerPaid === "Y" ? "Employer paid" : "",
-            amountText: moneyText(row.amount, currencyUomId),
+            // the line's quantity times its amount, as the net pay counts it
+            amountText: moneyText(
+                row.amount == null
+                    ? null
+                    : ec.l10n.roundCurrency(toDecimal(row.quantity ?? 1).multiply(row.amount), currencyUomId),
+                currencyUomId
+            ),
             previousText: "",
             nowText: "",
             ruleText: "",
-            explanation: row.quantity != null ? "Quantity " + String(row.quantity) : ""
+            explanation:
+                row.quantity == null
+                    ? ""
+                    : "Quantity " +
+                      String(row.quantity) +
+                      (row.amount == null || toDecimal(row.quantity).compare(1) === 0
+                          ? ""
+                          : " at " + moneyText(row.amount, currencyUomId))
         })),
         totalsText: {
             gross: moneyText(history.payAmount, currencyUomId),

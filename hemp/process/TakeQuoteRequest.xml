@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Turn a request for a quote into a quote" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/QuotePrices#afrm2"/>
-    <link type="designs" ref="story/QuotePrices#aezvr"/>
-    <link type="designs" ref="story/QuotePrices#aw1hv"/>
+    <link type="designs" ref="story/QuotePrices#afrm2" pin="3f797049"/>
+    <link type="designs" ref="story/QuotePrices#aezvr" pin="6b65b065"/>
+    <link type="designs" ref="story/QuotePrices#aw1hv" pin="69155325"/>
     <link type="implements" artifact="service:mantle.order.SalesQuoteServices.create#QuoteRequest"/>
     <link type="implements" artifact="service:mantle.order.SalesQuoteServices.create#QuoteRequestFromEmail"/>
     <link type="implements" artifact="service:mantle.order.SalesQuoteServices.create#QuoteFromRequest"/>

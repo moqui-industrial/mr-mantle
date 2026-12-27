@@ -143,6 +143,15 @@ function releaseRevisionHold(hold, comment) {
         return {statusId: one(ORDER, {orderId: hold.orderId}).statusId, stillHeld}
     })
 }
+// The status the approval of a revision leaves the order in, once its hold is released (releaseRevisionHold): on hold while another
+// hold is open, else the one it had before. Only a return to Placed is approved by approve#Order then, which needs its permission
+// too (PurchaseOrders.js decide), so an app asks this before it offers the last approval.
+function statusAfterApproval(hold) {
+    const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+    const facts = orderFacts.factsOf(hold.orderId)
+    if (orderFacts.openHolds(facts).some(row => row.orderHoldReasonId !== hold.orderHoldReasonId)) return "OrderHold"
+    return orderFacts.standingStatus(facts, null, hold)
+}
 // What release#OrderHold returns the order to (OrderHolds.js statusFor) once the hold given is released (F-P9-2; X4): with the approval
 // gate on, an applied revision not approved at its revision goes back to Placed for its approval, not to Approved or Sent past the
 // gate, whichever hold is released last: the revision's own, by an ORDER_CHANGE_HOLD_RELEASE holder, or another that was open when
@@ -643,7 +652,8 @@ function apply(p) {
                 (bySeq[row.orderItemSeqId] = bySeq[row.orderItemSeqId] || {})[row.field] = row.newValue
             for (const [orderItemSeqId, values] of Object.entries(bySeq)) {
                 const changes = Object.assign({orderId: po.orderId, orderItemSeqId}, values)
-                if (Object.hasOwn(values, "unitAmount")) changes.isModifiedPrice = "Y"
+                // the reason given for the price before is not the new one's; the revision has its own
+                if (Object.hasOwn(values, "unitAmount")) Object.assign(changes, {isModifiedPrice: "Y", priceOverrideReason: null})
                 if (Object.hasOwn(values, "productId")) changes.productPriceId = null
                 call("update#" + ITEM, changes)
             }
@@ -1094,6 +1104,7 @@ const operations = {start, cancel, preview, apply, acknowledge, remind: p => (p.
     revisionState,
     awaitingApproval,
     releaseRevisionHold,
+    statusAfterApproval,
     releaseReturn,
     revisionList,
     revisionChanges,

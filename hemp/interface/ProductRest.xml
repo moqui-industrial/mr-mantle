@@ -15,11 +15,11 @@ along with this software (see the LICENSE.md file). If not, see
 <system-interface title="Products" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>Products with their numbers, categories, features, variants and prices.</description>
-    <link type="designs" ref="story/ManageProducts#allpi"/>
-    <link type="designs" ref="story/ManageProducts#a2tty"/>
-    <link type="designs" ref="story/ManageProducts#aswcq"/>
-    <link type="designs" ref="story/ManageProducts#a01yd"/>
-    <link type="designs" ref="story/PriceProducts#amh4g"/>
+    <link type="designs" ref="story/ManageProducts#allpi" pin="861febef"/>
+    <link type="designs" ref="story/ManageProducts#a2tty" pin="3ddcac7f"/>
+    <link type="designs" ref="story/ManageProducts#aswcq" pin="5ec2809a"/>
+    <link type="designs" ref="story/ManageProducts#a01yd" pin="a04789e9"/>
+    <link type="designs" ref="story/PriceProducts#amh4g" pin="7909df77"/>
     <link type="implements" artifact="rest:/mantle/products"/>
     <link type="implements" artifact="service:mantle.product.ProductServices.store#ProductIdentifier"/>
     <link type="implements" artifact="service:mantle.product.ProductServices.create#VariantProducts"/>

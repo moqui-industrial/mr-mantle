@@ -138,14 +138,16 @@ along with this software (see the LICENSE.md file). If not, see
             ProductionSchedule Move, Operations' Reschedule). action:
             - preview (default; PRODUCTION_SCHEDULE or PRODUCTION_SUPERVISE): writes nothing; answers where it is and where it
               would go (facilityId, the operation's by default; startDate, its own by default; endDate, else its standard hours
-              over the center's work hours from the start), its hours, the refusals and conflicts, its revisions and whether
-              the user may apply it, must override or may ask for an override;
+              over the center's work hours from the start; none without a center and dates), its hours, the refusals and
+              conflicts, its revisions and whether the user may apply it, must override or may ask for an override;
             - apply (PRODUCTION_SCHEDULE): with the operation and its run locked, rechecks it all and writes the operation's
               center and dates, a ProductionScheduleChange and the run's people's notice. Refused, never overridden: the
-              operation or center not available (RECORD_UNAVAILABLE, CENTER_UNAVAILABLE), a center that is not its routing's
-              or an alternate of it (CENTER_NOT_QUALIFIED), started or done work or a run not open (OPERATION_LOCKED), dates out
-              of order (DATES_INVALID), revisions not given or changed (REVISION_REQUIRED, REVISION_CHANGED: expectedRevision is
-              the operation's schedule revision, expectedRunRevision the run's, which a quantity or method change moves).
+              operation or center not available (RECORD_UNAVAILABLE, CENTER_UNAVAILABLE), no center given for an operation that
+              has none (CENTER_REQUIRED), a center that is not the one of its routing's release or an alternate of it
+              (CENTER_NOT_QUALIFIED; where the release names none, any center of the run's organization is taken), started or
+              done work or a run not open (OPERATION_LOCKED), dates out of order (DATES_INVALID), revisions not given or changed
+              (REVISION_REQUIRED, REVISION_CHANGED: expectedRevision is the operation's schedule revision, expectedRunRevision
+              the run's, which a quantity or method change moves).
               Conflicts (calendar, offline, capacity, predecessor, successor, equipment, skills) refuse it (SCHEDULE_CONFLICT)
               unless override is true, which needs PRODUCTION_SUPERVISE (OVERRIDE_NOT_PERMITTED) and a reason
               (REASON_REQUIRED); an override changes no capacity and is kept on the change (overrideApplied); a supervisor's

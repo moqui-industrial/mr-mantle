@@ -168,7 +168,7 @@ function storeLocation(p) {
     const fields = ["locationTypeEnumId", "description", "areaId", "aisleId", "sectionId", "levelId", "positionId"]
     const values = {facilityId: facility.facilityId, locationSeqId}
     for (const name of fields.concat(["capacity", "capacityUomId", "sequenceNum", "storageTypeEnumId"]))
-        if (p[name] !== undefined) values[name] = blank(p[name]) ? null : p[name]
+        if (lib.given(p, name)) values[name] = blank(p[name]) ? null : p[name]
     if (existing) call("update#" + locationEntity, values)
     else call("mantle.facility.FacilityServices.create#FacilityLocation", values)
     return {facilityId: facility.facilityId, locationSeqId, created: !existing}

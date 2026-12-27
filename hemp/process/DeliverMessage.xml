@@ -16,10 +16,10 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>The delivery ledger, for notices, campaign mail, forum mail, reminders and text messages
         alike.</description>
-    <link type="designs" ref="story/KeepLists#axjbu"/>
-    <link type="designs" ref="story/KeepLists#alt98"/>
-    <link type="designs" ref="story/RunCampaigns#aet5b"/>
-    <link type="designs" ref="story/HoldEvents#anz9y"/>
+    <link type="designs" ref="story/KeepLists#axjbu" pin="be6f576f"/>
+    <link type="designs" ref="story/KeepLists#alt98" pin="f1921955"/>
+    <link type="designs" ref="story/RunCampaigns#aet5b" pin="fdb51950"/>
+    <link type="designs" ref="story/HoldEvents#anz9y" pin="d728c036"/>
     <link type="implements" artifact="service:mantle.party.MessageServices.queue#Delivery"/>
     <link type="implements" artifact="service:mantle.party.MessageServices.attempt#Delivery"/>
     <link type="implements" artifact="service:mantle.party.MessageServices.run#Deliveries"/>

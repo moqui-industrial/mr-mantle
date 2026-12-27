@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Transfer stock between facilities" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/KeepStock#ahti5"/>
-    <link type="designs" ref="story/KeepStock#aa5kn"/>
-    <link type="designs" ref="story/KeepStock#amtpf"/>
+    <link type="designs" ref="story/KeepStock#ahti5" pin="7ccbe0aa"/>
+    <link type="designs" ref="story/KeepStock#aa5kn" pin="b1efc4ac"/>
+    <link type="designs" ref="story/KeepStock#amtpf" pin="9037a4c5"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.create#Transfer"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.issue#TransferStock"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.ship#Transfer"/>

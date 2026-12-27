@@ -4,6 +4,109 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A page tells a refusal in words (December 2026)
+
+A refused form of BOSS or Marble, in the browser and in the terminal, showed the refusal's code before its words ("Error: STATUS_FLOW_MISSING:
+A request does not move from ..."). It shows the words alone. REST, agents and their tools, the log and a script that catches the error have
+the code as before.
+
+A program of yours that posts to a page's transition and reads its JSON answer finds the codes in a new field, `reasonCodes` (a list), no longer in
+`errors`, `validationErrors` and `messageInfos`. A screen of yours that looks for a code in `ec.web.savedErrors` tests it in the transition instead (mr-moqui
+`docs/logic/Services.md`, A refusal's code in an answer).
+
+## A work order runs where its routing's release says (December 2026)
+
+An operation of a released work order may be scheduled at the work center of its routing's release, at an alternate of it, or
+where it already is. Where the release named none, the work center in the routing's draft was taken, though nobody had
+released it. Now the draft says nothing of an order. An operation without a work center is not on the schedule until a scheduler chooses
+one, any of the organization's: **Reschedule** on the work order's Operations, or `schedule#ProductionOperation` with a `facilityId`
+(`CENTER_REQUIRED` without one). One that was put on the draft's work center before the upgrade stays there.
+
+- **The orders:** in Tools, Data, find `mantle.work.production.WorkEffortAndProduction` with `workCenterFacilityId` empty,
+  `routingOperationWorkEffortId` not empty and `statusId` `WeApproved`. The Operations of each order say it too.
+- **The routings:** a routing is released only when each of its operations has a work center or the new mark **Needs no work
+  center** (`workCenterNotNeeded`), which is right for work a supplier does, or waiting. One with neither is refused at its next
+  release, and the refusal names the operations. To find them before, find `mantle.work.method.WorkEffortAndMethod` with
+  `purposeEnumId` `WepRoutingTask` and `workCenterFacilityId` empty, once with `workCenterNotNeeded` empty and once with `N` (an
+  operation saved or imported since the upgrade). `parentWorkEffortId` is the routing. A row without it is an operation template, whose copies have neither. Give each the one or the other in its form in BOSS, or with
+  `store#RoutingOperation` and `store#OperationTemplate` (`methodWorkCenterId` or `methodWorkCenterNotNeeded`), and release the routing. New
+  orders take it from there, a released one with an amendment.
+- **What is released stays:** no release and no order changes with the upgrade. A release from before says of an operation without a
+  work center neither that it needs one nor that it needs none, and its orders still name the operation.
+- **A release that waits for approval** is refused when it is approved, where an operation has neither. The request goes on
+  waiting. The approver tells the engineer, who gives the operation a work center or the mark in its form (**Edit standards**; the lanes
+  do not move while a release waits). That ends the request, and the engineer asks for the release again.
+- **An amendment** to a release that has the mark, from one that had not, takes away the work center that the order's operation had, and
+  its preview says so. Any other leaves the work center that a scheduler chose. Work that is started or done keeps its own.
+- **An import** (`import#RoutingCsv`) takes the mark in a new column, `workCenterNotNeeded` (`Y` or `N`).
+
+## The tenant subscription services are gone (December 2026)
+
+`mantle.product.TenantSubscriptionServices` called tenant services that MR Moqui does not have. A `SubscriptionResource` of yours that
+names one of them (`initServiceName`, `revokeAccessServiceName`, `restoreAccessServiceName`, `destroyServiceName`) needs a
+service of your own, or none.
+
+## Refunds of cancelled registrations (December 2026)
+
+Once an event, or a date of a series, is called off before it began, a buyer may cancel online at any time and gets all of it back,
+whatever the terms say. `cancel#Registration` and `change#Registrations` do the same when no `refundPercent` is named; an integration
+that relies on the terms there has to name the percentage. A full refund is now what was paid less what was refunded of the payment
+before: until now it was refused as more than is left, and waited for Accounting.
+
+A refund that its provider declined for certain, or that was never sent, can be sent again (`send#RefundsAgain`), for a holder of
+`MARKETING_EVENT_MANAGE`. `EventRegistration.refundTry` and `PaymentGatewayResponse.notSent` are new, and empty for what was before.
+So a refund that failed before the upgrade can be sent again only if the provider's answer says that it was declined; the others stay
+with Accounting, until Accounting refunds them by hand. Load the seed data for the new action `EraRefundAgain` and the new words of
+`ErfFailed` ("Refund not confirmed").
+
+A date of a series is called off for certain also when it was cancelled in the calendar with "this and following". The calendar keeps that
+now (`WorkEffortRecurrence.cancelledRule` and `ruleBeforeCancel`, both new), until the rule of the series is changed again. A series that
+was ended before the upgrade has none, so its later dates stay as they were: the terms count, and `cancel#EventRegistrations` takes such
+a date only when it is named. Where they were cancelled, name each date there, or enter 100 as the refund.
+
+An answer kept from a send that was not recorded (`PaymentGatewaySend`) is now the answer to a refund of a part of a payment only when it
+has the same operation key. An integration that asks `refund#SinglePayment` again for such a refund has to use its first key. Without one
+it goes by the amount, as before. Authorize.Net's HTTP 408 is now an answer that is not known, and is looked up.
+
+A place that is cancelled while the capture of its payment was declined now asks for its refund: the approval is released with the last
+place, or the place is refunded once the payment is captured. If the approval has expired, the place waits until Accounting has authorized
+and captured the payment again or released it, or the last place is cancelled. One cancelled so before the upgrade stays as it is, with no
+refund or "Nothing to refund": where its payment was captured since, refund it by hand.
+
+## The registrations of a cancelled event (December 2026)
+
+`cancel#EventOccurrence` still changes no registration. In a cancelled event, or a cancelled date of a recurring one,
+`complete#Registration`, `start#RegistrationPayment` and `confirm#Registration` are now refused, its waitlist waits, and no ticket or
+reminder goes out. A payment already under way, or an order Sales approves later, still confirms its place, which then counts as open.
+`cancel#EventRegistrations` cancels what is open and refunds it in full, for a holder of `MARKETING_EVENT_MANAGE`. It takes a date that had
+begun when it was cancelled only when that date is named, and leaves who was checked in to it. After the upgrade, Marketing's Home and Today show the
+events cancelled before they began that still have open registrations. `EventRegistration.eventCancelled` is new, and empty for those
+cancelled before.
+
+`WorkEffortRecurrence.exdates` and `rrule` now have an audit log, which says when a date was cancelled. Of a date cancelled before the upgrade
+the last change of its series stands in: one whose series was changed after the date began is taken only when it is named.
+
+## Who confirms for a mailing list, and its two notices (December 2026)
+
+Three settings of a list's subscription policy (`ContactListPolicy`) did nothing for the people whom staff add. Now they do:
+
+- `confirmationRequired`, where no value and a list with no policy count as on: staff accept nobody. `request#Subscriptions`, `preview#AudienceImport`,
+  `apply#AudienceImport`, `merge#Lists`, `subscribe#ContactListParty` and `add#ContactListParty` are refused with `CONFIRMATION_REQUIRED` for another person.
+  Set it to N on each list for which staff, or an integration of yours, accept with evidence. Who is accepted already stays so.
+- `confirmEmailTemplateId`: the people whom staff add to such a list get this message, with a link that works for seven days. Without it, or without a
+  ready sending profile for transactional email or a published site with the Marketing app, they wait and get nothing, and the list says why. Who waited
+  before the upgrade is not asked by it: a marketer asks one with `ask#Subscription`, or adds them again.
+- `noticeEmailTemplateId` and `unsubscribeNoticeEmailTemplateId`: a template chosen before the upgrade is sent from now on, to who joins and to who
+  leaves. Clear it where that is not wanted.
+
+`end#ContactListParty`, and with it `leave#ContactList` and `remove#ContactListParty`, now records the withdrawal from a Marketing list
+(`PartyConsent`), as an unsubscribe does, so nobody asks who left that way. `join#ContactList` by the person themselves takes it back,
+also as a request to join a private list.
+
+The messages of an import, a merge or any request for more than one person wait for the job `run_MessageDeliveries`: 200 messages a run, every two
+minutes, within the hourly limit and quiet hours of the sending profile. Load the seed data for the new source
+`MdsrcSubscriptionNotice`. `SubscriptionRequest.askCode` is new, and empty for the requests before.
+
 ## A work item's status goes along its own flow (December 2026)
 
 A status of a work item (a task of a project or of none, not a production run's, a work order's or a shipment's) changes only by a move that
@@ -16,7 +119,8 @@ write of the entity took a move that any flow had, so an item of the Development
   leads to, where it answered none; `update#Task` and `set#TaskStatus` make each of them.
 - An integration that sends a status an item may not go to gets a 400. Move the item step by step, or give the project a flow with the move.
 - A flow with a `WorkFlow` row is the projects' own (WorkEffortDevelopment is). Other work (a project itself, a run, a work order) does not make a
-  move that only such flows have, unless its record names the flow. Other flows of your own open their moves to it as before.
+  move that only such flows have, unless its record names the flow. A flow of a component of yours opens its moves to it as before once its
+  `StatusFlow` row has the component's name in `managedBy`; one with none is the instance's own, and opens them only to work that names it.
 - A move with rows in `WorkFlowMoveRole` is made by a holder of one of the roles on the project or the item, by the project's managers and by an
   administrator of Projects. The commit keyword and merge requests have the rights of who pushed, merged or opened.
 - A word in a commit (`Fixes PROJ-12`) completes an item only for who pushed it and may change the item: a member of one project
@@ -212,6 +316,17 @@ billed beyond what was ordered, so a later shipment of the line bills nothing.
 `mantle.product.AssetServices.reserve#AssetForOrderItem` with `resetReservations` reserves all eight, less what is packed
 already, and says what is not available. It does nothing for a completed order, which needs nothing.
 
+## A case workflow is one that this component keeps (December 2026)
+
+`save#ServiceDefaults`, `save#ServiceRequestType`, `save#CaseWorkflow` and `save#CaseStatusMapping` take only a case workflow: a `StatusFlow` of type
+Request whose `managedBy` is mr-mantle, as `save#CaseWorkflow` makes it. Any other flow gets `WORKFLOW_UNKNOWN`. No data has to change:
+
+- A workflow made before `managedBy` was there is known by its moves or labels (`CaseTransition`, `CaseStatusMapping`), and gets its `managedBy` with
+  its next move.
+- A policy or a request type that names any other flow of requests keeps it, and may be saved with it. Its cases go on as before: the default
+  workflow's labels and moves, of which the engine allows those that the flow has. Customer Service's Status categories says so, and does not
+  change the flow.
+
 ## A support case's internal notes (December 2026)
 
 The internal notes and messages of a support case (a request with a `CaseProfile`) are read only by the people who may open the case
@@ -271,6 +386,32 @@ Once it is set, whatever delivers such a payment without its approval is refused
 REST client too: keep it promised, ask with `request#PaymentApproval` and have a holder of `PAYMENT_RUN_APPROVE` who neither made nor
 changed it call `approve#Payment`. A refund above the amount stays promised, asked for, and is delivered by `deliver#RefundPayment`. What
 the amount does not cover is in [AccountingImplementation](AccountingImplementation.md) (Payment approval).
+
+## A customer's invoice is sent for approval (December 2026)
+
+A customer's draft that another person approves is sent to who may approve it (`request#InvoiceApproval`). The topic of that notice,
+`InvoiceApproval`, is initial data. On a database made before it, the notice has no title and opens nothing until the topic is loaded, with
+the server stopped:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Accounting.xml
+```
+
+and with MR BOSS its `data/BossAccountingSetupData.xml` after it, which has the notice's link. Mantle's file writes its accounting
+topics, its accounting jobs and the payment reminder's email as shipped, so redo a deployment's own changes to them afterwards.
+
+## Who asked for a quote's approval hears the decision (December 2026)
+
+A refused quote, and one with nothing left to approve, is told to who asked and to the quote's owner. The topic of that notice,
+`SalesQuoteDecision`, is initial data. On a database made before it, load it with the server stopped:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Notifications.xml
+```
+
+and with MR BOSS its `data/BossSetupSalesData.xml` after it, which has the notice's link. Mantle's file writes its topics, its email
+templates (calendar, project, invoice and statement) and the job end_LostRuns as shipped, so redo a deployment's own changes to them
+afterwards.
 
 ## A person's orders by REST follow the discount rule (December 2026)
 
@@ -490,6 +631,121 @@ Rules that change what some people can do from the day of the upgrade. No data h
 - A separation tells whoever may act on the leaver's account, the members of `ADMIN` too when it is an administrator's or the
   organization has no identity operator. An operator who may not act on that account is no longer told. The HR officer reads
   beside the separation that access is still open and whom it waits for.
+- A separation lists what the person owns as steps of its operation that wait for a new owner, as a disable does, once the app
+  names its lookup in `mantle@leaver-resources-service` (BOSS does; empty, nothing is listed). A separation of the last 90 days
+  recorded before the upgrade is looked up by the next run of the daily job `apply_EmploymentDueAssignments`, and its
+  operation goes back to Needs attention when something waits, which its operators are told. Schedules and alerts of the
+  person pause then too, once their access is ended.
+- A new kind of lifecycle operation, the hand-over (`UlkHandOver`), lists one organization's own things of a person and changes
+  nothing of the account. The daily job makes one for a fixed term that ended while the person works on for another internal
+  organization, and one for a third organization that owns something of a person who left all of them; that organization's
+  identity operators are told once. The first run after the upgrade looks at the terms and separations of the last 90 days, and
+  makes an operation and a notice only where something waits; of older ones nothing is made. `Employment.resourcesReadDate`
+  (new) says when a term was looked at. The employee's HR reads the kinds of what waits beside the employment
+  (`resourcesWaitText` of `get#Employee360`). An app's own `mantle@leaver-resources-service` answers the new
+  `otherOrganizationIdList`; without it no third organization is told of what the one asked may not hand on.
+- A calendar handed to a new owner (`transfer#CalendarOwner`) loses its publish link. The new owner makes a new one.
+- What waits for a new owner when a person leaves (`find#OwnedCalendars`, `service/mantle/work/CalendarOwners.js`) has their
+  personal calendars too that are shared with somebody else who can sign in, but for the default one; a calendar of the kind
+  `CalkShared` that nobody else has a share of waits no more. The new owner reads all of the events, also those private to the
+  people on them. A calendar handed on is a shared one from then on (`CalkShared`), so it never
+  becomes the new owner's main calendar or working hours. The calendar of the leaver's own working hours waits for nobody any more
+  unless it is shared, and a colleague's own calendar that the leaver managed stays the colleague's. The operation of a
+  separation of the last 90 days gets such a calendar with the next run of the daily job. For a person who left before, or whose
+  account was disabled in Admin, set `Calendar.ownerPartyId` to the new owner's party and `calendarKindEnumId` to `CalkShared`.
+- A disable asked for in Admin is looked at again by the daily job: one with a date on it, and each one while something waits in it,
+  up to 90 days after its date. What is not theirs to hand on any more ends as skipped (`NOT_THEIRS`), which it does too when its
+  hand-over fails; before, such a step stayed failed. The first run after the upgrade looks at the dated disables of the last 90
+  days, and may add steps and tell the identity operators. A restore ends what waits in the account's disables as skipped
+  (`RESTORED`).
+- A lookup of the owned-resource contract (`org.moqui.admin.IdentityServices.define#OwnedResourceLookup`) answers `ofPerson: true`
+  for what belongs to the person and not to the account. When one of a person's two accounts is disabled that stays with them. An
+  app's own lookup without it has its things wait, as before.
+- `CalendarLinks.merge` answers `{count, others}`, no number.
+- The publish links of a person's calendars end when the person's account is closed for good: disabled, or past its end date
+  (`service/mantle/work/CalendarLinks.js`). Those of accounts closed before the upgrade open nothing from then on. A lock after
+  failed sign-ins ends none, and neither does the closing of one of two accounts. The link of an organization's calendar goes
+  on. For a link that people outside still need, make one on a calendar that an organization owns. An app that reads
+  `CalendarShare.publishToken` itself asks `CalendarLinks.js` `read` instead.
+- A merge of two parties (`merge#Parties`) gives the kept one what the merged one's accounts need to go on: its calendars and
+  those shared with it by party, the work it owns (`WorkEffort.ownerPartyId`: the events it organizes, its tasks) with its labels,
+  and its changes of employment. A queue's fallback and team, an assignment rule's team, the team that follows up on feedback, a maintenance
+  team's default assignee and who is responsible for a request category follow too. Where both have working hours of their own,
+  the kept one's count. A merge done before the upgrade left all of these where they were:
+  - The calendars are those whose owner party has a `mergedToPartyId`, which names the party to set as `Calendar.ownerPartyId`.
+    Set it: until then a publish link of such a calendar does not end with the person's account, whatever the rule above says.
+    Where such a calendar is a `CalkResource` one and the kept party has one of its own that was made later, set
+    `calendarKindEnumId` to `CalkShared` with it, or it becomes the kept party's working hours.
+  - An event that a merged person organized has them as `WorkEffort.ownerPartyId` still, and nobody can change it as its
+    organizer. Set that field in the same way, of their tasks too, and `WorkEffortCategory.ownerPartyId`,
+    `CalendarShare.partyId` and `EmploymentChange.partyId`. Leave the working hours (`WetAvailable`) of a party whose kept one has
+    its own.
+  - Choose the fallback and the team of a queue, and the other settings named here, again on their pages.
+- A merge of two people also gives the kept one what the merged one has as an employee, a manager, an approver or a payee
+  (`service/mantle/humanres/PeopleMerge.js`), and `check#PartyMerge` refuses two who cannot be one, with a code of its own:
+  `EMPLOYMENT_OVERLAP`, `PAY_RUN_OPEN`, `PAYSLIP_PERIOD`, `RATE_CONFLICT`, `TAX_DETAILS_CONFLICT`, `PAY_ACCOUNT_CONFLICT`,
+  `TIMESHEET_CONFLICT`, `PEOPLE_LINE_CONFLICT`, `APPROVAL_RULE_CONFLICT` and `TRAINING_CONFLICT`. Of any two parties it now
+  refuses `PAYMENT_RUN_OPEN` (an approved payment run pays the one to be merged), `DEPARTMENT_PARTY` and `PAYEE_INVALID` (an
+  employer would be its own payee). An app that merges parties itself shows the text of the refusal.
+- Who may merge people changes. A party that is or was an employee is merged into another by HR of each of its employers
+  (`PEOPLE_HR_VIEW` and `PEOPLE_HR_EDIT`), and a payee of what is held back from pay by payroll of each employer that pays it
+  (`PAYROLL_CONFIGURE`), neither with a need for `CONTACT_ADMIN`. Anyone else, a contact administrator and a Sales manager too,
+  is refused with `PEOPLE_RIGHTS`; they go on merging everybody else, a mere contact into an employee too, where a conflict of the
+  two people's records is told to HR alone and to them as `PEOPLE_RIGHTS`. `check#PartyMerge` answers `admittedBy` `people` for HR and
+  payroll. Where a user account is one of the two, an account administrator is needed as before. The system's own merges and those
+  of an app that turns authorization off are not asked. Give a contact administrator who merged employees until now the
+  permissions of HR, or leave those merges to HR.
+- `TimeEntry` has two new fields that a merge alone writes, on the hours of days on which the other person was employed, so that
+  each hour is paid as it was before: `partyRelationshipId`, the employment that an hour is of, and `isOutsideEmployment`, `Y` for
+  what somebody did in no employment (it is on a worker's bill, or for an employer that does not employ the kept person). Payroll
+  reads both, and the time services take neither. Another person on the entry clears them, and a day on which that employment is
+  not open clears the first, whatever writes the entry.
+- `create#RateAmount` refuses the pay rate of an employee with several employers in its time that names none
+  (`ORGANIZATION_REQUIRED`), where the user sets the pay of more than one of them; of only one it takes that one. Pass
+  `organizationPartyId`. The rate of somebody with one employer is every organization's, as before.
+- What a step of a request remembers of an approval rule for one person (`ApprovalPolicy.subjectPartyId`) no longer says for whom, so that it holds after
+  a merge. A request that waits at the upgrade and was asked under such a rule before asks that rule's approver again, also where they
+  had approved it. Decide these requests before the upgrade, or tell their approvers.
+- With a cutoff, `prepare#Inputs` goes by when a week was approved (the audit log of its status) and by when a day of attendance
+  was corrected or last recorded, no longer by when the row changed last. A row with none of these still goes by its last change.
+- A merge done before the upgrade moved the employments of a person and left the rest. To find it:
+  - The merged people are the parties with a `mergedToPartyId`. The entities and fields to look in are the table `MOVED` of
+    `PeopleMerge.js`; look in `PartySkill`, `WorkEffortReminder`, `Employee` and `TimeEntry` by `partyId` too, and in
+    `TimeEntry` by `clientPartyId` and `vendorPartyId`, in `Timesheet` by `clientPartyId`, and in
+    `FormInvitation` by `partyId` and `contactPartyId`, there only in the rows with no `formPublicationId`: the link mailed for
+    one that has it opens only for the party it was mailed to. One of them in SQL:
+    `select a.* from employment_assignment a join party p on p.party_id = a.party_id where p.merged_to_party_id is not null`.
+  - Where the kept person was employed too, first write whose employment the hours and the pay rates are of, while their `partyId`
+    still tells the two people apart; payroll cannot tell it afterwards. The employments of the merged person are the
+    `partyRelationshipId` of the `EmploymentAssignment` rows that still name them.
+    - Time entries of the days on which both were employed: set `partyRelationshipId`, on those of the merged person to their
+      employment and on those of the kept person to theirs. Entries of a day on which their person had no employment and the other
+      had one: set `isOutsideEmployment` to `Y` where they are on a worker's bill or for an employer that does not employ the
+      other. Write it with the new `partyId` in one write, or in SQL, as a change of the person alone clears both.
+    - Pay rates (`RateAmount` with `ratePurposeEnumId` `RaprVendor`) with no `workEffortId` and no `organizationPartyId`: set the
+      employer as `organizationPartyId`, where the two worked for different ones.
+  - Set the field to the `mergedToPartyId`, and follow it further where that party was merged too. Change no amount and no date.
+    Begin with `EmploymentAssignment` (`partyId` and `managerPartyId`), which most People pages read, and
+    `PersonnelRecordHold`: until it is set, the purges do not see the hold for the kept person.
+  - The tables with the party in their key (`PartySkill`, `WorkEffortReminder`, `Employee`) take a new row for the kept party and
+    lose the old one. Where the kept party has a row, first fill its empty fields from the old one. Ask the person about a tax
+    field of `Employee` that differs. Of a skill keep the level that was evaluated before one that was declared, then the later
+    one.
+  - Of two timesheets of one week that are both open, move the entries of one to the other and delete the empty one. Where one is
+    submitted or approved and the other is open with time on it, submit the open one or return the other first: an entry counts as
+    approved by its week, so never move one to a week that is submitted or approved. Two that are submitted or approved stay two.
+  - A pay input keeps the person and the week of each time entry it took. For the entries you change, change both in
+    `PayrollInputSource.recordRevision` too (`recordEntityName` `mantle.work.time.TimeEntry`, `recordId` the entry), which ends
+    with `|<party>|<timesheet>`. Otherwise a paid hour looks changed since it was paid.
+  - Choose who takes confidential cases (`PeopleCaseIntake`) again in People's preferences where a merged person was named.
+  - Do it while no pay run of theirs is approved or being paid. Calculate a run in preparation again afterwards, and prepare
+    the inputs of its time again. A request that waits for approval has to be asked for again when the `lastUpdatedStamp` of its
+    record changes, as it does unless you write it in SQL.
+- `run#Vendor1099Statements` makes one statement a year for a party, and none for the rest once there is one. It now names among
+  its `failures` a party that was paid more than its statement reports (`STATEMENT_INCOMPLETE`), as after a merge or a later
+  payment; until now it was among those skipped. Where one of two duplicates has the year's statement and the other was paid too, delete the statement
+  if it was not exported and run the year again after the merge: one statement then has the payments of both. If it was exported,
+  run the year for the other before the merge, with a threshold (`amountThreshold`) no higher than what they were paid.
 - An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
   `commit_id` of Smithy's Forgejo API (422 without it).
 - Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a
@@ -1264,8 +1520,12 @@ The ledger account a user gives to a payment method of an internal organization 
   none of it approves it (`decide#BudgetRevision`); `revise#Budget` answers `waiting`. Amounts move within the total as before. A
   budget has one line of an account and period; several made before count as their sum.
 - Who changed a submitted purchase request does not approve it.
-- One's own manager is set by another HR editor, and one's own pay rate and the worker rate of one's own time by another payroll
-  editor. In a company with one such editor an administrator does it, or a second person is given the permission for a day.
+- An approval names the revision its approver read, and one that names none is refused (`REVISION_REQUIRED`), where it decided the
+  current one before: `orderRevision` for a purchase order and `agreementRevision` for an agreement in `decide#PurchaseApproval`,
+  `sourceRevision` in `decide#SupplierApproval` and `decide#ReturnException`. The pages of BOSS and Marble send it; a screen, a script
+  or an agent of your own has to.
+- One's own manager is set by another HR editor, and one's own pay rate, the bank account one's own pay goes to and the worker rate
+  of one's own time by another payroll editor. In a company with one such editor an administrator does it, or a second person is given the permission for a day.
 - A recurring invoice schedule whose template invoice was pointed to another customer or supplier makes no more drafts: each period
   fails and its billers are told (`RecurringInvoiceFailed`). End the schedule and add a new one from an invoice of the other party. A
   schedule keeps its side (`InvoiceSchedule.isPayable`) from when it is made; one made before has its template's.
@@ -1332,3 +1592,40 @@ and tax records and their file (`PayrollDocumentServices`) are refused without `
 The People and Payroll pages, an own payslip and a payroll run are as before. A report, a data document or an integration of your own
 that reads pay needs a user with `PAYROLL_VIEW`. On a database made before, with the server stopped, load
 `data/15-seed-initial/OrganizationFilters.xml` (Organization filters, above); until then these are found as before.
+
+## The taxpayer numbers of a W-2 and a 1099 (December 2026)
+
+The taxpayer numbers of both parties on a wage statement (W-2) and on a 1099 are stored encrypted, by a mark on the fields of the two
+forms (`DbFormField.isRestricted`). The forms are install data, which an upgrade does not load on its own:
+
+```sh
+./moqui load location=components/mr-mantle/data/20-install/TaxForms.xml
+```
+
+It writes the fields of the forms as shipped. A statement made before the load keeps its numbers unencrypted. One that was not
+exported can be deleted and made again after it; an exported one is kept as it is.
+
+## Whole card, account and identity numbers are asked for one at a time (December 2026)
+
+Every read answers these numbers masked, also to a user who may see them: `get#PartyPaymentMethodInfo` and its list, the REST resource
+`paymentMethods/info` among them, have `mayShowNumber` in place of `fullNumbers`, and no `cardNumber` or `accountNumber`. The whole number of one
+record is asked for by itself: `get#PaymentMethodNumber` (REST `paymentMethods/number`), `get#FinancialAccountNumber` or
+`get#QualificationNumber`. Each takes a sign-in of the last five minutes, which a login key or an API key never is (mr-moqui
+`docs/security/Recent-Auth.md`), so an integration that reads whole numbers with a key gets none.
+
+`GET /rest/s1/mantle/lookup` answers the id of each record found and the few fields that name and place it (name or subject, type,
+status, date), no longer the whole row. Read an amount, a note or the like from the record's own services. `lookup#ById`, for
+screens and scripts, is as before.
+
+## Who works for an organization and for its child (December 2026)
+
+A user finds the records of the organizations they work for and of those one level below them. Somebody who works for an organization and
+also for its child now has the child's own children too; before, that depended on the order in which the relationships were read. To see
+whom it concerns, look for a person with a current `PrtEmployee`, `PrtAgent` or `PrtMember` relationship to both.
+
+## A held message is decided by who may work in its queue (December 2026)
+
+`review#HeldRequest` asks for the queue, as every change of a case does: what is held for review in a restricted queue is accepted or
+dismissed by its team alone. A service manager or an administrator who is not on the team no longer has Accept and Dismiss for it in
+BOSS's Channel routing, and sees there only that it waits and for which team. Look that each restricted queue has someone on its team who
+can sign in and holds `SUPPORT_CASE_EDIT`. `heldRequests` of `request/Channels.js` takes the ids of the queues, not of organizations.

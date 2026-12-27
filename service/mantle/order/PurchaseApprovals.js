@@ -290,8 +290,9 @@ function votesOf(approvalId) {
     return {votes, decisions}
 }
 // A source's approval at its revision: each step in force (its rule's approver, group, quorum, self-approval, separation and
-// expiry) with the users whose approval counts (not expired), done when they reach its quorum; the current step (the first
-// not done); complete when the request is approved; refused when it was refused at the revision; the missing policy and the
+// expiry) with the users whose approval counts (not expired), done when they reach its quorum, and whether the caller is one
+// of those who may decide it (callerDecides: one decision counts for each step of a sequence they may); the current step
+// (the first not done); complete when the request is approved; refused when it was refused at the revision; the missing policy and the
 // no-policy rule. Read from the engine: the request at the revision, else the route it would take; an amount with no record
 // from the rules themselves (stepsFor).
 function progress(source) {
@@ -299,7 +300,7 @@ function progress(source) {
     if (!recordId) {
         const plan = stepsFor(source)
         const steps = plan.steps.map(step =>
-            Object.assign({}, step, {userIds: [], done: false, eligibleCount: null, approverNames: ""})
+            Object.assign({}, step, {userIds: [], done: false, eligibleCount: null, approverNames: "", callerDecides: false})
         )
         return {
             noPolicy: plan.noPolicy,
@@ -323,6 +324,7 @@ function progress(source) {
               currencyUomId: source.currencyUomId || null
           })
     const {votes, decisions} = votesOf(approval?.approvalId)
+    const callerPartyId = ec.user.userAccount?.partyId || null
     const steps = Array.from(summary.steps || []).map(step => {
         const rule = step.approvalPolicyId ? one(POLICY, {approvalPolicyId: step.approvalPolicyId}) : null
         const userIds = step.approvalStepId ? unique(votes[step.approvalStepId] || []) : []
@@ -341,7 +343,9 @@ function progress(source) {
             userIds,
             done: !!step.done,
             approverNames: step.approverNames || "",
-            eligibleCount: step.done ? null : Array.from(step.approverPartyIds || []).length
+            eligibleCount: step.done ? null : Array.from(step.approverPartyIds || []).length,
+            callerDecides: !step.done && Array.from(step.approverPartyIds || []).includes(callerPartyId),
+            unresolved: !step.done && !!step.unresolved
         }
     })
     const statusId = approval ? summary.statusId : null
@@ -615,6 +619,17 @@ function clearNotices(source) {
     if (!recordId) return 0
     return engine().recordChanged(kindOf(source), recordId, {recordEntityName: recordEntities[kindOf(source)], always: true})
 }
+// A purchase order approved by approve#Order itself, as the buying policy allows with its approval gate off: the request that waits
+// has nothing left to decide, so it closes and its notices are read. One decided through its steps is closed already.
+function orderApproved(orderId) {
+    if (one(ORDER, {orderId})?.statusId !== "OrderApproved") return 0
+    if (!rows("mantle.order.OrderPart", {orderId}).some(part => orders().isPurchasePart(part))) return 0
+    return engine().recordChanged("PasOrder", String(orderId), {
+        recordEntityName: ORDER,
+        always: true,
+        reason: "The order was approved without it"
+    })
+}
 // A source's earlier revisions decided no longer (a key field changed): their requests waiting superseded and an approval
 // voided, with the reason. Answers how many it closed.
 function supersede(source, reason) {
@@ -700,8 +715,9 @@ function revisionChanged(p) {
         reason: "Revision " + revision
     })
     // a placed order's approvers are sent the new revision: its earlier decisions no longer count, and an earlier notice would
-    // be refused as stale
-    if (order.statusId === "OrderPlaced")
+    // be refused as stale. Not while a refusal rejects the order (PurchaseOrders.js rejecting): that cancels the lines, which counts
+    // a revision while the order is placed still, and nobody is asked about that one
+    if (order.statusId === "OrderPlaced" && !ec.context.sharedMap["PurchaseRejection:" + p.orderId])
         notify(
             orderSource({
                 orderId: String(p.orderId),
@@ -985,6 +1001,7 @@ function stepRows(source, state) {
             approvedByText: step.userIds.map(userName).join(", "),
             eligibleText: eligible ? eligible.map(user => userName(user.userId)).join(", ") : step.approverNames,
             eligibleCount: eligible ? eligible.length : step.eligibleCount,
+            callerDecides: step.callerDecides,
             separateApprover: step.separateApprover === "Y",
             selfApprovalText:
                 step.selfApprovalAllowed === "Y"
@@ -1039,6 +1056,8 @@ function preview(p) {
     const userId = ec.user.userId,
         partyId = ec.user.userAccount?.partyId || null
     const refusal = source.sourceId && state.current ? refusalFor(source, state, userId, partyId) : null
+    // a step whose approvers may not decide this source (its author is the one named) waits for its rule to change
+    const stuck = refusal && state.current.unresolved
     return {
         preview: {
             sourceEntityName: source.sourceEntityName,
@@ -1060,7 +1079,17 @@ function preview(p) {
             refused: state.refused,
             currentStepText: state.current ? stepText(state, state.current) : "",
             canDecide: !!state.current && !state.refused && access.has("PURCHASE_APPROVE") && !refusal,
-            refusalText: refusal ? refusal[1] : "",
+            refusalText: stuck
+                ? "No one may decide step " +
+                  state.current.sequenceNum +
+                  " (" +
+                  approverText(state.current) +
+                  "): it waits until the approval policy of " +
+                  partyName(source.organizationPartyId) +
+                  " names another approver"
+                : refusal
+                  ? refusal[1]
+                  : "",
             stepRows: stepRows(source, state),
             budgetResult: budget.result,
             budgetRows: budget.budgetRows
@@ -1323,6 +1352,7 @@ const operations = {
     stepText,
     notify,
     clearNotices,
+    orderApproved,
     supersede,
     historyRows,
     refusedAtRevision,

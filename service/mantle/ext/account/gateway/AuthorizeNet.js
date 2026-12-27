@@ -143,7 +143,8 @@ function send(gw, requestName, body) {
         return {unknown: "No answer from Authorize.Net: " + clip(error?.message ?? error, 200)}
     }
     const status = response.getStatusCode()
-    if (status >= 400 && status < 500) return {refused: "Authorize.Net refused the request (HTTP " + status + ")"}
+    // a timeout (408), as a server's error below: the request may have been acted on
+    if (status >= 400 && status < 500 && status !== 408) return {refused: "Authorize.Net refused the request (HTTP " + status + ")"}
     if (status !== 200) return {unknown: "Authorize.Net answered HTTP " + status}
     // the JSON answers start with a byte order mark
     const text = String(response.text() || "").replace(/^﻿/, "")

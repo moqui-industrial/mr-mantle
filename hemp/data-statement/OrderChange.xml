@@ -18,23 +18,23 @@ along with this software (see the LICENSE.md file). If not, see
         <text>Order Change Request is made for one revision of an order, and has the lines it would change, and the
             charges it would add with their type and amount; and the total the order came to when it was tried, with its shipping
             and tax, where that needs an approval.</text>
-        <link type="designs" ref="story/ManageOrders#atc51"/>
-        <link type="designs" ref="story/ManageOrders#ageeo"/>
+        <link type="designs" ref="story/ManageOrders#atc51" pin="284d6196"/>
+        <link type="designs" ref="story/ManageOrders#ageeo" pin="1fb1016c"/>
         <link type="implements" artifact="entity:mantle.order.OrderChangeRequest"/>
         <link type="implements" artifact="entity:mantle.order.OrderChangeRequestItem"/>
         <link type="implements" artifact="field:mantle.order.OrderChangeRequest.expectedOrderRevision"/>
     </statement>
     <statement id="d3cw5">
         <text>Order Change Request has what shows that the customer agreed, and the short pick it answers.</text>
-        <link type="designs" ref="story/ManageOrders#ageeo"/>
-        <link type="designs" ref="story/ManageOrders#atc51"/>
+        <link type="designs" ref="story/ManageOrders#ageeo" pin="1fb1016c"/>
+        <link type="designs" ref="story/ManageOrders#atc51" pin="284d6196"/>
         <link type="implements" artifact="field:mantle.order.OrderChangeRequest.customerConsentRef"/>
         <link type="implements" artifact="field:mantle.order.OrderChangeRequestItem.pickExceptionId"/>
     </statement>
     <statement id="d8ro5">
         <text>Order can be the base of a recurring order, with its schedule, the dates it runs between and whether
             it is paused.</text>
-        <link type="designs" ref="story/PlaceOrder#aqhwf"/>
+        <link type="designs" ref="story/PlaceOrder#aqhwf" pin="a0ed2ae3"/>
         <link type="implements" artifact="entity:mantle.order.OrderRecurrence"/>
     </statement>
 </data-concept>

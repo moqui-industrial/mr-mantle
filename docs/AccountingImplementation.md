@@ -170,9 +170,11 @@ delivered and applied to its original (`apply#RefundPayment`); a declined one is
 promised until `lookup#PaymentGatewayDetails` (over `get#SinglePaymentGatewayDetails`) finds the gateway's answer. Every
 operation is recorded before it is sent (`GatewaySends.js` `send`, `PaymentGatewaySend`), and so is the gateway's
 answer, so a caller that fails afterwards loses neither: the next operation or lookup of the payment takes the answer,
-and the same operation asked for again is answered with it and not sent. An approval is for what was sent: a payment
-that has another amount or method by then becomes as it was sent, and its order shows the difference. One kept for more
-than `mantle@payment-approval-days` (7), or in another currency than the payment has, is not taken but looked up.
+and the same operation asked for again is answered with it and not sent. A payment may have several refunds of a part, so
+one of those is the same only with the `operationKey` it was sent with, or with no key and the same amount. An approval is
+for what was sent: a payment that has another amount or method by then becomes as it was sent, and its order shows the
+difference. One kept for more than `mantle@payment-approval-days` (7), or in another currency than the payment has, is not
+taken but looked up.
 
 **What the gateway approved.** A payment is authorized once: `authorize#SinglePayment` answers the approval it has until
 that expires or is released. One that waits again while its approval may still stand, as after a declined capture, has
@@ -408,6 +410,9 @@ term, else for a bill the supplier's term in effect on the invoice date, else fo
   tax and charges. With nothing left, `create#EntireOrderPartInvoice` makes no invoice, nor does a shipment of lines that are all
   billed, unless a sale's part has charges no invoice has: they are billed by the next shipment of it, where they come to more
   than nothing (`ShipmentCharges.js`).
+- `request#InvoiceApproval` (`RECEIVABLE_EDIT`): a customer's draft that needs an approver sends `InvoiceApproval` to the
+  organization's users who hold `INVOICE_APPROVE` and may open a customer's invoice (`ACCOUNTING_VIEW`, `ACCOUNTING_ADMIN` or
+  `RECEIVABLE_VIEW`), and answers how many they are (`notifiedCount`); its approval, finalization or cancel marks it read.
 - `request#PayableApproval` (`PAYABLE_EDIT`): an incoming bill is received and `BillApproval` sent to the
   organization's users who hold `INVOICE_APPROVE`.
 - `approve#Payable` (`INVOICE_APPROVE`): a bill's posting day when given, then `change#InvoiceState`'s approval; the

@@ -497,7 +497,9 @@ feature("an invitation open for an account's address is revoked when the account
 
 feature("a bundle whose group requires a factor leaves the acceptance at the factor step, a wrong code refused", {
     when() {
-        invite("factor", {firstName: "Fay", lastName: "Factor", bundleGroupIdList: ["SINV_FACTOR"]})
+        const {partyId} = call("mantle.party.PartyServices.create#Person", {firstName: "Fay", lastName: "Factor"})
+        call("update#mantle.party.Party", {partyId, ownerPartyId: orgId})
+        invite("factor", {partyId, bundleGroupIdList: ["SINV_FACTOR"]})
         const steps = as(null, () => {
             const before = result(S + "get#InvitationSummary", {token: tokens.factor})
             const accepted = result(S + "accept#Invitation", {
@@ -520,6 +522,8 @@ feature("a bundle whose group requires a factor leaves the acceptance at the fac
     then({before, accepted, elsewhere, refusedElsewhere, step, wrong}) {
         before.factorRequired == true
         accepted.applied == true && accepted.step == "factor"
+        // a person known before who leaves the display name empty has their own
+        rows("moqui.security.UserAccount", {userId: accepted.userId})[0].userFullName == "Fay Factor"
         elsewhere.step != "factor" && elsewhere.factor == null
         refusedElsewhere.reasonCode == "INVITATION_SPENT"
         step.step == "factor" && step.factor.qrUri.startsWith("otpauth://totp/")

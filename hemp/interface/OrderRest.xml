@@ -17,13 +17,13 @@ along with this software (see the LICENSE.md file). If not, see
     <description>Orders for the programs of an organization and its partners. A program that keeps the orders of
         another place stores them by their number there, and storing one again updates it. The prices a person sends
         are judged as those typed on the pages; those of a partner's own account are the partner's.</description>
-    <link type="designs" ref="story/PlaceOrder#a5bd1"/>
-    <link type="designs" ref="story/PlaceOrder#a285y"/>
-    <link type="designs" ref="story/PlaceOrder#atikl"/>
-    <link type="designs" ref="story/ManageOrders#asi4k"/>
-    <link type="designs" ref="story/ManageOrders#a476p"/>
-    <link type="designs" ref="story/PlaceOrder#amfx4"/>
-    <link type="designs" ref="story/ShopOnline#a4ao9"/>
+    <link type="designs" ref="story/PlaceOrder#a5bd1" pin="4ff1d988"/>
+    <link type="designs" ref="story/PlaceOrder#a285y" pin="1a4fdf4d"/>
+    <link type="designs" ref="story/PlaceOrder#atikl" pin="429e75bb"/>
+    <link type="designs" ref="story/ManageOrders#asi4k" pin="d6f84c65"/>
+    <link type="designs" ref="story/ManageOrders#a476p" pin="fa49df98"/>
+    <link type="designs" ref="story/PlaceOrder#amfx4" pin="4e82ba4b"/>
+    <link type="designs" ref="story/ShopOnline#a4ao9" pin="238dd053"/>
     <link type="implements" artifact="rest:/mantle/orders"/>
     <link type="implements" artifact="service:mantle.order.OrderServices.create#Order"/>
     <link type="implements" artifact="service:mantle.order.OrderBulkServices.store#Order"/>

@@ -14,11 +14,11 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Authorize a customer's return" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ReturnProducts#ad7h7"/>
-    <link type="designs" ref="story/ReturnProducts#acibh"/>
-    <link type="designs" ref="story/ReturnProducts#a5v7w"/>
-    <link type="designs" ref="story/ReturnProducts#alpp0"/>
-    <link type="designs" ref="story/ReturnProducts#aq8y7"/>
+    <link type="designs" ref="story/ReturnProducts#ad7h7" pin="03360b04"/>
+    <link type="designs" ref="story/ReturnProducts#acibh" pin="a0d74e77"/>
+    <link type="designs" ref="story/ReturnProducts#a5v7w" pin="c980e051"/>
+    <link type="designs" ref="story/ReturnProducts#alpp0" pin="3579d7b0"/>
+    <link type="designs" ref="story/ReturnProducts#aq8y7" pin="25146726"/>
     <link type="implements" artifact="service:mantle.order.ReturnPolicyServices.submit#CustomerReturn"/>
     <link type="implements" artifact="service:mantle.order.ReturnPolicyServices.evaluate#ReturnPolicy"/>
     <link type="implements" artifact="service:mantle.order.ReturnPolicyServices.request#ReturnException"/>

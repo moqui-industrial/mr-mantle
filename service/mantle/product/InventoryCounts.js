@@ -299,7 +299,15 @@ const productOf = productId => (productId ? one("mantle.product.Product", {produ
 // ===== create, update, start =====
 function create(p) {
     requireAny(["STOCK_COUNT"])
-    return createCount(p, posting.scope())
+    const userScope = posting.scope()
+    // unlessOpen: one that is open already is answered; the facility's row is locked, so two who ask at once get one count
+    if (truthy(p.unlessOpen)) {
+        const facility = posting.facility(userScope, p.facilityId)
+        find(FACILITY, {facilityId: facility.facilityId}).forUpdate(true).one()
+        const physicalInventoryId = openCountFor(facility.facilityId, scopeOf(p, facility))
+        if (physicalInventoryId) return {physicalInventoryId, existing: true}
+    }
+    return Object.assign(createCount(p, userScope), {existing: false})
 }
 function createCount(p, userScope) {
     const facility = posting.facility(userScope, p.facilityId)
@@ -1406,6 +1414,52 @@ function schedulesFor(facility, at) {
             lib.active(row, at)
     )
 }
+// The open counts of a facility, planned or running, and what each counts whole: openAt, the count of a location by its id; openOf,
+// the count of a product at the whole facility. A count of one product, lot or some chosen stock at a location is not the
+// location's, and one at a location is not the product's. What a wider count holds (a location type, an area, a category, a class, the
+// facility) is known from its lines once it has started; stock found that is no line of its snapshot is not of its scope.
+function openCountsOf(facilityId) {
+    const openCounts = Array.from(
+        find(PIC, {facilityId})
+            .condition("countModeEnumId", "is-not-null", null)
+            .condition("statusId", "in", openCountStatuses)
+            .limit(500)
+            .list()
+    )
+    const openAt = new Map()
+    const openOf = new Map()
+    const marks = (map, count, field) => {
+        const lines = find(LINE, {physicalInventoryId: count.physicalInventoryId})
+            .condition(anyOf([cond("isExtra", "is-null", null), cond("isExtra", "not-equals", "Y")]))
+            .selectField(field)
+            .distinct(true)
+            .list()
+        for (const line of lines) if (line[field] && !map.has(line[field])) map.set(line[field], count.physicalInventoryId)
+    }
+    for (const count of openCounts) {
+        const ofPlaces = count.scopeLocationSeqId || count.scopeLocationTypeEnumId || count.scopeAreaId
+        const ofProducts = count.scopeProductId || count.scopeProductCategoryId || count.scopeAbcClassEnumId || count.scopeLotId
+        const started = count.statusId !== "PIInPlanning"
+        const full = count.countModeEnumId === "CntModeFull"
+        if (!ofProducts && (ofPlaces || full)) {
+            if (count.scopeLocationSeqId) openAt.set(count.scopeLocationSeqId, count.physicalInventoryId)
+            else if (started) marks(openAt, count, "locationSeqId")
+        }
+        if (!ofPlaces && !count.scopeLotId && (ofProducts || full)) {
+            if (count.scopeProductId) openOf.set(count.scopeProductId, count.physicalInventoryId)
+            else if (started) marks(openOf, count, "productId")
+        }
+    }
+    return {openCounts, openAt, openOf}
+}
+// The open count of a scope that is one location or one product and nothing else, or null.
+function openCountFor(facilityId, scope) {
+    const named = scopeFields.filter(field => !blank(scope[field]))
+    if (named.length !== 1) return null
+    const {openAt, openOf} = openCountsOf(facilityId)
+    if (named[0] === "scopeLocationSeqId") return openAt.get(scope.scopeLocationSeqId) || null
+    return named[0] === "scopeProductId" ? openOf.get(scope.scopeProductId) || null : null
+}
 // The due items of one facility up to a day: each location (or product at the facility) with the earliest next date of
 // the schedules that reach it, a location whose stock reached zero since its last count, and the planned ad hoc counts
 // (Request a count, the short-pick recount).
@@ -1519,28 +1573,10 @@ function dueOf(facility, throughDay, todayDay) {
             )
         }
     }
-    // the open counts of a location mark it (a count already planned or running there)
-    const openCounts = Array.from(
-        find(PIC, {facilityId: facility.facilityId})
-            .condition("countModeEnumId", "is-not-null", null)
-            .condition("statusId", "in", openCountStatuses)
-            .limit(500)
-            .list()
-    )
-    const openAt = new Map()
-    for (const count of openCounts) {
-        if (count.scopeLocationSeqId) openAt.set(count.scopeLocationSeqId, count.physicalInventoryId)
-        if (count.statusId !== "PIInPlanning")
-            for (const line of find(LINE, {physicalInventoryId: count.physicalInventoryId})
-                .selectField("locationSeqId")
-                .distinct(true)
-                .list())
-                if (line.locationSeqId && !openAt.has(line.locationSeqId))
-                    openAt.set(line.locationSeqId, count.physicalInventoryId)
-    }
+    const {openCounts, openAt, openOf} = openCountsOf(facility.facilityId)
     const due = [...items.values()].map(item =>
         Object.assign(item, {
-            openPhysicalInventoryId: item.locationSeqId ? openAt.get(item.locationSeqId) || null : null,
+            openPhysicalInventoryId: (item.locationSeqId ? openAt.get(item.locationSeqId) : openOf.get(item.productId)) || null,
             overdue: item.nextDate < todayDay
         })
     )
@@ -1666,6 +1702,8 @@ function due(p) {
         const partyId = ec.user.userAccount?.partyId
         found = found.filter(row => row.assigneePartyId && row.assigneePartyId === partyId)
     }
+    for (const name of ["locationSeqId", "productId", "physicalInventoryId"])
+        if (!blank(p[name])) found = found.filter(row => row[name] === p[name])
     const overdueCount = found.filter(row => row.overdue).length
     const truncated = truncatedFacilities.size > 0
     // Home's counts: the totals alone, without the rows' names

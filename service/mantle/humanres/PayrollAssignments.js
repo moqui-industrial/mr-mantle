@@ -118,8 +118,8 @@ function employmentIn(userScope, partyRelationshipId) {
     return employmentOf(row)
 }
 // SEC-BOS-114: a payroll editor never changes the pay inputs of their own employment (its structure, input values and elected
-// lines, tax profile and benefits), as no one verifies their own qualification (Development.js verifyQualification); another
-// payroll editor does. The system (no user) is not refused.
+// lines, tax profile, benefits and payroll bank account), as no one verifies their own qualification (Development.js
+// verifyQualification); another payroll editor does. The system (no user) is not refused.
 function notOwnPay(partyId) {
     const mine = ec.user.userAccount?.partyId || null
     if (mine && partyId === mine) denied("SELF_APPROVAL", "Your own pay is changed by another payroll editor")
@@ -367,7 +367,7 @@ const profileAt = (partyRelationshipId, payrollLocalizationId, at) =>
     rows(PROFILE, {partyRelationshipId, payrollLocalizationId}).find(row => !voided(row) && openAt(row, at)) || null
 // An employment's payroll readiness on a date (design §8 PayAssignments' readiness; HireEmployee's "missing payroll setup is a
 // visible exception, not an invented salary"): what still stops its preview run, never an amount. The group's own readiness
-// (preview only in this build) is the group's, on PayGroups.
+// (preview only or live) is the group's, on PayGroups.
 function readinessOf(facts, at) {
     const out = (state, reasonCode, message) => ({state, reasonCode, message})
     const {primary, structure, group, salary, rates, localization, requiredFields, profile} = facts
@@ -557,15 +557,7 @@ function findAssignments(p) {
             .condition("toPartyId", "in", organizationPartyIds)
             .selectField(["partyRelationshipId", "fromPartyId", "toPartyId", "fromDate", "thruDate"])
         if (text(p.term)) {
-            const factory = ec.entity.conditionFactory
-            query = query.condition(
-                factory.makeCondition(
-                    ["fromPartyId", "firstName", "lastName"].map(field =>
-                        factory.makeCondition(field, "contains", text(p.term)).ignoreCase()
-                    ),
-                    "or"
-                )
-            )
+            query = query.condition(lib.nameCondition(["fromPartyId", "firstName", "lastName"], text(p.term)))
         }
         employments = Array.from(people.current(query, at).limit(listCap).list()).map(employmentOf)
     }
@@ -1087,8 +1079,9 @@ function storePayrollProfile(p) {
 // never out: the answer is the method and its masked reference. Every payer pays the newest payroll account first, and the
 // account is the person's, not the employment's: so the employer's payroll writes it only while the person works for no
 // internal organization outside the editor's scope, and for an ended employment only while it still has pay to settle (an
-// unpaid payroll invoice of the employment). The person is told (PayrollBankAccountChanged, direct to their own accounts, by
-// email too) and the audit log keeps who wrote the purpose and who ended an account (PaymentMethod's audited fields).
+// unpaid payroll invoice of the employment). An editor's own payroll account is another payroll editor's to change
+// (notOwnPay). The person is told (PayrollBankAccountChanged, direct to their own accounts, by email too) and the audit log
+// keeps who wrote the purpose and who ended an account (PaymentMethod's audited fields).
 const digits = value => text(value).replace(/[\s-]/g, "")
 const unpaidPayrollStatuses = ["InvoiceIncoming", "InvoiceReceived", "InvoiceApproved"]
 function payrollBankWriter(userScope, employment) {
@@ -1147,6 +1140,7 @@ function tellPayee(employment, paymentMethodId, added) {
 function storePayrollBankAccount(p) {
     const userScope = editorScope()
     const employment = employmentIn(userScope, p.partyRelationshipId)
+    notOwnPay(employment.partyId)
     payrollBankWriter(userScope, employment)
     const fields = {purposeEnumId: "PmpPayroll"}
     for (const field of ["bankName", "typeEnumId", "description"]) if (!blank(p[field])) fields[field] = text(p[field])

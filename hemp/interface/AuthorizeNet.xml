@@ -18,12 +18,12 @@ along with this software (see the LICENSE.md file). If not, see
         uses only the connections it was given. The card number goes from the customer's browser to Authorize.Net and
         never to this server: the browser gets a token in its place, or the customer pays on a page of Authorize.Net.
         The guide is docs/AuthorizeNet.md.</description>
-    <link type="designs" ref="story/CollectPayments#ar93c"/>
-    <link type="designs" ref="story/CollectPayments#a1xas"/>
-    <link type="designs" ref="story/CollectPayments#acagh"/>
-    <link type="designs" ref="story/CollectPayments#awm19"/>
-    <link type="designs" ref="story/SetUpAccounting#at6hs"/>
-    <link type="designs" ref="story/BusinessByTheClock#anu15"/>
+    <link type="designs" ref="story/CollectPayments#ar93c" pin="a5c6e6ac"/>
+    <link type="designs" ref="story/CollectPayments#a1xas" pin="e3d99033"/>
+    <link type="designs" ref="story/CollectPayments#acagh" pin="fec74877"/>
+    <link type="designs" ref="story/CollectPayments#awm19" pin="bb553d30"/>
+    <link type="designs" ref="story/SetUpAccounting#at6hs" pin="b4c77fe1"/>
+    <link type="designs" ref="story/BusinessByTheClock#anu15" pin="806e5bed"/>
     <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.authorize#Payment"/>
     <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.capture#Payment"/>
     <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.release#Payment"/>

@@ -108,7 +108,7 @@
             "mantle.smithy.SmithyMergeRequest", "mantle.smithy.SmithyMilestone", "mantle.smithy.SmithyPathRedirect",
             "mantle.smithy.SmithyRedirect", "mantle.smithy.SmithyReleaseAsset", "mantle.smithy.SmithyRepository",
             "mantle.smithy.SmithyRepositoryParty", "mantle.smithy.SmithyRunApproval",
-            "pass.smithy.ReportEvidence", "pass.smithy.ReportReceipt"
+            "pass.smithy.IncidentFiling", "pass.smithy.ReportEvidence", "pass.smithy.ReportReceipt"
         ],
         "the owner is often a person and the shares decide": [
             "mantle.work.calendar.Calendar"
@@ -176,6 +176,9 @@
         "OrderFinds.js alone reads it, past the filters, with its callers' own scope": ["mantle.order.OrderFindView"],
         "RecordContent.js alone reads it, past the filters: a user's files count toward the limit in every organization": [
             "mantle.record.RecordContentUserTotal"
+        ],
+        "EventRegistrationsCalledOff.js alone reads it, past the filters, with the organizations of its caller's marketing scope": [
+            "mantle.work.registration.EventRegistrationOfferCount"
         ]
     }
 })

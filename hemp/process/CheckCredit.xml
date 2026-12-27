@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="An order is held for credit" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/CollectPayments#ait01"/>
-    <link type="designs" ref="story/CollectPayments#amr73"/>
+    <link type="designs" ref="story/CollectPayments#ait01" pin="c7e8e682"/>
+    <link type="designs" ref="story/CollectPayments#amr73" pin="b4e404f3"/>
     <link type="implements" artifact="service:mantle.account.CreditServices.evaluate#OrderCredit"/>
     <link type="implements" artifact="service:mantle.account.CreditServices.release#CreditHold"/>
     <link type="implements" artifact="service:mantle.account.CreditServices.store#Policy"/>

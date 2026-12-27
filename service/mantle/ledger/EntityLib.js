@@ -71,6 +71,9 @@ function lockRevision(entity, key, expected, label, revisionOf = stampRevision) 
 // Check the caller's right to the row first.
 const asRead = (entity, key, stamp, label) =>
     stamp == null || String(stamp).trim() === "" ? null : lockRevision(entity, key, String(ms(stamp)), label)
+// Whether a caller sent a parameter, empty or not: a change keeps the field of one left out and clears that of one sent empty. The
+// context a service hands on answers null for a name nothing set, so `p[field] !== undefined` alone takes each as sent.
+const given = (p, field) => Object.keys(p).includes(field) && p[field] !== undefined
 // The parameters of a save that replaces or changes a row, those the caller did not send taken from the row: a setting a form
 // does not show stays as it is, and only one sent empty is cleared. A create (no row) takes them as they are.
 function keepUnsent(p, row, fields) {
@@ -370,7 +373,7 @@ function partyVisible(partyId) {
     const row = partyId ? one("mantle.party.Party", {partyId}) : null
     return !!row && !privateToOther(row)
 }
-const {personName, displayName} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNames.js")
+const {personName, displayName, nameCondition} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNames.js")
 // Names of the parties the user may see, by party ID, read in one query; a party another user keeps private is left out.
 function partyNames(ids) {
     const unique = [...new Set(ids.filter(Boolean))]
@@ -635,6 +638,7 @@ function previous(op) {
     endRow,
     lockRevision,
     asRead,
+    given,
     keepUnsent,
     pick,
     selectedOption,
@@ -683,6 +687,7 @@ function previous(op) {
     lastFour,
     display,
     personName,
+    nameCondition,
     partyNames,
     partyName,
     partyVisible,

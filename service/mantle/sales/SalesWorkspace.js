@@ -349,17 +349,20 @@ function findOwnedAssignments(p) {
                 organizationName(deal.organizationPartyId),
             resourceKind: deal.typeEnumId === "SotLead" ? "lead" : "opportunity",
             transferable: true,
-            note: ""
+            note: "",
+            organizationPartyId: deal.organizationPartyId ?? null
         })
-    for (const quote of ownedQuotes(partyId))
+    for (const quote of ownedQuotes(partyId)) {
+        const seller = quoteSeller(quote.orderId)
         resourceList.push({
             resourceId: "quote:" + quote.orderId,
-            resourceName:
-                L("Quote") + " " + (quote.orderName || quote.orderId) + " · " + organizationName(quoteSeller(quote.orderId)),
+            resourceName: L("Quote") + " " + (quote.orderName || quote.orderId) + " · " + organizationName(seller),
             resourceKind: "quote",
             transferable: true,
-            note: ""
+            note: "",
+            organizationPartyId: seller ?? null
         })
+    }
     const names = lib.partyNames(managedAccounts(partyId).map(row => row.toPartyId))
     for (const row of managedAccounts(partyId)) {
         const owner = one("mantle.party.Party", {partyId: row.toPartyId})?.ownerPartyId
@@ -372,10 +375,11 @@ function findOwnedAssignments(p) {
                 L("Account") + " " + (names[row.toPartyId] || row.toPartyId) + (shared ? "" : " · " + organizationName(owner)),
             resourceKind: "account",
             transferable: !shared,
-            note: shared ? L("A shared account has no account manager to hand over") : ""
+            note: shared ? L("A shared account has no account manager to hand over") : "",
+            organizationPartyId: shared ? null : owner
         })
     }
-    return {resourceList}
+    return {resourceList: resourceList.map(resource => ({...resource, ofPerson: true}))}
 }
 // The new owner: an enabled account with a party who works for the record's organization now.
 function newOwner(toUserId, organizationPartyId) {

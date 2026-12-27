@@ -283,8 +283,8 @@ function importBomVersion(p) {
 }
 
 // import#RoutingCsv: columns routingName, operationName and optional sequenceNum, setupTime, runTime, machineSetupTime,
-// machineRunTime, timeUomId (TF_hr), batchQuantity (1), quantityUomId and workCenterId. A version is a routing by its name: a
-// routing of the organization with that name takes the operations as drafts, else a new routing is made.
+// machineRunTime, timeUomId (TF_hr), batchQuantity (1), quantityUomId, workCenterId and workCenterNotNeeded (Y or N). A version
+// is a routing by its name: a routing of the organization with that name takes the operations as drafts, else a new routing is made.
 function importRoutingCsv(p) {
     const scope = policy().scope(p, "edit")
     policy().reason(p)
@@ -317,6 +317,11 @@ function importRoutingCsv(p) {
                         methodQuantityUomId: line.quantityuomid,
                         methodWorkCenterId: line.workcenterid || null
                     }
+                    const notNeeded = String(line.workcenternotneeded || "")
+                        .trim()
+                        .toUpperCase()
+                    if (notNeeded && !["Y", "N"].includes(notNeeded)) throw new Error("workCenterNotNeeded is Y or N")
+                    if (notNeeded) data.methodWorkCenterNotNeeded = notNeeded
                     routings().validateOperation(Object.assign({}, data), {scope})
                     operations.push(data)
                 } catch (error) {

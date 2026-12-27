@@ -14,14 +14,14 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="The terms of an employment change from a day on" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/EmployPeople#aei48"/>
-    <link type="designs" ref="story/EmployPeople#ah1xr"/>
-    <link type="designs" ref="story/EmployPeople#a31yr"/>
-    <link type="designs" ref="story/EmployPeople#a8leu"/>
-    <link type="designs" ref="story/EmployPeople#au4nn"/>
-    <link type="designs" ref="story/EmployPeople#aopdj"/>
-    <link type="designs" ref="story/BusinessByTheClock#ah43b"/>
-    <link type="designs" ref="story/EmployPeople#aso8f"/>
+    <link type="designs" ref="story/EmployPeople#aei48" pin="7842144b"/>
+    <link type="designs" ref="story/EmployPeople#ah1xr" pin="e2a3f4a0"/>
+    <link type="designs" ref="story/EmployPeople#a31yr" pin="b84923ec"/>
+    <link type="designs" ref="story/EmployPeople#a8leu" pin="573baca3"/>
+    <link type="designs" ref="story/EmployPeople#au4nn" pin="b9b56322"/>
+    <link type="designs" ref="story/EmployPeople#aopdj" pin="f66584ac"/>
+    <link type="designs" ref="story/BusinessByTheClock#ah43b" pin="5e5fd86a"/>
+    <link type="designs" ref="story/EmployPeople#aso8f" pin="60d1b283"/>
     <link type="implements" artifact="service:mantle.humanres.PeopleServices.apply#EmploymentChange"/>
     <link type="implements" artifact="service:mantle.humanres.PeopleServices.decide#EmploymentChange"/>
     <link type="implements" artifact="service:mantle.humanres.PeopleServices.start#EquipmentReturn"/>

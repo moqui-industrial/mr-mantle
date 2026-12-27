@@ -16,7 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <statement id="df201">
         <text>A person has skills at a level, by their own word or by someone's judgement.</text>
-        <link type="designs" ref="story/DevelopPeople#apqex"/>
+        <link type="designs" ref="story/DevelopPeople#apqex" pin="99ee5d14"/>
         <link type="implements" artifact="entity:mantle.humanres.ability.PartySkill"/>
         <link type="implements" artifact="entity:mantle.humanres.ability.PartySkillEvaluation"/>
         <link type="implements" artifact="field:mantle.humanres.ability.PartySkill.skillLevel"/>
@@ -24,17 +24,17 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dhfr2">
         <text>A qualification has who gave it and until when it is valid, and counts once it is verified; a renewed
             one is a new one.</text>
-        <link type="designs" ref="story/DevelopPeople#ahiv9"/>
-        <link type="designs" ref="story/DevelopPeople#axvn9"/>
+        <link type="designs" ref="story/DevelopPeople#ahiv9" pin="2a8200d3"/>
+        <link type="designs" ref="story/DevelopPeople#axvn9" pin="69cad666"/>
         <link type="implements" artifact="entity:mantle.humanres.ability.PartyQualification"/>
         <link type="implements" artifact="field:mantle.humanres.ability.PartyQualification.verificationStatusId"/>
         <link type="implements" artifact="field:mantle.humanres.ability.PartyQualification.renewsQualificationId"/>
     </statement>
     <statement id="di99y">
         <text>A course is given on certain days, and each participant's place, attendance and result are kept.</text>
-        <link type="designs" ref="story/DevelopPeople#a3sfi"/>
-        <link type="designs" ref="story/DevelopPeople#adr0c"/>
-        <link type="designs" ref="story/DevelopPeople#afmnd"/>
+        <link type="designs" ref="story/DevelopPeople#a3sfi" pin="0add5ead"/>
+        <link type="designs" ref="story/DevelopPeople#adr0c" pin="c960afcd"/>
+        <link type="designs" ref="story/DevelopPeople#afmnd" pin="364ce1d5"/>
         <link type="implements" artifact="entity:mantle.humanres.ability.TrainingClass"/>
         <link type="implements" artifact="entity:mantle.humanres.ability.TrainingSession"/>
         <link type="implements" artifact="entity:mantle.humanres.ability.PersonTraining"/>
@@ -43,9 +43,9 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="du1ta">
         <text>A review is of one employee by their manager in a round, with an answer of its own from the employee,
             the manager and each colleague asked.</text>
-        <link type="designs" ref="story/DevelopPeople#a0teo"/>
-        <link type="designs" ref="story/DevelopPeople#a6f8q"/>
-        <link type="designs" ref="story/DevelopPeople#az8l5"/>
+        <link type="designs" ref="story/DevelopPeople#a0teo" pin="4264f784"/>
+        <link type="designs" ref="story/DevelopPeople#a6f8q" pin="2cead273"/>
+        <link type="designs" ref="story/DevelopPeople#az8l5" pin="32420714"/>
         <link type="implements" artifact="entity:mantle.humanres.ability.ReviewCycle"/>
         <link type="implements" artifact="entity:mantle.humanres.ability.PerformanceReview"/>
         <link type="implements" artifact="entity:mantle.humanres.ability.PerformanceReviewStep"/>
@@ -53,13 +53,13 @@ along with this software (see the LICENSE.md file). If not, see
     </statement>
     <statement id="d8krv">
         <text>The manager's notes are private.</text>
-        <link type="designs" ref="story/DevelopPeople#a9r9j"/>
+        <link type="designs" ref="story/DevelopPeople#a9r9j" pin="7a1c5fc5"/>
         <link type="implements" artifact="entity:mantle.humanres.ability.PerformanceNote"/>
         <link type="implements" artifact="field:mantle.humanres.ability.PerformanceNote.authorPartyId"/>
     </statement>
     <statement id="d15dg">
         <text>A goal says what is to be reached and how it is measured.</text>
-        <link type="designs" ref="story/DevelopPeople#ag62y"/>
+        <link type="designs" ref="story/DevelopPeople#ag62y" pin="15eb3991"/>
         <link type="implements" artifact="entity:mantle.humanres.ability.PersonGoal"/>
         <link type="implements" artifact="field:mantle.humanres.ability.PersonGoal.measureText"/>
         <link type="implements" artifact="field:mantle.humanres.ability.PersonGoal.targetValue"/>

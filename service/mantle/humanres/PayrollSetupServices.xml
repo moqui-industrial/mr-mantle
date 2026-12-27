@@ -611,9 +611,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="find" noun="Groups" allow-remote="false">
         <description>The pay groups of the employers the caller reads (or organizationPartyId, an employer in scope), by name
             (ended ones with includeEnded), paged: each its employer, currency, frequency, first period, periods a year, pay-date
-            policy, proration, time basis, workweek zone, localization and readiness (preview only in this build, with its reason:
+            policy, proration, time basis, workweek zone, localization and readiness (preview only, with its reason:
             NO_LOCALIZATION, PREVIEW_ONLY for the demonstration, COVERAGE_MISSING or PROJECTION_PENDING; P27: LIVE_AVAILABLE or LIVE
-            with liveAllowed for a real localization covering today, which no group of this build has), the localization binding,
+            with liveAllowed for a real localization covering today, which does not ship, or for a group an external processor calculates), the localization binding,
             its revision and whether the caller may change it. With payrollGroupId, its prepared periods (dates, pay date, state).
             Refuses a caller without PAYROLL_VIEW (PERMISSION_DENIED), an employer outside the scope (ORGANIZATION_DENIED) and
             another employer's group (RECORD_UNAVAILABLE).</description>
@@ -663,8 +663,8 @@ along with this software (see the LICENSE.md file). If not, see
             PAYROLL_VIEW, PAYROLL_EDIT and PAYROLL_CONFIGURE (PERMISSION_DENIED), an employer outside the scope (ORGANIZATION_DENIED,
             ORGANIZATION_REQUIRED), another employer's group (RECORD_UNAVAILABLE), a stale revision (REVISION_CHANGED), live pay
             where the group's readiness does not allow it (LIVE_NOT_AVAILABLE: a real localization covering today and Accounting's
-            payroll-origin projection are needed, impl-people P27; no group can be live in this build, whose one localization is the
-            demonstration; P28: a group in external processing needs no localization, only the projection), a localization payee that is no party (PAYEE_INVALID) or an account that is none (ACCOUNT_INVALID),
+            payroll-origin projection are needed, impl-people P27, and the one localization that ships is the demonstration, never
+            live; P28: a group in external processing needs no localization, only the projection), a localization payee that is no party (PAYEE_INVALID) or an account that is none (ACCOUNT_INVALID),
             GROUP_ENDED, NAME_REQUIRED, CURRENCY_REQUIRED,
             CURRENCY_INVALID, FREQUENCY_REQUIRED, FREQUENCY_INVALID, FIRST_PERIOD_REQUIRED, DIVISOR_REQUIRED, DIVISOR_INVALID,
             PAY_DATE_REQUIRED, PAY_DATE_INVALID, PRORATION_REQUIRED, TIME_BASIS_REQUIRED, LOCALIZATION_INVALID, ZONE_INVALID,
@@ -933,7 +933,8 @@ along with this software (see the LICENSE.md file). If not, see
             (REVISION_CHANGED, PAYMENT_METHOD_UNAVAILABLE): update#BankAccount ends it and starts its successor, whose id is
             answered. An empty number keeps the stored one. Numbers are never answered. Refuses a person who works for an
             internal organization outside the caller's scope (EMPLOYED_ELSEWHERE) and an ended employment with no unpaid
-            payroll invoice (EMPLOYMENT_ENDED). Tells the person (PayrollBankAccountChanged, notifiedCount); the audit log
+            payroll invoice (EMPLOYMENT_ENDED), and the caller's own account (SELF_APPROVAL: another payroll editor changes
+            it). Tells the person (PayrollBankAccountChanged, notifiedCount); the audit log
             keeps who wrote the purpose and who ended an account. Needs PAYROLL_VIEW and PAYROLL_EDIT
             (PERMISSION_DENIED).</description>
         <in-parameters>

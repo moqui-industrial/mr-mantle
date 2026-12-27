@@ -323,10 +323,13 @@ const meaningFields = [
     "separateApprover",
     "expiryDays"
 ]
-const meaningOf = row =>
-    ec.resource
-        .digestText(JSON.stringify(meaningFields.map(field => (row[field] == null ? null : String(row[field])))), "sha256")
-        .slice(0, 32)
+// A rule for one person says so and not for whom: the only one it can fit is the request's own, whose id a party merge changes.
+const meaningOf = row => {
+    const values = meaningFields.map(field =>
+        row[field] == null ? null : field === "subjectPartyId" ? "person" : String(row[field])
+    )
+    return ec.resource.digestText(JSON.stringify(values), "sha256").slice(0, 32)
+}
 // Whether an amount band matches the request: a row with no band matches any; a band in another currency, or a request with
 // no amount, matches none.
 function inBand(row, facts) {
@@ -1191,24 +1194,36 @@ function recordChanged(approvalKindEnumId, recordId, options = {}) {
 // them nor leaves them stale, and their stage is sent again. A request already stale before the work stays so.
 function keepWaiting(approvalKindEnumId, recordIds, work) {
     const kind = kindOf(approvalKindEnumId)
-    const kept = []
-    for (const recordId of unique((recordIds || []).map(text).filter(Boolean))) {
-        const revision = revisionOf(kind, recordId)
-        for (const approval of rows(APPROVAL, {
-            approvalKindEnumId: kind.approvalKindEnumId,
-            recordEntityName: kind.recordEntityName,
-            recordId,
-            statusId: "ApvPending"
-        }))
-            if (approval.recordRevision === revision) kept.push(approval)
-    }
+    const bind = holdWaiting(
+        unique((recordIds || []).map(text).filter(Boolean)).flatMap(recordId =>
+            rows(APPROVAL, {
+                approvalKindEnumId: kind.approvalKindEnumId,
+                recordEntityName: kind.recordEntityName,
+                recordId,
+                statusId: "ApvPending"
+            })
+        )
+    )
     const result = work()
-    for (const approval of kept) {
-        uncheckedCall("update#" + APPROVAL, {approvalId: approval.approvalId, recordRevision: revisionOf(kind, approval.recordId)})
-        clearNotices(approval, kind)
-        notify(one(APPROVAL, {approvalId: approval.approvalId}))
-    }
+    bind()
     return result
+}
+// The same for work on the records of several requests (a party merge, humanres/PeopleMerge.js): those of the waiting requests
+// given that are not stale now, bound by the function returned once the work is done.
+function holdWaiting(waiting) {
+    const kept = waiting
+        .map(approval => ({approval, kind: kindOf(approval.approvalKindEnumId)}))
+        .filter(({approval, kind}) => approval.recordRevision === revisionOf(kind, approval.recordId))
+    return () => {
+        for (const {approval, kind} of kept) {
+            uncheckedCall("update#" + APPROVAL, {
+                approvalId: approval.approvalId,
+                recordRevision: revisionOf(kind, approval.recordId)
+            })
+            clearNotices(approval, kind)
+            notify(one(APPROVAL, {approvalId: approval.approvalId}))
+        }
+    }
 }
 
 // ===== reading a request =====
@@ -2158,6 +2173,7 @@ function waitingOnParty(partyId, approvalKindEnumIds = null) {
     retried,
     recordChanged,
     keepWaiting,
+    holdWaiting,
     summary,
     summaryOf,
     lineOf,

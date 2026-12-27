@@ -495,6 +495,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="machineSetupTime" type="number-decimal" enable-audit-log="true"/>
         <field name="machineRunTime" type="number-decimal" enable-audit-log="true"/>
         <field name="workCenterFacilityId" type="id" enable-audit-log="true"/>
+        <field name="workCenterNotNeeded" type="text-indicator" enable-audit-log="true"><description>Y for an operation that
+            rightly has no work center, as work a supplier does, or waiting. A routing is released only when each operation has a
+            work center or this</description></field>
         <field name="sourceWorkEffortId" type="id" enable-audit-log="true"><description>For a routing operation, the
             operation template or the other routing's operation it was copied from (RoutingServices.copy#RoutingOperations);
             the copy keeps no link that changes it when the source changes</description></field>
@@ -541,6 +544,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantityUomId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
         <field name="timeUomId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
         <field name="workCenterFacilityId" type="id" create-only="true" enable-audit-log="true"/>
+        <field name="workCenterNotNeeded" type="text-indicator" create-only="true" enable-audit-log="true"><description>Y where the
+            release says that the operation needs no work center, else N. Empty on a release from before December 2026, which does
+            not say</description></field>
         <relationship type="one" title="Routing" related="mantle.work.effort.WorkEffort" short-alias="routing" filter-through="all">
             <key-map field-name="routingWorkEffortId"/></relationship>
         <relationship type="one" title="RoutingOperation" related="mantle.work.effort.WorkEffort" short-alias="operation">
@@ -579,6 +585,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="teamPartyId" type="id"/>
         <field name="vendorPartyId" type="id"><description>The vendor (employer, etc) who pays the worker.
             With workEffortId (task or project) the party in the Vendor role, with facilityId the party in the Manager role</description></field>
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#dm7ew -->
+        <field name="partyRelationshipId" type="id"><description>The employment the time is of, where the person's employments do not
+            tell: written by a party merge alone, on the days on which the other person was employed (humanres/PeopleMerge.js). Another
+            person on the entry clears it, and a day on which it is not open (humanres/PayInputs.js entryChanged)</description></field>
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#dm7ew -->
+        <field name="isOutsideEmployment" type="text-indicator"><description>Y for time that its person did in no employment, as a
+            contractor, on a day on which the person they were merged with was employed: written by a party merge alone. No payroll
+            takes it while it is on a worker's bill or for an employer that does not employ the person that day. Another person on
+            the entry clears it</description></field>
         <field name="clientPartyId" type="id"><description>The client who pays the vendor for bill through.
             May get through timesheetId, workEffortId (with Customer or CustomerBillTo role), or facilityId (Facility.ownerPartyId)</description></field>
         <field name="rateTypeEnumId" type="id"/>

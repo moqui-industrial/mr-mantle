@@ -832,3 +832,48 @@ feature("approving a run, executing it and each step of that ask for a recent si
         result.paid != null
     }
 })
+
+feature("a payee an approved run pays is not merged into another; in a run not approved yet its bills are the kept one's", {
+    when() {
+        const [merged, kept] = [prefix + "_SUP_MERGED", prefix + "_SUP_KEPT"]
+        login("john.doe")
+        supplier(merged, "4441003")
+        supplier(kept, "4441004")
+        const billMerged = bill(merged, "25"),
+            billKept = bill(kept, "35")
+        const check = (fromPartyId, toPartyId) =>
+            helper().call("mantle.party.DuplicateServices.check#PartyMerge", {fromPartyId, toPartyId}).reasonCode ?? null
+        const paymentRunId = approvedRun("PiAch", [billMerged])
+        login("john.doe")
+        const codes = [check(merged, kept), check(kept, merged)]
+        login(users.ap)
+        runs("cancel#Run", {paymentRunId})
+        const draftId = runs("create#Run", {
+            organizationPartyId: f.org,
+            paymentMethodId: bankId,
+            paymentInstrumentEnumId: "PiAch",
+            dueThroughDate: "2099-12-31",
+            payDate: today
+        }).paymentRunId
+        login("john.doe")
+        codes.push(check(merged, kept))
+        helper().call("mantle.party.DuplicateServices.merge#Parties", {fromPartyId: merged, toPartyId: kept})
+        const paid = [billMerged, billKept].map(invoiceId => runItem(draftId, invoiceId))
+        login(users.ap)
+        runs("cancel#Run", {paymentRunId: draftId})
+        return {
+            codes,
+            kept,
+            payees: paid.map(row => row.supplierPartyId),
+            accounts: paid.map(row => row.toPaymentMethodId),
+            owner: one("mantle.account.method.PaymentMethod", {paymentMethodId: paid[0].toPaymentMethodId}).ownerPartyId
+        }
+    },
+    then({codes, kept, payees, accounts, owner}) {
+        codes == ["PAYMENT_RUN_OPEN", null, null]
+        payees == [kept, kept]
+        // one payment pays both bills, so into one account
+        accounts[0] == accounts[1]
+        owner == kept
+    }
+})

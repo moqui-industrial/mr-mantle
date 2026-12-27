@@ -1849,7 +1849,8 @@ along with this software (see the LICENSE.md file). If not, see
             GATEWAY_TAKEN_OTHER) until a capture of that amount records it (GatewaySends.js settleTaken). A send whose transaction did
             not end well (PaymentGatewaySend, GatewaySends.js) counts as an unknown outcome, unless the provider's answer to it
             is kept: that is recorded and taken first, and one the provider did is the answer of the same operation asked for
-            now, for the same amount and refund (replay true; an approval whatever its amount). Reviewed actions are refused before this
+            now, for the same amount and refund (replay true; an approval whatever its amount). A refund of a part, or a capture of a
+            shared payment, asked for with another key is another one, which is sent. Reviewed actions are refused before this
             (get#PaymentGatewayActions offers only the lookup).</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
@@ -1902,7 +1903,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <return/>
                 </if>
             </if>
-            <set field="lateAnswer" from="gatewaySends.repeated(lateAnswers, {operation, amount, refundPaymentId})"/>
+            <set field="lateAnswer" from="gatewaySends.repeated(lateAnswers, {operation, operationKey, amount, refundPaymentId},
+                lockedPayment)"/>
             <if condition="lateAnswer">
                 <set field="replay" from="true"/>
                 <set field="paymentGatewayResponse" from="lateAnswer"/>
@@ -3921,7 +3923,7 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true">
                     <econdition field-name="paymentId"/>
                     <select-field field-name="paymentGatewayResponseId,paymentOperationEnumId,transactionDate,amount"/>
-                    <select-field field-name="amountUomId,resultSuccess,resultDeclined,resultError,referenceNum"/>
+                    <select-field field-name="amountUomId,resultSuccess,resultDeclined,resultError,resultUnknown,referenceNum"/>
                     <select-field field-name="transactionStatus,responseCode,reasonCode,reasonMessage"/>
                     <order-by field-name="-transactionDate"/>
                 </entity-find>
@@ -3990,6 +3992,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="masks" value="component://mr-mantle/service/mantle/account/PaymentWorkflow.js"/>
             <!-- refuses an organization the user may not use and a user without payment view authority -->
             <script>ec.resource.script(masks).execute('methodScope', context)</script>
+            <!-- the methods of the payment's day, as its draft and its later steps take them -->
+            <set field="activeSpan" from="ec.resource.script(masks).methodSpan(effectiveDate, organizationPartyId)"/>
+            <set field="startedBy" from="new Date(activeSpan.thru)"/>
+            <set field="endsAfter" from="new Date(activeSpan.from)"/>
             <if condition="!['organization', 'counterparty'].includes(methodRole)">
                 <return error="true" message="Choose the payment method owner"/>
             </if>
@@ -4019,7 +4025,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="currencyUomId" ignore-if-empty="true"/>
                 <econdition field-name="paymentMethodTypeEnumId" operator="in" from="paymentMethodTypeEnumIdList"
                         ignore-if-empty="true"/>
-                <date-filter valid-date="effectiveDate"/>
+                <econdition field-name="fromDate" operator="less-equals" from="startedBy" or-null="true"/>
+                <econdition field-name="thruDate" operator="greater" from="endsAfter" or-null="true"/>
                 <econditions combine="or">
                     <econdition field-name="paymentMethodId" operator="like" from="searchLike" ignore-case="true"/>
                     <econdition field-name="description" operator="like" from="searchLike" ignore-case="true"/>
@@ -4031,7 +4038,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="currencyUomId" ignore-if-empty="true"/>
                 <econdition field-name="paymentMethodTypeEnumId" operator="in" from="paymentMethodTypeEnumIdList"
                         ignore-if-empty="true"/>
-                <date-filter valid-date="effectiveDate"/>
+                <econdition field-name="fromDate" operator="less-equals" from="startedBy" or-null="true"/>
+                <econdition field-name="thruDate" operator="greater" from="endsAfter" or-null="true"/>
                 <econditions combine="or">
                     <econdition field-name="paymentMethodId" operator="like" from="searchLike" ignore-case="true"/>
                     <econdition field-name="description" operator="like" from="searchLike" ignore-case="true"/>
@@ -4049,7 +4057,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="paymentMethodTypeEnumId" operator="in" from="paymentMethodTypeEnumIdList"
                         ignore-if-empty="true"/>
                     <econdition field-name="paymentMethodId" operator="in" from="selectedIdList"/>
-                    <date-filter valid-date="effectiveDate"/>
+                    <econdition field-name="fromDate" operator="less-equals" from="startedBy" or-null="true"/>
+                    <econdition field-name="thruDate" operator="greater" from="endsAfter" or-null="true"/>
                 </entity-find>
             </if>
             <set field="rows" from="ec.resource.script(masks).execute('maskedMethods', {paymentMethodList:methodList})
@@ -4226,21 +4235,28 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ApprovePayment -->
     <service verb="request" noun="PaymentApproval" allow-remote="false">
         <description>Ask for the approval of a single outgoing payment above the organization's amount for a second person
             (AccountingPolicy.paymentApprovalAmount): a PaymentApproval notification to the organization's users who may
-            decide it (PAYMENT_RUN_APPROVE), its makers and changers left out. Needs PAYMENT_EDIT. Refuses a payment that
-            needs none (APPROVAL_NOT_NEEDED), is approved (ALREADY_APPROVED) or waits already (APPROVAL_PENDING).</description>
+            decide it (PAYMENT_RUN_APPROVE), its makers and changers left out. notifiedCount is how many they are, 0 when no
+            one else may decide it: the payment waits all the same. Needs PAYMENT_EDIT. Refuses a payment that needs none
+            (APPROVAL_NOT_NEEDED), is approved (ALREADY_APPROVED) or waits already (APPROVAL_PENDING).</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="organizationPartyId"/>
             <parameter name="comments"><description>What the approver should know</description></parameter>
             <parameter name="operationKey"/>
         </in-parameters>
-        <out-parameters><parameter name="approvalId"/><parameter name="statusId"/></out-parameters>
+        <out-parameters>
+            <parameter name="approvalId"/>
+            <parameter name="statusId"/>
+            <parameter name="notifiedCount" type="Integer"/>
+        </out-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js')
             .execute('request', context)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApprovePayment -->
     <service verb="approve" noun="Payment" allow-remote="false">
         <description>Approve a single outgoing payment above the organization's amount for a second person, asked for or not, as
             the user read it: its amount, currency, type, parties, instrument and methods. A change of any of them ends the
@@ -4261,6 +4277,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js')
             .execute('approve', context)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApprovePayment -->
     <service verb="deliver" noun="RefundPayment" allow-remote="false">
         <description>Deliver a refund that stayed promised for a second person's approval and needs it no more, dated now or on
             effectiveDate: it posts and is applied to the original payment, or to the credit it was made for. Needs
@@ -5389,8 +5406,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.account.PaymentServices.check#PaymentGatewayAccess"
                     in-map="{organizationPartyId:organizationPartyId}"/>
-            <set field="operationEnums" from="{authorize:'PgoAuthorize', capture:'PgoCapture', release:'PgoRelease',
-                    refund:'PgoRefund', lookup:'PgoTxDetails'}"/>
+            <!-- a payment made on a provider's page is authorized and captured in one operation -->
+            <set field="operationEnums" from="{authorize:['PgoAuthorize', 'PgoAuthAndCapture'], capture:['PgoCapture'],
+                    release:['PgoRelease'], refund:['PgoRefund'], lookup:['PgoTxDetails']}"/>
             <if condition="action &amp;&amp; !operationEnums[action]">
                 <return error="true" message="GATEWAY_ACTION_UNAVAILABLE: Choose a gateway action"/>
             </if>
@@ -5400,7 +5418,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="[fromDay, throughDay].some((day) =&gt; day &amp;&amp; !/^\d{4}-\d{2}-\d{2}$/.test(String(day)))">
                 <return error="true" message="DATE_INVALID: Choose a valid gateway date"/>
             </if>
-            <set field="operationEnumId" from="action ? operationEnums[action] : null"/>
+            <set field="operationEnumIds" from="action ? operationEnums[action] : null"/>
             <!-- the days' start and end in the organization's zone -->
             <set field="fromDate" from="fromDay ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                     .dayStartOf(fromDay, organizationPartyId) : null"/>
@@ -5428,7 +5446,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="toPartyId" from="partyId" ignore="!partyId"/>
                 </econditions>
                 <econdition field-name="paymentGatewayConfigId" ignore-if-empty="true"/>
-                <econdition field-name="paymentOperationEnumId" from="operationEnumId" ignore-if-empty="true"/>
+                <econdition field-name="paymentOperationEnumId" operator="in" from="operationEnumIds" ignore-if-empty="true"/>
                 <econdition field-name="resultSuccess" value="Y" ignore="outcome !== 'accepted'"/>
                 <econdition field-name="resultDeclined" value="Y" ignore="outcome !== 'declined'"/>
                 <econdition field-name="resultError" value="Y" ignore="outcome !== 'failed'"/>
@@ -5453,7 +5471,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="-paymentGatewayResponseId"/>
             </entity-find>
             <set field="actions"
-                    from="Object.fromEntries(Object.entries(operationEnums).map(([key, value]) =&gt; [value, key]))"/>
+                    from="Object.fromEntries(Object.entries(operationEnums).flatMap(([key, ids]) =&gt; ids.map((id) =&gt; [id, key])))"/>
             <set field="rows" from="Array.from(responseList).map((row) =&gt; ({
                     paymentGatewayResponseId:row.paymentGatewayResponseId, paymentId:row.paymentId,
                     refundPaymentId:row.refundPaymentId, paymentGatewayConfigId:row.paymentGatewayConfigId,

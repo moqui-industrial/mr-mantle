@@ -3,11 +3,10 @@
 <entity-facade-xml type="seed-initial">
     <!-- ========== Notifications - Business Event ========== -->
 
-    <!-- Notification: High Priority Order -->
+    <!-- Notification: High Priority Order. No link template: the order's page belongs to the app. -->
     <moqui.security.user.NotificationTopic topic="OrderHighPriority" description="Order - High Priority" typeString="danger"
             showAlert="Y" alertNoAutoHide="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
-            titleTemplate="High Priority Order ${orderId}:${orderPartSeqId} - Priority ${priority}"
-            linkTemplate="/vapps/PopcAdmin/Order/OrderDetail?orderId=${orderId}"/>
+            titleTemplate="High Priority Order ${orderId}:${orderPartSeqId} - Priority ${priority}"/>
 
     <!-- Notification: a receipt exception (mantle.shipment.WarehouseTaskServices: rejected units, a remainder closed or
         backordered), to the receiving organization's users holding STOCK_POLICY_MANAGE. No link template: the receipt's
@@ -262,6 +261,14 @@
             approveServiceName="mantle.order.SalesApprovalServices.approve#QuoteMessage"
             refuseServiceName="mantle.order.SalesApprovalServices.refuse#QuoteMessage" refuseReasonRequired="Y"
             titleTemplate="Approve quote ${orderId} for ${customerName}: ${ruleText} (${requestedByName})"/>
+    <!-- what was decided and why, to who asked for a quote's approval and to the quote's owner, not to who decided
+        (SalesApprovals.js notifyDecision: a refusal, or the approval that leaves nothing open): orderId, quoteName, customerName,
+        decision, decidedByName and reasonSuffix (": " and the reason, or empty), the quote as the record. The app sets the link (IronStone
+        Sales: BossSetupSalesData.xml). -->
+    <moqui.security.user.NotificationTopic topic="SalesQuoteDecision" inboxEnumId="NinNotifications"
+            description="Quote approval decided" typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y"
+            isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Quote ${orderId} for ${customerName} ${decision} by ${decidedByName}${reasonSuffix}"/>
 
     <!-- Customer returns (impl-customer-service P9, CX-APPROVAL; mantle.order.ReturnPolicyServices): an exception a customer
         return needs before authorization (outside the window, a reason or remedy the policy does not allow, goods with no order

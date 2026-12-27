@@ -86,14 +86,16 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('partyId', userPartyId).list())) add(row.workEffortId, `r${row.offsetMinutes}~${row.methodEnumId}~${millis(row.lastUpdatedStamp)}`)
             const recurring = new Set(Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrence').condition(cf.makeCondition('workEffortId', 'in', seriesIds))
                     .selectField('workEffortId').list()).map((row) => row.workEffortId))
+            // the days of an all day event, from the midnight that begins the first to the one that ends the last, in UTC
+            const {calendarDateText} = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
             for (const row of series) {
                 const id = row.workEffortId
                 const parts = [id].concat((stamps.get(id) || []).sort())
                 for (const override of overridesOf.get(id) || [])
                     parts.push(override.workEffortId, millis(override.recurrenceDate), ...(stamps.get(override.workEffortId) || []).sort())
                 const allDay = row.estimatedStartDate == null && row.allDayStart != null
-                const start = allDay ? Date.parse(String(row.allDayStart).substring(0, 10)) : millis(row.estimatedStartDate)
-                const end = allDay ? Date.parse(String(row.allDayEnd || row.allDayStart).substring(0, 10)) + 86400000 : millis(row.estimatedCompletionDate)
+                const start = allDay ? Date.parse(calendarDateText(row.allDayStart)) : millis(row.estimatedStartDate)
+                const end = allDay ? Date.parse(calendarDateText(row.allDayEnd || row.allDayStart)) + 86400000 : millis(row.estimatedCompletionDate)
                 objectList.push({workEffortId: id, name: row.davName || `${id}.ics`, etag: hash(parts.join('|')), uid: row.universalId || `mantle-${id}`,
                     start: start, end: end ?? start, recurring: recurring.has(id)})
             }

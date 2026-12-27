@@ -456,13 +456,16 @@ feature("an AP user sends a bill for approval and an approver approves it once r
             ).length
         const waiting = unread()
         const approved = native("approve#Payable", {invoiceId: billId, lastUpdatedStamp: received.lastUpdatedStamp})
-        return {sent, arDenied, approved, waiting, left: unread()}
+        const {reasonEnumId} = one("moqui.security.user.NotificationMessage", {notificationMessageId: sent.notificationMessageId})
+        return {sent, arDenied, approved, waiting, left: unread(), reasonEnumId}
     },
-    then({sent, arDenied, approved, waiting, left}) {
+    then({sent, arDenied, approved, waiting, left, reasonEnumId}) {
+        // an approval among each one's notifications
+        reasonEnumId == "NrApproval"
         waiting == 2
         left == 0
         sent.statusId == "InvoiceReceived"
-        sent.notificationMessageId != null
+        sent.notificationMessageId != null && sent.notifiedCount == 2
         arDenied.includes("PERMISSION_DENIED")
         approved.statusId == "InvoiceApproved"
     }

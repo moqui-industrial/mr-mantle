@@ -17,7 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="d1ihn">
         <text>A match policy sets for an organization, a product category or a product whether a bill is compared
             with what was received or with what was ordered, and how much quantity and price may differ.</text>
-        <link type="designs" ref="story/PayBills#az2um"/>
+        <link type="designs" ref="story/PayBills#az2um" pin="20639a53"/>
         <link type="implements" artifact="entity:mantle.account.invoice.InvoiceMatchPolicy"/>
         <link type="implements" artifact="field:mantle.account.invoice.InvoiceMatchPolicy.billBasisEnumId"/>
         <link type="implements" artifact="field:mantle.account.invoice.InvoiceMatchPolicy.quantityTolerancePercent"/>
@@ -26,7 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="d49qo">
         <text>A match has a line for each part of the bill, with the order item, the receipt and the quantities and
             prices as they were then.</text>
-        <link type="designs" ref="story/PayBills#az2um"/>
+        <link type="designs" ref="story/PayBills#az2um" pin="20639a53"/>
         <link type="implements" artifact="entity:mantle.account.invoice.InvoiceMatch"/>
         <link type="implements" artifact="entity:mantle.account.invoice.InvoiceMatchLine"/>
         <link type="implements" artifact="field:mantle.account.invoice.InvoiceMatchLine.assetReceiptId"/>
@@ -34,13 +34,13 @@ along with this software (see the LICENSE.md file). If not, see
     </statement>
     <statement id="d10xo">
         <text>A line that differs by more than allowed names what differs.</text>
-        <link type="designs" ref="story/PayBills#a34n9"/>
+        <link type="designs" ref="story/PayBills#a34n9" pin="508f5583"/>
         <link type="implements" artifact="field:mantle.account.invoice.InvoiceMatchLine.exceptionEnumId"/>
     </statement>
     <statement id="dd54l">
         <text>A match is marked when an order, a receipt or the bill changed after it, until it is compared
             again.</text>
-        <link type="designs" ref="story/BusinessByTheClock#aqua0"/>
+        <link type="designs" ref="story/BusinessByTheClock#aqua0" pin="2b0f1197"/>
         <link type="implements" artifact="field:mantle.account.invoice.InvoiceMatch.staleDate"/>
         <link type="implements" artifact="field:mantle.account.invoice.InvoiceMatch.staleReason"/>
     </statement>

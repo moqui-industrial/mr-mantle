@@ -17,7 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dydh7">
         <text>A credit policy sets for a customer, or for all of an organization's, how much they may owe, how long
             they may be late, and whether an order beyond it is held or only warned about.</text>
-        <link type="designs" ref="story/CollectPayments#ait01"/>
+        <link type="designs" ref="story/CollectPayments#ait01" pin="c7e8e682"/>
         <link type="implements" artifact="entity:mantle.account.billing.CustomerCreditPolicy"/>
         <link type="implements" artifact="field:mantle.account.billing.CustomerCreditPolicy.creditLimit"/>
         <link type="implements" artifact="field:mantle.account.billing.CustomerCreditPolicy.overdueDaysLimit"/>
@@ -25,22 +25,22 @@ along with this software (see the LICENSE.md file). If not, see
     </statement>
     <statement id="dx9qm">
         <text>Each release of an order from a credit hold keeps what the customer owed then and the limit.</text>
-        <link type="designs" ref="story/CollectPayments#amr73"/>
-        <link type="designs" ref="story/ApproveRequests#as90a"/>
+        <link type="designs" ref="story/CollectPayments#amr73" pin="b4e404f3"/>
+        <link type="designs" ref="story/ApproveRequests#as90a" pin="d670e3c4"/>
         <link type="implements" artifact="entity:mantle.account.billing.CreditHoldRelease"/>
         <link type="implements" artifact="field:mantle.account.billing.CreditHoldRelease.exposureAmount"/>
     </statement>
     <statement id="dc1wm">
         <text>Each talk with a customer about what is owed is kept, with the invoices it was about and what came of
             it.</text>
-        <link type="designs" ref="story/CollectPayments#aweso"/>
+        <link type="designs" ref="story/CollectPayments#aweso" pin="36a90cdd"/>
         <link type="implements" artifact="entity:mantle.account.invoice.CollectionActivity"/>
         <link type="implements" artifact="entity:mantle.account.invoice.CollectionActivityInvoice"/>
         <link type="implements" artifact="field:mantle.account.invoice.CollectionActivity.outcomeEnumId"/>
     </statement>
     <statement id="dmwce">
         <text>A promise has an amount, a day and the invoices it is for.</text>
-        <link type="designs" ref="story/CollectPayments#ak2qu"/>
+        <link type="designs" ref="story/CollectPayments#ak2qu" pin="16319451"/>
         <link type="implements" artifact="entity:mantle.account.invoice.CollectionPromise"/>
         <link type="implements" artifact="entity:mantle.account.invoice.CollectionPromiseInvoice"/>
         <link type="implements" artifact="field:mantle.account.invoice.CollectionPromise.promisedDate"/>
@@ -48,14 +48,14 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dfeyw">
         <text>Reminders have levels, each from a number of days overdue on, with its own text and the days until it
             may be sent again.</text>
-        <link type="designs" ref="story/CollectPayments#aiqy1"/>
+        <link type="designs" ref="story/CollectPayments#aiqy1" pin="87449458"/>
         <link type="implements" artifact="entity:mantle.account.invoice.DunningLevel"/>
         <link type="implements" artifact="field:mantle.account.invoice.DunningLevel.daysOverdueFrom"/>
         <link type="implements" artifact="field:mantle.account.invoice.DunningLevel.cadenceDays"/>
     </statement>
     <statement id="d0yia">
         <text>Each reminder keeps its level, its invoices and when it was sent, or why it was left out.</text>
-        <link type="designs" ref="story/CollectPayments#aiqy1"/>
+        <link type="designs" ref="story/CollectPayments#aiqy1" pin="87449458"/>
         <link type="implements" artifact="entity:mantle.account.invoice.DunningNotice"/>
         <link type="implements" artifact="entity:mantle.account.invoice.DunningNoticeInvoice"/>
         <link type="implements" artifact="field:mantle.account.invoice.DunningNotice.excludedReason"/>

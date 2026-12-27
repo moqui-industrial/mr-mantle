@@ -151,7 +151,7 @@ feature("the operator creates a child of its organization and finds both, not an
             .condition("username", "ior.operator")
             .disableAuthz()
             .one().partyId
-        return as("ior.operator", () => {
+        const seen = as("ior.operator", () => {
             const child = result(S + "create#InternalOrganization", {
                 organizationName: "Org Rules Child",
                 parentPartyId: orgs.one
@@ -175,8 +175,20 @@ feature("the operator creates a child of its organization and finds both, not an
                 children: Array.from(result(S + "get#InternalOrganization", {organizationPartyId: orgs.one}).children || [])
             }
         })
+        // who works for an organization and for its child has the child's own children too
+        const create = (name, fields) => call("create#mantle.party." + name, fields)
+        for (const partyId of ["IOR_GRANDCHILD", "IOR_BOTH"]) create("Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+        create("PartyRole", {partyId: "IOR_GRANDCHILD", roleTypeId: "OrgInternal"})
+        for (const [relationshipTypeEnumId, fromPartyId, toPartyId] of [
+            ["PrtOrgRollup", "IOR_GRANDCHILD", orgs.child],
+            ["PrtAgent", "IOR_BOTH", orgs.one],
+            ["PrtAgent", "IOR_BOTH", orgs.child]
+        ])
+            create("PartyRelationship", {relationshipTypeEnumId, fromPartyId, toPartyId, fromDate: effectiveTime - dayMillis})
+        const ofBoth = Array.from(call("mantle.party.PartyServices.get#PartyInternalOrgIds", {partyId: "IOR_BOTH"}).userOrgIds)
+        return Object.assign(seen, {ofBoth})
     },
-    then({child, found, topLevel, underOther, other, detach, member, userOrgIds, children}) {
+    then({child, found, topLevel, underOther, other, detach, member, userOrgIds, children, ofBoth}) {
         child.applied && child.error == ""
         rollups(orgs.child).length == 1 && rollups(orgs.child)[0].toPartyId == orgs.one && rollups(orgs.child)[0].thruDate == null
         ids(found.organizationList).includes(orgs.one) && ids(found.organizationList).includes(orgs.child)
@@ -186,6 +198,7 @@ feature("the operator creates a child of its organization and finds both, not an
         underOther.error.includes("RECORD_UNAVAILABLE") && other.error.includes("RECORD_UNAVAILABLE")
         member.error.includes("ADMIN_SETTINGS_VIEW")
         userOrgIds.includes(orgs.one) && userOrgIds.includes(orgs.child) && !userOrgIds.includes(orgs.department)
+        ofBoth.sort() == [orgs.one, orgs.child, "IOR_GRANDCHILD"].sort()
         found.organizationList.find(row => row.organizationPartyId == orgs.one).childCount == 1
         ids(children) == [orgs.child]
     }

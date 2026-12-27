@@ -16,9 +16,9 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>What was shipped and what is owed for it, sent to a customer who ordered by EDI.
         docs/EdiX12.md.</description>
-    <link type="designs" ref="story/FulfillOrder#apcmp"/>
-    <link type="designs" ref="story/FulfillOrder#aquab"/>
-    <link type="designs" ref="story/BillCustomers#a3omt"/>
+    <link type="designs" ref="story/FulfillOrder#apcmp" pin="d9faddcf"/>
+    <link type="designs" ref="story/FulfillOrder#aquab" pin="24d4d92d"/>
+    <link type="designs" ref="story/BillCustomers#a3omt" pin="49efee31"/>
     <link type="implements" artifact="service:mantle.edi.EdiServices.record#ShipNotice"/>
     <link type="implements" artifact="service:mantle.edi.EdiServices.record#InvoiceDocument"/>
     <link type="implements" artifact="service:mantle.edi.shipment.X12ShipmentServices.produce#ShipNotice"/>

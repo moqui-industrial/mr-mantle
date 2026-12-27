@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Hold and release an order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ManageOrders#a2pb2"/>
-    <link type="designs" ref="story/ManageOrders#acpj5"/>
-    <link type="designs" ref="story/ManageOrders#asmd1"/>
+    <link type="designs" ref="story/ManageOrders#a2pb2" pin="acc50568"/>
+    <link type="designs" ref="story/ManageOrders#acpj5" pin="d9c03d47"/>
+    <link type="designs" ref="story/ManageOrders#asmd1" pin="8ca17c7e"/>
     <link type="implements" artifact="service:mantle.order.OrderServices.hold#Order"/>
     <link type="implements" artifact="service:mantle.order.OrderServices.release#OrderHold"/>
     <trigger>Something must be settled before an order goes on: credit, a change, a purchase, a payment, or what a

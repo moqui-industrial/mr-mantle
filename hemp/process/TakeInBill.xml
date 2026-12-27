@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A supplier's bill is taken in once" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PayBills#ak4ev"/>
-    <link type="designs" ref="story/PayBills#aa969"/>
-    <link type="designs" ref="story/PayBills#aidhj"/>
+    <link type="designs" ref="story/PayBills#ak4ev" pin="98bf2da1"/>
+    <link type="designs" ref="story/PayBills#aa969" pin="760ae8dc"/>
+    <link type="designs" ref="story/PayBills#aidhj" pin="7897f755"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.import#Bill"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.read#Bill"/>
     <link type="implements" artifact="service:mantle.account.PortalServices.submit#SupplierBill"/>

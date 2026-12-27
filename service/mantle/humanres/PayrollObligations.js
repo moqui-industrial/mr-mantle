@@ -5,8 +5,8 @@
 // never a ledger entry, an approval of a payable or a bank transfer (design §8.3). Posting, approval for payment, payment and
 // returns stay Accounting's, read back here as the settlement.
 // - It is refused for a group that is not live (liveReasons: no localization, the synthetic demonstration one, coverage missing,
-//   Accounting's payroll-origin projection not in place, or the group not enabled for live pay), which is every group of this build:
-//   the demonstration localization can never be live (impl-people §4). A spec makes its own live localization.
+//   Accounting's payroll-origin projection not in place, or the group not enabled for live pay), which is every group calculated
+//   here: the demonstration localization can never be live (impl-people §4). A spec makes its own live localization.
 // - Under locks: the run (no key update, so the units' own transactions may insert the rows that name it), then each employment. The
 //   approval must still hold (the run's revision as approved), and every amount it posts must have its account (a term's expense or
 //   liability account, the group's localization binding).

@@ -14,12 +14,13 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Calendars are shared, published and followed" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PlanWork#aff6t"/>
-    <link type="designs" ref="story/PlanWork#aam47"/>
+    <link type="designs" ref="story/PlanWork#aff6t" pin="a74bef5e"/>
+    <link type="designs" ref="story/PlanWork#aam47" pin="79f0013f"/>
     <link type="implements" artifact="service:mantle.work.CalendarServices.share#Calendar"/>
     <link type="implements" artifact="service:mantle.work.CalendarServices.unshare#Calendar"/>
     <link type="implements" artifact="service:mantle.work.CalendarServices.open#PublishedCalendar"/>
     <link type="implements" artifact="service:mantle.work.CalendarServices.get#PublishedCalendarEvents"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/CalendarLinks.eecas.xml#CalendarLinksAccountChange"/>
     <link type="implements" artifact="service:mantle.work.CalendarServices.subscribe#Calendar"/>
     <link type="implements" artifact="service:mantle.work.CalendarServices.fetch#CalendarSubscriptions"/>
     <link type="implements" artifact="service:mantle.work.CalendarServices.import#Calendar"/>
@@ -28,6 +29,8 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tpk85"><text>Open it to a user, a group or an organization, to see only when someone is busy, to read,
         to edit or to manage.</text></step>
     <step id="to4wy"><text>Or make a link anyone can read it by, with a password if wanted.</text></step>
+    <step id="t4wzc"><text>End the links of a person's calendars when their account is closed for good, not when it is
+        locked for a while. If it opens again, they make new ones.</text></step>
     <step id="tlmep"><text>Never take away the last one who manages an organization's calendar.</text></step>
     <step id="tu1ez"><text>Read a calendar from elsewhere again and again at its address, and keep its events as
         they are there; nobody changes them here.</text></step>

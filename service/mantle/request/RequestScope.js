@@ -29,6 +29,15 @@ function triageTypes(orgIds) {
     return Array.from(types)
 }
 
+// The projects of the confidential issues of repositories the user is no Owner of. A request in one is its Owners' as those issues'
+// tasks are (get#VisibleProjectInfo hiddenItemIds, which this goes by), whatever else would show it.
+function ownersOnlyProjects(hiddenItemIds) {
+    const hidden = Array.from(hiddenItemIds || [])
+    if (!hidden.length) return []
+    const repositoryIds = ids(find("mantle.smithy.SmithyIssue").condition("workEffortId", "in", hidden), "repositoryId")
+    return ids(find("mantle.smithy.SmithyRepository").condition("repositoryId", "in", repositoryIds), "confidentialWorkEffortId").filter(Boolean)
+}
+
 // A person's requests grow for as long as they work: which of them have a part of a party is asked of the database with the
 // find, never read as a list of ids. Only a script's own find has no such condition, and takes the ids of its one type.
 // anyProjectType: that type, for one whose work with a request of their organizations does not ask that they are on its project.
@@ -111,6 +120,8 @@ function rules(orgIds, row = null, anyProjectType = null) {
         part(me ? [me] : [])))
     const ordinary = [except("requestTypeEnumId", ["RqtHrCase", "RqtQuote"]),
         any(anyProjectType ? assigned : all(assigned, any(project(null), related)), member, reports, unassigned)]
+    const ownersOnly = ownersOnlyProjects(projects?.hiddenItemIds)
+    if (ownersOnly.length) ordinary.push(except("rootWorkEffortId", ownersOnly))
     if (blocked.length) ordinary.push(except("requestCategoryId", blocked))
     if (teamOnly.length)
         ordinary.push(any(except("requestCategoryId", teamOnly), part(me ? [me] : [], {roleTypeId: "Assignee"})))

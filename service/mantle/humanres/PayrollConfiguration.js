@@ -1778,8 +1778,8 @@ function applyStructurePublication(structure, approval) {
 const groupRevision = payrollGroupId => revisionOf([one(GROUP, {payrollGroupId})])
 // A group's readiness: preview only, and why (no localization, the synthetic one, coverage missing, or Accounting's payroll-origin
 // projection not in place), or live allowed (design §8 Release 1, §8.4). P27 builds the projection, so a group whose localization
-// is real and covers today may be enabled for live pay (store#Group's liveEnabled); none can be in this build, whose one
-// localization is the demonstration (impl-people §4). PayrollObligations.js liveReasons adds the group's own switch.
+// is real and covers today, or one an external processor calculates, may be enabled for live pay (store#Group's liveEnabled). The
+// one localization that ships is the demonstration, which never can (impl-people §4). PayrollObligations.js liveReasons adds the group's own switch.
 function groupReadiness(group, localization, at) {
     const out = state => Object.assign({liveAllowed: false}, state)
     // P28 (design §8.4): a group in external processing is calculated by its processor, so it needs no localization; its live
@@ -1956,8 +1956,8 @@ function findGroups(p) {
 // ===== store#Group =====
 // A new pay group of an employer in scope, or a group's changes at the revision read (its policy fields audited with the reason).
 // Nothing is assumed: the currency, the frequency (a Payroll month, semi-month, bi-week or week), the first period's start, the
-// periods a year (the annual divisor), the pay date's place, the proration and the time basis are required. Live finalization
-// is refused (LIVE_NOT_AVAILABLE): no group can be live in this build. Once periods are prepared the currency, frequency and
+// periods a year (the annual divisor), the pay date's place, the proration and the time basis are required. Live pay
+// is refused (LIVE_NOT_AVAILABLE) where the group's readiness does not allow it (groupReadiness). Once periods are prepared the currency, frequency and
 // first period stay.
 function storeGroup(p) {
     const userScope = editorScope()
@@ -2028,8 +2028,8 @@ function storeGroup(p) {
     for (const [field, glAccountId] of Object.entries({localizationLiabilityGlAccountId, localizationExpenseGlAccountId}))
         if (glAccountId && isNew(field, glAccountId) && !one("mantle.ledger.account.GlAccountOrganization", {glAccountId, organizationPartyId}))
             denied("ACCOUNT_INVALID", "Account " + glAccountId + " is not one of the employer's")
-    // P27: live pay only where the group's readiness allows it (a real localization covering today, Accounting's projection in
-    // place): never in this build, whose one localization is the demonstration (LIVE_NOT_AVAILABLE)
+    // P27: live pay only where the group's readiness allows it (a real localization covering today or an external processor, and
+    // Accounting's projection in place), else LIVE_NOT_AVAILABLE
     const liveWanted = given(p.liveEnabled) ? flag(p.liveEnabled) : existing?.liveEnabled === "Y"
     // P28: external processing, the group's pay calculated by a processor and imported (PayrollExchange.js); its runs are never
     // calculated here, so it is changed only while no live run of the group is calculated here

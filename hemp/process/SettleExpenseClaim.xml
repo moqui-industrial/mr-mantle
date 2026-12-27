@@ -14,14 +14,14 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="An expense claim is approved and paid" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ClaimExpenses#ay17l"/>
-    <link type="designs" ref="story/ClaimExpenses#asdxi"/>
-    <link type="designs" ref="story/ClaimExpenses#anobj"/>
-    <link type="designs" ref="story/ClaimExpenses#amauo"/>
-    <link type="designs" ref="story/ClaimExpenses#aff8x"/>
-    <link type="designs" ref="story/ClaimExpenses#awhso"/>
-    <link type="designs" ref="story/ClaimExpenses#a3rh7"/>
-    <link type="designs" ref="story/ClaimExpenses#ae6j9"/>
+    <link type="designs" ref="story/ClaimExpenses#ay17l" pin="0e7c1ed5"/>
+    <link type="designs" ref="story/ClaimExpenses#asdxi" pin="fae61aa7"/>
+    <link type="designs" ref="story/ClaimExpenses#anobj" pin="e86c7522"/>
+    <link type="designs" ref="story/ClaimExpenses#amauo" pin="6718ac53"/>
+    <link type="designs" ref="story/ClaimExpenses#aff8x" pin="cfcb64f6"/>
+    <link type="designs" ref="story/ClaimExpenses#awhso" pin="b2aca9af"/>
+    <link type="designs" ref="story/ClaimExpenses#a3rh7" pin="efd3246c"/>
+    <link type="designs" ref="story/ClaimExpenses#ae6j9" pin="49328f4f"/>
     <link type="implements" artifact="service:mantle.humanres.ExpenseServices.store#ClaimItem"/>
     <link type="implements" artifact="service:mantle.humanres.ExpenseServices.submit#Claim"/>
     <link type="implements" artifact="service:mantle.humanres.ExpenseServices.decide#Claim"/>

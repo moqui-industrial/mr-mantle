@@ -1153,7 +1153,13 @@ function workerResolver(kind, organizationPartyId) {
                 )
                 partyId = owners.length === 1 ? owners[0] : owners.length > 1 ? "_AMBIGUOUS_" : null
             }
-        } else partyId = one("mantle.party.Person", {partyId: key}) && employedThere([key]).length ? key : null
+        } else {
+            // an id given out before its person was merged is the one's they are now
+            let party = one("mantle.party.Party", {partyId: key})
+            for (let i = 0; party?.mergedToPartyId && i < 10; i++) party = one("mantle.party.Party", {partyId: party.mergedToPartyId})
+            const id = party?.partyId
+            partyId = id && one("mantle.party.Person", {partyId: id}) && employedThere([id]).length ? id : null
+        }
         cache.set(key.toLowerCase(), partyId)
         return partyId
     }

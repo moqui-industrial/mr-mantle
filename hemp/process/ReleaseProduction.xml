@@ -15,12 +15,12 @@ along with this software (see the LICENSE.md file). If not, see
 <process-outline title="Create and release a production order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>A production order is a production run: a work effort with its lines and operations.</description>
-    <link type="designs" ref="story/MakeProducts#artey"/>
-    <link type="designs" ref="story/MakeProducts#aheji"/>
-    <link type="designs" ref="story/MakeProducts#a2b97"/>
-    <link type="designs" ref="story/MakeProducts#ac3n3"/>
-    <link type="designs" ref="story/MakeProducts#ah2gt"/>
-    <link type="designs" ref="story/DefineProduction#ax1qn"/>
+    <link type="designs" ref="story/MakeProducts#artey" pin="0916e038"/>
+    <link type="designs" ref="story/MakeProducts#aheji" pin="0011757d"/>
+    <link type="designs" ref="story/MakeProducts#a2b97" pin="26a2c63d"/>
+    <link type="designs" ref="story/MakeProducts#ac3n3" pin="60d33b41"/>
+    <link type="designs" ref="story/MakeProducts#ah2gt" pin="a1ae5b6a"/>
+    <link type="designs" ref="story/DefineProduction#ax1qn" pin="bda598e1"/>
     <link type="implements" artifact="service:mantle.work.ProductionServices.create#ProductionOrder"/>
     <link type="implements" artifact="service:mantle.work.ProductionServices.release#ProductionOrder"/>
     <link type="implements" artifact="service:mantle.work.ProductionServices.transition#ProductionOrder"/>
@@ -38,7 +38,8 @@ along with this software (see the LICENSE.md file). If not, see
         supervisor agrees.</text></step>
     <step id="tjbar"><text>Create the operations, and fix the lines, the standard cost and the inspections for this
         order.</text></step>
-    <step id="twoyl"><text>Plan an operation at its work center or an alternate; what conflicts with the calendar,
+    <step id="twoyl"><text>Plan an operation at the work center of the routing's release or an alternate, whatever the
+        routing's draft says; where the release names none, a scheduler chooses one. What conflicts with the calendar,
         the capacity or another operation needs a supervisor.</text></step>
     <step id="t2olv"><text>Cancel an order nothing was recorded for. Otherwise return what was issued, or finish it
         with what is left as a loss.</text></step>

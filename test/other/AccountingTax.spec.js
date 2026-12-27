@@ -482,6 +482,9 @@ function paidVendor(id, registered, amount, ssn) {
             countryGeoId: "USA"
         })
     }
+    return paidBill(id, amount)
+}
+function paidBill(id, amount) {
     const invoiceId = helper().call("mantle.account.InvoiceServices.create#Invoice", {
         fromPartyId: id,
         toPartyId: f.org,
@@ -521,9 +524,14 @@ feature("1099 data is generated per registered vendor from the year's payments, 
         const again = tax("run#Vendor1099Statements", {organizationPartyId: f.org, timePeriodId: yearId})
         const created = run.created.find(row => row.partyId == "NATIVE_TAX_V_OK")
         const exported = created ? tax("export#Statement", {taxStatementId: created.taxStatementId}) : {text: ""}
-        return {arUser, run, again, exported, payment}
+        // paid more since, as a vendor is that another with payments was merged into
+        login("john.doe")
+        paidBill("NATIVE_TAX_V_OK", "250")
+        login(f.users.tax)
+        const more = tax("run#Vendor1099Statements", {organizationPartyId: f.org, timePeriodId: yearId})
+        return {arUser, run, again, exported, payment, more}
     },
-    then({arUser, run, again, exported, payment}) {
+    then({arUser, run, again, exported, payment, more}) {
         arUser.includes("PERMISSION_DENIED")
         run.created.map(row => row.partyId).join() == "NATIVE_TAX_V_OK"
         run.failures.some(row => row.partyId == "NATIVE_TAX_V_NOTIN" && row.reasonCode == "TIN_MISSING")
@@ -534,6 +542,11 @@ feature("1099 data is generated per registered vendor from the year's payments, 
         payment.statusId == "PmntDelivered"
         exported.text.includes("1099m_07")
         exported.text.includes("700.00")
+        const short = more.failures.find(row => row.partyId == "NATIVE_TAX_V_OK")
+        short.reasonCode == "STATEMENT_INCOMPLETE" && short.message.includes("$700.00 of $950.00")
+        // it was exported, so it is not one to delete
+        short.message.includes("create a new statement")
+        more.created.length == 0
     }
 })
 

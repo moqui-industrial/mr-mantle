@@ -32,7 +32,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="timeEntryId"><description>If specified updates the record, if not creates a new one</description></parameter>
             <auto-parameters entity-name="mantle.work.time.TimeEntry" include="nonpk">
                 <exclude field-name="invoiceId"/><exclude field-name="invoiceItemSeqId"/>
-                <exclude field-name="vendorInvoiceId"/><exclude field-name="vendorInvoiceItemSeqId"/></auto-parameters>
+                <exclude field-name="vendorInvoiceId"/><exclude field-name="vendorInvoiceItemSeqId"/>
+                <exclude field-name="partyRelationshipId"/><exclude field-name="isOutsideEmployment"/></auto-parameters>
             <parameter name="partyId" default="(!timeEntryId &amp;&amp; !partyId)?ec.user.userAccount.partyId:null"/>
             <parameter name="rateTypeEnumId"><description>Default RatpStandard for a new entry; an edit that names none keeps the
                 entry's</description></parameter>
@@ -506,7 +507,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <exclude field-name="pieceRateAmountId"/><exclude field-name="clientPieceRate"/>
                 <exclude field-name="vendorPieceRateAmountId"/><exclude field-name="vendorPieceRate"/>
                 <exclude field-name="invoiceId"/><exclude field-name="invoiceItemSeqId"/>
-                <exclude field-name="vendorInvoiceId"/><exclude field-name="vendorInvoiceItemSeqId"/></auto-parameters>
+                <exclude field-name="vendorInvoiceId"/><exclude field-name="vendorInvoiceItemSeqId"/>
+                <exclude field-name="partyRelationshipId"/><exclude field-name="isOutsideEmployment"/></auto-parameters>
             <parameter name="partyId" default="ec.user.userAccount.partyId"/>
             <parameter name="rateTypeEnumId" default-value="RatpStandard"/>
             <parameter name="fromDate" default="ec.user.nowTimestamp"/>
@@ -689,6 +691,12 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="timesheetId"/></out-parameters>
         <actions><script><![CDATA[
             const millis = (value) => value == null || value === '' ? null : Number(String(value))
+            // a stored entry stays on its own week while it is in it: a merge of two people can leave two weeks of one time
+            if (!timesheetId && timeEntry?.timesheetId && partyId && fromDate != null) {
+                const own = ec.entity.find('mantle.work.time.Timesheet').condition('timesheetId', timeEntry.timesheetId).disableAuthz().one()
+                const [at, from, thru] = [fromDate, own?.fromDate, own?.thruDate].map(millis)
+                if (own?.partyId === partyId && from != null && from <= at && (thru == null || at < thru)) timesheetId = own.timesheetId
+            }
             if (!timesheetId && partyId && fromDate != null) {
                 ec.message.pushErrors()
                 try {
@@ -869,7 +877,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="timeEntryId"><description>If specified updates, if not creates</description></parameter>
             <parameter name="childTimeEntryId"/>
-            <auto-parameters entity-name="mantle.work.time.TimeEntry" include="nonpk"/>
+            <auto-parameters entity-name="mantle.work.time.TimeEntry" include="nonpk"><exclude field-name="partyRelationshipId"/><exclude field-name="isOutsideEmployment"/></auto-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="partyId"><description>For convenience (for multi forms with some rows blank) not set as
                 required, but if not passed no TimeEntry will be created.</description></parameter>

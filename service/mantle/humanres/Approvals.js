@@ -628,7 +628,8 @@ function findOwnedApprovals(p) {
                 ? "Handed over by an operator of its employer"
                 : row.alternatePartyId === partyId && row.approverPartyId !== partyId
                   ? "Alternate"
-                  : "Approver"
+                  : "Approver",
+            organizationPartyId: row.organizationPartyId ?? null
         })
     }
     // the draft and open openings they are the recruiting owner of, handed to a new owner
@@ -659,7 +660,7 @@ function findOwnedApprovals(p) {
             transferable: false,
             note: "Waiting for their decision; routed to the new approver once the rule or reporting line naming them changes"
         })
-    return {resourceList}
+    return {resourceList: resourceList.map(resource => ({...resource, ofPerson: true}))}
 }
 // A rule row naming fromUserId's person to decide handed to toUserId's: the row in effect ends now and its copy names the new
 // person, with the reason (a row not yet in effect is changed in place); the waiting requests of its employer and kind are

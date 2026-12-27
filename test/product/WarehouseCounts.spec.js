@@ -753,3 +753,56 @@ feature(
         }
     }
 )
+
+feature("what comes due names the open count of all of it, and two who start it get one count", {
+    when() {
+        const facilityId = "WCN_CLASS"
+        ec.artifactExecution.disableAuthz()
+        call("create#mantle.facility.Facility", {facilityId, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
+        call("create#mantle.facility.ProductFacility", {productId: "WCN_BOLT", facilityId, abcClassEnumId: "AbcA"})
+        location("P1", "FltBulk", null, facilityId)
+        receive("WCN_BOLT", 4, "P1", facilityId)
+        ec.artifactExecution.enableAuthz()
+        const schedules = [{abcClassEnumId: "AbcA"}, {locationTypeEnumId: "FltBulk"}].map(scope =>
+            as("wcn_manager", () =>
+                invoke("mantle.facility.WarehousePolicyServices.store#CountSchedule", {
+                    organizationPartyId: org,
+                    changeReason: "Weekly",
+                    facilityId,
+                    scheduleKindEnumId: "CskPeriodic",
+                    frequencyDays: 7,
+                    ...scope
+                })
+            )
+        )
+        const count = (verb, parameters) => run("wcn_counter", verb + "#Count", {facilityId, ...parameters})
+        // the open count of the location's row and of the product's
+        const open = () => {
+            const {dueRows} = run("wcn_counter", "find#DueCounts", {facilityId})
+            return ["location", "product"].map(itemType => dueRows.find(row => row.itemType === itemType)?.openPhysicalInventoryId)
+        }
+        const before = open()
+        count("create", {scopeProductId: "WCN_BOLT", scopeLocationSeqId: "P1"})
+        const ofBoth = open()
+        const [first, second] = [1, 2].map(() => count("create", {scopeLocationSeqId: "P1", unlessOpen: true}))
+        const product = count("create", {scopeProductId: "WCN_BOLT"})
+        const planned = open()
+        count("cancel", {physicalInventoryId: product.physicalInventoryId})
+        const full = count("create", {countModeEnumId: "CntModeFull"})
+        const started = count("start", {physicalInventoryId: full.physicalInventoryId})
+        const only = run("wcn_counter", "find#DueCounts", {facilityId, productId: "WCN_BOLT"})
+        return {schedules, before, ofBoth, first, second, product, planned, full, started, inFull: open(), only}
+    },
+    then({schedules, before, ofBoth, first, second, product, planned, full, started, inFull, only}) {
+        schedules.map(row => row.error) == ["", ""]
+        before == [null, null]
+        ofBoth == [null, null]
+        first.existing == false
+        second.existing == true
+        second.physicalInventoryId == first.physicalInventoryId
+        planned == [first.physicalInventoryId, product.physicalInventoryId]
+        started.error == ""
+        inFull == [first.physicalInventoryId, full.physicalInventoryId]
+        only.dueRows.map(row => row.itemType) == ["product"]
+    }
+})

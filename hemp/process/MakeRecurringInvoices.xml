@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Recurring invoices are drafted on their days" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/BillCustomers#ay2ue"/>
-    <link type="designs" ref="story/BusinessByTheClock#a528r"/>
+    <link type="designs" ref="story/BillCustomers#ay2ue" pin="70cd25a3"/>
+    <link type="designs" ref="story/BusinessByTheClock#a528r" pin="9dd4125b"/>
     <link type="implements" artifact="service:mantle.account.RecurringInvoiceServices.run#Schedules"/>
     <link type="implements" artifact="service:mantle.account.RecurringInvoiceServices.generate#Invoices"/>
     <link type="code" file="service/mantle/account/RecurringInvoices.js"/>

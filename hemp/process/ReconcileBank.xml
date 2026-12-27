@@ -14,14 +14,14 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A bank statement is agreed with the records" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ManageCash#ac7rm"/>
-    <link type="designs" ref="story/ManageCash#apv80"/>
-    <link type="designs" ref="story/ManageCash#abacs"/>
-    <link type="designs" ref="story/ManageCash#a00et"/>
-    <link type="designs" ref="story/ManageCash#an6l0"/>
-    <link type="designs" ref="story/ManageCash#augba"/>
-    <link type="designs" ref="story/BusinessByTheClock#a4ni9"/>
-    <link type="designs" ref="story/BusinessByTheClock#a6yrz"/>
+    <link type="designs" ref="story/ManageCash#ac7rm" pin="a11955bd"/>
+    <link type="designs" ref="story/ManageCash#apv80" pin="865c2804"/>
+    <link type="designs" ref="story/ManageCash#abacs" pin="6881f101"/>
+    <link type="designs" ref="story/ManageCash#a00et" pin="610deada"/>
+    <link type="designs" ref="story/ManageCash#an6l0" pin="eb89a540"/>
+    <link type="designs" ref="story/ManageCash#augba" pin="d841afd5"/>
+    <link type="designs" ref="story/BusinessByTheClock#a4ni9" pin="e939114a"/>
+    <link type="designs" ref="story/BusinessByTheClock#a6yrz" pin="e75b572c"/>
     <link type="implements" artifact="service:mantle.account.ReconciliationServices.review#StatementImport"/>
     <link type="implements" artifact="service:mantle.account.ReconciliationServices.commit#StatementImport"/>
     <link type="implements" artifact="service:mantle.account.ReconciliationServices.match#PaymentMethodTransUnmatched"/>

@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Work out who may be written to" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/RunCampaigns#a5hqh"/>
-    <link type="designs" ref="story/KeepLists#azobp"/>
+    <link type="designs" ref="story/RunCampaigns#a5hqh" pin="116caf2e"/>
+    <link type="designs" ref="story/KeepLists#azobp" pin="a726df7a"/>
     <link type="implements" artifact="service:mantle.marketing.SegmentServices.evaluate#Segment"/>
     <link type="implements" artifact="service:mantle.marketing.SegmentServices.preview#Audience"/>
     <link type="implements" artifact="service:mantle.marketing.SegmentServices.store#SegmentRules"/>

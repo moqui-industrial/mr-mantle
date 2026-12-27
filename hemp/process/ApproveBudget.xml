@@ -14,11 +14,11 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A budget is approved and revised" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PlanBudgets#a7gvb"/>
-    <link type="designs" ref="story/PlanBudgets#alfyr"/>
-    <link type="designs" ref="story/PlanBudgets#apo4m"/>
-    <link type="designs" ref="story/PlanBudgets#aofxe"/>
-    <link type="designs" ref="story/PlanBudgets#af7pi"/>
+    <link type="designs" ref="story/PlanBudgets#a7gvb" pin="0c4f716a"/>
+    <link type="designs" ref="story/PlanBudgets#alfyr" pin="ee72d5bf"/>
+    <link type="designs" ref="story/PlanBudgets#apo4m" pin="13a04ca6"/>
+    <link type="designs" ref="story/PlanBudgets#aofxe" pin="087f8af7"/>
+    <link type="designs" ref="story/PlanBudgets#af7pi" pin="8716e9a7"/>
     <link type="implements" artifact="service:mantle.other.BudgetServices.create#Budget"/>
     <link type="implements" artifact="service:mantle.other.BudgetServices.change#BudgetState"/>
     <link type="implements" artifact="service:mantle.other.BudgetServices.revise#Budget"/>

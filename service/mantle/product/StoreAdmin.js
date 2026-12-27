@@ -1354,7 +1354,7 @@ function cloneStore(p) {
         plan.references.length &&
         !(p.approveReferences === true || p.approveReferences === "true" || p.approveReferences === "Y")
     )
-        denied("CLONE_APPROVAL_REQUIRED", "Approve the facilities, staff and gateway the clone carries")
+        denied("CLONE_APPROVAL_REQUIRED", "Approve the facilities, staff and tax gateway the clone carries")
     const cloned = call("mantle.product.StoreServices.clone#ProductStore", {
         baseProductStoreId: base.productStoreId,
         storeName,
@@ -1695,7 +1695,7 @@ const optionSources = {
         let query = find("mantle.party.PartyDetail")
             .condition("partyId", "in", Array.from(new Set(ids)))
             .condition("partyTypeEnumId", "PtyPerson")
-        if (term) query = query.condition(termCondition(["partyId", "firstName", "lastName"], term))
+        if (term) query = query.condition(lib.nameCondition(["partyId", "firstName", "lastName"], term))
         const found = Array.from(query.orderBy("firstName,lastName").limit(choiceLimit).list())
         const names = partyNames(found.map(row => row.partyId))
         return found.filter(row => names[row.partyId]).map(row => ({value: row.partyId, label: names[row.partyId]}))

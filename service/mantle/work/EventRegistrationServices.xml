@@ -294,12 +294,12 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="find" noun="Registrations" allow-remote="false" read-only="true">
         <description>The registrations of an offer, an event's offers or every offer of the caller's organizations (RECORD_UNAVAILABLE
             for another organization's), by state, ticket type and a name, address or id of the attendee or buyer, newest first, a page
-            at a time: each with its attendee, buyer, ticket, state, hold end, payment and refund. An events manager
+            at a time: each with its attendee, buyer, ticket, state, hold end, check-in, payment and refund. An events manager
             (MARKETING_EVENT_MANAGE); PERMISSION_DENIED otherwise.</description>
         <in-parameters>
             <parameter name="eventRegistrationOfferId"/>
             <parameter name="workEffortId"/>
-            <parameter name="statusId"/>
+            <parameter name="statusId"><description>A state, or open: every state a cancellation ends</description></parameter>
             <parameter name="ticketTypeId"/>
             <parameter name="term"/>
             <parameter name="pageIndex" type="Integer"/>
@@ -341,12 +341,25 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="canConfirm" type="Boolean"/>
             <parameter name="canNotify" type="Boolean"/>
             <parameter name="canReissue" type="Boolean"/>
-            <parameter name="termsRefundPercent" type="BigDecimal"/>
+            <parameter name="termsRefundPercent" type="BigDecimal"><description>What a cancellation refunds now when no percentage is
+                named</description></parameter>
+            <parameter name="calledOff" type="Boolean"><description>The date was called off before it began, so that is all of
+                it</description></parameter>
+            <parameter name="termsWhy"><description>Why the terms apply to a date that is called off, or may be: began (it had begun when
+                it was cancelled) or ended (its series ends before it, and the calendar does not say that it was cancelled)</description></parameter>
+            <parameter name="failedRefund" type="Map"><description>Of a refund that failed: {state (again, done, unknown or accounting:
+                find#FailedRefunds), because (of done: refunded, released, or empty when nothing is left of the payment; of unknown: waits
+                when it hangs on another refund of the payment that is not made yet), amountText,
+                decidedText, refundedBeforeText (what was refunded of it before), short (the amount is all that is left of the
+                payment)}</description></parameter>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationPlaces.js').execute('getRegistration', context)"/>
             <set field="canReissue" from="out.canReissue"/>
             <set field="termsRefundPercent" from="out.termsRefundPercent"/>
+            <set field="calledOff" from="out.calledOff"/>
+            <set field="termsWhy" from="out.termsWhy"/>
+            <set field="failedRefund" from="out.failedRefund"/>
             <set field="registration" from="out.registration"/>
             <set field="actions" from="out.actions"/>
             <set field="canCancel" from="out.canCancel"/>
@@ -464,8 +477,9 @@ along with this software (see the LICENSE.md file). If not, see
             under the offer's lock, its entry code revoked, a paid place's refund handed to Accounting's payment services after the
             commit and shown pending until the provider's result, its order cancelled once none of its places is left, then the
             waitlist offered. The refund follows the cancellation rule of the terms the registration accepted (follow-up 1: a
-            confirmed place's percentage before the deadline, nothing after it; a place never confirmed in full) unless refundPercent
-            names another (0 to 100), an override recorded with the reason (EraRefundOverride). Staff may cancel after the deadline and
+            confirmed place's percentage before the deadline, nothing after it; a place never confirmed in full), or is all of it when
+            the date was called off before it began, unless refundPercent names another (0 to 100); one the terms do not give is
+            recorded with the reason (EraRefundOverride). Staff may cancel after the deadline and
             the start. MARKETING_EVENT_MANAGE.</description>
         <in-parameters>
             <parameter name="registrationId" required="true"/>
@@ -536,7 +550,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="registrationIds" type="List" required="true"/>
             <parameter name="reason"/>
             <parameter name="refundPercent"><description>For cancel: the refund of each paid place, against its terms' rule (an override
-                recorded with the reason); empty: each place's rule</description></parameter>
+                recorded with the reason); empty: each place's rule, or all of it when its date was called off before it
+                began</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="results" type="List"/>
@@ -549,6 +564,114 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="changed" from="out.changed"/>
             <set field="failed" from="out.failed"/>
         </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
+    <service verb="find" noun="CalledOffRegistrations" allow-remote="false" read-only="true">
+        <description>The cancelled dates of an event with what is left of their registrations, by date (calledOffList: the offer, kind,
+            began and certain, how many are open, paid and for how much, how many were checked in to a date that had begun
+            (attendedCount, not among the open), and the refunds of those cancelled with it). kind is event (the event or the whole
+            series is cancelled), occurrence (this date, alone or with the ones that follow) or ended (its series now ends before it, and
+            the calendar does not say that it was cancelled: these dates may be a series of their own). began: the date had begun when it
+            was cancelled, so it may have been held. certain is false for both: they are cancelled only when a person names the date.
+            MARKETING_EVENT_MANAGE in the event's organization.</description>
+        <in-parameters>
+            <parameter name="workEffortId"/>
+            <parameter name="eventRegistrationOfferId"><description>In place of the event: any of its offers</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="workEffortId"/>
+            <parameter name="calledOffList" type="List"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationsCalledOff.js').execute('findCalledOff', context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
+    <service verb="cancel" noun="EventRegistrations" allow-remote="false" transaction-timeout="1800">
+        <description>The step after an event is cancelled in the calendar (cancel#EventOccurrence changes no registration): cancels
+            every open registration of its cancelled dates, or of one of them, each in a transaction of its own as any cancellation is
+            (its place, entry code, order, refund and message), and refunds what was paid in full, whatever the accepted terms give a
+            buyer who cancels, or the part named (an override recorded with the reason). A payment only authorized is released whole.
+            Who was checked in to a date that had begun when it was cancelled is left as they are (attendedCount):
+            change#Registrations cancels one who is named. Of a date cancelled before it began they are cancelled as the others are.
+            One that fails is named in failures and stays open while the others go on; run again it takes only what is open. A refund
+            that fails leaves its place cancelled and is Accounting's to finish (refundFailedCount); it is not asked for again. An event
+            restored while it runs keeps the rest (restored). Refused for an event not cancelled (EVENT_NOT_CANCELLED), and with no
+            date named when none is certain or only the others have open registrations (DATE_REQUIRED).
+            MARKETING_EVENT_MANAGE in the event's organization.</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="eventRegistrationOfferId"><description>One date's offer; empty: every date that is cancelled for certain.
+                A date after the end of its series (ended), and one that had begun when it was cancelled (began), are taken only when
+                they are named</description></parameter>
+            <parameter name="reason"/>
+            <parameter name="refundPercent"><description>The part of each paid place refunded; empty: 100</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="cancelledCount" type="Integer"/>
+            <parameter name="refundCount" type="Integer"/>
+            <parameter name="refundFailedCount" type="Integer"><description>The refunds of this run that had failed at its
+                end</description></parameter>
+            <parameter name="failedCount" type="Integer"/>
+            <parameter name="failures" type="List"><description>{registrationId, name, message}</description></parameter>
+            <parameter name="leftCount" type="Integer"><description>The registrations still open, without those
+                of attendedCount</description></parameter>
+            <parameter name="attendedCount" type="Integer"><description>Who was checked in to a date that had begun, left
+                as they are</description></parameter>
+            <parameter name="restored" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationsCalledOff.js').execute('cancelEvent', context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
+    <service verb="find" noun="FailedRefunds" allow-remote="false" read-only="true">
+        <description>The failed refunds of an event's cancelled registrations (ErfFailed), or of one of its offers, by what may become
+            of them, until 200 of the first two kinds are found (leftCount: those not looked at): againCount and againText, how
+            many may be sent again and for how much, as their provider declined them for certain or was never sent them;
+            doneCount, the ones that need nothing sent: they went through after all, Accounting refunded them, or their payment
+            was released or has nothing left; unknownCount, the ones nobody can tell of yet, or that hang on another refund of
+            the payment that is not made yet, which Accounting finishes; accountingCount, authorizations that were not
+            released. MARKETING_EVENT_MANAGE in the event's organization.</description>
+        <in-parameters>
+            <parameter name="workEffortId"/>
+            <parameter name="eventRegistrationOfferId"><description>Of this offer only</description></parameter>
+            <parameter name="batchSize" type="Integer"><description>Fewer than 200</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="failedCount" type="Integer"/>
+            <parameter name="againCount" type="Integer"/>
+            <parameter name="againText"/>
+            <parameter name="doneCount" type="Integer"/>
+            <parameter name="unknownCount" type="Integer"/>
+            <parameter name="accountingCount" type="Integer"/>
+            <parameter name="leftCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationRefunds.js').execute('findFailedRefunds', context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
+    <service verb="send" noun="RefundsAgain" allow-remote="false" transaction-timeout="600">
+        <description>Sends again the refund of a registration that its provider declined for certain, or that was never sent, or those
+            of an event or of one of its offers (at most 200, leftCount those not looked at), those of one payment in one
+            transaction, once a refund of it that is being sent has ended, or each in its own when one of them fails: the next
+            try with an operation key of its own is asked for under the offer's lock, recorded in the registration's history
+            with who did it, and handed to the payment services after the commit, for at most what is left of the payment then.
+            One that needs nothing sent (find#FailedRefunds doneCount) is recorded as refunded, with why. One whose outcome is
+            not known is left as it is, and so is one that somebody sent again before. MARKETING_EVENT_MANAGE in the event's
+            organization.</description>
+        <in-parameters>
+            <parameter name="registrationId"/>
+            <parameter name="expectedRevision"><description>With registrationId: the revision read</description></parameter>
+            <parameter name="workEffortId"/>
+            <parameter name="eventRegistrationOfferId"/>
+            <parameter name="batchSize" type="Integer"><description>Fewer than 200</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="sentCount" type="Integer"/>
+            <parameter name="sentText"><description>For how much together</description></parameter>
+            <parameter name="doneCount" type="Integer"><description>Recorded as refunded, or refunded before</description></parameter>
+            <parameter name="underWayCount" type="Integer"><description>Sent again by somebody before</description></parameter>
+            <parameter name="keptCount" type="Integer"><description>Left to Accounting</description></parameter>
+            <parameter name="errorCount" type="Integer"/>
+            <parameter name="leftCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationRefunds.js').execute('sendRefundsAgain', context))</script></actions>
     </service>
     <service verb="check" noun="RegistrationAccess" authenticate="anonymous-all" allow-remote="false" read-only="true">
         <description>Whether the user sees a registration and its files and Chatter (CommunicationServices' visibility of the
@@ -645,8 +768,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="refund" noun="RegistrationPayment" authenticate="anonymous-all" allow-remote="false">
         <description>Internal (after a cancellation commits, and the job): a cancelled paid place's refund handed to the payment
             services: release#SinglePayment of an authorization once none of its places is left, else refund#SinglePayment of the
-            place's line and tax once taken, at the percentage decided at its cancellation, each with the registration's operation key; the result kept on the place (refunded, or
-            Accounting's to finish).</description>
+            place's line and tax once taken, at the percentage decided at its cancellation, less what was refunded of the payment
+            before where that is all of it; each try with an operation key of its own; the result kept on the place (refunded, or
+            failed: send#RefundsAgain, or Accounting's to finish).</description>
         <in-parameters><parameter name="registrationId" required="true"/></in-parameters>
         <out-parameters><parameter name="refundStatusId"/></out-parameters>
         <actions>

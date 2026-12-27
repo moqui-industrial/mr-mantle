@@ -355,11 +355,9 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 // each part in a transaction of its own: an error in one marks only its own transaction rollback-only
                 const callService = (name, parameters) => {
-                    const call = ec.service.sync().name(name).parameters(parameters).requireNewTransaction(true)
-                    // The shell publisher requests the recipient's counts. Only an internal caller
-                    // passed the cross-user guard above. Preserve that check on the six fixed reads.
-                    if (wasDisabled && userId !== currentUserId) call.disableAuthz()
-                    const out = call.call()
+                    // The user's own counts, or an internal caller's, who passed the guard above. A nested call asks the user's
+                    // grants again, and the shell counts for everybody, whatever apps they have: the six fixed reads go without.
+                    const out = ec.service.sync().name(name).parameters(parameters).requireNewTransaction(true).disableAuthz().call()
                     if (out == null) throw new Error(`${name} answered nothing`)
                     return out
                 }
@@ -662,15 +660,19 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="relationshipTypeEnumId" operator="in" value="PrtAgent,PrtEmployee,PrtMember"/>
                 <econdition field-name="fromPartyId" from="partyId"/>
             </entity-find>
-            <set field="userOrgIds" from="[]"/>
+            <set field="userOrgIds" from="[]"/><set field="workedForOrgIds" from="[]"/>
             <iterate list="userOrgRelList" entry="userOrgRel">
                 <!-- Employment rows normally use OrgEmployer, not OrgInternal, as their relationship role.
                      The target party's actual OrgInternal role is the organization boundary. -->
                 <entity-find-one entity-name="mantle.party.PartyRole" value-field="internalOrgRole" cache="true">
                     <field-map field-name="partyId" from="userOrgRel.toPartyId"/><field-map field-name="roleTypeId" value="OrgInternal"/>
                 </entity-find-one>
-                <if condition="internalOrgRole &amp;&amp; !userOrgIds.includes(userOrgRel.toPartyId)">
-                    <script>userOrgIds.push(userOrgRel.toPartyId)</script>
+                <if condition="internalOrgRole &amp;&amp; !workedForOrgIds.includes(userOrgRel.toPartyId)">
+                    <!-- one may be in the list as a child of another the party works for: its own children are looked for too -->
+                    <script>
+                        workedForOrgIds.push(userOrgRel.toPartyId)
+                        if (!userOrgIds.includes(userOrgRel.toPartyId)) userOrgIds.push(userOrgRel.toPartyId)
+                    </script>
                     <!-- look for direct child orgs and allow them too (rollup rel from child to parent) -->
                     <!-- NOTE: consider making this recursive (inline method or other service) to walk down multiple levels -->
                     <entity-find entity-name="mantle.party.PartyRelationship" list="childRelList" cache="true">
@@ -2119,6 +2121,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             Like the 'org.moqui.impl.EntityServices.send#DataDocumentNotifications' but also looks for partyId/fromPartyId/toPartyId
             fields in the DataDocument and looks up their UserAccount.userId values if there are any to notify those users.
+            Not the user who made the change, whom a feed's delivery runs as, nor whom a project's task (MantleTask) or a case
+            (MantleRequest) was assigned to a moment ago: Mantle tells them of that (WorkItemAssigned, or the topic of People's or
+            Maintenance's work; SupportCaseAssigned).
         </description>
         <implements service="org.moqui.EntityServices.receive#DataFeed"/>
         <actions>
@@ -2134,6 +2139,27 @@ along with this software (see the LICENSE.md file). If not, see
                         }
                     }
                 }
+                // the parties whom a notice of its own tells: whom a project's task or a case was assigned to a moment ago. An assignee
+                // of before is told: not every change has a notice of its own (a comment, a checklist's or a maintenance task), nor
+                // does WorkItemChanged reach who opens the task in My Account alone
+                function toldPartyIds(document) {
+                    const justNow = new Date(Number(ec.user.nowTimestamp) - 60000)
+                    if (document._type === 'MantleRequest') {
+                        const requestId = document._id
+                        if (!ec.entity.find('mantle.request.support.CaseProfile').condition({requestId}).disableAuthz().count()) return []
+                        return Array.from(ec.entity.find('mantle.request.RequestParty').condition({requestId, roleTypeId: 'Assignee'})
+                                .condition('fromDate', 'greater-equals', justNow)
+                                .disableAuthz().list(), row => row.partyId)
+                    }
+                    if (document._type !== 'MantleTask') return []
+                    const task = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', document._id)
+                            .disableAuthz().one()
+                    if (!task?.rootWorkEffortId) return []
+                    return Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty')
+                            .condition({workEffortId: task.workEffortId, roleTypeId: 'Assignee'})
+                            .condition('fromDate', 'greater-equals', justNow).conditionDate('fromDate', 'thruDate', null)
+                            .disableAuthz().list(), row => row.partyId)
+                }
             ]]></script>
             <iterate list="documentList" entry="document">
                 <set field="userIdSet" from="[]"/>
@@ -2145,6 +2171,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>findAllFieldsNestedMap("partyId", document, partyIdSet)</script>
                 <script>findAllFieldsNestedMap("fromPartyId", document, partyIdSet)</script>
                 <script>findAllFieldsNestedMap("toPartyId", document, partyIdSet)</script>
+                <script>const toldIds = toldPartyIds(document)
+                    partyIdSet = partyIdSet.filter(partyId => !toldIds.includes(partyId))</script>
                 <iterate list="partyIdSet" entry="partyId">
                     <if condition="!partyId"><continue/></if>
                     <entity-find entity-name="moqui.security.UserAccount" list="userAccountList">
@@ -2152,6 +2180,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <iterate list="userAccountList" entry="userAccount">
                         <script>if (!userIdSet.includes(userAccount.userId)) userIdSet.push(userAccount.userId)</script></iterate>
                 </iterate>
+                <script>userIdSet = userIdSet.filter(userId => userId !== ec.user.userId)</script>
 
                 <!-- don't do this, send notifications even if no user IDs so that subscribers to all notifications on the topic still get them:
                 <if condition="userIdSet.length == 0">

@@ -14,18 +14,20 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A period is closed" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ClosePeriod#ayldf"/>
-    <link type="designs" ref="story/ClosePeriod#ak9zw"/>
-    <link type="designs" ref="story/ClosePeriod#aauvx"/>
-    <link type="designs" ref="story/ClosePeriod#aons8"/>
-    <link type="designs" ref="story/BusinessByTheClock#a53a3"/>
-    <link type="designs" ref="story/BusinessByTheClock#a0t2f"/>
-    <link type="designs" ref="story/AccountForAssets#awryc"/>
+    <link type="designs" ref="story/ClosePeriod#ayldf" pin="386bcb63"/>
+    <link type="designs" ref="story/ClosePeriod#ak9zw" pin="7cffab96"/>
+    <link type="designs" ref="story/ClosePeriod#aauvx" pin="b597aa46"/>
+    <link type="designs" ref="story/ClosePeriod#aons8" pin="84d4f7f1"/>
+    <link type="designs" ref="story/BusinessByTheClock#a53a3" pin="5cedf8f4"/>
+    <link type="designs" ref="story/BusinessByTheClock#a0t2f" pin="d2895306"/>
+    <link type="designs" ref="story/AccountForAssets#awryc" pin="c78571de"/>
     <link type="implements" artifact="service:mantle.ledger.CloseServices.get#Checklist"/>
     <link type="implements" artifact="service:mantle.ledger.CloseServices.close#Period"/>
     <link type="implements" artifact="service:mantle.ledger.CloseServices.close#Year"/>
     <link type="implements" artifact="service:mantle.ledger.CloseServices.start#PeriodClose"/>
     <link type="implements" artifact="service:mantle.ledger.CloseServices.run#PeriodClose"/>
+    <link type="implements" artifact="service:mantle.ledger.CloseServices.get#CloseState"/>
+    <link type="implements" artifact="service:mantle.ledger.CloseServices.end#LostCloses"/>
     <link type="implements" artifact="service:mantle.ledger.CloseServices.reopen#Period"/>
     <link type="implements" artifact="service:mantle.product.InventoryReportServices.check#ValuationClose"/>
     <link type="code" file="service/mantle/ledger/PeriodClose.js"/>

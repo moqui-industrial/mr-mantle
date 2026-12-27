@@ -14,11 +14,11 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Qualify a lead and follow it to its end" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/WinCustomers#a0a4h"/>
-    <link type="designs" ref="story/WinCustomers#au34v"/>
-    <link type="designs" ref="story/WinCustomers#acyiz"/>
-    <link type="designs" ref="story/WinCustomers#akugo"/>
-    <link type="designs" ref="story/WinCustomers#a54po"/>
+    <link type="designs" ref="story/WinCustomers#a0a4h" pin="09317d73"/>
+    <link type="designs" ref="story/WinCustomers#au34v" pin="ded11195"/>
+    <link type="designs" ref="story/WinCustomers#acyiz" pin="ab247ee6"/>
+    <link type="designs" ref="story/WinCustomers#akugo" pin="c0f953af"/>
+    <link type="designs" ref="story/WinCustomers#a54po" pin="6b1e23c1"/>
     <link type="implements" artifact="service:mantle.sales.OpportunityServices.qualify#Lead"/>
     <link type="implements" artifact="service:mantle.sales.OpportunityServices.move#Opportunity"/>
     <link type="implements" artifact="service:mantle.sales.OpportunityServices.close#Opportunity"/>

@@ -879,6 +879,14 @@ feature("complete is refused until the quantities reconcile, then succeeds, and 
         const early = act("ppq_super", r.workEffortId, "complete")
         const planner = act("ppq_planner", r.workEffortId, "complete")
         const last = record("ppq_operator", r.workEffortId, {good: 1})
+        // on hold at the dock, it is good once it is put away
+        const dock = {facilityId: plant, locationSeqId: "DOCK1"}
+        const lastAsset = last.result?.receipts?.[0]?.assetIds?.[0]
+        call("create#mantle.facility.FacilityLocation", {...dock, locationTypeEnumId: "FltReceiving"})
+        call("update#" + ASSET, {assetId: lastAsset, locationSeqId: "DOCK1", statusId: "AstOnHold"})
+        const atDock = act("ppq_super", r.workEffortId, "complete")
+        call("update#" + ASSET, {assetId: lastAsset, locationSeqId: "PICK1", statusId: "AstAvailable"})
+        call("delete#mantle.facility.FacilityLocation", dock)
         // without the completeOnFinalReceipt flag the final receipt leaves the run running
         const statusAfterLast = one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId}).statusId
         const completeKey = key()
@@ -901,6 +909,7 @@ feature("complete is refused until the quantities reconcile, then succeeds, and 
             early,
             planner,
             last,
+            atDock,
             statusAfterLast,
             completed,
             retried,
@@ -918,6 +927,7 @@ feature("complete is refused until the quantities reconcile, then succeeds, and 
         x.early.error.includes("QUANTITIES_UNRECONCILED")
         x.planner.error.includes("PERMISSION_DENIED")
         x.last.error == ""
+        x.atDock.error.includes("OUTPUT_HELD") && x.atDock.error.includes("waits at receiving to be put away")
         x.last.result.completed == false
         x.statusAfterLast == "WeInProgress"
         x.completed.error == ""

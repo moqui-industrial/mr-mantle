@@ -1138,8 +1138,8 @@ function storeOrder(p) {
     requireRevision(run, p.expectedRevision)
     const fields = {workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1}
     for (const name of ["workEffortName", "description", "estimatedStartDate", "estimatedCompletionDate"])
-        if (p[name] !== undefined) fields[name] = blank(p[name]) ? null : p[name]
-    if (p.priority !== undefined) fields.priority = blank(p.priority) ? null : Number(p.priority)
+        if (lib.given(p, name)) fields[name] = blank(p[name]) ? null : p[name]
+    if (lib.given(p, "priority")) fields.priority = blank(p.priority) ? null : Number(p.priority)
     if (fields.workEffortName === null) denied("NAME_REQUIRED", "Give the work order a name")
     const start = fields.estimatedStartDate !== undefined ? fields.estimatedStartDate : run.estimatedStartDate
     const end = fields.estimatedCompletionDate !== undefined ? fields.estimatedCompletionDate : run.estimatedCompletionDate
@@ -1420,7 +1420,7 @@ function operations(p) {
                       routingOperationWorkEffortId: standard.routingOperationWorkEffortId,
                       workEffortName: op?.workEffortName || standard.routingOperationWorkEffortId,
                       sequenceNum: standard.sequenceNum == null ? null : Number(standard.sequenceNum),
-                      workCenterFacilityId: standard.workCenterFacilityId || op?.methodWorkCenterId || null,
+                      workCenterFacilityId: standard.workCenterFacilityId || null,
                       statusId: null
                   }
               })
@@ -1478,6 +1478,7 @@ function operations(p) {
                 !draft && run.statusId === "WeInProgress" ? {ready} : {}
             ),
             workCenterName: centerName(row.workCenterFacilityId),
+            workCenterNotNeeded: comps.get(row.routingOperationWorkEffortId)?.workCenterNotNeeded === "Y",
             predecessorText: predecessors.map(pred => pred.workEffortName).join(", "),
             plannedText: [when(row.estimatedStartDate), when(row.estimatedCompletionDate)].filter(Boolean).join(" to "),
             actualText: [when(row.actualStartDate), when(row.actualCompletionDate)].filter(Boolean).join(" to "),

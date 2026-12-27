@@ -465,9 +465,72 @@ feature("payment method choices search ignoring case before paging, keep selecte
         login(f.users.paymentEditOnly)
         const editOnly = h.rejected("find#PaymentMethods", {organizationPartyId: f.org})
         login("john.doe")
-        return {search, empty, counterparty, editOnly}
+        // an account added now is there for a payment dated today, which starts before it, and not for one of the day before
+        const addedId = f.org.slice(0, 24) + "_ADDED_NOW"
+        call("create#mantle.account.method.PaymentMethod", {
+            paymentMethodId: addedId,
+            ownerPartyId: f.org,
+            paymentMethodTypeEnumId: "PmtBankAccount",
+            currencyUomId: "USD",
+            fromDate: ec.user.nowTimestamp,
+            description: "Added now",
+            glAccountId: "111100000"
+        })
+        call("create#mantle.account.method.BankAccount", {paymentMethodId: addedId, bankName: "Added now", accountNumber: "00000034"})
+        login(f.users.treasury)
+        const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js"),
+            today = lib.todayOf(f.org),
+            offered = day =>
+                h.native("find#PaymentMethods", {
+                    organizationPartyId: f.org,
+                    text: "Added now",
+                    effectiveDate: lib.dayStartOf(day, f.org)
+                }).rows,
+            added = offered(today),
+            dayBefore = offered(lib.addDays(today, -1)),
+            drafted = h.native(
+                "create#PaymentDraft",
+                h.request(f, {
+                    organizationPaymentMethodId: addedId,
+                    organizationMethodVersion: added[0]?.version,
+                    effectiveDate: lib.dayStartOf(today, f.org),
+                    operationKey: "life-added-now"
+                })
+            )
+        // one that was added and replaced during the payment's day serves it through its later steps, which come on later days, and
+        // one of today that was sent before the account was replaced
+        login("john.doe")
+        const yesterday = Number(lib.ms(lib.dayStartOf(lib.addDays(today, -1), f.org))),
+            hour = 60 * 60 * 1000
+        call("update#mantle.account.method.PaymentMethod", {
+            paymentMethodId: addedId,
+            fromDate: new Date(yesterday + 9 * hour),
+            thruDate: new Date(yesterday + 11 * hour)
+        })
+        login(f.users.treasury)
+        const ofDay = offered(lib.addDays(today, -1)),
+            laterId = h.native(
+                "create#PaymentDraft",
+                h.request(f, {
+                    organizationPaymentMethodId: addedId,
+                    organizationMethodVersion: ofDay[0]?.version,
+                    effectiveDate: new Date(yesterday),
+                    operationKey: "life-added-then"
+                })
+            ).paymentId,
+            later = ["validate", "deliver", "confirm"].map(action => h.confirm(h.preview(f, laterId, action)).statusId),
+            {methodSpan, methodActive} = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentWorkflow.js"),
+            replaced = {fromDate: new Date(yesterday), thruDate: new Date(Number(ec.user.nowTimestamp) - 1)},
+            dated = lib.dayStartOf(today, f.org),
+            replacedToday = [false, true].map(sent => methodActive(replaced, methodSpan(dated, f.org, sent)))
+        login("john.doe")
+        return {search, empty, counterparty, editOnly, addedId, added, dayBefore, drafted, later, replacedToday}
     },
-    then({search, empty, counterparty, editOnly}) {
+    then({search, empty, counterparty, editOnly, addedId, added, dayBefore, drafted, later, replacedToday}) {
+        later == ["PmntPromised", "PmntDelivered", "PmntConfirmed"]
+        replacedToday == [false, true]
+        added.map(row => row.paymentMethodId).join(",") == addedId && dayBefore.length == 0
+        !!drafted.paymentId
         search.recordCount == 1
         search.rows[0].paymentMethodId == f.methodId
         search.rows[0].label.includes("6789")

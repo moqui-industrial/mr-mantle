@@ -277,6 +277,7 @@ function evaluatePart(p, header, part, multiPart) {
     if (!placed.alreadyHeld)
         ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("notify", {
             topic: "CreditHoldRelease",
+            reason: "approval",
             permission: "CREDIT_HOLD_RELEASE",
             organizationPartyId,
             recordEntityName: "mantle.order.OrderHeader",

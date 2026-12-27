@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Coming and going becomes hours worked" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/RecordAttendance#a8zjm"/>
-    <link type="designs" ref="story/RecordAttendance#a42ih"/>
-    <link type="designs" ref="story/RecordAttendance#az26j"/>
-    <link type="designs" ref="story/RecordAttendance#a6dwz"/>
+    <link type="designs" ref="story/RecordAttendance#a8zjm" pin="53043603"/>
+    <link type="designs" ref="story/RecordAttendance#a42ih" pin="26a5fc23"/>
+    <link type="designs" ref="story/RecordAttendance#az26j" pin="97023f4c"/>
+    <link type="designs" ref="story/RecordAttendance#a6dwz" pin="d72ba396"/>
     <link type="implements" artifact="service:mantle.humanres.AttendanceServices.record#Punch"/>
     <link type="implements" artifact="service:mantle.humanres.AttendanceServices.record#KioskPunch"/>
     <link type="implements" artifact="service:mantle.humanres.AttendanceServices.import#Records"/>

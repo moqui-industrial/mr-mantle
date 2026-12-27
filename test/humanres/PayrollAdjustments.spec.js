@@ -83,6 +83,23 @@ feature("the pay detail applies the adjustments in phase order and limits the ga
     },
 })
 
+feature("a deduction of several units counts whole in the net pay and in what is left for a garnishment", {
+    when() {
+        call("create#moqui.service.ServiceRegister", { serviceRegisterId: "SPEC_UNIFORMS", serviceTypeEnumId: "PayrollAdjustmentCalc",
+                serviceName: "mantle.paytest.PayTestServices.calculate#Uniforms" })
+        call("create#mantle.humanres.employment.PayrollAdjCalcService", { adjCalcServiceId: "SPEC_UNIFORMS", organizationPartyId: orgId,
+                payrollPhaseEnumId: "PrphDeductible", serviceRegisterId: "SPEC_UNIFORMS" })
+        const detail = call("mantle.humanres.PayrollServices.get#EmploymentPayDetail", { partyRelationshipId: relId, timePeriodId: monthId })
+        call("delete#mantle.humanres.employment.PayrollAdjCalcService", { adjCalcServiceId: "SPEC_UNIFORMS" })
+        return { disposable: n(detail.disposablePayAmount), garnished: detail.adjustmentList.find(a => a.description == "Test Garnishment").amount, net: n(detail.netPayAmount) }
+    },
+    then({ disposable, garnished, net }) {
+        disposable == 4590 - 3 * 10
+        n(garnished) == -0.25 * 4560
+        net == 4560 - 1140
+    },
+})
+
 feature("process the pay: employee, tax authority and payee invoices", {
     when() {
         const out = call("mantle.humanres.PayrollServices.process#TimePeriodPay", { timePeriodId: monthId, allowClosingBeforeEnd: true })
@@ -179,9 +196,17 @@ feature("employment and wage-and-tax info for the tax year", {
                 timePeriodTypeId: "FiscalYear" }).timePeriodList[0].timePeriodId
         const info = call("mantle.humanres.PayrollDocumentServices.get#EmploymentInfo", { timePeriodId: yearId, partyRelationshipId: relId })
         const wage = call("mantle.humanres.PayrollDocumentServices.get#EmploymentWageAndTaxInfo", { timePeriodId: yearId, partyRelationshipId: relId })
-        return { info, wage }
+        // a line of several units is withheld as the net pay counts it, its quantity times its amount; taken back for the forms below
+        const social = ec.entity.find("mantle.humanres.employment.EmploymentPayDetail").condition("taxAuthorityId", "UsaIrs").disableAuthz().list()
+            .find(row => n(row.amount) == -310)
+        const units = ec.entity.makeValue("mantle.humanres.employment.EmploymentPayDetail").setAll({ ...social.getMap(), quantity: 3, amount: -10 })
+                .set("employmentPayDetailId", "SPEC_PAY_UNITS").create()
+        const withUnits = call("mantle.humanres.PayrollDocumentServices.get#EmploymentWageAndTaxInfo", { timePeriodId: yearId, partyRelationshipId: relId })
+        const slip = call("mantle.humanres.PayrollResultServices.get#Payslip", { legacyKey: social.employmentPayHistoryId })
+        units.delete()
+        return { info, wage, withUnits, slip }
     },
-    then({ info, wage }) {
+    then({ info, wage, withUnits, slip }) {
         info.employeeFirstName == "Tess"
         info.employeeSsn == "123-45-6789"
         info.employerName == "Payroll Tax Org"
@@ -193,6 +218,9 @@ feature("employment and wage-and-tax info for the tax year", {
         n(wage.socialTaxablePayAmount) == 5000
         // the test adjustments name the federal authority; the social tax withheld is the employee share
         n(wage.wageAndTaxInfoByTaxAuthorityId["UsaIrs"].socialTaxWithheldAmount) == 310
+        n(withUnits.wageAndTaxInfoByTaxAuthorityId["UsaIrs"].socialTaxWithheldAmount) == 340
+        // and the recorded pay slip shows the line whole, with the amount of one
+        slip.items.filter(row => row.explanation.includes(" at ")).map(row => row.amountText + ", " + row.explanation) == ["-$30.00, Quantity 3 at -$10.00"]
         wage.federalTaxAuthorityIdList.includes("UsaIrs")
     },
 })

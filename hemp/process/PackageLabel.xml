@@ -16,8 +16,8 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>A carrier that does not answer may still have sold the label, so what is asked for is recorded
         before it is asked.</description>
-    <link type="designs" ref="story/FulfillOrder#afp7k"/>
-    <link type="designs" ref="story/FulfillOrder#aooo8"/>
+    <link type="designs" ref="story/FulfillOrder#afp7k" pin="e253943a"/>
+    <link type="designs" ref="story/FulfillOrder#aooo8" pin="3e190cb6"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.get#ShipmentRates"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.request#PackageLabels"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.finish#PendingLabelRequests"/>

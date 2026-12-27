@@ -31,6 +31,7 @@ const names = ["workEffortName", "description"],
         "methodBatchQuantity",
         "methodQuantityUomId",
         "methodWorkCenterId",
+        "methodWorkCenterNotNeeded",
         "methodPredecessorIds",
         "methodRemoved"
     ]
@@ -57,7 +58,10 @@ function ops(id) {
 function revision(r) {
     return policy().fingerprint({
         routing: pick(r, [...names, "workEffortId", "lastUpdatedStamp", "methodStamp"]),
-        operations: ops(r.workEffortId),
+        // a mark nobody has set stays out: a draft from before it keeps its revision, and so the request that waits for its release
+        operations: ops(r.workEffortId).map(o =>
+            Object.assign(o, {methodWorkCenterNotNeeded: o.methodWorkCenterNotNeeded ?? undefined})
+        ),
         resources: ops(r.workEffortId).map(o => ({
             id: o.workEffortId,
             equipment: rows("mantle.work.effort.WorkEffortAssetNeeded", {workEffortId: o.workEffortId}).map(r =>
@@ -102,7 +106,8 @@ function released(id, date, decision = decisionAt(id, date), organizationPartyId
                     "batchQuantity",
                     "quantityUomId",
                     "timeUomId",
-                    "workCenterFacilityId"
+                    "workCenterFacilityId",
+                    "workCenterNotNeeded"
                 ]),
                 {
                     predecessorWorkEffortIds: standard.predecessorIds.join(","),
@@ -161,19 +166,40 @@ function withoutTimes(row) {
     for (const field of timeFields) delete out[field]
     return out
 }
+// The operations as the next release would have them: all but the removed ones, whether drafts or as released.
+const standing = operations => operations.filter(o => o.methodRemoved !== "Y")
+// Why no operation of a draft can be placed or linked now (placed and linked, below), or null: its release is asked for, or
+// the reader looks at an earlier release. The operation's own form is not held: what it saves replaces the request.
+function heldReason(g, asOfDate) {
+    const id = g.routing.workEffortId,
+        now = ec.user.nowTimestamp,
+        decisionId = date => decisionAt(id, date)?.methodReleaseDecisionId
+    if (
+        ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").summary("WakRoutingRelease", id)?.waiting
+    )
+        return "The release of this routing waits for approval; its operations stay as they are until it is decided"
+    if (asOfDate && ms(asOfDate) < ms(now) && decisionId(asOfDate) !== decisionId(now))
+        return "An earlier release is shown; open the routing as of today to change its draft"
+    return null
+}
 function detail(p) {
     const g = get(p.workEffortId || p.routingWorkEffortId),
         date = p.asOfDate || ec.user.nowTimestamp,
         decision = decisionAt(g.routing.workEffortId, date),
         approved = decision ? released(g.routing.workEffortId, date, decision) : null,
         times = g.scope.costRead || g.scope.edit,
-        shown = row => (times ? row : withoutTimes(row))
+        shown = row => (times ? row : withoutTimes(row)),
+        operations = ops(g.routing.workEffortId),
+        held = g.scope.edit && operations.some(o => o.methodDraft === "Y") ? heldReason(g, p.asOfDate) : null
     return {
         routing: pick(g.routing, [...names, "workEffortId", "ownerPartyId", "methodDraft"]),
-        operationRows: ops(g.routing.workEffortId)
+        operationRows: operations
             .filter(o => o.methodDraft === "Y")
             .map(o => shown(Object.assign(pick(o, ["workEffortId", ...opFields]), {resources: resourceRows(o.workEffortId)}))),
         releasedOperationRows: (approved?.operations || []).map(shown),
+        nextOperationRows: standing(operations).map(o => shown(pick(o, ["workEffortId", "methodDraft", ...opFields]))),
+        placeAllowed: !!g.scope.edit && !held,
+        placeHeldReason: held,
         standardTimesShown: times,
         releaseHistory: releases(g.routing.workEffortId).map(r =>
             releaseRow(r)
@@ -235,6 +261,17 @@ function store(p) {
     author(id)
     return detail({workEffortId: id})
 }
+// The mark "Needs no work center" of an operation or a template as its caller gives it: a work center given without a word
+// about the mark takes it away.
+function centerGiven(data, given) {
+    if (given.methodWorkCenterId && given.methodWorkCenterNotNeeded == null) data.methodWorkCenterNotNeeded = "N"
+}
+// The mark as Y or N; nothing given is N.
+function centerNotNeeded(value) {
+    if (value == null || value === "" || value === "N" || value === false || value === "false") return "N"
+    if (value === "Y" || value === true || value === "true") return "Y"
+    throw new Error('Answer "Needs no work center" with Y or N')
+}
 function validateOperation(data, g) {
     if (!data.workEffortName) throw new Error("Give the operation a name")
     for (const field of ["estimatedSetupTime", "estimatedWorkTime", "methodMachineSetupTime", "methodMachineRunTime"])
@@ -244,24 +281,112 @@ function validateOperation(data, g) {
     const time = policy().unit(data.timeUomId)
     if (time.uomTypeEnumId !== "UT_TIME_FREQ_MEASURE") throw new Error("Choose a time unit for operation standards")
     policy().convert(1, data.timeUomId, "TF_hr", ec.user.nowTimestamp)
+    data.methodWorkCenterNotNeeded = centerNotNeeded(data.methodWorkCenterNotNeeded)
     if (data.methodWorkCenterId) {
+        if (data.methodWorkCenterNotNeeded === "Y")
+            throw new Error(
+                "Operation " +
+                    data.workEffortName +
+                    ' has a work center and is marked "Needs no work center". Take one of the two away'
+            )
         policy().facility(data.methodWorkCenterId, g.scope)
         if (!one(WC, {facilityId: data.methodWorkCenterId})) throw new Error("Configure the work center before selecting it")
     }
     data.methodPredecessorIds = methods().idsOf(data.methodPredecessorIds).join(",")
 }
+const numberOf = o => Number(o.sequenceNum || 0)
+// An operation put in a work center and after another operation (none: first), as the lanes of a routing place it: what changes
+// of it, and the operations after it that need a higher number to stay after it. It takes a number between its neighbors; in the
+// place it has it keeps its own.
+function placed(operations, op, p) {
+    const others = standing(operations).filter(o => o.workEffortId !== op.workEffortId),
+        previous = String(p.previousOperationId || ""),
+        at = previous ? others.findIndex(o => o.workEffortId === previous) + 1 : 0,
+        change = {},
+        after = []
+    if (previous && !at) throw new Error("The operation it goes after is not in this routing")
+    if (Object.keys(p).includes("methodWorkCenterId") && (p.methodWorkCenterId || null) !== (op.methodWorkCenterId || null))
+        change.methodWorkCenterId = p.methodWorkCenterId || null
+    if (standing(operations).findIndex(o => o.workEffortId === op.workEffortId) === at) return {change, after}
+    const low = at ? numberOf(others[at - 1]) : 0,
+        next = others[at] ? numberOf(others[at]) : null
+    if (next == null) change.sequenceNum = low + 10
+    else if (next - low > 1) change.sequenceNum = !at && next > 10 ? next - 10 : low + Math.floor((next - low) / 2)
+    else {
+        change.sequenceNum = low + 1
+        let last = low + 1
+        for (const other of others.slice(at)) {
+            if (numberOf(other) > last) break
+            last++
+            after.push({operation: other, sequenceNum: last})
+        }
+    }
+    return {change, after}
+}
+// One predecessor more or less of an operation (linkAction add or remove), as an arrow drawn to it says.
+function linked(operations, op, p) {
+    const id = String(p.predecessorWorkEffortId || ""),
+        written = methods().idsOf(op.methodPredecessorIds)
+    if (p.linkAction === "add") {
+        if (!standing(operations).some(o => o.workEffortId === id))
+            throw new Error("The operation it waits for is not in this routing")
+        return written.includes(id) ? {} : {methodPredecessorIds: [...written, id].join(",")}
+    }
+    if (p.linkAction !== "remove") throw new Error("Add or remove a predecessor of the operation")
+    if (!written.includes(id))
+        throw new Error("That arrow is the order of the operations, not a predecessor; move the operation to change the order")
+    return {methodPredecessorIds: written.filter(other => other !== id).join(",")}
+}
+// An operation is placed and linked only while it is a draft: one as released is staged in its form first (its standards), so
+// nothing drawn changes what is released.
+function stagedOnly(op) {
+    if (op.methodDraft !== "Y")
+        throw new Error(op.workEffortName + " is as released; stage its standards before you move or link it")
+}
+// Whether an operation would wait for itself, through the predecessors of the operations it waits for.
+function followsItself(operations, id) {
+    const byId = new Map(operations.map(o => [o.workEffortId, o])),
+        seen = new Set(),
+        open = [...methods().idsOf(byId.get(id)?.methodPredecessorIds)]
+    while (open.length) {
+        const next = open.pop()
+        if (next === id) return true
+        if (seen.has(next)) continue
+        seen.add(next)
+        open.push(...methods().idsOf(byId.get(next)?.methodPredecessorIds))
+    }
+    return false
+}
 function operation(p) {
     const old = methods().one(p.operationWorkEffortId),
         id = old?.parentWorkEffortId || p.workEffortId || p.routingWorkEffortId,
         g = get(id, "edit"),
-        why = policy().reason(p)
+        why = policy().reason(p),
+        // what a place or an arrow names asks for one, also with the rest of it missing: it is never taken for the form
+        linking = !!p.linkAction || !!p.predecessorWorkEffortId,
+        drawn = linking || p.place === true || p.place === "true" || !!p.previousOperationId
     if (
         (p.operationWorkEffortId && (!old || old.purposeEnumId !== "WepRoutingTask")) ||
         (p.workEffortId && p.workEffortId !== id)
     )
         throw new Error("Operation does not belong to this routing")
-    lock(g, p.expectedRevision)
-    if (old && old.organizationPartyId !== g.scope.organizationPartyId) throw new Error("Operation is not in the method organization")
+    lock(g, p.expectedRevision, drawn)
+    if (old && old.organizationPartyId !== g.scope.organizationPartyId)
+        throw new Error("Operation is not in the method organization")
+    const operations = ops(id)
+    let given = p,
+        after = []
+    if (drawn) {
+        if (!old || old.methodRemoved === "Y") throw new Error("Choose an operation of this routing")
+        const held = heldReason(g, p.asOfDate)
+        if (held) throw new Error(held)
+        stagedOnly(old)
+        if (linking) given = linked(operations, old, p)
+        else ({change: given, after} = placed(operations, old, p))
+        for (const row of after) stagedOnly(row.operation)
+        if (!Object.keys(given).length)
+            return Object.assign(detail({workEffortId: id}), {operationWorkEffortId: old.workEffortId, changed: false})
+    }
     const data = Object.assign(
         {
             estimatedSetupTime: 0,
@@ -275,11 +400,30 @@ function operation(p) {
             methodRemoved: "N"
         },
         old ? pick(old, opFields) : {},
-        pick(p, opFields)
+        pick(given, opFields)
     )
+    centerGiven(data, given)
     if (data.sequenceNum == null) data.sequenceNum = 10
     validateOperation(data, g)
     const operationWorkEffortId = old?.workEffortId || ec.entity.sequencedIdPrimary(W, 0, 50)
+    // an operation that gets a predecessor, or that comes back, does not close a loop; one a draft has already is named by
+    // validate, and a predecessor can always be taken away
+    const had = methods().idsOf(old?.methodPredecessorIds),
+        added = methods().idsOf(data.methodPredecessorIds).filter(id => !had.includes(id))
+    const stranger = added.find(id => !operations.some(o => o.workEffortId === id))
+    if (stranger) throw new Error("Predecessor " + stranger + " is not in this routing")
+    if (
+        data.methodRemoved !== "Y" &&
+        (added.length || old?.methodRemoved === "Y") &&
+        followsItself(
+            [
+                ...standing(operations).filter(o => o.workEffortId !== operationWorkEffortId),
+                {workEffortId: operationWorkEffortId, methodPredecessorIds: data.methodPredecessorIds}
+            ],
+            operationWorkEffortId
+        )
+    )
+        throw new Error(data.workEffortName + " would wait for itself; its predecessors make a loop")
     policy().audit(opFields, why)
     methods().store(
         !old,
@@ -303,8 +447,14 @@ function operation(p) {
         map(one(W, {workEffortId: operationWorkEffortId})),
         why
     )
+    for (const row of after) {
+        const key = {workEffortId: row.operation.workEffortId}
+        policy().audit(["sequenceNum"], why)
+        methods().store(false, {...key, sequenceNum: row.sequenceNum, methodDraft: "Y", methodChangeReason: why}, why)
+        policy().recordAudit(W, key, ["sequenceNum"], row.operation, map(one(W, key)), why)
+    }
     author(id)
-    return Object.assign(detail({workEffortId: id}), {operationWorkEffortId})
+    return Object.assign(detail({workEffortId: id}), {operationWorkEffortId, changed: true})
 }
 function resource(p) {
     const op = one(W, {workEffortId: p.operationWorkEffortId})
@@ -344,7 +494,8 @@ function validate(p) {
         operations = ops(g.routing.workEffortId).filter(r => r.methodRemoved !== "Y"),
         ids = new Set(operations.map(r => r.workEffortId))
     if (!operations.length) findings.push({recordId: g.routing.workEffortId, message: "Routing requires at least one operation"})
-    for (const o of operations)
+    for (const o of operations) {
+        const name = o.workEffortName || o.workEffortId
         try {
             validateOperation(o, g)
             for (const id of methods().idsOf(o.methodPredecessorIds))
@@ -357,8 +508,16 @@ function validate(p) {
             }
             walk(o.workEffortId, [])
         } catch (e) {
-            findings.push({recordId: o.workEffortId, message: String(e.message || e)})
+            const message = String(e.message || e)
+            findings.push({recordId: o.workEffortId, message: message.includes(name) ? message : message + " (" + name + ")"})
         }
+        // a draft may be saved without either; a release says of each operation where it runs, or that it needs no work center
+        if (!o.methodWorkCenterId && o.methodWorkCenterNotNeeded !== "Y")
+            findings.push({
+                recordId: o.workEffortId,
+                message: "Operation " + name + ' has no work center. Choose one, or tick "Needs no work center"'
+            })
+    }
     return {valid: !findings.length, findings, expectedRevision: revision(g.routing)}
 }
 // A release as its history shows it: who approved it and when are its approval's decision (kind WakRoutingRelease, mantle.approval).
@@ -379,8 +538,7 @@ function release(p) {
     if (releases(g.routing.workEffortId).some(r => ms(r.fromDate) >= ms(date)))
         throw new Error("Release must follow the latest scheduled routing approval")
     const check = validate({workEffortId: g.routing.workEffortId})
-    if (!check.valid)
-        throw new Error("Routing release refused: " + check.findings.map(r => r.recordId + ": " + r.message).join("; "))
+    if (!check.valid) throw new Error("Routing release refused: " + check.findings.map(r => r.message).join("; "))
     const operations = ops(g.routing.workEffortId),
         removed = operations.filter(o => o.methodRemoved === "Y").map(o => o.workEffortId)
     // Removing a referenced operation needs a BOM release first; existing run lines never change.
@@ -452,6 +610,7 @@ function release(p) {
                 quantityUomId: op.methodQuantityUomId,
                 timeUomId: op.timeUomId,
                 workCenterFacilityId: op.methodWorkCenterId,
+                workCenterNotNeeded: op.methodWorkCenterNotNeeded === "Y" ? "Y" : "N",
                 methodReleaseDecisionId: id
             })
             const predecessors = methods().idsOf(op.methodPredecessorIds)
@@ -668,4 +827,4 @@ function access(p) {
 function execute(op, p) {
     return {list, detail, store, operation, resource, validate, release, center, rate, costBasis, access}[op](p)
 }
-;({execute, released, plannedRouting, get, ops, lock, revision, validateOperation, detail, opFields})
+;({execute, released, plannedRouting, get, ops, lock, revision, centerGiven, validateOperation, detail, opFields})

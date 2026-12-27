@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Decide on a warranty claim" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/HandleRequests#ahthk"/>
-    <link type="designs" ref="story/HandleRequests#aifot"/>
-    <link type="designs" ref="story/HandleRequests#a1yca"/>
+    <link type="designs" ref="story/HandleRequests#ahthk" pin="13541cef"/>
+    <link type="designs" ref="story/HandleRequests#aifot" pin="1d8efc7e"/>
+    <link type="designs" ref="story/HandleRequests#a1yca" pin="7c5199d0"/>
     <link type="implements" artifact="service:mantle.request.WarrantyServices.save#WarrantyClaim"/>
     <link type="implements" artifact="service:mantle.request.WarrantyServices.get#WarrantyCoverage"/>
     <link type="implements" artifact="service:mantle.request.WarrantyServices.decide#WarrantyClaim"/>

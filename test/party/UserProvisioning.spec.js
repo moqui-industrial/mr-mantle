@@ -81,6 +81,15 @@ feature(
                 as(state.reader.username, S + "request#Provisioning", Object.assign({employmentChangeId: changeId}, proposal))
             )
             const movedId = as(state.hr.username, S + "request#Provisioning", Object.assign({employmentChangeId: moved}, proposal)).operationId
+            const shown = as(state.operator.username, S + "get#Lifecycle", {operationId: movedId})
+            out.shown = [
+                shown.operation?.waitingCount,
+                Array.from(shown.stepList || [])
+                    .filter(step => step.statusId === "UlstWaiting")
+                    .map(step => step.stepKind + ": " + step.statusText)
+                    .join(),
+                shown.operation?.nextText
+            ]
             out.moved = one("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: movedId, stepKind: "invite"}).reason
             out.notAsked = code(
                 as(state.hr.username, S + "request#Provisioning", Object.assign({employmentChangeId: plain}, proposal))
@@ -134,6 +143,11 @@ feature(
                     )
             const notices = told(state.operator.userId)
             out.told = [notices.length, notices[0]?.titleText || "", told(state.hr.userId).length]
+            const unread = () =>
+                rows("moqui.security.user.NotificationMessageUser", {
+                    notificationMessageId: notices[0].notificationMessageId
+                }).filter(row => !row.viewedDate).length
+            out.unread = [unread() > 0]
             out.recorded =
                 one("mantle.humanres.employment.EmploymentChange", {employmentChangeId: changeId}).accessOperationId ===
                 first.operationId
@@ -149,6 +163,7 @@ feature(
             })
             out.retried = [retried.error, retried.applied]
             out.after = steps(first.operationId)
+            out.unread.push(unread())
             const invitation = rows("mantle.party.UserInvitation", {partyId: hired.partyId})[0]
             out.invitation = invitation
                 ? [
@@ -170,6 +185,9 @@ feature(
             out.reader === "RECORD_UNAVAILABLE"
             out.notAsked === "NOT_REQUESTED"
             out.moved.endsWith("is no longer the person's: invite them from Invitations, at their own address")
+            // the person is told with the invitation: no new owner is waited for
+            out.shown[1].includes("notify: Waiting for the invitation")
+            !out.shown.join("|").includes("new owner")
             out.unregistered === "GRANT_INVALID"
             out.notYours === "GRANT_NOT_YOURS"
             out.told.join("|") === "1|An account to set up: Hired Provision (Provision Spec A)|0"
@@ -180,6 +198,8 @@ feature(
             out.operations === 1
             out.retried.join("|") === "|true"
             out.after.startsWith("membership:Done,invite:Done,grants:Skipped,notify:")
+            // done by one, it is read for the others who were told
+            out.unread == [true, 0]
             out.invitation.join("|") === "hired.uprov@example.com|true|" + prefix + "_STAFF|true"
             out.again === true
             out.invitations === 1
@@ -536,9 +556,7 @@ feature("two employers' separations close the account when the last takes effect
 })
 
 const withdraw = employmentChangeId =>
-    ec.transaction.runUseOrBegin(null, "Error withdrawing the separation", () =>
-        ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js").withdrawAccessEnd(employmentChangeId, "Staying")
-    )
+    call("mantle.leavertest.LeaverTestServices.withdraw#AccessEnd", {employmentChangeId, reason: "Staying"})
 // the ends of the person's memberships of a group, in days from the time given
 const endsOf = (who, groupKey, now) =>
     rows("moqui.security.UserGroupMember", {userId: who.userId, userGroupId: prefix + groupKey})

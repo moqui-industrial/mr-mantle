@@ -17,28 +17,28 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dgf5r">
         <text>Agreement is between an organization of the group and another party, each in a role, from one date to
             another.</text>
-        <link type="designs" ref="story/ManageParties#abn9j"/>
+        <link type="designs" ref="story/ManageParties#abn9j" pin="9369d6ee"/>
         <link type="implements" artifact="entity:mantle.party.agreement.Agreement"/>
     </statement>
     <statement id="d0uq2">
         <text>Agreement is of a type, such as sales, purchase or service.</text>
-        <link type="designs" ref="story/ManageParties#abn9j"/>
+        <link type="designs" ref="story/ManageParties#abn9j" pin="9369d6ee"/>
         <link type="implements" artifact="field:mantle.party.agreement.Agreement.agreementTypeEnumId"/>
     </statement>
     <statement id="d9ja8">
         <text>Agreement has items, which can name a product and a quantity.</text>
-        <link type="designs" ref="story/ManageParties#abn9j"/>
+        <link type="designs" ref="story/ManageParties#abn9j" pin="9369d6ee"/>
         <link type="implements" artifact="entity:mantle.party.agreement.AgreementItem"/>
     </statement>
     <statement id="d724b">
         <text>Agreement has terms, such as those of payment or warranty.</text>
-        <link type="designs" ref="story/ManageParties#abn9j"/>
-        <link type="designs" ref="story/HandleRequests#ahthk"/>
+        <link type="designs" ref="story/ManageParties#abn9j" pin="9369d6ee"/>
+        <link type="designs" ref="story/HandleRequests#ahthk" pin="13541cef"/>
         <link type="implements" artifact="entity:mantle.party.agreement.AgreementTerm"/>
     </statement>
     <statement id="d0489">
         <text>Agreement can name more parties, each in a role.</text>
-        <link type="designs" ref="story/ManageParties#abn9j"/>
+        <link type="designs" ref="story/ManageParties#abn9j" pin="9369d6ee"/>
         <link type="implements" artifact="entity:mantle.party.agreement.AgreementParty"/>
     </statement>
 </data-concept>

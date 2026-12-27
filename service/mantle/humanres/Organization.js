@@ -689,20 +689,12 @@ function reportingTree(p) {
         chosen = employments.filter(row => row.partyId === text(p.partyId))
         if (!chosen.length) denied("RECORD_UNAVAILABLE", "Person " + text(p.partyId) + " is not available")
     } else if (text(p.term)) {
-        const factory = ec.entity.conditionFactory
         const matched = partyIds.length
             ? new Set(
                   Array.from(
                       find("mantle.party.Person")
                           .condition("partyId", "in", partyIds)
-                          .condition(
-                              factory.makeCondition(
-                                  ["partyId", "firstName", "lastName", "nickname"].map(field =>
-                                      factory.makeCondition(field, "contains", text(p.term)).ignoreCase()
-                                  ),
-                                  "or"
-                              )
-                          )
+                          .condition(lib.nameCondition(["partyId", "firstName", "lastName", "nickname"], text(p.term)))
                           .selectField("partyId")
                           .list()
                   ).map(row => row.partyId)

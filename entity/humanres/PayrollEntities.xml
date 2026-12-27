@@ -225,8 +225,10 @@ along with this software (see the LICENSE.md file). If not, see
             period type) and the first day of its first period, its explicit periods a year (the annual divisor a salary formula
             reads; never assumed), the pay date's place (days after a period's last day), how a part period is prorated (calendar
             days, working days or hours) and where hours come from, the time zone of its workweek, and the localization it is bound
-            to. liveEnabled is N in this build: no localization covers a group (the demonstration one never can) and the
-            payroll-origin projection is not built, so a group is preview only (design §8). Its policy fields are audited.</description>
+            to. liveEnabled Y makes the group pay for real: a group an external processor calculates (externalProcessing) may be
+            live, one calculated here only with a localization that covers today. The one localization that ships is the
+            demonstration, which never can, so such a group is preview only until one is added (design §8). Its policy fields are
+            audited.</description>
         <field name="payrollGroupId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"><description>The employer</description></field>
         <field name="groupName" type="text-medium" enable-audit-log="update"/>
@@ -761,7 +763,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- impl-people P26 (design-people §8.1 Payslip and PayslipItem, §8.2 corrections, Payslips, PayslipDetail, §15 the payslip; PE-10,
         PE-17): pay results with identities of their own (Payslip: a run's employment, never keyed by employment and pay date, so a
         regular, an off-cycle and a correction slip of one day are three; PayslipItem: its lines, each explained from its rule and
-        sources), made from a run's calculated employments when the run is approved. In preview mode (every pay group of this build)
+        sources), made from a run's calculated employments when the run is approved. In preview mode (every pay group calculated here)
         they are preview slips, payroll's alone, never issued and never an obligation (§5 Q3); a final slip is P27's finalization's,
         issued once (issue#Payslip: its statement stored and the person told, PayslipIssued, with no amount). A correction is a new
         slip linked to the one it corrects (correctsPayslipId), its lines the change; the original stays as it was. Year-to-date

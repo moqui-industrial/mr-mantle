@@ -14,7 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Build and publish a product feed" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/RunStore#aua3o"/>
+    <link type="designs" ref="story/RunStore#aua3o" pin="e41dc550"/>
     <link type="implements" artifact="service:mantle.product.StoreChannelServices.store#StoreFeed"/>
     <link type="implements" artifact="service:mantle.product.StoreChannelServices.build#StoreFeed"/>
     <link type="implements" artifact="service:mantle.product.StoreChannelServices.publish#StoreFeed"/>

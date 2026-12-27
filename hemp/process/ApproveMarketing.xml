@@ -15,8 +15,8 @@ along with this software (see the LICENSE.md file). If not, see
 <process-outline title="Approve what marketing sends out" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>The same rule for a campaign, a send, an automation and a page.</description>
-    <link type="designs" ref="story/RunCampaigns#aiobc"/>
-    <link type="designs" ref="story/RunCampaigns#aq2bc"/>
+    <link type="designs" ref="story/RunCampaigns#aiobc" pin="ba7c4289"/>
+    <link type="designs" ref="story/RunCampaigns#aq2bc" pin="5731c728"/>
     <link type="implements" artifact="service:mantle.marketing.CampaignServices.request#MarketingApproval"/>
     <link type="implements" artifact="service:mantle.marketing.CampaignServices.decide#MarketingApproval"/>
     <link type="implements" artifact="service:mantle.marketing.CampaignServices.start#Campaign"/>

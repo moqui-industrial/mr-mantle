@@ -15,13 +15,14 @@ This is the initial status for an outgoing invoice and used while the invoice is
 
 The invoice is finalized and ready to be sent.
 
-When an invoice goes into this status it is automatically posted to the GL with an accounting transaction. To resume changes an
-invoice status may be changed from Finalized to In-Process and this will cause a new accounting transaction to be created to reverse
-the original.
+When an invoice goes into this status it is automatically posted to the GL with an accounting transaction. A posted invoice is
+not taken back to In-Process: correct it with a credit linked to it. One that was not posted (a total of zero) may be taken
+back to resume changes.
 
 #### Sent
 
-The Sent status is optional and may be set when the invoice has been sent to the invoice To party.
+The Sent status is optional and may be set when the invoice has been sent to the invoice To party. An invoice that they
+confirmed may be set to Acknowledged.
 
 #### Payment Received
 
@@ -52,9 +53,8 @@ When approving invoices find invoices in this status to see those awaiting appro
 
 The invoice is approved for payment.
 
-When an invoice goes into this status it is automatically posted to the GL with an accounting transaction. To resume changes an
-invoice status may be changed from Approved to Received and this will cause a new accounting transaction to be created to reverse
-the original.
+When an invoice goes into this status it is automatically posted to the GL with an accounting transaction. A posted invoice is
+not taken back to Received: correct it with a credit linked to it.
 
 #### Payment Sent
 
@@ -72,7 +72,9 @@ For example expenses may be paid and billed through to a customer or client.
 
 ### Invoice Cancelled
 
-An invoice may be cancelled from most statuses.
+An invoice that is not posted and has no payment applied may be cancelled, with a reason. A posted one is corrected with a
+credit linked to it.
 
-If an outgoing invoice is in the Finalized or later status, or an outgoing invoice is in the Approved or later status, and an
-accounting transaction created then cancelling causes a reversing transaction to be posted.
+An outgoing invoice in the Finalized or a later status, or an incoming invoice in the Approved or a later status, may also be
+cancelled together with its payments. That posts reversing transactions, so once it or a payment of it is posted it takes the
+permission to edit posted transactions.

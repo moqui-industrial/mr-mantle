@@ -124,7 +124,7 @@ function findIdentityChanges(p) {
         found = found.concat(
             Array.from(scoped(view, entities, p).orderBy("-changedDate,-auditHistorySeqId").limit(limit).list()).map(row => ({
                 auditHistorySeqId: String(row.auditHistorySeqId),
-                changedDate: row.changedDate == null ? 0 : new Date(row.changedDate).getTime()
+                changedDate: ec.user.timestampMillis(row.changedDate) ?? 0
             }))
         )
     }

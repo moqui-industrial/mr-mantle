@@ -16,9 +16,9 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>Where an organization requires a settlement, a person decides it line by line; otherwise what was
         agreed on is done as soon as the return is received.</description>
-    <link type="designs" ref="story/ReturnProducts#azpl2"/>
-    <link type="designs" ref="story/ReturnProducts#a3dzh"/>
-    <link type="designs" ref="story/ReturnProducts#a4z9w"/>
+    <link type="designs" ref="story/ReturnProducts#azpl2" pin="9502f888"/>
+    <link type="designs" ref="story/ReturnProducts#a3dzh" pin="251c8911"/>
+    <link type="designs" ref="story/ReturnProducts#a4z9w" pin="3b02c23f"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.receive#ReturnItems"/>
     <link type="implements" artifact="service:mantle.order.ReturnServices.preview#ReturnSettlement"/>
     <link type="implements" artifact="service:mantle.order.ReturnServices.settle#Return"/>

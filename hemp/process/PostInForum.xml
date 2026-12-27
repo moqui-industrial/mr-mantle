@@ -14,13 +14,13 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Post in the forum" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/DiscussInForum#ajg1k"/>
-    <link type="designs" ref="story/DiscussInForum#alsfo"/>
-    <link type="designs" ref="story/DiscussInForum#are5a"/>
-    <link type="designs" ref="story/DiscussInForum#auqjm"/>
-    <link type="designs" ref="story/ModerateForum#akxxz"/>
-    <link type="designs" ref="story/ModerateForum#awojp"/>
-    <link type="designs" ref="story/DiscussInForum#advio"/>
+    <link type="designs" ref="story/DiscussInForum#ajg1k" pin="ded6fea1"/>
+    <link type="designs" ref="story/DiscussInForum#alsfo" pin="95b1c64a"/>
+    <link type="designs" ref="story/DiscussInForum#are5a" pin="674dc443"/>
+    <link type="designs" ref="story/DiscussInForum#auqjm" pin="69635bad"/>
+    <link type="designs" ref="story/ModerateForum#akxxz" pin="a55a79a4"/>
+    <link type="designs" ref="story/ModerateForum#awojp" pin="15039dbd"/>
+    <link type="designs" ref="story/DiscussInForum#advio" pin="4e2766be"/>
     <link type="implements" artifact="service:mantle.forum.ForumServices.publish#Post"/>
     <link type="implements" artifact="service:mantle.forum.ForumServices.update#Post"/>
     <link type="implements" artifact="service:mantle.forum.ForumServices.accept#Answer"/>

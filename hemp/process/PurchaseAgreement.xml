@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Approve a purchase agreement and order from it" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/QualifySuppliers#ash3f"/>
-    <link type="designs" ref="story/BuyProducts#apxjb"/>
+    <link type="designs" ref="story/QualifySuppliers#ash3f" pin="26fe66ea"/>
+    <link type="designs" ref="story/BuyProducts#apxjb" pin="f5de539a"/>
     <link type="implements" artifact="service:mantle.party.PurchaseAgreementServices.store#PurchaseAgreement"/>
     <link type="implements" artifact="service:mantle.party.PurchaseAgreementServices.submit#PurchaseAgreement"/>
     <link type="implements" artifact="service:mantle.party.PurchaseAgreementServices.release#PurchaseAgreement"/>

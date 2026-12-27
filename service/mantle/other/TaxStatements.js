@@ -271,8 +271,19 @@ function run1099(p) {
             }
             // a vendor done by an earlier run is skipped; the lock keeps two runs from both making it
             lockParty(partyId)
-            const existing = find(STATEMENT, {partyId, timePeriodId: dates.timePeriod.timePeriodId, formId: vendorForm}).count()
-            if (existing) {
+            const existing = rows(STATEMENT, {partyId, timePeriodId: dates.timePeriod.timePeriodId, formId: vendorForm})
+            if (existing.length) {
+                // Two merged vendors may have one each. A statement rounds each kind of payment, so a small difference is none.
+                const reported = existing.reduce((sum, row) => sum.add(row.reportedAmount ?? 0), toDecimal(0))
+                if (existing.every(row => row.reportedAmount != null) && total.subtract(reported).compare(1) > 0)
+                    denied(
+                        "STATEMENT_INCOMPLETE",
+                        "Its statement reports " + [reported, total].map(value => ec.l10n.formatCurrency(value, currency)).join(" of ") +
+                            " paid. " +
+                            (existing.some(row => row.exportedDate)
+                                ? "It was exported, so it is kept: create a new statement to correct it"
+                                : "Delete the statement and run again")
+                    )
                 skipped.push({partyId, name, total, reason: "Already has a statement for the period"})
                 continue
             }

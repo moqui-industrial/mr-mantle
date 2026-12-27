@@ -124,9 +124,7 @@ along with this software (see the LICENSE.md file). If not, see
             created = false
             const partyId = ec.user.userAccount?.partyId
             if (!ec.user.userId || !partyId) { ec.message.addError('A default calendar needs a user with a party'); return }
-            const personal = Array.from(ec.entity.find('mantle.work.calendar.Calendar').condition('ownerPartyId', partyId)
-                    .condition('calendarKindEnumId', 'CalkPersonal').orderBy('createdDate,calendarId').list())
-            const found = personal.find((row) => row.isDefault === 'Y') || personal[0]
+            const found = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarOwners.js').mainCalendar(partyId)
             if (found != null) {
                 if (found.isDefault !== 'Y') { found.set('isDefault', 'Y'); found.update() }
                 calendarId = found.calendarId
@@ -277,58 +275,71 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
-    <!-- A calendar's owner (impl-admin P6, F31): when its owner leaves, a shared or resource calendar the owner's person owns moves to
-        a new owner, and a calendar an organization owns gets a new manager where the leaving user was its only one, through the
-        owned-resource contract of org.moqui.admin.IdentityServices. A personal calendar stays with its user. -->
+    <!-- A calendar's owner (impl-admin P6, F31): when its owner leaves, a calendar of the owner's person that others use moves to a new
+        owner (CalendarOwners.js says which), and a calendar an organization owns gets a new manager where the leaving user was its only
+        one, through the owned-resource contract of org.moqui.admin.IdentityServices. The main personal calendar stays with its user. -->
     <service verb="find" noun="OwnedCalendars" allow-remote="false">
-        <description>What userId owns of calendars: the shared and resource calendars their party owns, and the calendars an
-            organization owns that they alone manage (a direct CalpManage share and no other current manage share), each
-            {resourceId (the calendarId), resourceName, resourceKind calendar, transferable, note}; names only, never events.
-            The caller's own, or another user's with CALENDAR_OWNER_CHANGE; a calendar of an organization such an operator
-            does not work for is listed without its name, not transferable.</description>
+        <description>What userId owns of calendars that others use: the resource calendars their party owns, and its shared and
+            personal ones that somebody else who can sign in has a share of, never the main one nor their own working hours
+            (ofPerson); and the calendars an organization owns that they alone manage (a direct CalpManage share and no other
+            current manage share; also one that goes on of a person who can no longer sign in), each {resourceId (the
+            calendarId), resourceName, resourceKind calendar, transferable, note, ofPerson, organizationPartyId (the organization
+            that owns it, of such a one)}; names only, never events. The caller's own, or another user's with
+            CALENDAR_OWNER_CHANGE; a calendar of an organization such an operator does not work for, or of a person who never
+            worked for one of theirs, is listed without its name, not transferable.</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceLookup"/>
         <actions><script><![CDATA[
             resourceList = []
             if (!ec.user.userId) { ec.message.addError('Sign in to see owned calendars'); return }
             if (userId !== ec.user.userId && !ec.user.hasPermission('CALENDAR_OWNER_CHANGE')) {
                 ec.message.addError('CALENDAR_OWNER_CHANGE is required for another user\'s calendars'); return }
-            const {handsOver} = ec.resource.script('component://mr-mantle/service/mantle/Access.js')
+            const {isOrganization, looksAfterOwn} = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js')
+            const owners = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarOwners.js')
             const cf = ec.entity.conditionFactory
             const partyId = ec.entity.find('moqui.security.UserAccount').condition('userId', userId).disableAuthz().one()?.partyId
-            if (partyId) for (const row of ec.entity.find('mantle.work.calendar.Calendar').condition('ownerPartyId', partyId)
-                    .condition(cf.makeCondition('calendarKindEnumId', 'in', ['CalkShared', 'CalkResource'])).orderBy('calendarName').disableAuthz().list())
+            const notes = {CalkResource: 'Resource calendar', CalkPersonal: 'Own calendar shared with others'}
+            if (partyId) for (const row of owners.goingOn(partyId))
                 resourceList.push({resourceId: row.calendarId, resourceName: row.calendarName || row.calendarId, resourceKind: 'calendar',
-                    transferable: true, note: row.calendarKindEnumId === 'CalkResource' ? 'Resource calendar' : 'Shared calendar'})
+                    transferable: true, ofPerson: true, note: notes[row.calendarKindEnumId] || 'Shared calendar'})
             const managed = Array.from(ec.entity.find('mantle.work.calendar.CalendarShare').condition('userId', userId)
                     .condition('permissionEnumId', 'CalpManage').condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().list())
             for (const share of managed) {
                 const row = ec.entity.find('mantle.work.calendar.Calendar').condition('calendarId', share.calendarId).disableAuthz().one()
                 if (row == null || row.ownerPartyId === partyId || resourceList.some((item) => item.resourceId === row.calendarId)) continue
+                // a colleague's own, which they let userId manage
+                if (looksAfterOwn(row.ownerPartyId)) continue
+                const ofOrganization = isOrganization(row.ownerPartyId)
+                // of a person who left, what goes on, as when they left
+                if (row.ownerPartyId && !ofOrganization && !owners.goesOn(row, userId)) continue
                 const others = Array.from(ec.entity.find('mantle.work.calendar.CalendarShare').condition('calendarId', row.calendarId)
                         .condition('permissionEnumId', 'CalpManage').condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().list())
                         .filter((other) => other.userId !== userId)
                 if (others.length) continue
-                const owned = userId !== ec.user.userId &&
-                        ec.entity.find('mantle.party.Organization').condition('partyId', row.ownerPartyId).disableAuthz().one() != null
-                if (owned && !handsOver('CALENDAR_OWNER_CHANGE', row.ownerPartyId)) {
+                const organizationPartyId = ofOrganization ? row.ownerPartyId : null
+                if (userId !== ec.user.userId && !owners.mayHandOn(row.ownerPartyId)) {
                     resourceList.push({resourceId: row.calendarId, resourceName: 'Calendar of another organization',
-                        resourceKind: 'calendar', transferable: false, note: 'Handed over by an operator of its organization'})
+                        resourceKind: 'calendar', transferable: false, note: 'Handed over by an operator of its organization', organizationPartyId})
                     continue
                 }
                 resourceList.push({resourceId: row.calendarId, resourceName: row.calendarName || row.calendarId, resourceKind: 'calendar',
-                    transferable: true, note: 'Only manager'})
+                    transferable: true, note: 'Only manager', organizationPartyId})
             }
         ]]></script></actions>
     </service>
     <service verb="transfer" noun="CalendarOwner" allow-remote="false">
-        <description>A calendar handed from fromUserId to toUserId: a shared or resource calendar fromUserId's party
-            owns gets toUserId's party as its owner; a calendar an organization owns that fromUserId manages (a direct
-            CalpManage share) gets toUserId as its manager in fromUserId's place (fromUserId's direct shares end). By
-            fromUserId, or with CALENDAR_OWNER_CHANGE, an organization's calendar by who works for that organization
-            (another's is refused: ORGANIZATION_DENIED). The new owner must be an enabled account with a party, not ended, not
+        <description>A calendar handed from fromUserId to toUserId: a calendar fromUserId's party owns that others use
+            (find#OwnedCalendars) gets toUserId's party as its owner, who then reads and changes all of its events; a personal one
+            is a shared one from then on, never the new owner's main calendar; a calendar an organization owns that fromUserId
+            manages (a direct CalpManage share) gets toUserId as its manager in fromUserId's place (fromUserId's direct shares
+            end), and so does one that goes on of a person who can no longer sign in; that of a colleague who can is theirs to
+            share. By fromUserId, or with CALENDAR_OWNER_CHANGE by who works for the organization that owns it, or that its
+            owner works or worked for (another's is refused: ORGANIZATION_DENIED). No event changes: who organized one stays its
+            organizer, and an invitation of somebody else is read only for the new owner too. The calendar's publish link ends, whoever made it, which note says: the
+            new owner may make a new one. The new owner must be an enabled account with a party, not ended, not
             an external user (EXTERNAL_USER), and for an organization's calendar work for that organization (a current
-            agent, employee or member relationship). A personal calendar stays with its user. Logged with the
-            reason.</description>
+            agent, employee or member relationship). The main personal calendar, one that nobody else who can sign in has a
+            share of and the person's own working hours stay with their user; a shared one its owner gives away in any case. Logged with
+            the reason.</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceTransfer"/>
         <in-parameters><parameter name="calendarId" required="true"/></in-parameters>
         <actions><script><![CDATA[
@@ -352,19 +363,24 @@ along with this software (see the LICENSE.md file). If not, see
                     .disableAuthz().call()?.anyExternal !== false) {
                 ec.message.addError(`User ${toUserId} cannot own a calendar: an external user`); return }
             const label = row.calendarName || calendarId
+            const {isOrganization, looksAfterOwn} = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js')
+            const owners = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarOwners.js')
+            const stays = () => ec.message.addError(`Calendar ${label} stays with its user: it is their default one, or nobody else uses it`)
             if (from.partyId && row.ownerPartyId === from.partyId) {
-                if (row.calendarKindEnumId === 'CalkPersonal' || row.calendarKindEnumId === 'CalkSubscription') {
-                    ec.message.addError(`Calendar ${label} is personal: it stays with its user`); return }
-                row.set('ownerPartyId', to.partyId)
-                row.update()
+                // its owner gives a shared one away whether or not others have it yet
+                const gives = fromUserId === me && row.calendarKindEnumId === 'CalkShared'
+                if (!gives && !owners.goesOn(row)) { stays(); return }
+                owners.giveTo(row, to.partyId)
             } else {
                 const shares = Array.from(ec.entity.find('mantle.work.calendar.CalendarShare').condition('calendarId', calendarId)
                         .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().list())
                 if (!shares.some((share) => share.userId === fromUserId && share.permissionEnumId === 'CalpManage')) {
                     ec.message.addError(`Calendar ${label} is not owned or managed by ${fromUserId}`); return }
+                if (looksAfterOwn(row.ownerPartyId)) {
+                    ec.message.addError(`Calendar ${label} stays with its owner, who shares it with whom they want`); return }
+                if (row.ownerPartyId && !isOrganization(row.ownerPartyId) && !owners.goesOn(row, fromUserId)) { stays(); return }
                 const organization = ec.entity.find('mantle.party.Organization').condition('partyId', row.ownerPartyId).disableAuthz().one()
-                if (fromUserId !== me && organization != null && !ec.resource.script('component://mr-mantle/service/mantle/Access.js')
-                        .handsOver('CALENDAR_OWNER_CHANGE', row.ownerPartyId)) {
+                if (fromUserId !== me && !owners.mayHandOn(row.ownerPartyId)) {
                     ec.message.addError('ORGANIZATION_DENIED: The calendar is another organization\'s: ask an operator of that organization to hand it over')
                     return
                 }
@@ -382,6 +398,12 @@ along with this software (see the LICENSE.md file). If not, see
                     share.create()
                 }
             }
+            // the link by which anyone reads the calendar is its owner's to give
+            const links = Array.from(ec.entity.find('mantle.work.calendar.CalendarShare').condition('calendarId', calendarId)
+                    .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().list())
+                    .filter((share) => share.publishToken && !share.userId && !share.userGroupId && !share.partyId)
+            for (const link of links) { link.set('thruDate', ec.user.nowTimestamp); link.update() }
+            if (links.length) note = 'The link by which anyone could read it ended. The new owner can make a new one.'
             transferred = true
             ec.logger.info(`Calendar ${calendarId} owner ${fromUserId} -> ${toUserId} by ${ec.user.username}${reason ? ': ' + reason : ''}`)
         ]]></script></actions>
@@ -395,6 +417,7 @@ along with this software (see the LICENSE.md file). If not, see
             its permission (and thruDate) change instead. With publish=true it makes (or changes) the calendar's publish
             link instead: anyone with its publishToken may read the calendar, view or free/busy only, with the password
             when one is set (an empty password removes it; newToken=true makes a new token, so the old link stops working).
+            The links of a person's calendars end when their account is closed for good (CalendarLinks.js), and none is made then.
             A calendar an organization owns keeps at least one manage share.
         </description>
         <in-parameters>
@@ -427,6 +450,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (userId || userGroupId || partyId) {
                     ec.message.addError('A publish link is for anyone with the link; share with a user, group or party apart from it'); return }
                 if (!['CalpFreeBusy', 'CalpView'].includes(permissionEnumId)) { ec.message.addError('A publish link gives view or free/busy only'); return }
+                if (!ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').opensFor(calendar.ownerPartyId)) {
+                    ec.message.addError(ec.l10n.localize("The account of this calendar's owner is closed, so a link would open nothing. Hand the calendar on first.")); return }
                 const existing = current.find((share) => share.publishToken && !share.userId && !share.userGroupId && !share.partyId)
                 const hash = password == null ? undefined : (String(password) ? ec.user.hashPassword(String(password)) : null)
                 if (existing != null) {
@@ -461,14 +486,17 @@ along with this software (see the LICENSE.md file). If not, see
                 if (partyId === calendar.ownerPartyId && ec.entity.find('moqui.security.UserAccount').condition('partyId', partyId)
                         .disableAuthz().count() > 0) { ec.message.addError('That party owns the calendar'); return }
             }
-            const existing = current.find((share) => userId ? share.userId === userId : userGroupId ? share.userGroupId === userGroupId
+            // a party may have two after a merge, of which one ends sooner: from now on one
+            const theirs = current.filter((share) => userId ? share.userId === userId : userGroupId ? share.userGroupId === userGroupId
                     : share.partyId === partyId)
+            const existing = theirs[0]
             if (existing != null) {
                 const ownerHasUser = calendar.ownerPartyId && ec.entity.find('moqui.security.UserAccount')
                         .condition('partyId', calendar.ownerPartyId).disableAuthz().count() > 0
-                if (!ownerHasUser && existing.permissionEnumId === 'CalpManage' && permissionEnumId !== 'CalpManage'
-                        && !current.some((share) => share !== existing && share.permissionEnumId === 'CalpManage' && !share.publishToken)) {
+                if (!ownerHasUser && theirs.some((share) => share.permissionEnumId === 'CalpManage') && permissionEnumId !== 'CalpManage'
+                        && !current.some((share) => !theirs.includes(share) && share.permissionEnumId === 'CalpManage' && !share.publishToken)) {
                     ec.message.addError('A calendar an organization owns keeps at least one manage share'); return }
+                for (const share of theirs.slice(1)) { share.set('thruDate', now); share.update() }
                 existing.set('permissionEnumId', permissionEnumId)
                 existing.set('thruDate', thruDate)
                 existing.update()
@@ -521,7 +549,7 @@ along with this software (see the LICENSE.md file). If not, see
             The current user's calendars for the calendar rail: group mine (owned by the user's party; the default first),
             subscription (the user's subscriptions, with the feed's last fetch and status) and shared (shared with the user,
             the user's groups, party or organizations), each with its color, kind, the user's permission and, for a calendar
-            the user manages, its share count and whether it has a publish link. The default calendar is made first when the
+            the user manages, its share count and whether it has a publish link that opens it. The default calendar is made first when the
             user has none (ensureDefault).
         </description>
         <in-parameters><parameter name="ensureDefault" type="Boolean" default="true"/></in-parameters>
@@ -556,6 +584,7 @@ along with this software (see the LICENSE.md file). If not, see
             const access = shared.length ? ec.service.sync().name('mantle.work.CalendarServices.check#CalendarAccess')
                     .parameters({calendarIdList: sharedIds}).call() : {permissionMap: {}}
             if (ec.message.hasError()) return
+            const links = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js')
             const ownerNames = new Map()
             const ownerName = (id) => {
                 if (!id) return null
@@ -574,7 +603,8 @@ along with this software (see the LICENSE.md file). If not, see
                     const shares = Array.from(ec.entity.find('mantle.work.calendar.CalendarShare').condition('calendarId', row.calendarId)
                             .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list())
                     entry.shareCount = shares.filter((share) => share.userId || share.userGroupId || share.partyId).length
-                    entry.hasPublishLink = shares.some((share) => share.publishToken && !share.userId && !share.userGroupId && !share.partyId)
+                    entry.hasPublishLink = shares.some((share) => share.publishToken && !share.userId && !share.userGroupId && !share.partyId) &&
+                            links.opensFor(row.ownerPartyId)
                 }
                 if (row.calendarKindEnumId === 'CalkSubscription') {
                     const subscription = ec.entity.find('mantle.work.calendar.CalendarSubscription').condition('calendarId', row.calendarId).one()
@@ -614,9 +644,9 @@ along with this software (see the LICENSE.md file). If not, see
             grant = null
             // the share's row held for update to the end of the check, so tries of one link's password run one at a time: each
             // sees the wrong ones counted before it (a peek and then a count would let parallel tries all pass the peek)
-            const share = ec.entity.find('mantle.work.calendar.CalendarShare').condition('publishToken', String(publishToken))
-                    .condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', null)).forUpdate(true).disableAuthz().one()
-            if (share == null || share.userId || share.userGroupId || share.partyId) { ec.message.addError('This calendar link is not valid'); return }
+            const share = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js')
+                    .openShare(publishToken, {forUpdate: true})
+            if (share == null) { ec.message.addError('This calendar link is not valid'); return }
             if (!share.passwordHash) return
             if (!password) { ec.message.addError(ec.l10n.localize('This calendar needs its password')); return }
             // a wrong try is counted, by the link and by the requester; past the limit nothing is checked, before the hash
@@ -657,9 +687,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script><![CDATA[
             eventList = []
-            const share = ec.entity.find('mantle.work.calendar.CalendarShare').condition('publishToken', String(publishToken))
-                    .condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().one()
-            if (share == null || share.userId || share.userGroupId || share.partyId) { ec.message.addError('This calendar link is not valid'); return }
+            const share = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').openShare(publishToken)
+            if (share == null) { ec.message.addError('This calendar link is not valid'); return }
             if (share.passwordHash && !(grant && ec.resource.checkGrant(`${share.calendarShareId}\n${share.passwordHash}`, `calendar:${share.calendarShareId}`, String(grant)))) {
                 ec.message.addError(ec.l10n.localize('This calendar needs its password')); return }
             const calendar = ec.entity.find('mantle.work.calendar.Calendar').condition('calendarId', share.calendarId).disableAuthz().one()

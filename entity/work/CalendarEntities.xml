@@ -79,7 +79,8 @@ along with this software (see the LICENSE.md file). If not, see
             organization for the users whose party belongs to it) with a permission: free/busy (busy times only), view (the
             events), edit (add, change and remove events) or manage (the calendar itself and its shares). A publish link is a
             share with a publishToken and none of userId, userGroupId and partyId, view or free/busy only, optionally with a
-            password (passwordHash). Unsharing sets thruDate.</description>
+            password (passwordHash). Unsharing sets thruDate, and so does the closing of the account of the calendar's person for a
+            publish link.</description>
         <field name="calendarShareId" type="id" is-pk="true"/>
         <field name="calendarId" type="id"/>
         <field name="userId" type="id"/>

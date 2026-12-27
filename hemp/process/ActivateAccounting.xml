@@ -14,12 +14,12 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="The books of an organization are opened" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/SetUpAccounting#a4r9w"/>
-    <link type="designs" ref="story/SetUpAccounting#ar7p7"/>
-    <link type="designs" ref="story/SetUpAccounting#aytx1"/>
-    <link type="designs" ref="story/SetUpAccounting#av532"/>
-    <link type="designs" ref="story/SetUpAccounting#abjie"/>
-    <link type="designs" ref="story/SetUpAccounting#acc98"/>
+    <link type="designs" ref="story/SetUpAccounting#a4r9w" pin="7815cfbb"/>
+    <link type="designs" ref="story/SetUpAccounting#ar7p7" pin="0e7623be"/>
+    <link type="designs" ref="story/SetUpAccounting#aytx1" pin="93b6bbac"/>
+    <link type="designs" ref="story/SetUpAccounting#av532" pin="af6c990b"/>
+    <link type="designs" ref="story/SetUpAccounting#abjie" pin="ff4e90f8"/>
+    <link type="designs" ref="story/SetUpAccounting#acc98" pin="afcb51c3"/>
     <link type="implements" artifact="service:mantle.ledger.SetupServices.store#SetupRun"/>
     <link type="implements" artifact="service:mantle.ledger.SetupServices.import#OpenItems"/>
     <link type="implements" artifact="service:mantle.ledger.SetupServices.check#Readiness"/>

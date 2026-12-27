@@ -16,20 +16,20 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <statement id="de3zm">
         <text>Reservation keeps a quantity of one asset for one order item.</text>
-        <link type="designs" ref="story/PlaceOrder#all7a"/>
-        <link type="designs" ref="story/FulfillOrder#akdx2"/>
+        <link type="designs" ref="story/PlaceOrder#all7a" pin="e0cc5eeb"/>
+        <link type="designs" ref="story/FulfillOrder#akdx2" pin="ef0593b3"/>
         <link type="implements" artifact="entity:mantle.product.issuance.AssetReservation"/>
     </statement>
     <statement id="dqlb5">
         <text>Reservation has the part of its quantity that is not available yet.</text>
-        <link type="designs" ref="story/ManageOrders#ageeo"/>
-        <link type="designs" ref="story/ReceiveShipments#aq0b6"/>
+        <link type="designs" ref="story/ManageOrders#ageeo" pin="1fb1016c"/>
+        <link type="designs" ref="story/ReceiveShipments#aq0b6" pin="59160a29"/>
         <link type="implements" artifact="field:mantle.product.issuance.AssetReservation.quantityNotAvailable"/>
     </statement>
     <statement id="d8beo">
         <text>Reservation has a priority and the date it was made, which decide who gets stock first.</text>
-        <link type="designs" ref="story/SetUpFacilities#amamx"/>
-        <link type="designs" ref="story/ReceiveShipments#aq0b6"/>
+        <link type="designs" ref="story/SetUpFacilities#amamx" pin="71ff93d0"/>
+        <link type="designs" ref="story/ReceiveShipments#aq0b6" pin="59160a29"/>
         <link type="implements" artifact="field:mantle.product.issuance.AssetReservation.priority"/>
         <link type="implements" artifact="field:mantle.product.issuance.AssetReservation.reservedDate"/>
     </statement>

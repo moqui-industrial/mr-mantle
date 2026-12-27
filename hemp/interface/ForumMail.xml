@@ -16,10 +16,10 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>Reading and writing in the forum by mail, on top of the mail the framework takes in and sends
         out.</description>
-    <link type="designs" ref="story/DiscussInForum#a1pbl"/>
-    <link type="designs" ref="story/DiscussInForum#abist"/>
-    <link type="designs" ref="story/DiscussInForum#ate5i"/>
-    <link type="designs" ref="story/HostCode#agfu4"/>
+    <link type="designs" ref="story/DiscussInForum#a1pbl" pin="c487c77d"/>
+    <link type="designs" ref="story/DiscussInForum#abist" pin="1f44b1e8"/>
+    <link type="designs" ref="story/DiscussInForum#ate5i" pin="d9a59f19"/>
+    <link type="designs" ref="story/HostCode#agfu4" pin="b62384a5"/>
     <link type="implements" artifact="service:mantle.forum.DeliveryServices.process#Inbound"/>
     <link type="implements" artifact="service:mantle.forum.DeliveryWorkerServices.build#ForumNotice"/>
     <link type="implements" artifact="service:mantle.forum.DeliveryServices.apply#OptOut"/>

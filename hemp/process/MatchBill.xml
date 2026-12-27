@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A bill is compared with order and receipt" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PayBills#az2um"/>
-    <link type="designs" ref="story/PayBills#a34n9"/>
-    <link type="designs" ref="story/PayBills#akkja"/>
-    <link type="designs" ref="story/BusinessByTheClock#aqua0"/>
+    <link type="designs" ref="story/PayBills#az2um" pin="20639a53"/>
+    <link type="designs" ref="story/PayBills#a34n9" pin="508f5583"/>
+    <link type="designs" ref="story/PayBills#akkja" pin="6676bb3c"/>
+    <link type="designs" ref="story/BusinessByTheClock#aqua0" pin="2b0f1197"/>
     <link type="implements" artifact="service:mantle.account.InvoiceMatchServices.evaluate#InvoiceMatch"/>
     <link type="implements" artifact="service:mantle.account.InvoiceMatchServices.apply#InvoiceMatch"/>
     <link type="implements" artifact="service:mantle.account.InvoiceMatchServices.unapply#InvoiceMatch"/>

@@ -14,12 +14,12 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Approve and send a purchase order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/BuyProducts#at2n4"/>
-    <link type="designs" ref="story/BuyProducts#a4h2n"/>
-    <link type="designs" ref="story/BuyProducts#aou9d"/>
-    <link type="designs" ref="story/BuyProducts#a7mgt"/>
-    <link type="designs" ref="story/BuyProducts#a5p66"/>
-    <link type="designs" ref="story/BuyProducts#aldh6"/>
+    <link type="designs" ref="story/BuyProducts#at2n4" pin="af6239e6"/>
+    <link type="designs" ref="story/BuyProducts#a4h2n" pin="a77646a7"/>
+    <link type="designs" ref="story/BuyProducts#aou9d" pin="7dc5e531"/>
+    <link type="designs" ref="story/BuyProducts#a7mgt" pin="d36f41bf"/>
+    <link type="designs" ref="story/BuyProducts#a5p66" pin="a365a665"/>
+    <link type="designs" ref="story/BuyProducts#aldh6" pin="5ca89293"/>
     <link type="implements" artifact="service:mantle.order.PurchaseServices.place#PurchaseOrder"/>
     <link type="implements" artifact="service:mantle.order.PurchaseServices.check#PurchaseApprovalRequired"/>
     <link type="implements" artifact="service:mantle.order.PurchaseServices.decide#PurchaseApproval"/>
@@ -33,7 +33,8 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="t3ycr"><text>Find the approvals its amount, category and facility ask for, where the organization uses
         them.</text></step>
     <step id="t2ap4"><text>Have each step decided by someone other than the buyer; a refusal rejects the order with
-        its reason.</text></step>
+        its reason. Where the organization does not require the steps, an approval of the order itself closes what was
+        asked, and taking the order back to Placed asks again.</text></step>
     <step id="tpdis"><text>Reserve the budget with the last approval, and approve the order.</text></step>
     <step id="tweh2"><text>Once it is approved, change its lines, parties and terms only by a revision, or after taking
         it back to Placed, and have it approved again; send only the revision that was approved.</text></step>

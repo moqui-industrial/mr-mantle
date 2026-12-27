@@ -14,16 +14,18 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Find and merge duplicate parties" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ManageParties#aw6rl"/>
-    <link type="designs" ref="story/ManageParties#ai8w5"/>
-    <link type="designs" ref="story/ManageParties#a3pd4"/>
-    <link type="designs" ref="story/ManageParties#awlyy"/>
+    <link type="designs" ref="story/ManageParties#aw6rl" pin="ec5e0034"/>
+    <link type="designs" ref="story/ManageParties#ai8w5" pin="03bba8fb"/>
+    <link type="designs" ref="story/ManageParties#a3pd4" pin="ce9fd707"/>
+    <link type="designs" ref="story/ManageParties#awlyy" pin="680b07d1"/>
     <link type="implements" artifact="service:mantle.party.DuplicateServices.find#PartyDuplicateMatches"/>
     <link type="implements" artifact="service:mantle.party.DuplicateServices.find#PartyDuplicates"/>
     <link type="implements" artifact="service:mantle.party.DuplicateServices.mark#PartyNotDuplicate"/>
     <link type="implements" artifact="service:mantle.party.DuplicateServices.check#PartyMerge"/>
     <link type="implements" artifact="service:mantle.party.DuplicateServices.merge#Parties"/>
+    <link type="implements" artifact="service:mantle.humanres.PeopleApprovalServices.reroute#MergedParty"/>
     <link type="code" file="service/mantle/party/PartyMerge.js"/>
+    <link type="code" file="service/mantle/humanres/PeopleMerge.js"/>
     <trigger>Someone looks for the duplicates of a party, or merges two.</trigger>
     <step id="t2hx4"><text>Find the parties with the same identification, the same email address, the same name and
         birthday, the same phone number or address with the same first or organization name, or a similar
@@ -33,14 +35,39 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tgdtp"><text>Let a contact administrator merge, the owner of a contact that is only a personal one, or a sales manager
         for an account of their organization. Only the first and the last of these may say that two parties are not the
         same.</text></step>
+    <step id="tk8vn"><text>Let HR of each of their employers merge one who is or was an employee, and payroll of each employer
+        that pays it a party that is paid what is held back from pay. But for the system's own merge, nobody else merges
+        those. Where the party kept is an employee, tell HR alone why the records of the two do not go together, and
+        anyone else to ask HR.</text></step>
     <step id="tq7mc"><text>Refuse, but for the system's own merge, the party of the one who merges. If one of the two has a
         user account, let only an account administrator merge them, who could be given all the account may do and
-        administers each organization it would come to work for.</text></step>
-    <step id="ti2ki"><text>Refuse two parties of different kinds or of different owner organizations.</text></step>
+        administers each organization it would come to work for, or whose records of a former employee it would come to
+        read.</text></step>
+    <step id="ti2ki"><text>Refuse two parties of different kinds or of different owner organizations. Refuse to merge away
+        an internal organization or a department.</text></step>
     <step id="tycn9"><text>Refuse while the party to be merged is in a running automation, has a live event
         registration or waits as a recipient of a send.</text></step>
-    <step id="te6px"><text>Move its contact information, roles, relationships, documents and history to the party
-        that is kept.</text></step>
+    <step id="tpw4j"><text>Refuse two people whose records as employees cannot be one person's: both employed by one
+        employer from now on, both paid for one pay period of employments at one time, with different rates at one
+        time, different tax details or tax numbers, a bank account for pay of each, a week that is closed for one and
+        open for the other, a rule of approval of each for one step, or both in one training session. Refuse too where
+        a pay rate of one is for several employers and the other works for another one, or where
+        one manages or reviews the other, decides the other's requests by a rule, or approved what is not finished of
+        the other.</text></step>
+    <step id="trm6k"><text>Refuse while a pay run waits for approval or payment that the merge would change: of one of the
+        two where the merged one has an employment or a pay rate, or of an employer that pays the merged party what it
+        holds back from pay. Refuse while an approved payment run pays the merged party, and never make an employer its
+        own payee.</text></step>
+    <step id="te6px"><text>Move its contact information, roles, relationships, accounts, calendars, events, tasks,
+        documents and history to the party that is kept.</text></step>
+    <step id="tw3hd"><text>So that nobody is paid otherwise, write on each hour of a day on which the other was employed
+        which employment it is of, or that it was done in none, and on each pay rate its employer, before the
+        employments move.</text></step>
+    <step id="tq9zn"><text>Move what the person has as an employee, manager, approver or payee, and change no amount,
+        date or decision. Join what one person has once: a skill, a reminder, the tax details and an open week of time.
+        Let a request that waits for approval go on waiting, and never let the person it is about decide it.</text></step>
     <step id="tftu8"><text>Where the two differ on consent, let the withdrawal win.</text></step>
     <step id="t8f8k"><text>Disable the merged party and note on it which party it became.</text></step>
+    <step id="tzr5c"><text>Once the merge is done, route the waiting requests again where the kept person works or a rule
+        names them, and tell those who decide them now.</text></step>
 </process-outline>

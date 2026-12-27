@@ -15,10 +15,10 @@ along with this software (see the LICENSE.md file). If not, see
 <process-outline title="Keep a cart and bring its owner back to it" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>A cart is an order that is not placed.</description>
-    <link type="designs" ref="story/ShopOnline#ansez"/>
-    <link type="designs" ref="story/ShopOnline#al7i0"/>
-    <link type="designs" ref="story/ShopOnline#a1e8c"/>
-    <link type="designs" ref="story/RunStore#a0qt1"/>
+    <link type="designs" ref="story/ShopOnline#ansez" pin="3a831c97"/>
+    <link type="designs" ref="story/ShopOnline#al7i0" pin="4cb64f4c"/>
+    <link type="designs" ref="story/ShopOnline#a1e8c" pin="555f9a43"/>
+    <link type="designs" ref="story/RunStore#a0qt1" pin="a5e9ddd3"/>
     <link type="implements" artifact="service:mantle.order.ShopCartServices.add#CartItem"/>
     <link type="implements" artifact="service:mantle.order.ShopCartServices.update#CartItem"/>
     <link type="implements" artifact="service:mantle.order.ShopCartServices.attach#Cart"/>

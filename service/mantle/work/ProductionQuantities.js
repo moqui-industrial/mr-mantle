@@ -133,6 +133,12 @@ function outputLine(run, productionRunLineId, lock = false) {
 // ===== the figures =====
 const lossesOf = workEffortId => rows(LOSS, {workEffortId})
 const approved = loss => loss.statusId === "PlsApproved"
+// Whether held stock only waits at the dock to be put away: nobody has it to judge.
+function waitsForPutaway(asset) {
+    if (asset.statusId !== "AstOnHold" || !asset.facilityId || !asset.locationSeqId) return false
+    const {facilityId, locationSeqId} = asset
+    return one("mantle.facility.FacilityLocation", {facilityId, locationSeqId})?.locationTypeEnumId === "FltReceiving"
+}
 // An output line's figures (§12.2): accepted good and produced-held from its receipts (each receipt's asset by its status
 // now, less what was scrapped back to the run from it), the approved process loss, scrap and rework, and what is left of the
 // target; the overproduction tolerance of the run's policy and a supervisor's approval beyond it; and how much the line may
@@ -142,7 +148,8 @@ function outputFigures(run, line, losses = lossesOf(run.workEffortId), policy = 
     const receipts = rows(RECEIPT, {productionOutputLineId: line.productionRunLineId})
     const received = sum(receipts, row => row.quantityAccepted)
     let good = zero(),
-        held = zero()
+        held = zero(),
+        toPutAway = zero()
     const byAsset = new Map()
     // a receipt with an inspection is held by what its inspections still hold (a disposition's Release, Use as is and Scrap
     // take it; a re-inspection takes the earlier one's), so a part released from a held asset counts good at once
@@ -184,8 +191,10 @@ function outputFigures(run, line, losses = lossesOf(run.workEffortId), policy = 
         )
         const left = atLeastZero(quantity.subtract(scrapped))
         const asset = assetId ? one(ASSET, {assetId}) : null
-        if (asset && heldStatuses.includes(asset.statusId)) held = held.add(left)
-        else good = good.add(left)
+        if (asset && heldStatuses.includes(asset.statusId)) {
+            held = held.add(left)
+            if (waitsForPutaway(asset)) toPutAway = toPutAway.add(left)
+        } else good = good.add(left)
     }
     const ofType = type =>
         sum(
@@ -209,6 +218,7 @@ function outputFigures(run, line, losses = lossesOf(run.workEffortId), policy = 
         received,
         good,
         held,
+        toPutAway,
         processLoss,
         scrap,
         rework,
@@ -279,7 +289,9 @@ function completeCheck(run, p = {}, lines = production().linesOf(run.workEffortI
                     text(figures.held) +
                     " of " +
                     productName(line.productId) +
-                    " is held awaiting disposition; it is accepted, reworked or scrapped before the work order completes"
+                    (figures.toPutAway.compare(figures.held) === 0
+                        ? " waits at receiving to be put away; it is put away before the work order completes"
+                        : " is held awaiting disposition; it is accepted, reworked or scrapped before the work order completes")
             }
         if (figures.remaining.compare(0) > 0) {
             if (!finish)

@@ -14,11 +14,11 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Accept a change to public code" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/HostCode#a4cnb"/>
-    <link type="designs" ref="story/HostCode#ad3j8"/>
-    <link type="designs" ref="story/HostCode#a79yi"/>
-    <link type="designs" ref="story/HostCode#a6ngs"/>
-    <link type="designs" ref="story/HostCode#af336"/>
+    <link type="designs" ref="story/HostCode#a4cnb" pin="1cc0f36c"/>
+    <link type="designs" ref="story/HostCode#ad3j8" pin="f8b91f5e"/>
+    <link type="designs" ref="story/HostCode#a79yi" pin="b2f0851c"/>
+    <link type="designs" ref="story/HostCode#a6ngs" pin="62cca8f2"/>
+    <link type="designs" ref="story/HostCode#af336" pin="6a37b1d1"/>
     <link type="implements" artifact="service:mantle.smithy.SmithyReviewServices.fork#Repository"/>
     <link type="implements" artifact="service:mantle.smithy.SmithyReviewServices.create#MergeRequest"/>
     <link type="implements" artifact="service:mantle.smithy.SmithyReviewServices.submit#Review"/>

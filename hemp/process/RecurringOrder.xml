@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Make the orders of a recurring order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PlaceOrder#aqhwf"/>
-    <link type="designs" ref="story/SellSubscriptions#ay6b9"/>
-    <link type="designs" ref="story/SellSubscriptions#ady4t"/>
-    <link type="designs" ref="story/SellSubscriptions#agm5g"/>
+    <link type="designs" ref="story/PlaceOrder#aqhwf" pin="a0ed2ae3"/>
+    <link type="designs" ref="story/SellSubscriptions#ay6b9" pin="b2d581eb"/>
+    <link type="designs" ref="story/SellSubscriptions#ady4t" pin="0e24f785"/>
+    <link type="designs" ref="story/SellSubscriptions#agm5g" pin="34587fd9"/>
     <link type="implements" artifact="service:mantle.order.OrderServices.create#RecurringOrders"/>
     <link type="implements" artifact="service:mantle.order.OrderServices.create#RecurringOrder"/>
     <link type="implements" artifact="service:mantle.order.SalesRecurrenceServices.store#SalesRecurrence"/>

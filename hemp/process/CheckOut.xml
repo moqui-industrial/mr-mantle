@@ -14,11 +14,11 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Check out and pay" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ShopOnline#aqya0"/>
-    <link type="designs" ref="story/ShopOnline#a0dit"/>
-    <link type="designs" ref="story/RunStore#a1rzq"/>
-    <link type="designs" ref="story/RunStore#allgj"/>
-    <link type="designs" ref="story/RunStore#axgl4"/>
+    <link type="designs" ref="story/ShopOnline#aqya0" pin="af6e5143"/>
+    <link type="designs" ref="story/ShopOnline#a0dit" pin="71ab23cb"/>
+    <link type="designs" ref="story/RunStore#a1rzq" pin="12c51947"/>
+    <link type="designs" ref="story/RunStore#allgj" pin="481e0286"/>
+    <link type="designs" ref="story/RunStore#axgl4" pin="893c7c72"/>
     <link type="implements" artifact="service:mantle.order.ShopCheckoutServices.begin#Checkout"/>
     <link type="implements" artifact="service:mantle.order.ShopCheckoutServices.set#CheckoutContact"/>
     <link type="implements" artifact="service:mantle.order.ShopCheckoutServices.set#CheckoutAddresses"/>

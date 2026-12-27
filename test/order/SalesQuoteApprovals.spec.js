@@ -680,9 +680,31 @@ feature("asked again after one rule's refusal, the other rule's approval at the 
             orderRevision: revision(orderId),
             approvalPolicyId: ruleOf("SarDiscount")
         }).refused
-        return {approvedFree, refusedDiscount, refused, undo, reasked, again, approvedDiscount, after: approvalOf(users.repB, orderId)}
+        // who asked hears of the refusal and why, and of the approval that leaves nothing open, not of the first of two
+        const told = system(() =>
+            Array.from(
+                ec.entity
+                    .find("moqui.security.user.NotificationMessage")
+                    .condition({topic: "SalesQuoteDecision", recordId: orderId})
+                    .orderBy(["sentDate", "notificationMessageId"])
+                    .list()
+            ).map(row => ({
+                title: String(row.titleText),
+                userIds: Array.from(
+                    ec.entity
+                        .find("moqui.security.user.NotificationMessageUser")
+                        .condition("notificationMessageId", row.notificationMessageId)
+                        .list()
+                ).map(user => user.userId)
+            }))
+        )
+        const after = approvalOf(users.repB, orderId)
+        return {approvedFree, refusedDiscount, refused, undo, reasked, again, approvedDiscount, told, after}
     },
-    then({approvedFree, refusedDiscount, refused, undo, reasked, again, approvedDiscount, after}) {
+    then({approvedFree, refusedDiscount, refused, undo, reasked, again, approvedDiscount, told, after}) {
+        told.length == 2 && told.every(notice => notice.userIds.join() == users.repB)
+        told[0].title.includes("refused by") && told[0].title.endsWith(": Too deep a discount")
+        told[1].title.includes("approved by")
         undo.includes("REFUSED")
         approvedFree == ""
         refusedDiscount == ""

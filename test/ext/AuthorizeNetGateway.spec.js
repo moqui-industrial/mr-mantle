@@ -780,7 +780,7 @@ feature("a payer pays in the browser with a token and keeps the card; another cu
     }
 })
 
-feature("a duplicate refusal is unknown, and the lookup by transrefId finds the first transaction", {
+feature("a duplicate refusal and a request timeout (408) are unknown, and the lookup by transrefId finds the first transaction", {
     when() {
         const paymentId = cardPayment(31)
         // with the ID of a transaction that is not this payment's: it is not looked up by that
@@ -789,9 +789,18 @@ feature("a duplicate refusal is unknown, and the lookup by transrefId finds the 
         const refId = response(duplicate.paymentGatewayResponseId).idempotencyKey.slice(0, 20)
         answer("transrefId", details("60090", "authorizedPendingCapture", {authAmount: 31, order: {invoiceNumber: refId}}))
         call(P + "get#SinglePaymentGatewayDetails", {paymentId})
-        return {duplicate: response(duplicate.paymentGatewayResponseId), after: payment(paymentId), lookups: sent().length}
+        const lookups = sent().length
+        http.add({method: "POST", url: URL, bodyContains: "authOnlyTransaction", status: 408, body: "", times: 1})
+        const slow = call(P + "authorize#SinglePayment", {paymentId: cardPayment(33), paymentToken: token()})
+        return {
+            duplicate: response(duplicate.paymentGatewayResponseId),
+            after: payment(paymentId),
+            lookups,
+            slow: response(slow.paymentGatewayResponseId)
+        }
     },
-    then({duplicate, after, lookups}) {
+    then({duplicate, after, lookups, slow}) {
+        slow.resultUnknown == "Y" && slow.resultError == "N"
         duplicate.resultUnknown == "Y" && duplicate.reasonCode == "11"
         duplicate.outcomeFound == "Y"
         after.statusId == "PmntAuthorized"

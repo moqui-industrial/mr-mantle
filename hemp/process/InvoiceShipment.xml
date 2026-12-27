@@ -16,10 +16,10 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>The most common way an invoice is made. Which payments an order brings is settled before the
         shipment (TakeCardPayment).</description>
-    <link type="designs" ref="story/BillCustomers#a2zt2"/>
-    <link type="designs" ref="story/BillCustomers#ajso4"/>
-    <link type="designs" ref="story/BillCustomers#abci4"/>
-    <link type="designs" ref="story/CollectPayments#a1xas"/>
+    <link type="designs" ref="story/BillCustomers#a2zt2" pin="9e8b4d99"/>
+    <link type="designs" ref="story/BillCustomers#ajso4" pin="8450b6ec"/>
+    <link type="designs" ref="story/BillCustomers#abci4" pin="be276043"/>
+    <link type="designs" ref="story/CollectPayments#a1xas" pin="e3d99033"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.create#SalesShipmentInvoices"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.create#InvoiceFromSource"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.finalize#ShipmentInvoices"/>

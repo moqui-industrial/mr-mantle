@@ -398,6 +398,7 @@ function requestApproval(p) {
     if (!selected.length) denied("RUN_EMPTY", "Select at least one bill")
     return ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("notify", {
         topic: "PaymentRunApproval",
+        reason: "approval",
         permission: "PAYMENT_RUN_APPROVE",
         organizationPartyId: run.organizationPartyId,
         recordEntityName: R,
@@ -477,6 +478,34 @@ function voidRunApproval(p) {
             call("update#" + RI, {paymentRunId, paymentRunItemSeqId: item.paymentRunItemSeqId, toPaymentMethodId})
     }
     return {voidedRunIds}
+}
+
+// A payee merged into another (mantle.party.DuplicateServices merge#Parties; its preview with write false). An approved run pays whom
+// and what account it was approved for, so it refuses the merge until it is done. In a run that is not approved yet the merged
+// payee's bills are the kept one's, all into the account the run would choose for them now, as one payment pays them. A bill that
+// failed counts too: a run that stopped pays it when it is resumed.
+function mergePayee(toPartyId, fromPartyId, write = false) {
+    const pending = rows(RI, {supplierPartyId: fromPartyId}).filter(
+        row => !["PrrPaid", "PrrReturned"].includes(row.resultEnumId)
+    )
+    for (const paymentRunId of [...new Set(pending.map(row => row.paymentRunId))].sort()) {
+        // locked for the write, so that nobody approves the run while its bills change
+        const run = write ? find(R, {paymentRunId}).forUpdate(true).one() : one(R, {paymentRunId})
+        const theirs = pending.filter(row => row.paymentRunId === paymentRunId)
+        if (run?.statusId === "PrunApproved" && theirs.some(row => row.isSelected === "Y"))
+            denied("PAYMENT_RUN_OPEN", "An approved payment run pays the contact to be merged. Finish that run before merging")
+        if (!write || !openRunStatuses.includes(run?.statusId)) continue
+        const mine = theirs.concat(items(paymentRunId, {supplierPartyId: toPartyId}))
+        const kinds = obligationKinds(mine.map(row => row.invoiceId))
+        const bank = run.paymentInstrumentEnumId === "PiAch" && supplierBank(toPartyId, paysPayroll(mine, kinds), payDayEnd(run))
+        for (const {paymentRunItemSeqId} of run.statusId === "PrunApproved" ? theirs : mine)
+            call("update#" + RI, {
+                paymentRunId,
+                paymentRunItemSeqId,
+                supplierPartyId: toPartyId,
+                toPaymentMethodId: (bank && bank.paymentMethodId) || null
+            })
+    }
 }
 
 // ---- Execution
@@ -1503,14 +1532,19 @@ function requirePersonEdit(payment) {
     return false
 }
 const unsent = payment => ["PmntProposed", "PmntPromised"].includes(payment.statusId)
-// What the refunds of a payment take of it (except one of them): every one but a cancelled, void or declined one, a pending one too.
-// One with no amount above zero returns nothing, so it takes nothing and makes no room for another. One its gateway may have made
-// and that has no payment of its own yet counts too (GatewaySends.js).
+// The refunds that take of a payment: every one but a cancelled, void or declined one, a pending one too. One with no amount above zero
+// returns nothing, so it takes nothing and makes no room for another.
+const liveRefunds = paymentId =>
+    Array.from(
+        find(P, {refundForPaymentId: paymentId})
+            .condition("statusId", "not-in", ["PmntCancelled", "PmntVoid", "PmntDeclined"])
+            .condition("amount", "greater", toDecimal(0))
+            .list()
+    )
+// What they take of it (except one of them). One its gateway may have made and that has no payment of its own yet counts too
+// (GatewaySends.js).
 function refundTotal(paymentId, exceptPaymentId = null) {
-    const query = find(P, {refundForPaymentId: paymentId})
-        .condition("statusId", "not-in", ["PmntCancelled", "PmntVoid", "PmntDeclined"])
-        .condition("amount", "greater", toDecimal(0))
-    return Array.from(query.list())
+    return liveRefunds(paymentId)
         .filter(row => row.paymentId !== exceptPaymentId)
         .reduce(
             (total, row) => total.add(row.amount),
@@ -1723,6 +1757,6 @@ function personRefund(payment) {
     payrollOrigin().requirePayment(payment)
     requireOrganization(payment)
 }
-;({execute: run, version, supplierBank, unfinishedRunPaymentIds, withoutCancelledFiles, endedAccounts, requireMethods, refundTotal,
+;({execute: run, version, supplierBank, unfinishedRunPaymentIds, withoutCancelledFiles, endedAccounts, requireMethods, liveRefunds, refundTotal,
     requirePersonUpdate, requirePersonPayment, personAuthorize, personGateway, personRefund, personal, personPayments, personApply,
-    personPost, personVoid, personSend})
+    personPost, personVoid, personSend, mergePayee})

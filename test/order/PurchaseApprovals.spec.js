@@ -432,7 +432,8 @@ feature(
                 noReason,
                 refused,
                 status: statusOf(orderId),
-                afterRefusal: waiting("PurchaseOrderApproval", orderId)
+                afterRefusal: waiting("PurchaseOrderApproval", orderId),
+                lastAsked: Number(messageOf("PurchaseOrderApproval", orderId).sourceRevision)
             }
         },
         then(r) {
@@ -445,9 +446,86 @@ feature(
             r.refused.error == ""
             r.status == "OrderRejected"
             r.afterRefusal.length == 0
+            // the rejection's own revision (its lines cancelled) asks nobody
+            r.lastAsked == r.revised
         }
     }
 )
+
+feature(
+    "an order placed again after its changed revision was refused is sent to its approvers at each later change",
+    {
+        when() {
+            const orderId = placedOrder(20)
+            for (const approver of [state.first, state.second])
+                run(approver, P + "decide#PurchaseApproval", {orderId, orderRevision: revisionOf(orderId)})
+            const approved = statusOf(orderId)
+            run(state.buyer, O + "start#PurchaseRevision", {orderId, reason: "More"})
+            run(state.buyer, O + "apply#PurchaseRevision", {
+                orderId,
+                itemChanges: [{orderItemSeqId: "01", quantity: 24}],
+                reason: "More"
+            })
+            const refused = run(state.first, P + "decide#PurchaseApproval", {
+                orderId,
+                orderRevision: revisionOf(orderId),
+                decision: "refuse",
+                reason: "Twenty is enough"
+            })
+            const hold = rows("mantle.order.OrderHoldReason", {orderId}).find(row => !row.releasedDate)
+            call(O + "release#OrderHold", {orderHoldReasonId: hold.orderHoldReasonId, releaseComment: "Spec"})
+            const released = statusOf(orderId)
+            const changes = [22, 21].map(quantity => {
+                call(O + "update#OrderItem", {orderId, orderItemSeqId: "01", quantity})
+                const revision = revisionOf(orderId)
+                return {
+                    asked: Number(messageOf("PurchaseOrderApproval", orderId).sourceRevision) === revision,
+                    waiting: waiting("PurchaseOrderApproval", orderId).join(),
+                    pending: rows("mantle.approval.Approval", {approvalKindEnumId: "PasOrder", recordId: orderId, statusId: "ApvPending"})
+                        .map(row => Number(row.recordRevision) - revision)
+                        .join()
+                }
+            })
+            return {approved, refused, released, changes}
+        },
+        then({approved, refused, released, changes}) {
+            approved == "OrderApproved"
+            refused.error == "" && refused.statusId == "OrderHold"
+            released == "OrderPlaced"
+            changes.every(row => row.asked && row.pending == "0")
+            changes.every(row => row.waiting == [state.first, state.second].sort().join())
+        }
+    }
+)
+
+feature("with the approval gate off, an approval of the order itself closes the request that waits, and no approver keeps its notice; taken back to Placed, they are asked again", {
+    when() {
+        const gate = approvalGateEnabled =>
+            call("update#mantle.order.purchase.PurchasePolicy", {purchasePolicyId: state.purchasePolicyId, approvalGateEnabled})
+        const orderId = placedOrder(20)
+        const before = waiting("PurchaseOrderApproval", orderId)
+        gate("N")
+        const requests = () =>
+            rows("mantle.approval.Approval", {approvalKindEnumId: "PasOrder", recordId: orderId})
+                .map(row => row.statusId)
+                .sort()
+        const now = () => ({status: statusOf(orderId), requests: requests(), waiting: waiting("PurchaseOrderApproval", orderId)})
+        const approved = run(state.second, O + "approve#Order", {orderId})
+        const direct = now()
+        const back = run(state.buyer, O + "apply#OrderBatchItem", {orderId, operation: "unapprove"})
+        const placed = now()
+        gate("Y")
+        return {before, approved, direct, back, placed, decisions: decisionsOf("PasOrder", orderId).length}
+    },
+    then({before, approved, direct, back, placed, decisions}) {
+        before.length == 2
+        // no step was decided, so none is on record as decided
+        approved.error == "" && direct.status == "OrderApproved" && direct.requests == ["ApvSuperseded"] && decisions == 0
+        direct.waiting.length == 0
+        back.error == "" && placed.status == "OrderPlaced"
+        placed.requests == ["ApvPending", "ApvSuperseded"] && placed.waiting == before
+    }
+})
 
 feature(
     "a budget under Stop refuses the approval, an overrider's reason passes it with the commitment reserved at the order's revision, and the cancel releases it",
@@ -667,7 +745,7 @@ feature("a user who may both enter and approve a supplier does not approve their
 })
 
 feature(
-    "on the one approval model: with no rule the buying policy's self-approval lets an author approve, marked self-approved; a rule that refuses it, its quorum of two and its expiry: an expired vote no longer counts, and its approver may vote again",
+    "on the one approval model: with no rule the buying policy's self-approval lets an author approve, marked self-approved; a rule that refuses it, its quorum of two and its expiry: an expired vote no longer counts, and its approver may vote again; of a rule that names the author alone the preview says that no one may decide",
     {
         when() {
             const selfOrg = prefix + "_SELF_ORG"
@@ -730,7 +808,19 @@ feature(
             const afterB = rows("mantle.party.supplier.SupplierProfile", {organizationPartyId: selfOrg, supplierPartyId: second})
                 .sort((a, b) => Number(b.fromDate) - Number(a.fromDate))[0].approvalStatusId
             const lastA = decide(voterA, second)
-            return {own, ownDecision, rule, refusedOwn, byA, preview, againA, byB, afterB, lastA}
+            // the rule names the author alone: no one may decide what the author wrote, and the preview says so to everybody
+            const named = run(admin, P + "store#PurchaseApprovalPolicy", {
+                approvalPolicyId: rule.approvalPolicyId,
+                quorum: 1,
+                approverUserId: author,
+                changeReason: "Spec"
+            })
+            const third = supplierOf("Self Spec Supplier Three")
+            const stuck = [author, voterA].map(
+                username =>
+                    run(username, P + "preview#PurchaseApproval", {organizationPartyId: selfOrg, supplierPartyId: third}).preview
+            )
+            return {own, ownDecision, rule, refusedOwn, byA, preview, againA, byB, afterB, lastA, named, stuck}
         },
         then(r) {
             r.own.error == ""
@@ -749,6 +839,8 @@ feature(
             r.afterB == "SupaPending"
             r.lastA.error == ""
             r.lastA.approvalStatusId == "SupaApproved"
+            r.named.error == ""
+            r.stuck.every(preview => !preview.canDecide && preview.refusalText.startsWith("No one may decide step 1 ("))
         }
     }
 )

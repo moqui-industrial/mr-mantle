@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="The cost of a production order is closed" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/MakeProducts#a7qk1"/>
-    <link type="designs" ref="story/AccountForAssets#a8jtq"/>
+    <link type="designs" ref="story/MakeProducts#a7qk1" pin="bc588bd3"/>
+    <link type="designs" ref="story/AccountForAssets#a8jtq" pin="bf5eaa06"/>
     <link type="implements" artifact="service:mantle.ledger.ProductionCostServices.preview#CostClose"/>
     <link type="implements" artifact="service:mantle.ledger.ProductionCostServices.post#CostClose"/>
     <link type="implements" artifact="service:mantle.ledger.ProductionCostServices.return#CostReview"/>

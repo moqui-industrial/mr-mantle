@@ -16,35 +16,35 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <statement id="dhe2g">
         <text>Delivery is one message to one recipient about one event, by one channel and template.</text>
-        <link type="designs" ref="story/RunCampaigns#aet5b"/>
-        <link type="designs" ref="story/HoldEvents#anz9y"/>
+        <link type="designs" ref="story/RunCampaigns#aet5b" pin="fdb51950"/>
+        <link type="designs" ref="story/HoldEvents#anz9y" pin="d728c036"/>
         <link type="implements" artifact="entity:mantle.party.MessageDelivery"/>
     </statement>
     <statement id="dzzf4">
         <text>Delivery has one or more attempts, each with its outcome.</text>
-        <link type="designs" ref="story/KeepLists#alt98"/>
+        <link type="designs" ref="story/KeepLists#alt98" pin="f1921955"/>
         <link type="implements" artifact="entity:mantle.party.MessageDeliveryAttempt"/>
     </statement>
     <statement id="d2u2v">
         <text>Delivery can have receipts: it arrived, it failed or the recipient complained.</text>
-        <link type="designs" ref="story/KeepLists#alt98"/>
+        <link type="designs" ref="story/KeepLists#alt98" pin="f1921955"/>
         <link type="implements" artifact="entity:mantle.party.MessageDeliveryReceipt"/>
     </statement>
     <statement id="dbz9z">
         <text>Delivery is either a notice that needs no consent, or names the purpose it needs consent for.</text>
-        <link type="designs" ref="story/RunCampaigns#aet5b"/>
+        <link type="designs" ref="story/RunCampaigns#aet5b" pin="fdb51950"/>
         <link type="implements" artifact="field:mantle.party.MessageDelivery.transactional"/>
         <link type="implements" artifact="field:mantle.party.MessageDelivery.consentPurposeEnumId"/>
     </statement>
     <statement id="dtuj0">
         <text>Message template belongs to an organization and has its text in versions.</text>
-        <link type="designs" ref="story/RunCampaigns#aene5"/>
+        <link type="designs" ref="story/RunCampaigns#aene5" pin="de11f970"/>
         <link type="implements" artifact="entity:mantle.party.MessageTemplate"/>
         <link type="implements" artifact="entity:mantle.party.MessageTemplateContent"/>
     </statement>
     <statement id="dbdfs">
         <text>Sending profile says from which address an organization sends.</text>
-        <link type="designs" ref="story/RunCampaigns#aet5b"/>
+        <link type="designs" ref="story/RunCampaigns#aet5b" pin="fdb51950"/>
         <link type="implements" artifact="entity:mantle.party.MessageSendingProfile"/>
     </statement>
 </data-concept>

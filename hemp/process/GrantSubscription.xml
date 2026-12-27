@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Give access for a subscription and take it back" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/SellSubscriptions#ab1t1"/>
-    <link type="designs" ref="story/SellSubscriptions#anjsv"/>
-    <link type="designs" ref="story/SellSubscriptions#av2yr"/>
-    <link type="designs" ref="story/PublishSite#alf1v"/>
+    <link type="designs" ref="story/SellSubscriptions#ab1t1" pin="00f6af46"/>
+    <link type="designs" ref="story/SellSubscriptions#anjsv" pin="bd05f4a9"/>
+    <link type="designs" ref="story/SellSubscriptions#av2yr" pin="4bcf8583"/>
+    <link type="designs" ref="story/PublishSite#alf1v" pin="634b6d13"/>
     <link type="implements" artifact="service:mantle.product.SubscriptionServices.fulfill#OrderSubscriptions"/>
     <link type="implements" artifact="service:mantle.product.SubscriptionServices.fulfill#OrderPartSubscriptions"/>
     <link type="implements" artifact="service:mantle.product.SubscriptionServices.fulfill#ProductSubscriptionResource"/>

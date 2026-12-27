@@ -14,14 +14,14 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Publish a form and take its answers" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/GatherResponses#acqdl"/>
-    <link type="designs" ref="story/GatherResponses#azk32"/>
-    <link type="designs" ref="story/GatherResponses#anfl5"/>
-    <link type="designs" ref="story/GatherResponses#ahd6l"/>
-    <link type="designs" ref="story/GatherResponses#al6v1"/>
-    <link type="designs" ref="story/GatherResponses#alis1"/>
-    <link type="designs" ref="story/GatherResponses#amcec"/>
-    <link type="designs" ref="story/GatherResponses#aog3m"/>
+    <link type="designs" ref="story/GatherResponses#acqdl" pin="9e2b40af"/>
+    <link type="designs" ref="story/GatherResponses#azk32" pin="946530cb"/>
+    <link type="designs" ref="story/GatherResponses#anfl5" pin="1e2e408a"/>
+    <link type="designs" ref="story/GatherResponses#ahd6l" pin="9f8516c2"/>
+    <link type="designs" ref="story/GatherResponses#al6v1" pin="5e8b6510"/>
+    <link type="designs" ref="story/GatherResponses#alis1" pin="6251cbf8"/>
+    <link type="designs" ref="story/GatherResponses#amcec" pin="e1fd5a66"/>
+    <link type="designs" ref="story/GatherResponses#aog3m" pin="59791a1c"/>
     <link type="implements" artifact="service:mantle.party.FormDefinitionServices.publish#Form"/>
     <link type="implements" artifact="service:mantle.party.FormPublicationServices.store#Publication"/>
     <link type="implements" artifact="service:mantle.party.FormPublicationServices.accept#Submission"/>

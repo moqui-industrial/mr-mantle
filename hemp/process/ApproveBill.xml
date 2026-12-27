@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A bill is approved and posted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PayBills#at5ph"/>
-    <link type="designs" ref="story/PayBills#akkja"/>
-    <link type="designs" ref="story/PlanBudgets#amzjg"/>
+    <link type="designs" ref="story/PayBills#at5ph" pin="13ef0799"/>
+    <link type="designs" ref="story/PayBills#akkja" pin="6676bb3c"/>
+    <link type="designs" ref="story/PlanBudgets#amzjg" pin="fe34d5c0"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.request#PayableApproval"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.approve#Payable"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.hold#Invoice"/>

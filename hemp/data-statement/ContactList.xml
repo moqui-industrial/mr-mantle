@@ -16,32 +16,34 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <statement id="dgcn9">
         <text>Contact list belongs to an organization and is for one kind of address.</text>
-        <link type="designs" ref="story/KeepLists#az64u"/>
-        <link type="designs" ref="story/KeepLists#az1fu"/>
+        <link type="designs" ref="story/KeepLists#az64u" pin="816c2f96"/>
+        <link type="designs" ref="story/KeepLists#az1fu" pin="beccbdf7"/>
         <link type="implements" artifact="entity:mantle.marketing.contact.ContactList"/>
     </statement>
     <statement id="d4g88">
         <text>Contact list has members, each with a status such as pending, accepted or unsubscribed, from one date
             to another.</text>
-        <link type="designs" ref="story/KeepLists#aly3k"/>
-        <link type="designs" ref="story/KeepLists#addnu"/>
+        <link type="designs" ref="story/KeepLists#aly3k" pin="2beb4ebd"/>
+        <link type="designs" ref="story/KeepLists#addnu" pin="ce5897fa"/>
         <link type="implements" artifact="entity:mantle.marketing.contact.ContactListParty"/>
     </statement>
     <statement id="drzim">
         <text>Contact list has one policy at a time: whether the public may sign up, for which purpose and with
-            which words.</text>
-        <link type="designs" ref="story/KeepLists#az64u"/>
+            which words, whether each person confirms, and the messages that ask them, welcome them and tell them that they
+            left.</text>
+        <link type="designs" ref="story/KeepLists#az64u" pin="816c2f96"/>
         <link type="implements" artifact="entity:mantle.marketing.contact.ContactListPolicy"/>
     </statement>
     <statement id="dx5qp">
-        <text>Subscription request keeps who is to become a member, the evidence for it and what was decided.</text>
-        <link type="designs" ref="story/KeepLists#aboxp"/>
-        <link type="designs" ref="story/KeepLists#az6q2"/>
+        <text>Subscription request keeps who is to become a member, the evidence for it, whether they were asked to
+            confirm or why not, and what was decided.</text>
+        <link type="designs" ref="story/KeepLists#aboxp" pin="3ccfbf7b"/>
+        <link type="designs" ref="story/KeepLists#az6q2" pin="b26d3d05"/>
         <link type="implements" artifact="entity:mantle.marketing.contact.SubscriptionRequest"/>
     </statement>
     <statement id="dfo78">
         <text>Import of an audience keeps the file, the evidence and what became of each row.</text>
-        <link type="designs" ref="story/KeepLists#aunlp"/>
+        <link type="designs" ref="story/KeepLists#aunlp" pin="71f8af25"/>
         <link type="implements" artifact="entity:mantle.marketing.contact.AudienceImport"/>
         <link type="implements" artifact="entity:mantle.marketing.contact.AudienceImportItem"/>
     </statement>

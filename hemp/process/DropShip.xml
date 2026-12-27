@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Have a supplier ship to the customer" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ManageOrders#agsr3"/>
-    <link type="designs" ref="story/BuyProducts#afke1"/>
-    <link type="designs" ref="story/BuyProducts#a5i35"/>
+    <link type="designs" ref="story/ManageOrders#agsr3" pin="7e70e2c4"/>
+    <link type="designs" ref="story/BuyProducts#afke1" pin="a956706d"/>
+    <link type="designs" ref="story/BuyProducts#a5i35" pin="0125e4c1"/>
     <link type="implements" artifact="service:mantle.order.DropShipServices.route#OrderItemToDropShip"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/DropShip.secas.xml#OrderApprovedDropShip"/>
     <link type="implements" artifact="service:mantle.order.DropShipServices.handle#OrderApprovedDropShip"/>

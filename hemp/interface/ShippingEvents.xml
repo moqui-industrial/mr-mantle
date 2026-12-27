@@ -16,8 +16,8 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>The gateway tells that a label is ready or a package has moved. The event only says where to look:
         the state is read from the gateway. docs/Shippo.md.</description>
-    <link type="designs" ref="story/FulfillOrder#aooo8"/>
-    <link type="designs" ref="story/FulfillOrder#afp7k"/>
+    <link type="designs" ref="story/FulfillOrder#aooo8" pin="3e190cb6"/>
+    <link type="designs" ref="story/FulfillOrder#afp7k" pin="e253943a"/>
     <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.receive#Webhook"/>
     <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.consume#Webhook"/>
     <format>JSON, the events transaction_created, transaction_updated and track_updated.</format>

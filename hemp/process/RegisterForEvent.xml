@@ -14,27 +14,34 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Register for an event" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/HoldEvents#a4nhs"/>
-    <link type="designs" ref="story/HoldEvents#aazmu"/>
-    <link type="designs" ref="story/HoldEvents#aa6ao"/>
-    <link type="designs" ref="story/HoldEvents#akh3w"/>
-    <link type="designs" ref="story/HoldEvents#a6s2t"/>
-    <link type="designs" ref="story/HoldEvents#aj3ox"/>
-    <link type="designs" ref="story/HoldEvents#a8ccu"/>
-    <link type="designs" ref="story/HoldEvents#anz9y"/>
-    <link type="designs" ref="story/HoldEvents#a6f1e"/>
-    <link type="designs" ref="story/HoldEvents#aghbj"/>
+    <link type="designs" ref="story/HoldEvents#a4nhs" pin="552680ac"/>
+    <link type="designs" ref="story/HoldEvents#aazmu" pin="556bed0b"/>
+    <link type="designs" ref="story/HoldEvents#aa6ao" pin="c08996fe"/>
+    <link type="designs" ref="story/HoldEvents#akh3w" pin="ba42c71a"/>
+    <link type="designs" ref="story/HoldEvents#a6s2t" pin="d0f99f94"/>
+    <link type="designs" ref="story/HoldEvents#aj3ox" pin="f2c0911f"/>
+    <link type="designs" ref="story/HoldEvents#a8ccu" pin="6e36af1c"/>
+    <link type="designs" ref="story/HoldEvents#anz9y" pin="d728c036"/>
+    <link type="designs" ref="story/HoldEvents#a6f1e" pin="0ddd5a13"/>
+    <link type="designs" ref="story/HoldEvents#aghbj" pin="ff961e76"/>
+    <link type="designs" ref="story/HoldEvents#asp3s" pin="91b2f958"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.publish#Registration"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.reserve#Registration"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.complete#Registration"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.start#RegistrationPayment"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.confirm#Registration"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.cancel#Registration"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.find#CalledOffRegistrations"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.cancel#EventRegistrations"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.find#FailedRefunds"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.send#RefundsAgain"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.run#RegistrationHolds"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.offer#WaitlistPlaces"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.handle#RegistrationOrderStatus"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.invoice#RegistrationOrder"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.run#RegistrationNotices"/>
+    <link type="code" file="service/mantle/work/EventRegistrationsCalledOff.js"/>
+    <link type="code" file="service/mantle/work/EventRegistrationRefunds.js"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/EventRegistration.secas.xml#EventRegistrationOrderStatus"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/EventRegistration.secas.xml#EventRegistrationApprovedInvoice"/>
     <trigger>Someone asks for places at an event whose registration is open.</trigger>
@@ -52,7 +59,22 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="temk8"><text>When a hold ends, free the places and offer them to the waiting list in its order, each
         with a hold of its own.</text></step>
     <step id="tt56m"><text>On a cancellation, free the place once, end its ticket, and pay back what the terms that
-        were accepted say.</text></step>
+        were accepted say. Once the event, or the date, was called off before it began, let the buyer cancel at any
+        time and pay back all of it, less what was paid back before, whatever the terms say; staff may still enter
+        another part.</text></step>
+    <step id="trf4n"><text>When a refund fails, keep the cancellation. Send the refund again when an events manager asks
+        for it, but only if it is certain that the provider did not make it, and for no more than is left of the
+        payment. Whoever else asks at the same time finds it under way. Leave one whose outcome is not known to
+        Accounting, which ends it by a refund of its own. Never let what one place of a payment got count as the refund
+        of another, nor a refund that is not made yet as that of any. When a payment is only held, release it with its
+        last place, and pay back the places if it is taken after all.</text></step>
+    <step id="tc4ev"><text>When the event itself is cancelled, change no registration by that alone: let nobody
+        register, complete or pay one any more, and tell the events managers what is still open. A payment already
+        under way, or an order approved later, still confirms its place, which is then open as the others are. When
+        one of them asks, cancel each open registration on its own and pay back what was paid in full, or the part
+        they enter, whatever the terms say. Take a date that had begun when it was cancelled, or after the end of a
+        series that does not say that it was cancelled, only when they choose it. Leave who was checked in to one that
+        had begun.</text></step>
     <step id="t45r2"><text>Send the notices the organizer set, before the start, after the end or on a change, once
         for each registration.</text></step>
 </process-outline>

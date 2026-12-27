@@ -16,7 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>A gift card, a store credit, a deposit: a financial account whose balance the customer
         spends.</description>
-    <link type="designs" ref="story/ManageCash#a5yeg"/>
+    <link type="designs" ref="story/ManageCash#a5yeg" pin="841d54c5"/>
     <link type="implements" artifact="service:mantle.account.FinancialAccountServices.record#FinancialAccountMovement"/>
     <link type="implements" artifact="service:mantle.account.FinancialAccountServices.deposit#FinancialAccount"/>
     <link type="implements" artifact="service:mantle.account.FinancialAccountServices.withdraw#FinancialAccount"/>

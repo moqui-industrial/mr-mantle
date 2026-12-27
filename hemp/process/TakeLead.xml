@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Take an inquiry as a lead" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/WinCustomers#arkls"/>
-    <link type="designs" ref="story/WinCustomers#aen43"/>
-    <link type="designs" ref="story/GatherResponses#alis1"/>
-    <link type="designs" ref="story/HoldEvents#aqeak"/>
+    <link type="designs" ref="story/WinCustomers#arkls" pin="96a4e79d"/>
+    <link type="designs" ref="story/WinCustomers#aen43" pin="02c9e696"/>
+    <link type="designs" ref="story/GatherResponses#alis1" pin="6251cbf8"/>
+    <link type="designs" ref="story/HoldEvents#aqeak" pin="47fcd1c7"/>
     <link type="implements" artifact="service:mantle.sales.OpportunityServices.store#LeadIntake"/>
     <link type="implements" artifact="service:mantle.sales.OpportunityServices.create#LeadFromEmail"/>
     <link type="implements" artifact="service:mantle.sales.OpportunityServices.purge#LeadIntakes"/>
