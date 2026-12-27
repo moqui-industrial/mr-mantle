@@ -1739,7 +1739,7 @@ const optionSources = {
             )
         )
         // those the save takes: the ones the user administers, and the store's own
-        if (!ec.user.isInGroup("ADMIN")) {
+        if (!access.systemAdmin()) {
             const spaceIds = Array.from(find("moqui.resource.wiki.WikiSpaceUser", {userId: ec.user.userId, allowAdmin: "Y"}).list())
                 .concat(store ? rows(S + "ProductStoreWikiSpace", {productStoreId: store.productStoreId}) : [])
                 .map(row => row.wikiSpaceId)

@@ -309,6 +309,13 @@ feature(
                 spaceTypeEnumId: "PstFull",
                 wikiSpaceId: prefix + "_PUBLIC"
             })
+            // the spaces to choose from are those the save takes: the user's own, and every one that is not private for the
+            // system administrator
+            const spaceChoices = user =>
+                (run(user, A + "find#StoreOptions", {choice: "wikiSpaces", productStoreId: ids.store, term: prefix}).options || [])
+                    .map(option => option.value)
+                    .sort()
+            const spaces = {manager: spaceChoices(users.manager), administrator: spaceChoices("john.doe")}
             const reader = run(users.reader, A + "store#StoreFacility", {
                 productStoreId: ids.store,
                 facilityId: prefix + "_WH_A2"
@@ -340,6 +347,7 @@ feature(
                 privateSpace,
                 teamSpace,
                 space,
+                spaces,
                 reader,
                 read,
                 at
@@ -370,6 +378,8 @@ feature(
             code(r.privateSpace) == "SPACE_PRIVATE"
             code(r.teamSpace) == "SPACE_NOT_ADMINISTERED"
             r.space.error == ""
+            r.spaces.manager == [prefix + "_PUBLIC"]
+            r.spaces.administrator == [prefix + "_PUBLIC", prefix + "_TEAM"]
             code(r.reader) == "PERMISSION_DENIED"
             r.read.staff.map(row => row.partyId).sort() == [prefix + "_CLERK", users.limited].sort()
             r.read.settings.map(row => row.settingValue) == ["12.5"]
