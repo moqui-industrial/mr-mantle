@@ -357,10 +357,11 @@ function facilityOptions(organizationPartyId, term, limit = 30) {
         .limit(limit)
     const searched = text(term)
     if (searched) {
-        const like = "%" + searched.replace(/[\\%_]/g, character => "\\" + character) + "%"
         query = query.condition(
             factory.makeCondition(
-                ["facilityId", "facilityName", "pseudoId"].map(field => factory.makeCondition(field, "like", like).ignoreCase()),
+                ["facilityId", "facilityName", "pseudoId"].map(field =>
+                    factory.makeCondition(field, "contains", searched).ignoreCase()
+                ),
                 "or"
             )
         )

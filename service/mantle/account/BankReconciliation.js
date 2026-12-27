@@ -1086,11 +1086,10 @@ function linesQuery(p, methodIds, organizationPartyId) {
     const term = String(p.text || "").trim()
     if (term) {
         const cf = ec.entity.conditionFactory
-        const like = "%" + term.slice(0, 200) + "%"
         query = query.condition(
             cf.makeCondition(
                 ["fitId", "transName", "transMemo", "checkNumber", "refNumber"].map(field =>
-                    cf.makeCondition(field, "like", like).ignoreCase()
+                    cf.makeCondition(field, "contains", term.slice(0, 200)).ignoreCase()
                 ),
                 "or"
             )

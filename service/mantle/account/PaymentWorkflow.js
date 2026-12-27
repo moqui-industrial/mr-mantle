@@ -145,7 +145,7 @@ function query(scope, kind, filters = {}) {
             q = q.condition(
                 cf.makeCondition(
                     (invoice ? ["invoiceId", "referenceNumber", "description"] : ["paymentId", "paymentRefNum", "comments"]).map(
-                        field => cf.makeCondition(field, "like", "%" + filters.text + "%").ignoreCase()
+                        field => cf.makeCondition(field, "contains", filters.text).ignoreCase()
                     ),
                     "or"
                 )
@@ -525,7 +525,7 @@ function paymentQuery(scope, p = {}) {
                     "toOrganizationName",
                     "toFirstName",
                     "toLastName"
-                ].map(field => cf.makeCondition(field, "like", "%" + String(p.text).trim().slice(0, 200) + "%").ignoreCase()),
+                ].map(field => cf.makeCondition(field, "contains", String(p.text).trim().slice(0, 200)).ignoreCase()),
                 "or"
             )
         )

@@ -61,11 +61,10 @@ function findPools(p) {
     if (p.ownerPartyId) query = query.condition("ownerPartyId", p.ownerPartyId)
     const term = String(p.term || "").trim()
     if (term) {
-        const cf = ec.entity.conditionFactory,
-            like = "%" + term.replace(/[\\%_]/g, c => "\\" + c) + "%"
+        const cf = ec.entity.conditionFactory
         query = query.condition(
             cf.makeCondition(
-                ["assetPoolId", "pseudoId", "description"].map(field => cf.makeCondition(field, "like", like).ignoreCase()),
+                ["assetPoolId", "pseudoId", "description"].map(field => cf.makeCondition(field, "contains", term).ignoreCase()),
                 "or"
             )
         )

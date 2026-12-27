@@ -468,7 +468,7 @@ function findTemplates(p) {
         if (!blank(p.templateName))
             query = query.condition(
                 ec.entity.conditionFactory
-                    .makeCondition("templateName", "like", "%" + String(p.templateName).replace(/[\\%_]/g, c => "\\" + c) + "%")
+                    .makeCondition("templateName", "contains", String(p.templateName))
                     .ignoreCase()
             )
         return query

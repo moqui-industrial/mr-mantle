@@ -981,9 +981,8 @@ function getCheckoutSettings(p) {
 // ===== options =====
 const termCondition = (fields, term) => {
     const factory = ec.entity.conditionFactory
-    const like = "%" + String(term).replace(/[\\%_]/g, c => "\\" + c) + "%"
     return factory.makeCondition(
-        fields.map(field => factory.makeCondition(field, "like", like).ignoreCase()),
+        fields.map(field => factory.makeCondition(field, "contains", String(term)).ignoreCase()),
         "or"
     )
 }

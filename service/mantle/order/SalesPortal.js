@@ -731,13 +731,12 @@ function findCustomerOrders(p) {
         .condition("placedDate", "is-not-null", null)
     const reference = text(String(p.reference ?? "").slice(0, 60))
     if (reference) {
-        const like = "%" + reference.replace(/[\\%_]/g, character => "\\" + character) + "%"
         const ecf = ec.entity.conditionFactory
         partFind.condition(
             ecf.makeCondition(
                 [
-                    ecf.makeCondition("orderId", "like", like).ignoreCase(),
-                    ecf.makeCondition("otherPartyOrderId", "like", like).ignoreCase()
+                    ecf.makeCondition("orderId", "contains", reference).ignoreCase(),
+                    ecf.makeCondition("otherPartyOrderId", "contains", reference).ignoreCase()
                 ],
                 "or"
             )

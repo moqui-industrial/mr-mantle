@@ -34,7 +34,7 @@ function payableQuery(p) {
         conditions.push(
             any(
                 ["invoiceId", "description", "referenceNumber"].map(field =>
-                    cf.makeCondition(field, "like", "%" + p.text + "%").ignoreCase()
+                    cf.makeCondition(field, "contains", p.text).ignoreCase()
                 )
             )
         )

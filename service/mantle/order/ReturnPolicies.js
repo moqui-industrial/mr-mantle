@@ -1604,16 +1604,11 @@ function findReturns(p) {
     if (!blank(p.customerPartyId)) query = query.condition("customerPartyId", String(p.customerPartyId))
     if (p.customerPartyIds) query = query.condition("customerPartyId", "in", list(p.customerPartyIds).concat(["_NA_"]))
     if (!blank(p.text)) {
-        const like =
-            "%" +
-            String(p.text)
-                .trim()
-                .replace(/[\\%_]/g, c => "\\" + c) +
-            "%"
+        const searched = String(p.text).trim()
         query = query.condition(
             factory.makeCondition(
                 ["returnId", "displayId", "customerReference", "externalId"].map(field =>
-                    factory.makeCondition(field, "like", like).ignoreCase()
+                    factory.makeCondition(field, "contains", searched).ignoreCase()
                 ),
                 "or"
             )

@@ -55,7 +55,7 @@ const codePattern = /^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/
 const prefixPattern = /^[A-Za-z0-9_-]{0,20}$/
 
 // ===== values =====
-const {text, likeText, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // a number from an entity value, which may be a decimal (whose valueOf throws)
 const num = value =>
     value == null || value === "" ? 0 : typeof value?.toNumber === "function" ? value.toNumber() : Number(value)
@@ -778,7 +778,7 @@ function numberedCodes(prefix, count, startNumber, organizationPartyId) {
     const existing = new Set(
         Array.from(
             organizationCodes(organizationPartyId)
-                .condition(factory.makeCondition("promoCode", "like", likeText(prefix).slice(1)).ignoreCase())
+                .condition(factory.makeCondition("promoCode", "begins", prefix).ignoreCase())
                 .selectField("promoCode")
                 .list()
         ).map(row => String(row.promoCode).toUpperCase())
@@ -815,7 +815,7 @@ function generatePromoCodes(p) {
     const organizationPartyId = scopeOfStore(store)
     const existingWithPrefix = prefix
         ? organizationCodes(organizationPartyId)
-              .condition(factory.makeCondition("promoCode", "like", likeText(prefix).slice(1)).ignoreCase())
+              .condition(factory.makeCondition("promoCode", "begins", prefix).ignoreCase())
               .count()
         : null
     const request = {
