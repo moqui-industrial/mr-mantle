@@ -136,15 +136,7 @@ along with this software (see the LICENSE.md file). If not, see
             unavailableList = []
             const cf = ec.entity.conditionFactory
             const levels = {CalpFreeBusy: 1, CalpView: 2, CalpEdit: 3, CalpManage: 4}
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             // start and end are days in the user's time zone (FullCalendar may add a time: only the day counts); a time
             // stamp (epoch millis) is taken as its day
             const pattern = 'yyyy-MM-dd HH:mm:ss.SSS'
@@ -490,19 +482,10 @@ along with this software (see the LICENSE.md file). If not, see
             instanceList = []
             toolMissing = false
             const cf = ec.entity.conditionFactory
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis, dayKey: dayText} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const rangeStartMs = toMillis(rangeStart)
             const rangeEndMs = toMillis(rangeEnd)
             const pattern = 'yyyy-MM-dd HH:mm:ss.SSS'
-            const dayText = (millis) => ec.l10n.format(String(millis), 'yyyy-MM-dd')
             const dayStartMs = (text) => toMillis(ec.l10n.parseTimestamp(text + ' 00:00:00.000', pattern))
             // a date field has no time zone: it reaches a script as yyyy-MM-dd text or the epoch millis of its UTC midnight
             const dayTextOf = (value) => {
@@ -717,7 +700,7 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.service.sync().name('mantle.work.EventServices.book#Resource').parameters({workEffortId: workEffortId, assetId: assetId}).call()
                 } else {
                     const span = ec.service.sync().name('mantle.work.WorkEffortServices.get#WorkEffortStartEnd').parameters({workEffortId: workEffortId}).disableAuthz().call()
-                    const millis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(value) : Date.parse(String(value)))
+                    const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
                     const startMs = millis(span?.startDate)
                     const guarded = startMs == null ? null : policies.guard({assetId: assetId, workEffortId: workEffortId, startMs: startMs,
                         endMs: millis(span?.endDate) ?? startMs + 3600000, conflicts: [], lock: true})
@@ -897,11 +880,7 @@ along with this software (see the LICENSE.md file). If not, see
             const cf = ec.entity.conditionFactory
             const ids = Array.from(new Set(Array.from(workEffortIdList || []).filter((id) => id)))
             if (!ids.length) return
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                const text = String(value)
-                return /^-?\d+$/.test(text) ? Number(text) : Date.parse(text)
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayTextOf = (value) => {
                 if (value == null || value === '') return null
                 const text = String(value)
@@ -1111,16 +1090,7 @@ along with this software (see the LICENSE.md file). If not, see
             seriesWorkEffortId = null
             ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: workEffortId, permission: 'edit'}).call()
             if (ec.message.hasError()) return
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
-            const {yes} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
+            const {yes, toMillis, dayNumber} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const wall = (text) => {
                 const match = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(text || '').trim())
                 return match ? {day: match[1], time: match[2] ? match[2] + ':' + match[3] : null} : null
@@ -1132,7 +1102,6 @@ along with this software (see the LICENSE.md file). If not, see
                 if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.substring(0, 10)
                 return new Date(toMillis(value)).toISOString().substring(0, 10)
             }
-            const dayNumber = (text) => { const [y, m, d] = text.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000 }
             const addDays = (text, days) => { const [y, m, d] = text.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + days)).toISOString().substring(0, 10) }
             const userDay = (millis) => ec.l10n.format(String(millis), 'yyyy-MM-dd')
             // the keys of the instances changed on their own: here the starts the rule gives them, stored by the series' kind
@@ -1585,15 +1554,7 @@ along with this software (see the LICENSE.md file). If not, see
             ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: workEffortId, permission: 'edit'}).call()
             if (ec.message.hasError()) return
             const pattern = 'yyyy-MM-dd HH:mm:ss.SSS'
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const row = eventRows.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             const link = eventRows.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', workEffortId).one()
             const seriesId = link ? link.seriesWorkEffortId : workEffortId
@@ -1733,15 +1694,7 @@ along with this software (see the LICENSE.md file). If not, see
             ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: workEffortId, permission: 'edit'}).call()
             if (ec.message.hasError()) return
             const pattern = 'yyyy-MM-dd HH:mm:ss.SSS'
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const workEffortOf = (id) => eventRows.find('mantle.work.effort.WorkEffort').condition('workEffortId', id).one()
             const row = workEffortOf(workEffortId)
             const link = eventRows.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', workEffortId).one()
@@ -1963,11 +1916,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (ec.message.hasError()) return
             }
             const cf = ec.entity.conditionFactory
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                const text = String(value)
-                return /^-?\d+$/.test(text) ? Number(text) : Date.parse(text)
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayTextOf = (value) => {
                 if (value == null || value === '') return null
                 const text = String(value)
@@ -2051,11 +2000,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.message.hasError()) return
             const cf = ec.entity.conditionFactory
             const event = eventRows.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                const text = String(value)
-                return /^-?\d+$/.test(text) ? Number(text) : Date.parse(text)
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayTextOf = (value) => {
                 if (value == null || value === '') return null
                 const text = String(value)
@@ -2295,19 +2240,11 @@ along with this software (see the LICENSE.md file). If not, see
             freeBusyList = []
             suggestedSlotList = []
             const cf = ec.entity.conditionFactory
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const text = String(value)
-                return /^-?\d+$/.test(text) ? Number(text) : Date.parse(text)
-            }
+            const {toMillis, dayKey: dayText, unique} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const fromMs = toMillis(fromDate)
             const thruMs = toMillis(thruDate)
             if (!(thruMs > fromMs)) { ec.message.addError('Free/busy needs thruDate after fromDate'); return }
             if (thruMs - fromMs > 92 * 86400000) { ec.message.addError('Free/busy covers at most 92 days'); return }
-            const dayText = (millis) => ec.l10n.format(String(millis), 'yyyy-MM-dd')
-            const unique = (list) => Array.from(new Set(Array.from(list || []).filter((id) => id)))
             const intervalsOf = (params, statusOf) => {
                 const out = ec.service.sync().name('mantle.work.EventServices.get#FullCalendarData').parameters(Object.assign({
                     start: dayText(fromMs), end: dayText(thruMs), includeAllUsers: false, excludeCancelled: true, titleGString: '-'}, params)).call()
@@ -2486,11 +2423,7 @@ along with this software (see the LICENSE.md file). If not, see
             ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: workEffortId, permission: 'book'}).call()
             if (ec.message.hasError()) return
             const cf = ec.entity.conditionFactory
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                const text = String(value)
-                return /^-?\d+$/.test(text) ? Number(text) : Date.parse(text)
-            }
+            const {toMillis, dayKey: dayText} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             // the resource locked for the write: two bookings of it are decided one after the other (impl-maintenance P15), the work
             // centers above a facility first, as Manufacturing's offline time locks its center (P16, F171)
             const policies = ec.resource.script('component://mr-mantle/service/mantle/work/ResourcePolicy.js')
@@ -2519,7 +2452,6 @@ along with this software (see the LICENSE.md file). If not, see
             const startMs = toMillis(span?.startDate)
             if (startMs == null) { ec.message.addError('Set the event\'s time before booking a room or equipment for it'); return }
             const endMs = toMillis(span?.endDate) ?? startMs + 3600000
-            const dayText = (millis) => ec.l10n.format(String(millis), 'yyyy-MM-dd')
             const events = ec.service.sync().name('mantle.work.EventServices.get#FullCalendarData').parameters({facilityId: facilityId, assetId: assetId,
                 start: dayText(startMs), end: dayText(endMs), excludeCancelled: true, maxRangeDays: 0,
                 titleGString: '${workEffort.workEffortName || workEffort.workEffortId}'}).call()?.eventList || []
@@ -2668,11 +2600,7 @@ along with this software (see the LICENSE.md file). If not, see
             ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: workEffortId, permission: 'book'}).call()
             if (ec.message.hasError()) return
             const cf = ec.entity.conditionFactory
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                const text = String(value)
-                return /^-?\d+$/.test(text) ? Number(text) : Date.parse(text)
-            }
+            const {toMillis, dayKey: dayText} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const rooms = Array.from(eventRows.find('mantle.work.effort.WorkEffortFacility').condition('workEffortId', workEffortId).list())
                     .filter((row) => row.statusId && row.statusId !== 'WefRequestDenied')
             const assets = Array.from(eventRows.find('mantle.work.effort.WorkEffortAssetAssign').condition('workEffortId', workEffortId)
@@ -2686,7 +2614,6 @@ along with this software (see the LICENSE.md file). If not, see
             // the series the event is of, or is: its other instances are the same meeting
             const link = eventRows.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', workEffortId).one()
             const own = new Set([workEffortId, link?.seriesWorkEffortId].filter((id) => id))
-            const dayText = (millis) => ec.l10n.format(String(millis), 'yyyy-MM-dd')
             const userPartyId = ec.user.userAccount?.partyId || null
             const changes = []
             const check = (kind, row) => {
@@ -2849,13 +2776,7 @@ along with this software (see the LICENSE.md file). If not, see
             sentCount = 0
             failedCount = 0
             const cf = ec.entity.conditionFactory
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const text = String(value)
-                return /^-?\d+$/.test(text) ? Number(text) : Date.parse(text)
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const day = 86400000
             const now = ec.user.nowTimestamp
             const nowMs = toMillis(now)
@@ -2940,11 +2861,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('partyId', partyId).condition('reminderSeqId', reminderSeqId).one()
             if (reminder == null) return
             const workEffort = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                const text = String(value)
-                return /^-?\d+$/.test(text) ? Number(text) : Date.parse(text)
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const startMs = toMillis(instanceStart)
             const minutes = Math.round((startMs - toMillis(ec.user.nowTimestamp)) / 60000)
             const isTask = workEffort.workEffortTypeEnumId === 'WetTask'

@@ -81,14 +81,7 @@ capacityList = []
             const isoDayOf = (text) => { const js = new Date(String(text).slice(0, 10) + 'T12:00:00Z').getUTCDay(); return js === 0 ? 7 : js }
             const first = Number(weekStart) >= 1 && Number(weekStart) <= 7 ? Number(weekStart) : 1
             const weekOf = (text) => dayText(dayNum(text) - ((isoDayOf(text) - first + 7) % 7))
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayStartMs = (text) => toMillis(ec.l10n.parseTimestamp(text + ' 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS'))
             const round = (value) => Math.round(value * 100) / 100
             const fromText = dayOf(fromDate || '')

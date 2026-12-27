@@ -1980,7 +1980,7 @@ along with this software (see the LICENSE.md file). If not, see
             ratesShown = !!withRates && ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()
             const size = Math.max(1, Math.min(Number(pageSize) || 50, 500))
             const index = Math.max(0, Number(pageIndex) || 0)
-            const toMillis = (value) => value == null || value === '' ? null : (value instanceof Date ? value.getTime() : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value))))
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const num = (value) => value == null || value === '' ? null : Number(String(value))
             const round = (value) => Math.round(value * 100) / 100
             const wasDisabled = ec.artifactExecution.disableAuthz()

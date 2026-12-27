@@ -939,14 +939,7 @@ along with this software (see the LICENSE.md file). If not, see
             const isDay = (text) => /^\d{4}-\d{2}-\d{2}$/.test(String(text))
             if (startDay != null && startDay !== '' && !isDay(startDay)) { ec.message.addError(L('The start is a day, yyyy-MM-dd')); return }
             if (dueDay != null && dueDay !== '' && !isDay(dueDay)) { ec.message.addError(L('The due date is a day, yyyy-MM-dd')); return }
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayOf = (value) => toMillis(value) == null ? null : ec.l10n.format(String(toMillis(value)), 'yyyy-MM-dd')
             const timeOf = (value) => toMillis(value) == null ? '00:00:00.000' : ec.l10n.format(String(toMillis(value)), 'HH:mm:ss.SSS')
             const stamp = (day, old) => day ? ec.l10n.parseTimestamp(day + ' ' + timeOf(old), 'yyyy-MM-dd HH:mm:ss.SSS') : null
@@ -1519,13 +1512,7 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.service.sync().name('mantle.work.WorkEffortServices.check#WorkEffortOpen').parameters({workEffortId: seriesId}).call()
                 if (ec.message.hasError()) return
             }
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dueOf = (row) => toMillis(row.estimatedCompletionDate) ?? toMillis(row.estimatedStartDate)
             const thisDue = dueOf(task)
             const seriesDue = dueOf(series)
