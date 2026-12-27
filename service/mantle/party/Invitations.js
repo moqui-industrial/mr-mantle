@@ -793,15 +793,7 @@ function findInvitations(p) {
         .condition("organizationPartyId", "in", organizationIds.length ? organizationIds : ["_NA_"])
     const term = text(p.text)
     if (term) {
-        const factory = ec.entity.conditionFactory
-        found = found.condition(
-            factory.makeCondition(
-                ["emailAddress", "firstName", "lastName"].map(field =>
-                    factory.makeCondition(field, "contains", term).ignoreCase()
-                ),
-                "or"
-            )
-        )
+        found = found.condition(lib.nameCondition(["emailAddress", "firstName", "lastName"], term))
     }
     const state = text(p.state)
     const at = nowMs()

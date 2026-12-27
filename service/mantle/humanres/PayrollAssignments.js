@@ -557,15 +557,7 @@ function findAssignments(p) {
             .condition("toPartyId", "in", organizationPartyIds)
             .selectField(["partyRelationshipId", "fromPartyId", "toPartyId", "fromDate", "thruDate"])
         if (text(p.term)) {
-            const factory = ec.entity.conditionFactory
-            query = query.condition(
-                factory.makeCondition(
-                    ["fromPartyId", "firstName", "lastName"].map(field =>
-                        factory.makeCondition(field, "contains", text(p.term)).ignoreCase()
-                    ),
-                    "or"
-                )
-            )
+            query = query.condition(lib.nameCondition(["fromPartyId", "firstName", "lastName"], text(p.term)))
         }
         employments = Array.from(people.current(query, at).limit(listCap).list()).map(employmentOf)
     }

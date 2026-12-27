@@ -373,7 +373,7 @@ function partyVisible(partyId) {
     const row = partyId ? one("mantle.party.Party", {partyId}) : null
     return !!row && !privateToOther(row)
 }
-const {personName, displayName} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNames.js")
+const {personName, displayName, nameCondition} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNames.js")
 // Names of the parties the user may see, by party ID, read in one query; a party another user keeps private is left out.
 function partyNames(ids) {
     const unique = [...new Set(ids.filter(Boolean))]
@@ -687,6 +687,7 @@ function previous(op) {
     lastFour,
     display,
     personName,
+    nameCondition,
     partyNames,
     partyName,
     partyVisible,

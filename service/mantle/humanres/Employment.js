@@ -1283,14 +1283,7 @@ function matchesOf(p, organizationPartyId, userScope) {
     const term = text(p.term)
     const termEmail = isEmail(term) ? term : ""
     if (term.length >= matchMinLength && !termEmail)
-        conditions.push(
-            factory.makeCondition(
-                ["firstName", "lastName", "nickname"].map(field =>
-                    factory.makeCondition(field, "contains", term).ignoreCase()
-                ),
-                "or"
-            )
-        )
+        conditions.push(lib.nameCondition(["firstName", "lastName", "nickname"], term))
     if (text(p.firstName) && text(p.lastName))
         conditions.push(
             factory.makeCondition(

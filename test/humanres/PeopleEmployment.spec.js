@@ -359,7 +359,10 @@ feature(
             employ(dual, orgB)
             const dualEmail = emailOf(dual)
             out.byName = previewHire({term: "Priya"}).matches.some(row => row.partyId === dual)
-            out.related = previewHire({term: "Nadia"}).matches.some(row => row.partyId === state.CONTRACTOR)
+            const contractor = one("mantle.party.Person", {partyId: state.CONTRACTOR})
+            out.related = ["Nadia", contractor.firstName + " " + contractor.lastName].every(term =>
+                previewHire({term}).matches.some(row => row.partyId === state.CONTRACTOR)
+            )
             const preview = previewHire({term: dualEmail.toUpperCase()})
             const match = preview.matches.find(row => row.partyId === dual)
             out.found = [!!match, match?.relationshipText || "", match?.matchedBy, Object.keys(match || {}).includes("workEmail")]
