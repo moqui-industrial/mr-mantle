@@ -433,8 +433,9 @@ const lineFields = [
 // or started is kept as it is, an unexecuted one follows the routing (kept, cancelled when its routing operation is gone,
 // added for a new one); a method material line with an issue or on an executed operation is kept with its facts and links,
 // an unexecuted one takes the new line's quantity and operation (less what substitutes took), a new line is added and a
-// line the method no longer has is removed. Manual and substitute lines and the output stay. Read only: {allowed,
-// reasonCode, message, lineRows, operationRows, findings, previewKey, plan}.
+// line the method no longer has is removed. Manual and substitute lines and the output's quantity stay; the output is received
+// with the last operation of the routing. Read only: {allowed, reasonCode, message, lineRows, operationRows, findings,
+// previewKey, plan}.
 function amendmentPlan(run, methodDate) {
     const refused = (reasonCode, message) => ({
         allowed: false,
@@ -562,6 +563,24 @@ function amendmentPlan(run, methodDate) {
                         " has started; it stays though the routing no longer has it"
                 })
         }
+    // the output is received with the routing's last operation, which may be another one now; it stays with one that is done, and
+    // with one that has started and stays though the routing no longer has it
+    const outputNow = children.find(op => op.workEffortId === output.operationWorkEffortId)
+    const lastOperation = plan.operations[plan.operations.length - 1]
+    const outputMoves =
+        !!lastOperation &&
+        lastOperation.workEffortId !== output.routingOperationWorkEffortId &&
+        outputNow?.statusId !== "WeComplete" &&
+        !(outputNow && executed.get(outputNow.workEffortId) && !byRoutingOp.has(outputNow.routingOperationWorkEffortId))
+    if (outputMoves)
+        findings.push({
+            code: "OUTPUT_OPERATION_MOVED",
+            message:
+                "The output is received with " +
+                (lastOperation.workEffortName || lastOperation.workEffortId) +
+                ", the last operation now" +
+                (outputNow ? ", no longer with " + (outputNow.workEffortName || outputNow.workEffortId) : "")
+        })
     // the material lines of the method (manual and substitute lines stay as they are)
     const methodLines = lines.filter(
         line => line.lineRoleEnumId === "PrlrMaterial" && line.manualLine !== "Y" && !line.substituteOfLineId
@@ -708,7 +727,16 @@ function amendmentPlan(run, methodDate) {
         findings,
         previewKey,
         plan,
-        detail: {lineRows, operationRows}
+        detail: {
+            lineRows,
+            operationRows,
+            outputMove: outputMoves
+                ? {
+                      productionRunLineId: output.productionRunLineId,
+                      routingOperationWorkEffortId: lastOperation.workEffortId
+                  }
+                : null
+        }
     }
 }
 function previewAmendment(p) {
@@ -791,6 +819,15 @@ function applyAmendment(run, change, amendment) {
                 )
             }
         }
+    }
+    if (detail.outputMove) {
+        const {productionRunLineId, routingOperationWorkEffortId} = detail.outputMove
+        call("update#" + LINE, {
+            productionRunLineId,
+            routingOperationWorkEffortId,
+            operationWorkEffortId: opIds.get(routingOperationWorkEffortId) || null,
+            productionChangeId: change.productionChangeId
+        })
     }
     production().writeProducts(run.workEffortId, production().linesOf(run.workEffortId))
     const revision = bumpRevision(run, {
