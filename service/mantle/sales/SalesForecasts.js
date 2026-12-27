@@ -1165,17 +1165,25 @@ function ensureSalesPeriods(p) {
 }
 
 // ===== for Sales' choices =====
-// The sales periods of an organization, the latest first, as options.
-function periodOptions(organizationPartyId, term = "", limit = 30) {
-    const lower = String(term || "").toLowerCase()
-    return Array.from(
-        find(PERIOD)
-            .condition("partyId", organizationPartyId)
-            .condition("timePeriodTypeId", "in", periodTypes)
-            .orderBy(["-fromDate", "timePeriodTypeId"])
-            .limit(200)
-            .list()
-    )
+// The sales periods of an organization, the latest first, as options: those of a term, searched in the query before its limit, or
+// the one of an id.
+function periodOptions(organizationPartyId, term = "", limit = 30, timePeriodId = null) {
+    const lower = String(term || "").trim().toLowerCase()
+    const factory = ec.entity.conditionFactory
+    let query = find(PERIOD).condition("partyId", organizationPartyId).condition("timePeriodTypeId", "in", periodTypes)
+    if (timePeriodId) query = query.condition("timePeriodId", timePeriodId)
+    // a period with no name shows its first day, which is matched below
+    if (lower)
+        query = query.condition(
+            factory.makeCondition(
+                [
+                    factory.makeCondition("periodName", "contains", lower).ignoreCase(),
+                    factory.makeCondition("periodName", "is-null", null)
+                ],
+                "or"
+            )
+        )
+    return Array.from(query.orderBy(["-fromDate", "timePeriodTypeId"]).limit(200).list())
         .map(row => ({value: row.timePeriodId, label: row.periodName || lib.calendarDateText(row.fromDate)}))
         .filter(option => !lower || option.label.toLowerCase().includes(lower))
         .slice(0, limit)
@@ -1215,35 +1223,50 @@ function subjectOptions(userScope, organizationPartyId, term = "", limit = 30) {
         .filter(option => !lower || option.label.toLowerCase().includes(lower))
         .slice(0, limit)
 }
-// The forecasts of an organization and period the caller sees, as a target's parent options.
+// The forecasts of an organization and period the caller sees, as a target's parent options. Each word of a term is in the name of
+// the party or the period, or in the currency, searched in the query before its limit.
 function parentOptions(userScope, organizationPartyId, timePeriodId, term = "", limit = 30) {
     if (!organizationPartyId || !salesAccess.covers(userScope, organizationPartyId)) return []
-    let query = checkedFind(FORECAST).condition("organizationPartyId", organizationPartyId)
-    if (timePeriodId) query = query.condition("timePeriodId", timePeriodId)
-    const found = Array.from(query.limit(500).list()).filter(row => !!salesAccess.forecastOf(userScope, row.salesForecastId))
-    const names = lib.partyNames(found.map(row => row.internalPartyId))
+    const inScope = () => {
+        const query = checkedFind(FORECAST).condition("organizationPartyId", organizationPartyId)
+        return timePeriodId ? query.condition("timePeriodId", timePeriodId) : query
+    }
+    const distinct = field =>
+        Array.from(inScope().selectField(field).distinct(true).list())
+            .map(row => row[field])
+            .filter(Boolean)
+    const partyIds = distinct("internalPartyId")
+    if (!partyIds.length) return []
+    const names = lib.partyNames(partyIds)
+    const partyText = partyId => names[partyId] || partyId
     const periods = Object.fromEntries(
-        found.length
-            ? Array.from(
-                  find(PERIOD)
-                      .condition("timePeriodId", "in", Array.from(new Set(found.map(row => row.timePeriodId))))
-                      .list()
-              ).map(row => [row.timePeriodId, row.periodName || row.timePeriodId])
-            : []
+        Array.from(find(PERIOD).condition("timePeriodId", "in", distinct("timePeriodId")).list()).map(row => [
+            row.timePeriodId,
+            row.periodName || row.timePeriodId
+        ])
     )
-    const lower = String(term || "").toLowerCase()
-    return found
+    const factory = ec.entity.conditionFactory
+    let query = inScope()
+    for (const word of String(term || "").toLowerCase().split(/[\s·]+/).filter(Boolean)) {
+        const has = text => text.toLowerCase().includes(word)
+        query = query.condition(
+            factory.makeCondition(
+                [
+                    factory.makeCondition("internalPartyId", "in", partyIds.filter(partyId => has(partyText(partyId)))),
+                    factory.makeCondition("timePeriodId", "in", Object.keys(periods).filter(id => has(periods[id]))),
+                    factory.makeCondition("currencyUomId", "contains", word).ignoreCase()
+                ],
+                "or"
+            )
+        )
+    }
+    return Array.from(query.limit(500).list())
+        .filter(row => !!salesAccess.forecastOf(userScope, row.salesForecastId))
+        .slice(0, limit)
         .map(row => ({
             value: row.salesForecastId,
-            label:
-                (names[row.internalPartyId] || row.internalPartyId) +
-                " · " +
-                (periods[row.timePeriodId] || "") +
-                " · " +
-                row.currencyUomId
+            label: partyText(row.internalPartyId) + " · " + (periods[row.timePeriodId] || "") + " · " + row.currencyUomId
         }))
-        .filter(option => !lower || option.label.toLowerCase().includes(lower))
-        .slice(0, limit)
 }
 
 const operations = {

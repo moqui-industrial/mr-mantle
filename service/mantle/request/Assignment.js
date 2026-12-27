@@ -54,7 +54,7 @@ const listOf = value =>
               .map(s => s.trim())
               .filter(Boolean)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const openStatuses = ["ReqSubmitted", "ReqReviewed", "ReqInProgress", "ReqWaitingCustomer", "ReqOnHold"]
+const {openStatuses} = ec.resource.script("component://mr-mantle/service/mantle/request/CaseStatuses.js")
 
 // ===== a team's user group (F3): its saved replies' audience, in step with its members =====
 // A team's group (SVT_<team>) holds the users of its members; its organization's group (SVO_<organization>) the users of the

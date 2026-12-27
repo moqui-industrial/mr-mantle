@@ -199,6 +199,8 @@ function resend(p, claimed = false) {
 function requireLinks(p) {
     const emailMessageId = text(p.emailMessageId)
     if (!struckOf(emailMessageId).length) return
+    // the ADMIN group, not Access.js systemAdmin(): the framework's own test of who sends a message that is not waiting (may_send).
+    // A narrower one here would pass on a message with its links struck out, which the framework then sends
     if (
         !ec.artifactExecution.authzDisabled() &&
         !ec.user.isInGroup("ADMIN") &&

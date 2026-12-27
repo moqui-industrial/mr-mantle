@@ -33,7 +33,7 @@ const REQUEST = "mantle.request.Request",
     PAGE = "moqui.resource.wiki.WikiPage",
     FEEDBACK = "mantle.request.support.ArticleFeedback"
 const SHARED = "RqCntCustomerShared"
-const openStatuses = ["ReqSubmitted", "ReqReviewed", "ReqInProgress", "ReqWaitingCustomer", "ReqOnHold"]
+const {openStatuses} = ec.resource.script("component://mr-mantle/service/mantle/request/CaseStatuses.js")
 // the customer's words for a case's status when its workflow's mapping has no customer label
 const customerTexts = {
     ReqSubmitted: "Received",

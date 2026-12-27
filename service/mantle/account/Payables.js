@@ -342,16 +342,12 @@ const billFields = {
     currencyUomId: "The ISO 4217 code of the bill's currency"
 }
 const BILL_TEXT_MAX = 60000
-// Whether a model is set up to read documents: model calls on, and the extract feature bound to a model (in the conf or
-// by a binding row), so a bill goes only to the model an administrator chose for documents, never to the assistant's
-// model in its place; with Local Only on that binding it goes to no endpoint off the site.
+// Whether a model is set up to read documents (DocumentModel.js: only the one bound to them).
 function billReader() {
-    if (!ec.llm || !ec.llm.isEnabled())
+    const missing = ec.resource.script("component://mr-mantle/service/mantle/record/DocumentModel.js").missing()
+    if (missing === "off")
         return {available: false, message: "Reading bills needs this server's model calls, which are off"}
-    const bound =
-        !!ec.factory.getConfValue("llm-facade/bind[extract]@feature") ||
-        !!one("moqui.llm.LlmFeatureBinding", {featureId: "extract"})?.modelId
-    if (!bound)
+    if (missing)
         return {
             available: false,
             message: "No model is set up to read documents: an administrator binds the extract feature in System › LLM › Models"

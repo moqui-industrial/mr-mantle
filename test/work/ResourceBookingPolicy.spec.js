@@ -230,6 +230,32 @@ feature("the managed room's policy: a holder of the edit permission sets it, ano
     }
 })
 
+feature("bookable resources are found by each word of their name or their site's, by seats and by id, within the user's scope", {
+    when() {
+        const found = (username, parameters) =>
+            Array.from(as(username, R + "find#BookableResources", parameters).resourceList || []).map(row => row.facilityId || row.assetId)
+        return {
+            byName: found(state.resources, {text: "room managed"}),
+            bySite: found(state.resources, {text: "policy building", resourceType: "asset"}),
+            both: found(state.resources, {text: "projector building"}),
+            seats: found(state.resources, {facilityId: building, minCapacity: 8}),
+            moreSeats: found(state.resources, {facilityId: building, minCapacity: 9}),
+            byId: found(state.resources, {facilityIdList: [plainRoom], assetIdList: [projector]}),
+            // the room's approver finds the room they approve and no other, asked by id or not
+            approver: found(state.approver, {facilityIdList: [plainRoom, approvedRoom]})
+        }
+    },
+    then({byName, bySite, both, seats, moreSeats, byId, approver}) {
+        byName == [managedRoom]
+        bySite == [compressor, projector]
+        both == [projector]
+        seats == [approvedRoom, managedRoom, plainRoom, compressor, projector]
+        moreSeats == [compressor, projector]
+        byId == [plainRoom, projector]
+        approver == [approvedRoom]
+    }
+})
+
 feature("adjacent bookings of the managed room are accepted; one longer than two hours or past the horizon is refused", {
     when() {
         const first = event(state.ann, "Ann first", at(0), at(1))
