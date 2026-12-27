@@ -131,8 +131,8 @@ function change(timeEntryId, values) {
 }
 const two = n => [person(n + "A"), person(n + "B")]
 
-// what each makes of a name: the employments to pay ({name: id}), who is merged into whom, and what is done after the merge;
-// then the pay of each employment, and of those not merged where that is another
+// what each makes of a name: the employments to pay ({name: id}), who is merged into whom, and what is done after the merge, with
+// the person who has the records then; then the pay of each employment, and of those not merged where that is another
 const cases = [
     [
         "an employment that ended on the morning of its last hours",
@@ -166,6 +166,28 @@ const cases = [
             return {pays, merges: [[a, b], [c, d]]}
         },
         {a: 160, b: 180, c: 70, d: 180}
+    ],
+    [
+        "a raise that payroll of one of the two employers adds",
+        n => {
+            const [a, b] = two(n)
+            const pays = {a: employ(a, "A"), b: employ(b, "B")}
+            rate(a, 20)
+            rate(b, 30)
+            hours(a, "2026-03-03", 8)
+            hours(a, "2026-03-24", 8)
+            hours(b, "2026-03-24", 6)
+            const raise = partyId =>
+                run(state.payrollOfA, H + "RateServices.create#RateAmount", {
+                    partyId,
+                    ratePurposeEnumId: "RaprVendor",
+                    rateAmount: "22",
+                    rateCurrencyUomId: "USD",
+                    fromDate: at("2026-03-20")
+                })
+            return {pays, merges: [[a, b]], after: ([ofA]) => (state.raises = (state.raises || []).concat(raise(ofA)))}
+        },
+        {a: 336, b: 180}
     ],
     [
         "somebody who works for a customer, and hours after the merge",
@@ -287,6 +309,7 @@ spec({
         for (const userPermissionId of ["PEOPLE_DIRECTORY_VIEW", "PAYROLL_VIEW", "PAYROLL_EDIT"])
             make("moqui.security.UserGroupPermission", {userGroupId: P + "_PAYROLL", userPermissionId, fromDate: 0})
         state.payroll = payroll("PAYROLL", ["A", "B", "C"])
+        state.payrollOfA = payroll("PAYROLL_A", ["A"])
         // a project of B, and a bill of a contractor
         make("mantle.work.effort.WorkEffort", {workEffortId: P + "_PROJECT", workEffortTypeEnumId: "WetProject"})
         make("mantle.work.effort.WorkEffortParty", {
@@ -371,7 +394,7 @@ feature("each employment is paid after a merge as it was before", {
             [false, true].map(isMerged => {
                 const {pays, merges, after} = build((isMerged ? "M" : "N") + i + "_")
                 if (isMerged) errors.push(...merges.map(([from, to]) => merge(from, to)).filter(Boolean))
-                after?.()
+                after?.(merges[0].map((partyId, j) => (isMerged ? merges[0][1] : merges[0][j])))
                 return {name: name + (isMerged ? ", merged" : ", apart"), pays, pay: isMerged ? pay : unmerged}
             })
         )
@@ -397,11 +420,40 @@ feature("each employment is paid after a merge as it was before", {
                 .filter(([who, amount]) => paid(pays[who]) !== amount)
                 .map(([who, amount]) => `${name}: ${who} ${paid(pays[who])} for ${amount} ${problems[pays[who]] || ""}`)
         )
-        return {errors, wrong, moved: state.moved}
+        const raises = state.raises.map(
+            ({error, rateAmountId}) => error || one(H + "rate.RateAmount", {rateAmountId}).organizationPartyId
+        )
+        return {errors, wrong, raises, moved: state.moved}
     },
-    then({errors, wrong, moved}) {
+    then({errors, wrong, raises, moved}) {
         errors == []
         wrong == []
+        // the rate of somebody with one employer names none
+        raises == [null, orgs.A]
         moved.partyRelationshipId == null && moved.isOutsideEmployment == null
+    }
+})
+
+feature("a pay rate of somebody with several employers names the one it is of", {
+    when() {
+        const partyId = person("RAISED")
+        employ(partyId, "A")
+        employ(partyId, "B")
+        employ(partyId, "C", "2025-01-01", "2025-06-01")
+        const add = more =>
+            run(state.payroll, H + "RateServices.create#RateAmount", {
+                partyId,
+                ratePurposeEnumId: "RaprVendor",
+                rateAmount: "22",
+                rateCurrencyUomId: "USD",
+                fromDate: at("2026-03-20"),
+                ...more
+            })
+        const {rateAmountId} = add({organizationPartyId: orgs.B})
+        return {error: add({}).error, named: one(H + "rate.RateAmount", {rateAmountId}).organizationPartyId}
+    },
+    then({error, named}) {
+        error.includes("ORGANIZATION_REQUIRED")
+        named == orgs.B
     }
 })

@@ -23,7 +23,8 @@ along with this software (see the LICENSE.md file). If not, see
             administration of its organization, or of every organization for a shared one (store#CostingRate's scope). A client
             billing or worker pay rate of no project keeps organizationPartyId, the organization whose time it applies to
             (SEC-BOS-101; empty for a rate shared by every organization); one of a project carries none (the project's), nor does a
-            rate of another purpose. A person's call makes a rate of a project or task they see or of an organization of theirs
+            rate of another purpose. The pay rate of an employee with several employers in its time names one of them: the only one
+            whose pay the user sets when none is given, else ORGANIZATION_REQUIRED (RateAccess.js payEmployer). A person's call makes a rate of a project or task they see or of an organization of theirs
             (their only one by default), and a shared one only when they work in every organization (RateAccess.js requireRate).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.humanres.rate.RateAmount" include="nonpk">
@@ -64,7 +65,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ratePurposeEnumId === 'RaprCost'">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/CostingRates.js').execute('checkWrite', {organizationPartyId: organizationPartyId || null})</script>
                 <else-if condition="!workEffortId &amp;&amp; ['RaprClient', 'RaprVendor'].includes(ratePurposeEnumId)">
-                    <set field="organizationPartyId" from="organizationPartyId || (employeePay ? null : ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js').defaultOrganization())"/></else-if>
+                    <script>{
+                        const {payEmployer, defaultOrganization} = ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js')
+                        if (!organizationPartyId) organizationPartyId = employeePay ? payEmployer({partyId, fromDate, thruDate}) : defaultOrganization()
+                    }</script></else-if>
                 <else><set field="organizationPartyId" from="null"/></else>
             </if>
             <!-- a person's rate is of a project or task they see, or of an organization of theirs -->

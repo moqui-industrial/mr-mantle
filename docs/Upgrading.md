@@ -677,6 +677,9 @@ Rules that change what some people can do from the day of the upgrade. No data h
   what somebody did in no employment (it is on a worker's bill, or for an employer that does not employ the kept person). Payroll
   reads both, and the time services take neither. Another person on the entry clears them, and a day on which that employment is
   not open clears the first, whatever writes the entry.
+- `create#RateAmount` refuses the pay rate of an employee with several employers in its time that names none
+  (`ORGANIZATION_REQUIRED`), where the user sets the pay of more than one of them; of only one it takes that one. Pass
+  `organizationPartyId`. The rate of somebody with one employer is every organization's, as before.
 - What a step of a request remembers of an approval rule for one person (`ApprovalPolicy.subjectPartyId`) no longer says for whom, so that it holds after
   a merge. A request that waits at the upgrade and was asked under such a rule before asks that rule's approver again, also where they
   had approved it. Decide these requests before the upgrade, or tell their approvers.
