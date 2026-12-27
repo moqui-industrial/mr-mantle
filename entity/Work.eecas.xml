@@ -22,6 +22,13 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><service-call name="mantle.work.TaskServices.update#TaskFromTime" disable-authz="true" in-map="context"/></actions>
     </eeca>
 
+    <!-- the employment that a party merge has written on an entry is of its person and its day, whatever writes those -->
+    <eeca id="TimeEntryEmployment" entity="mantle.work.time.TimeEntry" on-update="true" run-before="true"
+            get-entire-entity="true" get-original-value="true">
+        <condition><expression>originalValue?.partyRelationshipId || originalValue?.isOutsideEmployment</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayInputs.js').entryChanged(entityValue, originalValue)</script></actions>
+    </eeca>
+
     <!-- an estimate, the hours left or the hours allowed are never less than nothing, whatever writes them (the calendar, task,
         project and run forms, entity-auto, the entity REST). One stored under nothing before this rule does not stop the row's
         other writes (a project's sums over an old task). -->

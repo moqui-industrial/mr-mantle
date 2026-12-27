@@ -8,7 +8,8 @@
 //   or administers every project, changes it.
 // - An employee's pay rate is their employer's payroll's: read and set with the payroll permissions by one who works at the
 //   employer (reachedEmployers, asked by get#PayRateAccess), on any project, and never one's own. A rate in effect in an
-//   employment stays the employer's when it ends (payRates); one that begins later is a contractor's.
+//   employment stays the employer's when it ends (payRates); one that begins later is a contractor's. Of a person with several
+//   employers it names the one it is of (payEmployer).
 // - A costing rate has its own rule (CostingRates.js).
 // A system administrator reads and changes every one; a Mantle service beneath and a call with authorization off pass.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -16,6 +17,8 @@ const {access, denied, find, one, personCall, rows} = lib
 const {blank, uncheckedCall, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 const EFFORT = "mantle.work.effort.WorkEffort"
+const RELATIONSHIP = "mantle.party.PartyRelationship"
+const EMPLOYMENT = "mantle.humanres.employment.Employment"
 const WORKER = "RaprVendor"
 const COST = "RaprCost"
 const restricted = ["WevRestricted", "WevConfidential"]
@@ -157,6 +160,24 @@ function defaultOrganization() {
     return !all && orgIds.length === 1 ? orgIds[0] : null
 }
 
+// Of a person with several employers in the time of a pay rate, those whose pay the user sets: such a rate names one of them, as a pay
+// run takes the newest rate that names its employer or none (PayrollRuns.js). Empty for a person with one employer, whose rate stays
+// for the time of every organization.
+function payEmployers(rate) {
+    const {overlaps} = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
+    const during = rows(RELATIONSHIP, {fromPartyId: rate.partyId, relationshipTypeEnumId: "PrtEmployee"}).filter(
+        row => overlaps(row, rate) && one(EMPLOYMENT, {partyRelationshipId: row.partyRelationshipId})
+    )
+    const ids = unique(during.map(row => row.toPartyId))
+    return ids.length > 1 ? [...reachedEmployers(ids)] : []
+}
+// The employer of an employee's new pay rate that names none, null for every organization's.
+function payEmployer(rate) {
+    const employerIds = payEmployers(rate)
+    if (employerIds.length > 1) denied("ORGANIZATION_REQUIRED", "Choose the employer whose pay rate it is")
+    return employerIds[0] || null
+}
+
 // Of the rates (RateAmount rows), those the user reads, each a map with canChange. may: check#RateAccess's answer, by which the
 // caller has found the rates' purposes.
 function readable(rates, may) {
@@ -187,4 +208,15 @@ function readable(rates, may) {
     return list.filter(shown).map(rate => Object.assign({}, rate.getMap ? rate.getMap() : rate, {canChange: canChange(rate)}))
 }
 
-;({reachedEmployers, requireRate, payRates, readsWorkerRate, readsRate, workerRates, defaultOrganization, readable})
+;({
+    reachedEmployers,
+    requireRate,
+    payRates,
+    readsWorkerRate,
+    readsRate,
+    workerRates,
+    defaultOrganization,
+    payEmployers,
+    payEmployer,
+    readable
+})

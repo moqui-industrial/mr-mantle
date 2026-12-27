@@ -682,8 +682,14 @@ Rules that change what some people can do from the day of the upgrade. No data h
   payroll. Where a user account is one of the two, an account administrator is needed as before. The system's own merges and those
   of an app that turns authorization off are not asked. Give a contact administrator who merged employees until now the
   permissions of HR, or leave those merges to HR.
-- `TimeEntry` has a new field `partyRelationshipId`, the employment that an hour is of. A merge alone writes it, for the days on
-  which both people were employed, and payroll reads it. The time services do not take it.
+- `TimeEntry` has two new fields that a merge alone writes, on the hours of days on which the other person was employed, so that
+  each hour is paid as it was before: `partyRelationshipId`, the employment that an hour is of, and `isOutsideEmployment`, `Y` for
+  what somebody did in no employment (it is on a worker's bill, or for an employer that does not employ the kept person). Payroll
+  reads both, and the time services take neither. Another person on the entry clears them, and a day on which that employment is
+  not open clears the first, whatever writes the entry.
+- `create#RateAmount` refuses the pay rate of an employee with several employers in its time that names none
+  (`ORGANIZATION_REQUIRED`), where the user sets the pay of more than one of them; of only one it takes that one. Pass
+  `organizationPartyId`. The rate of somebody with one employer is every organization's, as before.
 - What a step of a request remembers of an approval rule for one person (`ApprovalPolicy.subjectPartyId`) no longer says for whom, so that it holds after
   a merge. A request that waits at the upgrade and was asked under such a rule before asks that rule's approver again, also where they
   had approved it. Decide these requests before the upgrade, or tell their approvers.
@@ -692,9 +698,19 @@ Rules that change what some people can do from the day of the upgrade. No data h
 - A merge done before the upgrade moved the employments of a person and left the rest. To find it:
   - The merged people are the parties with a `mergedToPartyId`. The entities and fields to look in are the table `MOVED` of
     `PeopleMerge.js`; look in `PartySkill`, `WorkEffortReminder`, `Employee` and `TimeEntry` by `partyId` too, and in
+    `TimeEntry` by `clientPartyId` and `vendorPartyId`, in `Timesheet` by `clientPartyId`, and in
     `FormInvitation` by `partyId` and `contactPartyId`, there only in the rows with no `formPublicationId`: the link mailed for
     one that has it opens only for the party it was mailed to. One of them in SQL:
     `select a.* from employment_assignment a join party p on p.party_id = a.party_id where p.merged_to_party_id is not null`.
+  - Where the kept person was employed too, first write whose employment the hours and the pay rates are of, while their `partyId`
+    still tells the two people apart; payroll cannot tell it afterwards. The employments of the merged person are the
+    `partyRelationshipId` of the `EmploymentAssignment` rows that still name them.
+    - Time entries of the days on which both were employed: set `partyRelationshipId`, on those of the merged person to their
+      employment and on those of the kept person to theirs. Entries of a day on which their person had no employment and the other
+      had one: set `isOutsideEmployment` to `Y` where they are on a worker's bill or for an employer that does not employ the
+      other. Write it with the new `partyId` in one write, or in SQL, as a change of the person alone clears both.
+    - Pay rates (`RateAmount` with `ratePurposeEnumId` `RaprVendor`) with no `workEffortId` and no `organizationPartyId`: set the
+      employer as `organizationPartyId`, where the two worked for different ones.
   - Set the field to the `mergedToPartyId`, and follow it further where that party was merged too. Change no amount and no date.
     Begin with `EmploymentAssignment` (`partyId` and `managerPartyId`), which most People pages read, and
     `PersonnelRecordHold`: until it is set, the purges do not see the hold for the kept person.

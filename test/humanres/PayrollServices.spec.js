@@ -64,6 +64,11 @@ feature("set up employees, positions, salary and time", {
                     fromDate: day(2026, 3, d) + 9 * 3600000, thruDate: day(2026, 3, d) + 17 * 3600000, hours: 8,
                     vendorRateAmountId: rateAmountId, rateTypeEnumId: "RatpStandard" })
         }
+        // what a party merge has written on two more: of another employment, and done outside one for another organization
+        for (const written of [{ partyRelationshipId: salaryRelId }, { isOutsideEmployment: "Y", vendorPartyId: salaryEmployeeId }])
+            call("create#mantle.work.time.TimeEntry", { partyId: hourlyEmployeeId, clientPartyId: organizationPartyId,
+                    fromDate: day(2026, 3, 12) + 9 * 3600000, thruDate: day(2026, 3, 12) + 17 * 3600000, hours: 8,
+                    vendorRateAmountId: rateAmountId, rateTypeEnumId: "RatpStandard", ...written })
         timePeriodId = periodFor("2026-03-15", "PayrollMonth")
         febPeriodId = periodFor("2026-02-15", "PayrollMonth")
         return { salaryPos, hourlyPos }

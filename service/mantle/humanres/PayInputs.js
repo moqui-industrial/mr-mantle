@@ -57,6 +57,7 @@ const RELATIONSHIP = "mantle.party.PartyRelationship"
 const EMPLOYMENT = "mantle.humanres.employment.Employment"
 const TIME_ENTRY = "mantle.work.time.TimeEntry"
 const TIMESHEET = "mantle.work.time.Timesheet"
+const WORK = "mantle.work.effort.WorkEffort"
 const ATTENDANCE_DAY = "mantle.humanres.attendance.AttendanceDay"
 const ATTENDANCE_CORRECTION = "mantle.humanres.attendance.AttendanceCorrection"
 const ATTENDANCE_PUNCH = "mantle.humanres.attendance.AttendancePunch"
@@ -298,22 +299,96 @@ const fingerprintOf = {
 
 // ===== evidence =====
 const hasPieces = entry => entry.pieceCount != null && decimalOf(entry.pieceCount).compare(0) > 0
-// The person's employments (PrtEmployee) that settle which employment a time entry of a day belongs to.
-function personEmployments(partyId) {
-    return Array.from(find(RELATIONSHIP).condition({fromPartyId: partyId, relationshipTypeEnumId: "PrtEmployee"}).list())
+// The person's employments that settle which employment a time entry of a day belongs to: each PrtEmployee with its Employment row,
+// as a contact who works for a customer has the first alone; the member's own is one in any case.
+function personEmployments(member) {
+    const found = Array.from(
+        find(RELATIONSHIP).condition({fromPartyId: member.partyId, relationshipTypeEnumId: "PrtEmployee"}).list()
+    )
+    const recorded = new Set(
+        rowsIn(EMPLOYMENT, "partyRelationshipId", found.map(row => row.partyRelationshipId)).map(row => row.partyRelationshipId)
+    )
+    return found.filter(row => recorded.has(row.partyRelationshipId) || row.partyRelationshipId === member.partyRelationshipId)
 }
-// Which employment a day's entry is: the one employment then, else the one a party merge wrote on it (PeopleMerge.js), else the one
-// of the entry's employer (vendorPartyId), else none.
+// Which employment a day's entry is: the one a party merge wrote on it (PeopleMerge.js nameEmployments), whether or not that is open
+// then; none, for what a merge found done outside an employment; else the one employment then, or of several the one of the entry's
+// employer (vendorPartyId), or it cannot be told.
 function ownerOf(entry, dayText, member, employments, zone) {
+    const owner = row => (row.partyRelationshipId === member.partyRelationshipId ? "ours" : "theirs")
+    const named = entry.partyRelationshipId && employments.find(row => row.partyRelationshipId === entry.partyRelationshipId)
+    if (named) return owner(named)
     const noon = dayStart(dayText, zone) + day / 2
     const open = employments.filter(row => !voided(row) && openAt(row, noon))
+    if (entry.isOutsideEmployment === "Y" && isOutside(entry, open.map(row => row.toPartyId))) return "theirs"
     if (open.length <= 1) return "ours"
-    if (open.some(row => row.partyRelationshipId === entry.partyRelationshipId))
-        return entry.partyRelationshipId === member.partyRelationshipId ? "ours" : "theirs"
     const matching = open.filter(row => row.toPartyId === entry.vendorPartyId)
-    if (matching.length === 1) return matching[0].partyRelationshipId === member.partyRelationshipId ? "ours" : "theirs"
-    return "ambiguous"
+    return matching.length === 1 ? owner(matching[0]) : "ambiguous"
 }
+// Whom an entry says its time is for: its vendor, else those of its work item, else of the project, as store#TimeEntry finds them.
+function payersOf(entry) {
+    if (entry.vendorPartyId) return [entry.vendorPartyId]
+    const vendorsOf = workEffortId =>
+        Array.from(
+            find("mantle.work.effort.WorkEffortParty", {workEffortId})
+                .condition("roleTypeId", "in", ["Vendor", "VendorBillFrom"])
+                .conditionDate("fromDate", "thruDate", entry.fromDate)
+                .list()
+        ).map(row => row.partyId)
+    if (!entry.workEffortId) return []
+    const found = vendorsOf(entry.workEffortId)
+    const projectId = found.length ? null : one(WORK, {workEffortId: entry.workEffortId})?.rootWorkEffortId
+    return projectId ? vendorsOf(projectId) : found
+}
+// Whether an entry is no payroll's, its person employed by these employers then: it is on a worker's bill, or for somebody else.
+function isOutside(entry, employerIds) {
+    if (entry.vendorInvoiceId) return true
+    const payers = payersOf(entry)
+    return payers.length > 0 && !payers.some(partyId => employerIds.includes(partyId))
+}
+// The day of a time as payroll counts it for each of the employments, in its pay group's zone then, else its employer's:
+// {dayAt(employment, at), openOn(employment, at)}, whether the employment is open at noon of that day.
+function employmentDays(employments) {
+    const ids = employments.map(row => row.partyRelationshipId)
+    const assigned = rowsIn(ASSIGNMENT, "partyRelationshipId", ids).filter(row => row.isPrimary === "Y")
+    const groups = rowsIn(GROUP, "payrollGroupId", unique(assigned.map(row => row.payrollGroupId)))
+    const zoneOfGroup = new Map(groups.map(row => [row.payrollGroupId, zoneOf(row)]))
+    const zoneAt = (employment, at) => {
+        const own = assigned.filter(row => row.partyRelationshipId === employment.partyRelationshipId)
+        const {payrollGroupId} = own.find(row => openAt(row, at)) || own[0] || {}
+        return zoneOfGroup.get(payrollGroupId) || zones.organizationZone(employment.toPartyId)
+    }
+    const dayAt = (employment, at) => dayOf(at, zoneAt(employment, at))
+    return {
+        dayAt,
+        openOn: (employment, at) =>
+            !voided(employment) && openAt(employment, dayStart(dayAt(employment, at), zoneAt(employment, at)) + day / 2)
+    }
+}
+// Before a stored entry is written on which a merge wrote one of the two (Work.eecas.xml TimeEntryEmployment). Another person's time
+// has neither. On another day the employment stays while it is open then, else the hour is of who employs the person that day. What
+// was done outside an employment is read anew each time (ownerOf). A write of the two fields themselves stands.
+function entryChanged(entry, original) {
+    const kept = name => text(entry[name]) === text(original[name])
+    if (!kept("partyRelationshipId") || !kept("isOutsideEmployment")) return
+    if (!kept("partyId")) {
+        entry.partyRelationshipId = null
+        entry.isOutsideEmployment = null
+        return
+    }
+    const [at, before] = [entry, original].map(row => ms(row.fromDate))
+    const employment = entry.partyRelationshipId && one(RELATIONSHIP, {partyRelationshipId: entry.partyRelationshipId})
+    if (!employment || at == null || before == null || at === before) return
+    const {dayAt, openOn} = employmentDays([employment])
+    if (dayAt(employment, at) !== dayAt(employment, before) && !openOn(employment, at)) entry.partyRelationshipId = null
+}
+// Of the time entries of a person, those that are not of another employment nor done outside this one, for the pay made from
+// EmploymentPayHistory (PayrollServices.xml), which finds them by whom they were for.
+const entriesOf = (entries, {partyRelationshipId, toPartyId}) =>
+    Array.from(entries).filter(
+        entry =>
+            (!entry.partyRelationshipId || entry.partyRelationshipId === partyRelationshipId) &&
+            !(entry.isOutsideEmployment === "Y" && isOutside(entry, [toPartyId]))
+    )
 function timesheetEvidence(member, zone) {
     const daySet = new Set(member.days)
     const firstMs = dayStart(member.days[0], zone)
@@ -333,7 +408,7 @@ function timesheetEvidence(member, zone) {
             row
         ])
     )
-    const employments = personEmployments(member.partyId)
+    const employments = personEmployments(member)
     const out = {
         submitted: zero(),
         approved: zero(),
@@ -1749,6 +1824,12 @@ function run(op, p) {
     execute: run,
     // what a time entry was when an input consumed it; a party merge moves the entry and keeps the two alike (PeopleMerge.js)
     entryRevision: fingerprintOf[TIME_ENTRY],
+    // which employment a time entry is of, told by a merge and for a change of the entry
+    payersOf,
+    isOutside,
+    employmentDays,
+    entryChanged,
+    entriesOf,
     // P25 (PayrollRuns.js): a run's population is the group's employments of the period, read as preparation reads them
     groupMembers,
     periodOf,
