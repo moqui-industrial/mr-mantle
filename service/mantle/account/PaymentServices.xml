@@ -3923,7 +3923,7 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true">
                     <econdition field-name="paymentId"/>
                     <select-field field-name="paymentGatewayResponseId,paymentOperationEnumId,transactionDate,amount"/>
-                    <select-field field-name="amountUomId,resultSuccess,resultDeclined,resultError,referenceNum"/>
+                    <select-field field-name="amountUomId,resultSuccess,resultDeclined,resultError,resultUnknown,referenceNum"/>
                     <select-field field-name="transactionStatus,responseCode,reasonCode,reasonMessage"/>
                     <order-by field-name="-transactionDate"/>
                 </entity-find>
