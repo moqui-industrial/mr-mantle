@@ -8,7 +8,7 @@ changed here. Each is a candidate to take back upstream. Add one entry per fix, 
 
 - **Behavior:** `calculate#FixedAssetDepreciation` compared days of the year. By the sum of the years' digits `yearsRemaining` went
   to 0 and below after the end of life, so an asset with a rest got negative months from a year after it on. `isLastYearPeriod` was
-  never true for a life that ends in January or on the last days or, but for some leap years, the first of a month, so
+  never true for a life that ends in January or on the last days or, but for some leap years, the first (in some years also the second) of a month, so
   `Asset.yearBeginDepreciation` never moved: double declining kept its first year's amount (an asset of three years was used up
   in 19 months). For an end on the first of a month the sum of the years' digits gave each year's twelfth month the next year's
   digits, and the last month nothing. The day a month was posted on changed the year too: on a day before the one the asset was
