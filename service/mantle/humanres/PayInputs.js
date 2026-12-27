@@ -1718,6 +1718,8 @@ function run(op, p) {
 }
 ;({
     execute: run,
+    // what a time entry was when an input consumed it; a party merge moves the entry and keeps the two alike (PeopleMerge.js)
+    entryRevision: fingerprintOf[TIME_ENTRY],
     // P25 (PayrollRuns.js): a run's population is the group's employments of the period, read as preparation reads them
     groupMembers,
     periodOf,

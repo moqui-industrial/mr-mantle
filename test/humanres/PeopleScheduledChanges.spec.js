@@ -616,7 +616,7 @@ feature(
     }
 )
 
-feature("a separation that waits as the person is merged into another is asked for again, for the person they are now", {
+feature("a separation that waits as the person is merged into another goes on waiting, and is of the person they are now", {
     when() {
         const hired = run(state.hr, P + "hire#Employee", {
             organizationPartyId: orgA,
@@ -642,20 +642,18 @@ feature("a separation that waits as the person is merged into another is asked f
         const waiting = change(hired.partyRelationshipId, separation)
         const kept = person("IDA_KEPT")
         call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: kept, fromPartyId: hired.partyId})
-        // the merge changed what the approval is of
-        const stale = run(state.uMgr, P + "decide#EmploymentChange", {employmentChangeId: waiting.employmentChangeId})
-        const asked = applied(hired.partyRelationshipId, separation)
+        // the merge changed whose it is and nothing that was asked
+        const decided = run(state.uMgr, P + "decide#EmploymentChange", {employmentChangeId: waiting.employmentChangeId})
         return {
             waited: !waiting.applied && !waiting.error,
-            stale: code(stale),
-            applied: asked.error + asked.applied,
-            ofKept: one("mantle.humanres.employment.EmploymentChange", {employmentChangeId: asked.employmentChangeId}).partyId === kept,
+            applied: decided.error + decided.applied,
+            ofKept:
+                one("mantle.humanres.employment.EmploymentChange", {employmentChangeId: waiting.employmentChangeId}).partyId === kept,
             invitation: one("mantle.party.UserInvitation", {userInvitationId}).statusId
         }
     },
     then(out) {
         out.waited === true
-        out.stale === "SOURCE_CHANGED"
         out.applied === "true"
         out.ofKept === true
         out.invitation === "UinvRevoked"
