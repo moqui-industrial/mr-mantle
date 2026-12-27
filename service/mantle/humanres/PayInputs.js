@@ -302,11 +302,14 @@ const hasPieces = entry => entry.pieceCount != null && decimalOf(entry.pieceCoun
 function personEmployments(partyId) {
     return Array.from(find(RELATIONSHIP).condition({fromPartyId: partyId, relationshipTypeEnumId: "PrtEmployee"}).list())
 }
-// Which employment a day's entry is: the one employment then, else the one of the entry's employer (vendorPartyId), else none.
+// Which employment a day's entry is: the one employment then, else the one a party merge wrote on it (PeopleMerge.js), else the one
+// of the entry's employer (vendorPartyId), else none.
 function ownerOf(entry, dayText, member, employments, zone) {
     const noon = dayStart(dayText, zone) + day / 2
     const open = employments.filter(row => !voided(row) && openAt(row, noon))
     if (open.length <= 1) return "ours"
+    if (open.some(row => row.partyRelationshipId === entry.partyRelationshipId))
+        return entry.partyRelationshipId === member.partyRelationshipId ? "ours" : "theirs"
     const matching = open.filter(row => row.toPartyId === entry.vendorPartyId)
     if (matching.length === 1) return matching[0].partyRelationshipId === member.partyRelationshipId ? "ours" : "theirs"
     return "ambiguous"
@@ -561,11 +564,9 @@ function planOf(group, period, zone, member, cutoffMs = null) {
             code: "WORKER_INVOICED",
             text: "Time entries on a worker invoice: " + unique(invoiced.map(found => found.entry.timeEntryId)).join(", ")
         })
-    if (sheets.ambiguous.length && basis === "PtbTimesheets")
-        problems.push({
-            code: "EMPLOYMENT_AMBIGUOUS",
-            text: "Time of another employment too on " + unique(sheets.ambiguous.map(found => found.day)).join(", ")
-        })
+    const ambiguousDays = unique(sheets.ambiguous.map(found => found.day)).filter(dayText => !resolved.has(dayText))
+    if (ambiguousDays.length && basis === "PtbTimesheets")
+        problems.push({code: "EMPLOYMENT_AMBIGUOUS", text: "Time of another employment too on " + ambiguousDays.join(", ")})
     const unresolvedDays = attendance.unresolved.filter(dayText => !resolved.has(dayText))
     if (basis === "PtbAttendance" && unresolvedDays.length)
         problems.push({code: "ATTENDANCE_UNRESOLVED", text: "Attendance to resolve on " + unresolvedDays.join(", ")})

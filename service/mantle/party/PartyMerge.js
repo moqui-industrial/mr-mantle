@@ -18,16 +18,19 @@
 //   holds what the user does not (heldBeyond: IDENTITY_PRIVILEGED), and no account gains an organization the user does not
 //   administer (IDENTITY_ORGANIZATION).
 // What any merge must be (rules):
-// - two parties, both found (another user's personal contact is not found), the merged one not an internal organization;
+// - two parties, both found (another user's personal contact is not found), the merged one not an internal organization nor a
+//   department (INTERNAL_PARTY, DEPARTMENT_PARTY);
 // - of one kind, a person with a person and an organization with an organization;
 // - of one owner organization: two parties owned by different organizations (Party.ownerPartyId, neither _NA_) are refused;
 // - the merged party's opportunities and agreements of the owner organization only (a cross-organization dependency is refused,
 //   never moved), and for a Sales merger its orders with the organizations of their scope only;
 // - the records of the two as employees can be one person's (humanres/PeopleMerge.js, which also moves them): no two employments
-//   with one employer from now on, payslips of one period, rates for the same work, tax details that differ or weeks of time of
-//   which one is closed, no pay run being approved or paid, neither the other's manager or reviewer, and not both in one training
-//   session (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT, TIMESHEET_CONFLICT, PAY_RUN_OPEN,
-//   PEOPLE_LINE_CONFLICT, TRAINING_CONFLICT);
+//   with one employer from now on, payslips of one period for employments at one time, rates that differ at one time, tax details or
+//   tax numbers that differ, bank accounts for pay of both, or weeks of time of which one is closed; no pay run being approved or
+//   paid; neither manages, reviews or decides for the other, or approved what is not finished of the other; no rule of approval of
+//   each for one step; and not both in one training session (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT,
+//   PAY_ACCOUNT_CONFLICT, TIMESHEET_CONFLICT, PAY_RUN_OPEN, PEOPLE_LINE_CONFLICT, APPROVAL_RULE_CONFLICT, TRAINING_CONFLICT). A payee
+//   of what is held back from pay is not merged into the employer itself (PAYEE_INVALID);
 // - no approved payment run pays the merged party (account/PaymentRuns.js mergePayee: PAYMENT_RUN_OPEN);
 // - no active automation enrollment, live event registration of an occurrence not ended or recipient waiting in a send of the
 //   merged party (impl-marketing P19, F82: ENROLLMENT_ACTIVE, ENROLLMENT_CONFLICT, REGISTRATION_ACTIVE, RECIPIENT_PENDING;
@@ -148,6 +151,13 @@ function comparable(to, from) {
 // The rules every merge meets, then for a Sales merger the documents it moves.
 function rules(to, from, admitted, options = {}) {
     comparable(to, from)
+    // A department's people, positions, rules and history name it in fields that no merge moves. In rules and not in comparable, so
+    // that two departments can be marked as not duplicates.
+    if (unfiltered("mantle.party.PartyRole", {partyId: from.partyId, roleTypeId: "OrgDepartment"}).one())
+        denied(
+            "DEPARTMENT_PARTY",
+            "Party " + from.partyId + " is a department and is not merged. Close it in Organization, which moves its people"
+        )
     if (admitted.by !== "system") accounts(to, from)
     const toOwner = ownerOf(to)
     const fromOwner = ownerOf(from)

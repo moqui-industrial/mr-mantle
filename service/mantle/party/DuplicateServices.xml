@@ -894,8 +894,10 @@ along with this software (see the LICENSE.md file). If not, see
             DEPENDENCY_UNAVAILABLE); Marketing's (impl-marketing P19): an active automation enrollment, a live registration of an
             occurrence not ended or a recipient waiting in a send of the merged party (ENROLLMENT_ACTIVE, ENROLLMENT_CONFLICT,
             REGISTRATION_ACTIVE, RECIPIENT_PENDING); People's (humanres/PeopleMerge.js): two records that one person cannot have
-            (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT, TIMESHEET_CONFLICT, PEOPLE_LINE_CONFLICT,
-            TRAINING_CONFLICT) or a pay run being approved or paid (PAY_RUN_OPEN); its list memberships and consent move with a withdrawal kept where the two
+            (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT, PAY_ACCOUNT_CONFLICT, TIMESHEET_CONFLICT,
+            PEOPLE_LINE_CONFLICT, APPROVAL_RULE_CONFLICT, TRAINING_CONFLICT), a pay run being approved or paid (PAY_RUN_OPEN) or an
+            employer that would be its own payee (PAYEE_INVALID); a department (DEPARTMENT_PARTY); an approved payment run that pays
+            the merged party (PAYMENT_RUN_OPEN); its list memberships and consent move with a withdrawal kept where the two
             parties disagree.</description>
         <in-parameters><parameter name="toPartyId" required="true"/><parameter name="fromPartyId" required="true"/>
             <parameter name="claimRegistration" type="Boolean"><description>A verified account's claim of the person a public
@@ -961,6 +963,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // the requests that wait for a decision on a record moved below go on waiting (bound to it again at the end)
                 const people = ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleMerge.js')
                 const bindApprovals = people.holdApprovals(fromPartyId)
+                // which employment an hour and a rate are of, while the employments still tell the two people apart
+                people.nameEmployments(toPartyId, fromPartyId)
                 // TODO: the Groovy original disabled entity ECAs for the merge (disableEntityEca and
                 //     enableEntityEca on the artifact execution facade), the script runtime does not have them so they run here
 
@@ -1080,7 +1084,7 @@ along with this software (see the LICENSE.md file). If not, see
                         }
                 // what it has as an employee, a manager, an approver or a payee, beside the employments (relationships) moved above
                 const peopleCount = people.move(toPartyId, fromPartyId)
-                if (peopleCount) ec.message.addMessage(`Moved ${peopleCount} People records from Party ${fromPartyId} to ${toPartyId}`)
+                if (peopleCount) ec.message.addMessage(`Moved the employment, pay and approval records of Party ${fromPartyId} to ${toPartyId}`)
                 // an end of an employment that is set already is of the other's account too
                 ec.resource.script('component://mr-mantle/service/mantle/party/Lifecycle.js').endsToCome(toPartyId)
 
@@ -1271,6 +1275,8 @@ along with this software (see the LICENSE.md file). If not, see
                     row.delete()
                 }
                 bindApprovals()
+                if (peopleCount) ec.service.special().name('mantle.humanres.PeopleApprovalServices.reroute#MergedParty')
+                        .parameters({partyId: toPartyId}).runOnCommit()
                 } finally {
                     endPeriodMerge()
                     if (!mergeAuthzWasDisabled) ec.artifactExecution.enableAuthz()

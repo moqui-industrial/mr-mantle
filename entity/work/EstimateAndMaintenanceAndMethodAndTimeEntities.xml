@@ -585,6 +585,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="teamPartyId" type="id"/>
         <field name="vendorPartyId" type="id"><description>The vendor (employer, etc) who pays the worker.
             With workEffortId (task or project) the party in the Vendor role, with facilityId the party in the Manager role</description></field>
+        <field name="partyRelationshipId" type="id"><description>The employment the time is of, where the person's employments do not
+            tell: written by a party merge alone, on the days on which both people were employed (humanres/PeopleMerge.js)</description></field>
         <field name="clientPartyId" type="id"><description>The client who pays the vendor for bill through.
             May get through timesheetId, workEffortId (with Customer or CustomerBillTo role), or facilityId (Facility.ownerPartyId)</description></field>
         <field name="rateTypeEnumId" type="id"/>
