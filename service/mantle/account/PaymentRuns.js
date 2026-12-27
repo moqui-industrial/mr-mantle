@@ -488,7 +488,8 @@ function mergePayee(toPartyId, fromPartyId, write = false) {
         row => !["PrrPaid", "PrrReturned"].includes(row.resultEnumId)
     )
     for (const paymentRunId of [...new Set(pending.map(row => row.paymentRunId))].sort()) {
-        const run = one(R, {paymentRunId})
+        // locked for the write, so that nobody approves the run while its bills change
+        const run = write ? find(R, {paymentRunId}).forUpdate(true).one() : one(R, {paymentRunId})
         const theirs = pending.filter(row => row.paymentRunId === paymentRunId)
         if (run?.statusId === "PrunApproved" && theirs.some(row => row.isSelected === "Y"))
             denied("PAYMENT_RUN_OPEN", "An approved payment run pays the contact to be merged. Finish that run before merging")
