@@ -244,9 +244,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find entity-name="mantle.party.PersonAndUserAccount" list="pauList" limit="20">
                 <econditions combine="or">
-                    <econdition field-name="firstName" operator="like" value="%${term}%" ignore-case="true"/>
-                    <econdition field-name="lastName" operator="like" value="%${term}%" ignore-case="true"/>
-                    <econdition field-name="username" operator="like" value="%${term}%" ignore-case="true"/>
+                    <econdition field-name="firstName" operator="contains" value="${term}" ignore-case="true"/>
+                    <econdition field-name="lastName" operator="contains" value="${term}" ignore-case="true"/>
+                    <econdition field-name="username" operator="contains" value="${term}" ignore-case="true"/>
                 </econditions>
                 <!-- a personal contact only for its owner -->
                 <econdition field-name="privateOwnerUserId" from="ec.user.userId" or-null="true"/>

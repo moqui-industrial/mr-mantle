@@ -1277,7 +1277,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="partyId" from="organizationPartyId"/>
                 <econdition field-name="timePeriodTypeId" from="requestedTypeId" ignore-if-empty="true"/>
                 <econditions combine="or">
-                    <econdition field-name="periodName" operator="like" value="%${term}%" ignore-case="true" ignore="!term"/>
+                    <econdition field-name="periodName" operator="contains" value="${term}" ignore-case="true" ignore="!term"/>
                     <econdition field-name="timePeriodId" from="term" ignore="!term"/>
                 </econditions>
             </entity-find>
