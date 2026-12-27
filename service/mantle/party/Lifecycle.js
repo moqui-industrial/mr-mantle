@@ -630,7 +630,28 @@ function refreshStatus(operationId) {
         value.setFields({userLifecycleOperationId: operationId, statusId}, true, null, null)
         value.update()
     }
+    if (!steps.some(step => step.statusId === "UlstFailed" || (step.statusId === "UlstWaiting" && step.reasonCode === "OPERATOR_REQUIRED")))
+        operatorNoticesRead(operation)
     return statusId
+}
+// The notices that an operation waits for an operator (tellOperators) are read for all who were told, once none of its steps does or
+// it is withdrawn: what waits then, an invitation's answer or a new owner, is on the operation.
+function operatorNoticesRead(operation) {
+    if (!operation.waitsForUserIds) return
+    const NOTICE_USER = "moqui.security.user.NotificationMessageUser"
+    const notices = rows("moqui.security.user.NotificationMessage", {
+        topic: OPERATOR_TOPIC,
+        recordEntityName: OPERATION,
+        recordId: operation.userLifecycleOperationId
+    })
+    recordWrite(() => {
+        for (const {notificationMessageId} of notices)
+            for (const {userId} of rows(NOTICE_USER, {notificationMessageId}).filter(row => !row.viewedDate)) {
+                const value = ec.entity.makeValue(NOTICE_USER)
+                value.setFields({notificationMessageId, userId, viewedDate: ec.user.nowTimestamp}, true, null, null)
+                value.update()
+            }
+    })
 }
 // A participant's step as the app supplies it (participantSteps): its fields
 const participantFields = given => ({
@@ -1539,7 +1560,10 @@ function tellOperators(operation, organizationPartyId, fields, waits = false) {
                 value.setFields({userLifecycleOperationId: operationId, waitsForUserIds: userIds.join(",")}, true, null, null)
                 value.update()
             })
-        ec.makeNotificationMessage()
+        const notice = ec.makeNotificationMessage()
+        // found again when the operation waits no more (operatorNoticesRead)
+        if (waits) notice.record(OPERATION, operationId)
+        notice
             .topic(OPERATOR_TOPIC)
             .message({
                 operationId,
@@ -2089,6 +2113,7 @@ function withdrawTermEnd(operation, why) {
     const value = ec.entity.makeValue(OPERATION)
     value.setFields({userLifecycleOperationId, statusId: "UlopWithdrawn"}, true, null, null)
     value.update()
+    operatorNoticesRead(operation)
     for (const operationId of standingSeparations(operation)) readOnCommit(operationId)
     if (isHandOver(operation)) return
     for (const organizationPartyId of works)
@@ -3067,6 +3092,7 @@ function withdrawAccessEnd(employmentChangeId, reasonText) {
             const value = ec.entity.makeValue(OPERATION)
             value.setFields({userLifecycleOperationId: operation.userLifecycleOperationId, statusId: "UlopWithdrawn"}, true, null, null)
             value.update()
+            operatorNoticesRead(operation)
         })
         withdrawn++
     }
