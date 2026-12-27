@@ -21,10 +21,7 @@ const OPEN_ORDER_STATUSES = ["OrderPlaced", "OrderProcessing", "OrderApproved", 
 const cf = () => ec.entity.conditionFactory
 const today = organizationPartyId => lib.entityLib.todayOf(organizationPartyId)
 const startOf = (day, organizationPartyId) => lib.entityLib.dayStartOf(day, organizationPartyId)
-const dayNumber = day => {
-    const [year, month, date] = String(day).split("-").map(Number)
-    return Date.UTC(year, month - 1, date) / 86400000
-}
+const {dayNumber} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const money = (value, currency) => ec.l10n.formatCurrency(toDecimal(value ?? 0), currency)
 
 // The policy in effect for a customer: its own row, else the organization's default (no customer).

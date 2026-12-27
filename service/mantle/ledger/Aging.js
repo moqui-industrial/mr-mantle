@@ -17,10 +17,7 @@ const OVERDUE_STATUSES = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "In
 const BATCH = 500
 // today in an organization's zone
 const today = organizationPartyId => policy.todayOf(organizationPartyId)
-const dayNumber = day => {
-    const [year, month, date] = String(day).split("-").map(Number)
-    return Date.UTC(year, month - 1, date) / 86400000
-}
+const {dayNumber} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // the day of a value: a day text as it is, else the timestamp's day in its organization's zone
 const dayOf = (value, organizationPartyId = null) =>
     value == null || value === ""

@@ -24,7 +24,7 @@ const defaultPolicy = {
     priceToleranceAmount: null,
     varianceActionEnumId: "ImaHold"
 }
-const dec = value => toDecimal(value ?? 0)
+const {dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const zero = () => toDecimal(0)
 // receipts, and what left them again, are in stock units; the order line, the bill and its links are in the line's unit
 const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
