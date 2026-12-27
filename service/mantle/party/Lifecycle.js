@@ -1261,7 +1261,7 @@ function inviteFor(operation) {
             )
             value.update()
         })
-    return "Sent to " + address + (out.linkPending ? "; show its link from Invitations" : "")
+    return out.linkPending ? "Not mailed: Resend in Invitations shows the link to give " + address : "Sent to " + address
 }
 // A step now (an identity operator) or waiting for one; its outcome, never an exception.
 function stepOutcome(operation, stepKind, runNow, reasonText) {
