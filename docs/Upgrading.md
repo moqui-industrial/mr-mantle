@@ -4,6 +4,25 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A shipped order by text, and which number a consent to texts is for (December 2026)
+
+A customer can be told by text that an order shipped, beside the store's email. It is off until the store's organization has a
+sending profile for text messages whose purpose is **Transactional**. **An organization that has a ready one already begins with
+the upgrade**, and each text costs money: before you upgrade, set the profile's quiet hours and throttle, or end the profile. One
+with the purpose Promotional, or with none, sends no notices. Use another number than the system's (System, Voice, Fraud), which
+sends the sign-in codes. A text goes only to a mobile number whose holder agreed to texts from the organization (a consent for
+SMS). mr-moqui `docs/interfaces/SMS.md`, The system's texts, has the rest.
+
+A consent for SMS that was recorded with a number now counts for that number only, for notices and campaigns alike. Until now it
+let a text go to any number of the person. One recorded with no number counts for each of them, and a withdrawal for one number
+still stops all texts. Where a person's number changed since, record a consent for the new one if they gave it. To find the
+consents: in Tools, Data, `mantle.party.PartyConsent` with `purposeEnumId` `PcpSms` and `statusId` `PconGranted`, whose
+`contactMechId` is no longer a current `PhoneMobile` of the party in `mantle.party.contact.PartyContactMech`. BOSS put a consent
+recorded with no number chosen on the primary phone; it goes on the mobile phone now.
+
+`queue#NoticeText` of `mantle.party.MessageSmsServices` answers `NO_PROFILE` when the organization has no such profile, and
+`SMS_UNAVAILABLE` when it has one that is not ready. It no longer asks for the system's number.
+
 ## A page tells a refusal in words (December 2026)
 
 A refused form of BOSS or Marble, in the browser and in the terminal, showed the refusal's code before its words ("Error: STATUS_FLOW_MISSING:
