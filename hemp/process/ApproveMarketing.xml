@@ -31,6 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="t54do"><text>Let nobody decide on their own work. Where the organization is set up as a team of one,
         they may for a campaign and for a send to fewer than 500 recipients, never for an automation or a
         page.</text></step>
-    <step id="tsf8w"><text>End the approval when something that matters is changed.</text></step>
+    <step id="tsf8w"><text>End the approval when something that matters is changed. A page saved again ends
+        the question that waits; an approval stays with the version it was given for.</text></step>
     <step id="ta6v2"><text>Start a campaign only with an approval of its current revision.</text></step>
 </process-outline>

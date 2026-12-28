@@ -18,7 +18,8 @@
 //   MarketingPolicy has the one-person-team flag on and, for a send, it has fewer than 500 recipients (the hook's self-approval
 //   answer); such a decision is the engine's self-approval (isSelfApproved Y).
 // - supersede: a material change of a target (a campaign's organization, parent, dates, currency, budget or manager; a send's or an
-//   automation's revision) closes its waiting request (ApvSuperseded) and voids its approval (ApvVoided), notices read.
+//   automation's revision) closes its waiting request (ApvSuperseded) and voids its approval (ApvVoided), notices read. A landing
+//   page's text saved again (textSaved) closes the request that waits on an earlier version, and leaves an approval, its version's.
 // - currentApproval: whether the target's approval still holds at the action that consumes it (a campaign's start, a send's
 //   release and resume, an automation's activation): approved at its revision now, with every requirement in force met (R14).
 // - decisions: a target's requests and decisions, newest first, for a reader of its organization.
@@ -543,6 +544,11 @@ function supersede(kindKey, targetId, newRevision) {
         reason: "Revision " + newRevision
     })
 }
+// A landing page's text saved (SitePages.js): a request that waits on an earlier version superseded and its notices read, so that no
+// list offers a review which can no longer be given. An approval stays: it is of its own version only.
+function textSaved(sitePageId) {
+    return engine().recordChanged(targetKinds.page.approvalKindEnumId, sitePageId, {reason: "The text was saved again"})
+}
 
 // ===== get#Decisions =====
 const decisionText = {AdrApproved: "Approved", AdrRefused: "Refused", AdrReturned: "Returned"}
@@ -664,6 +670,7 @@ const operations = {request, decide, approveNotice, refuseNotice, decisions, ans
     pendingRequest,
     pendingRows,
     supersede,
+    textSaved,
     decisionRows,
     campaignProblems,
     approvers
