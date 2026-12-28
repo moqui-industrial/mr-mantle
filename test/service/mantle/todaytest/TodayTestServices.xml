@@ -12,12 +12,16 @@
                 {itemKey: 'spec.Chore:1', title: 'Feed the cat for ' + householdPartyId, group: 'anyone', actions: ['a', 'b', 'c', 'd'].map(action)},
                 // of another app, whose own version goes before this one
                 {itemKey: 'spec.Meal:1', appKey: 'Meals', title: 'Dinner as a chore'},
+                {itemKey: 'spec.Lesson:1', appKey: 'Meals', title: 'Lesson as a chore', instanceStart: '2026-06-10T09:00'},
                 {itemKey: task, title: 'Water the plants as a chore', state: 'help', group: 'today'}]
         ]]></script></actions>
     </service>
     <service verb="get" noun="MealItems" authenticate="anonymous-all" allow-remote="false">
         <in-parameters><parameter name="householdPartyId"/></in-parameters>
         <out-parameters><parameter name="items" type="List"/></out-parameters>
-        <actions><script>items = [{itemKey: 'spec.Meal:1', title: 'Dinner', group: 'later'}]</script></actions>
+        <actions><script><![CDATA[
+            const lesson = (time) => ({itemKey: 'spec.Lesson:1', title: 'Lesson ' + time, instanceStart: '2026-06-10T' + time})
+            items = [{itemKey: 'spec.Meal:1', title: 'Dinner', group: 'later'}, lesson('09:00'), lesson('14:00'), lesson('14:00')]
+        ]]></script></actions>
     </service>
 </services>

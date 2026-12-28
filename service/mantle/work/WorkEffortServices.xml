@@ -690,7 +690,10 @@ along with this software (see the LICENSE.md file). If not, see
               the household's calendars that the person has on are there whether or not they are on them, each once. One that the
               calendar shows as Busy is Busy, with no workEffortId;
             - a task is there by its due date or by the day it is planned for (estimatedStartDate), and dueDate is its due date
-              alone. Only a past due date makes it isLate; overdue has all that is from earlier;
+              alone. Only a past due date makes it isLate; overdue has all that is from earlier. The person's own of no organization and
+              no project that nobody is on is there too: its owner has it to do;
+            - record is there only for a record that the person sees in this request, a wiki page only of the household's space or their
+              own notes, and recordName is its name alone;
             - each item, a source's too, also has itemKey (entity:id, the one identity of the thing; the occurrences of an event
               share it and differ in instanceStart), appKey (the app whose service alone completes it, Commons here), state
               (toDo, working, waiting, done or skipped; null for an event) and stateText, group (earlier, today, later or anyone),
@@ -699,8 +702,8 @@ along with this software (see the LICENSE.md file). If not, see
               sees it). Here the actions are done and start (mantle.work.TaskServices.set#TaskStatus to WeComplete and
               WeInProgress) and take (add#WorkEffortParty of oneself as the Assignee); undo#TaskStatus takes the first two back;
             - groupList has every item in its group, the household's tasks of no project that nobody has, for its members and
-              children, in anyone. sourceGroups is empty. A thing that two sources name is there once: the version of the app
-              it is of, by the appKey of the source, else a source's before the one here;
+              children, in anyone. sourceGroups is empty. A thing that two sources name is there by one of them: the app it is of,
+              by the appKey of the source, else a source before the one here. All of that one's occurrences of an event are there;
             - each source gets householdPartyId too.
             The tasks of a purpose that has a source and a service of its own (the enumeration group EngTaskOwnService, which the
             app that brings the purpose adds it to) are left to that source on every Today.
@@ -713,8 +716,10 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="userId"><description>Default the current user</description></parameter>
             <parameter name="partyId"><description>Default the user's party</description></parameter>
-            <parameter name="sourceServiceNames" type="List"><description>The today-source services of the page's suite, as its shell
-                data has them: names, or maps with service and label, and appKey for the app that a home's items of it are of</description></parameter>
+            <parameter name="sourceServiceNames" type="List"><description>The today-source services of the page's suite: names, or
+                maps with the service and label of the shell data (todaySources). For a home the caller adds appKey, the name of the app
+                whose root declares the source, which the shell data has on the app and not on the source: without it no source is
+                known as the owner of what it names, and its items have no appKey but one they give themselves</description></parameter>
             <parameter name="countOnly" type="Boolean" default="false"/>
         </in-parameters>
         <out-parameters>
@@ -989,6 +994,8 @@ along with this software (see the LICENSE.md file). If not, see
                             const keyField = Object.keys(made.getPrimaryKeys())[0]
                             return ec.entity.find(recordEntityName).condition(keyField, recordId).one()?.[nameField] || null
                         })
+                        // a home names what is of it or of the person, and nothing by an id (HouseholdToday.js)
+                        if (homeToday) return found.ok && found.out && attempt(() => homeToday.namesRecord(recordEntityName, recordId)).out ? found.out : null
                         if (recordEntityName === 'mantle.party.Party') return found.ok && found.out ? found.out : `${typeName} ${recordId}`
                         return found.ok && found.out ? `${typeName} ${recordId} · ${found.out}` : `${typeName} ${recordId}`
                     }
@@ -997,6 +1004,7 @@ along with this software (see the LICENSE.md file). If not, see
                         if (!link) continue
                         const key = `${link.recordEntityName}|${link.recordId}`
                         if (!(key in names)) names[key] = recordName(link.recordEntityName, link.recordId)
+                        if (names[key] == null) continue
                         item.record = {recordEntityName: link.recordEntityName, recordId: link.recordId, recordName: names[key]}
                     }
                 })

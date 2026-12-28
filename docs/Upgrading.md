@@ -1990,6 +1990,7 @@ answer has the fields it had, and nothing changes on a server with no household.
 For code of your own:
 
 - A today-source is given `householdPartyId` in a household's request alone. Answer the household's items then, with `itemKey` (`<entity>:<id>`), `group` and `actions`. Your version
-  of a thing takes the place of Mantle's by its `itemKey`.
+  of a thing takes the place of Mantle's by its `itemKey`, with all of its occurrences when it is an event (`instanceStart`). Whoever calls the service for a home gives with each
+  source the `appKey` of its app, which the shell data has on the app.
 - `mantle/work/WorkScope.js` has the condition of what is on Today (`onToday`, `eventsElsewhere`). Use it in a count of your own, as a count with authorization off has no filters.
 - Which calendars a person has turned off is read by `mantle/work/CalendarRail.js`, which was in `mr-boss/service/ironstone/commons`.
