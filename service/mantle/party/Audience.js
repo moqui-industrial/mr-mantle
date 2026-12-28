@@ -86,23 +86,7 @@ function ruleMap(entityName, options, listed = false) {
 }
 const filterMap = (entityName, options) => ruleMap(entityName, options)
 // The rule for a find with authorization off
-function condition(entityName, options) {
-    const factory = ec.entity.conditionFactory
-    const of = ({_join = "and", _list = [], _comp, ...fields}) =>
-        factory.makeCondition(
-            Object.entries(fields)
-                .map(([field, value]) =>
-                    factory.makeCondition(
-                        field,
-                        _comp || (value === null ? "is-null" : Array.isArray(value) ? "in" : "equals"),
-                        value
-                    )
-                )
-                .concat(_list.map(of)),
-            _join
-        )
-    return of(ruleMap(entityName, options, true))
-}
+const condition = (entityName, options) => households.conditionOf(ruleMap(entityName, options, true))
 
 // What the user may do with one record by its audience: "own", AupEdit, AupView or null. What a member may change of the
 // household's is the application's to say.

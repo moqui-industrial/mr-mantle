@@ -211,7 +211,7 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_RecordAudienceParty" someRecordsOnly="Y" entityName="mantle.party.RecordAudienceParty"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId', {partyId: ec.user.userAccount?.partyId || []})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_WorkEffort" someRecordsOnly="Y" entityName="mantle.work.effort.WorkEffort"
-            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').here()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_WorkEffortAssoc" someRecordsOnly="Y" entityName="mantle.work.effort.WorkEffortAssoc"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limitWork()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_WorkEffortAssetAssign" someRecordsOnly="Y" entityName="mantle.work.effort.WorkEffortAssetAssign"

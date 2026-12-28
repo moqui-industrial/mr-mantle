@@ -63,6 +63,14 @@ const foreign = partyId => isHousehold(partyId) && !inMode([partyId]).length
 // and hold a household's request to its own. A record with no organization stays, for the other filters and the services: a
 // not-in list alone finds no empty field. On a server with no household they are no condition at all.
 const either = (...parts) => ({_join: "or", _list: parts})
+// A map as the condition of a service's own find, which has none with _exists
+function conditionOf({_join = "and", _list = [], _comp, ...fields}) {
+    const factory = ec.entity.conditionFactory
+    const parts = Object.entries(fields).map(([field, value]) =>
+        factory.makeCondition(field, _comp || (value === null ? "is-null" : Array.isArray(value) ? "in" : "equals"), value)
+    )
+    return factory.makeCondition(parts.concat(_list.map(conditionOf)), _join)
+}
 // By the field that names a record's organization; own is a further map of the user's own records, wherever they are
 function limit(field, own = null) {
     const now = mode()
@@ -72,15 +80,23 @@ function limit(field, own = null) {
     }
     return either({[field]: null}, ...(inside(now) ? [{[field]: now.householdPartyId}] : []), ...(own ? [own] : []))
 }
-// Of a record that names the work it is of, and nothing of an organization itself
+// Where a person's own work is shown (what they own or are on, whatever organization filter finds): that of the household in use
+// in its request, a guest's too, that of no household in a business's, and what is of no organization in every one
+function here(field = "organizationPartyId") {
+    const now = mode()
+    if (!now) return limit(field)
+    return either({[field]: null}, ...(now.householdPartyId ? [{[field]: now.householdPartyId}] : []))
+}
+// Of a record that names the work it is of, and nothing of an organization itself: as that work
 function limitWork(field = "workEffortId") {
     const now = mode()
     const households = ids()
     if (!now && !households.length) return {}
+    const used = now?.householdPartyId
     const others = now
         ? {
               _list: [{organizationPartyId: null, _comp: "is-not-null"}].concat(
-                  inside(now) ? [{organizationPartyId: now.householdPartyId, _comp: "!="}] : []
+                  used ? [{organizationPartyId: used, _comp: "!="}] : []
               )
           }
         : {organizationPartyId: households}
@@ -135,6 +151,8 @@ function enter(organizationPartyId) {
     everyBusiness,
     inMode,
     foreign,
+    here,
+    conditionOf,
     limit,
     limitWork,
     limitParty,

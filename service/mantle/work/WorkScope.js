@@ -107,7 +107,8 @@ function hiddenItems() {
 }
 
 // The work a user finds: that of the organizations; the projects of others they see, with the items get#VisibleProjectInfo gives;
-// what they own or have a part in, itself or the work order or run it is a step of; and work of no project that is marked for all
+// what they own or have a part in, itself or the work order or run it is a step of, where it is shown (a household's in that
+// household, party/Households.js here); and work of no project that is marked for all
 // users (allUsersMap).
 function filterMap(organizationIds) {
     const info = visibleProjects()
@@ -124,7 +125,8 @@ function filterMap(organizationIds) {
         if (others.length) found.push({workEffortId: others}, all({rootWorkEffortId: others}, itemsMap(info)))
     }
     if (partyId) {
-        const own = any(
+        const {here} = ec.resource.script(base + "party/Households.js")
+        const own = all(here(), any(
             {ownerPartyId: partyId},
             mine(partyId),
             {
@@ -132,7 +134,7 @@ function filterMap(organizationIds) {
                 _on: {rootWorkEffortId: "workEffortId"},
                 _where: all(except("workEffortTypeEnumId", ["WetProject"]), mine(partyId))
             }
-        )
+        ))
         // one who administers the projects of a selected organization is limited to it (ProjectScope.js)
         const {selection} = ec.resource.script(base + "work/ProjectScope.js").scope()
         found.push(selection ? all({organizationPartyId: null}, own) : own)

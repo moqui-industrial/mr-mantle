@@ -487,6 +487,7 @@ along with this software (see the LICENSE.md file). If not, see
               Confidential, or with no visibility, is seen only by its parties. A holder of PROJECT_VIEW_ALL sees every project of
               the user's organizations, owned by one or with one in a current role, whatever its visibility (an application's
               full-access group: MR-Upgrade §7 in mr-marble's plan; allProjects stays ADMIN's, across every organization).
+              A role on a household's project counts in that household's request alone (party/Households.js here).
             - managedProjectIds: those the user is ProjectManager or Manager of, and restrictedItemIds: the Restricted and
               Confidential tasks the user holds a current role on. A Restricted or Confidential task is seen only by its own
               parties and the managers of its project.
@@ -529,7 +530,8 @@ along with this software (see the LICENSE.md file). If not, see
             managedProjectIds = []
             restrictedItemIds = []
             // a client contact first: its client projects and their shared items only (strict: a failure sees nothing)
-            if (ec.user.userId && ec.user.hasPermission('PROJECT_CLIENT')) {
+            const access = ec.resource.script('component://mr-mantle/service/mantle/Access.js')
+            if (ec.user.userId && access.projectClient()) {
                 isClient = true
                 itemVisibilityIds = ['WevAllUsers', 'WevGeneral']
                 ec.message.pushErrors()
@@ -550,6 +552,9 @@ along with this software (see the LICENSE.md file). If not, see
             allProjects = userScope.all
             if (!userPartyId) return
             const shared = ['WevAllUsers', 'WevGeneral']
+            // the user's own parts count where such work is shown: a household's in that household
+            const households = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')
+            const here = households.conditionOf(households.here())
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 orgIds = userScope.orgIds
@@ -567,7 +572,7 @@ along with this software (see the LICENSE.md file). If not, see
                 } else {
                     const visible = new Set()
                     const managed = new Set()
-                    for (const row of ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', userPartyId)
+                    for (const row of ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', userPartyId).condition(here)
                             .condition('workEffortTypeEnumId', 'WetProject').conditionDate('fromDate', 'thruDate', null)
                             .selectField('workEffortId').selectField('roleTypeId').list()) {
                         if (!memberProjectIds.includes(row.workEffortId)) memberProjectIds.push(row.workEffortId)
@@ -576,7 +581,7 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     if (orgIds.length) {
                         // every visibility for a holder of PROJECT_VIEW_ALL, the shared ones for the rest
-                        const allOfOrgs = ec.user.hasPermission('PROJECT_VIEW_ALL')
+                        const allOfOrgs = access.holds('PROJECT_VIEW_ALL')
                         const byVisibility = (find) => allOfOrgs ? find : find.condition('visibilityEnumId', 'in', shared)
                         for (const row of byVisibility(ec.entity.find('mantle.work.effort.WorkEffort').condition('organizationPartyId', 'in', orgIds)
                                 .condition('workEffortTypeEnumId', 'WetProject')).selectField('workEffortId').list()) visible.add(row.workEffortId)
@@ -584,7 +589,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 .condition('workEffortTypeEnumId', 'WetProject')).conditionDate('fromDate', 'thruDate', null)
                                 .selectField('workEffortId').list()) visible.add(row.workEffortId)
                     }
-                    for (const row of ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', userPartyId)
+                    for (const row of ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', userPartyId).condition(here)
                             .condition('workEffortTypeEnumId', 'WetTask').condition('visibilityEnumId', 'in', ['WevRestricted', 'WevConfidential'])
                             .conditionDate('fromDate', 'thruDate', null).selectField('workEffortId').list()) {
                         if (!restrictedItemIds.includes(row.workEffortId)) restrictedItemIds.push(row.workEffortId)
