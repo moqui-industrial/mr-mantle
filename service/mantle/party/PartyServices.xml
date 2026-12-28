@@ -2064,7 +2064,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="store" noun="PartySetting">
         <description>A setting of a party. A person's call needs the right to change the party (PartyNotes.js requireSettingEdit:
-            an internal organization's settings are its settings manager's, ADMIN_SETTINGS_MANAGE), a system administrator for a
+            an internal organization's settings are its settings manager's, ADMIN_SETTINGS_MANAGE, a household's those of who has
+            HOUSEHOLD_SETTINGS_MANAGE there), a system administrator for a
             template's location (OrgTemplate*), and leaves People's and Payroll's to their own settings (OWNER_SETTING). Mantle's
             callers, a call with no user and an app's service that checks its own permission and disables authorization
             pass.</description>

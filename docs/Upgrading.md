@@ -1910,3 +1910,17 @@ moqui load location=runtime/components/addon/mr-boss/data/BossSetupMarketingData
 template (`MANTLE_HOME_INVITATION`) and row filters are seed data: load it (`moqui load types=seed`) before a household invites
 somebody. The filters of `MANTLE_PRIVATE_CONTACT` now also keep the outbound mail of a household (`MessageDelivery`) out of a business's lists.
 The mail goes by the server's system mail server; without one an invitation is handed over as a link.
+
+## What a household shares, and its settings (December 2026)
+
+`HouseholdMember` has four new fields, which the table check adds: `signInOfferedDate` and `signInOfferedByUserId` (the help for a child to
+sign in, offered to their other household), `showsBirthday` and `showsContact`. The notification topics `HouseholdJoined` and
+`HouseholdInvitation` are seed data: load it (`moqui load types=seed`), or nobody is told that somebody joined or that an answer is waited for.
+
+A household has a drive, a calendar, a contact book, a chat room and a space for pages, made as its first organizer comes in. One that
+has an organizer already gets them from Household, Settings, Set up what is missing (mr-home), or by
+`mantle.party.HouseholdServices.make#SharedThings` as an organizer. From then on they follow who is in the household.
+
+The own record of a household, its address and its place on a map are changed by who has `HOUSEHOLD_SETTINGS_MANAGE` in it.
+`ADMIN_SETTINGS_MANAGE` counts for a business's record, as before, and no longer for a household's. A household's time zone is
+kept in the setting `OrganizationTimeZone` too.

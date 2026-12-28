@@ -27,6 +27,10 @@ const GUEST = "HmkGuest"
 const CHILD = "HmkChild"
 const now = () => ec.user.nowTimestamp
 const me = () => ec.user.userAccount?.partyId || null
+// Its other parts, which read this one
+const things = () => ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdThings.js")
+const settings = () => ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdSettings.js")
+const leaving = () => ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdLeaving.js")
 
 // ===== reading =====
 const current = (entity, conditions) =>
@@ -240,6 +244,7 @@ function leaveSeats(organizationPartyId, userIds) {
     const userGroupId = audienceGroup(organizationPartyId)
     for (const row of userIds.flatMap(userId => seats(userGroupId, userId)))
         change("moqui.security.UserGroupMember", {userGroupMemberId: row.userGroupMemberId, thruDate: now()})
+    things().leave(organizationPartyId, userIds)
 }
 const leaveSeat = (organizationPartyId, partyId) =>
     leaveSeats(
@@ -295,7 +300,11 @@ function accountChanged({userId, partyId, formerPartyId}) {
             for (const row of current(PERMISSION, {organizationPartyId, userId})) endGrant(row, true)
             leaveSeats(organizationPartyId, [userId])
         }
-    if (partyId) for (const member of current(MEMBER, {partyId})) followPerson(member, userId)
+    if (!partyId) return
+    for (const member of current(MEMBER, {partyId})) {
+        followPerson(member, userId)
+        things().settle(member.organizationPartyId)
+    }
 }
 // A seat in a household's audience group that somebody ended by hand while the person is in the household: it is had by being there
 function seatChanged({userGroupId, userId}) {
@@ -341,6 +350,7 @@ function mergeParties(toPartyId, fromPartyId) {
             // the account of an adult in any household is nobody else's to open
             if (member.memberKindEnumId === "HmkMember") endSignInCodes(toPartyId)
             for (const {userId} of accountsOf(toPartyId)) followPerson(member, userId)
+            things().settle(member.organizationPartyId)
         }
     }
 }
@@ -378,7 +388,18 @@ function join({organizationPartyId, partyId, memberKindEnumId, householdBundleId
     // the account of an adult in any household is nobody else's to open, whoever helped them as a child
     if (memberKindEnumId === "HmkMember") endSignInCodes(partyId)
     start(member, given)
+    things().settle(organizationPartyId)
     return member
+}
+// The first organizer is in: the household's things are made as them, once this is committed (HouseholdThings.js). Again with a later
+// organizer while one is missing.
+function startThings(organizationPartyId, userId) {
+    if (one(PROFILE, {organizationPartyId}).setUpDate || !organizers(organizationPartyId).includes(userId)) return
+    ec.service
+        .special()
+        .name("mantle.party.HouseholdServices.start#SharedThings")
+        .parameters({organizationPartyId, userId})
+        .runOnCommit()
 }
 
 // ===== an accepted invitation (HouseholdInvitations.js, which has checked it) =====
@@ -395,6 +416,7 @@ function takePlace(member, toPartyId) {
     endRelation(member.partyRelationshipId)
     const next = join({organizationPartyId, partyId: toPartyId, memberKindEnumId, householdBundleId, given})
     ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").mergeChosen(toPartyId, partyId, organizationPartyId)
+    leaving().handTasks(organizationPartyId, partyId, toPartyId)
     const party = one("mantle.party.Party", {partyId})
     if (party.ownerPartyId === organizationPartyId && !current(MEMBER, {partyId}).length)
         change("mantle.party.Party", {partyId, disabled: "Y"})
@@ -406,22 +428,55 @@ function givenBy(organizationPartyId, userId, inviterUserId) {
         change(PERMISSION, {organizationPermissionId, grantedByUserId: inviterUserId})
 }
 
-// Every change of what a person may use or do is told to them, by the name of who made it, in the application and as their own settings
-// for notices say. Their own change is not told. The page has what it was; the notice does not say, as others may see it on a screen.
-function tell(member) {
+// ===== notices, in the application and as each person's own settings for them say =====
+const placeOf = ({organizationPartyId, householdMemberId}) => ({
+    organizationPartyId,
+    householdMemberId,
+    householdName: lib.partyName(organizationPartyId, {stored: true})
+})
+function send(topic, userIds, message, title = null) {
+    const to = Array.from(new Set(userIds)).filter(Boolean)
+    if (!to.length) return
+    const notice = ec.makeNotificationMessage().topic(topic).userIds(to).message(message)
+    if (title) notice.title(title)
+    notice.send()
+}
+// Every change of what a person may use or do is told to them, by the name of who made it. Their own change is not told. The page has
+// what it was; the notice does not say, as others may see it on a screen. Of one whose place ended it says why: they have no
+// page of the household to read it on.
+function tell(member, endReason = null) {
+    if (member.partyId === me()) return
     const userIds = accountsOf(member.partyId).filter(mayAct).map(row => row.userId)
-    if (member.partyId === me() || !userIds.length) return
-    const {organizationPartyId, householdMemberId} = member
-    ec.makeNotificationMessage()
-        .topic("HouseholdAccessChanged")
-        .userIds(userIds)
-        .message({
-            organizationPartyId,
-            householdMemberId,
-            householdName: lib.partyName(organizationPartyId, {stored: true}),
-            changedByName: lib.partyName(me(), {stored: true}) || ec.user.username
-        })
-        .send()
+    const changedByName = lib.partyName(me(), {stored: true}) || ec.user.username
+    const message = {...placeOf(member), changedByName, endReason}
+    send(
+        "HouseholdAccessChanged",
+        userIds,
+        message,
+        endReason && "${changedByName} ended your place in ${householdName}: ${endReason}"
+    )
+}
+// Somebody accepted an invitation and is in: told to who invited them and to the organizers
+function tellJoined(member, inviterUserId) {
+    const own = accountsOf(member.partyId).map(row => row.userId)
+    const inviter = inviterUserId && mayAct(one(ACCOUNT, {userId: inviterUserId})) ? [inviterUserId] : []
+    const userIds = organizers(member.organizationPartyId).concat(inviter)
+    const memberName = lib.partyName(member.partyId, {stored: true})
+    send(
+        "HouseholdJoined",
+        userIds.filter(id => !own.includes(id)),
+        {...placeOf(member), memberName}
+    )
+}
+// Something waits for an answer of a household's organizers: a child it helps to sign in is invited elsewhere, or another household offers
+// it that help (householdMemberId, whose page has the answer)
+function tellWaiting({organizationPartyId, householdMemberId = null, memberName, otherName = null}) {
+    send(
+        "HouseholdInvitation",
+        organizers(organizationPartyId),
+        {...placeOf({organizationPartyId, householdMemberId}), memberName, otherName},
+        householdMemberId && "You are asked to help ${memberName} sign in from now on"
+    )
 }
 
 // ===== the services =====
@@ -440,12 +495,9 @@ function createHousehold(p) {
     change("mantle.party.Party", {partyId, ownerPartyId: partyId})
     make("mantle.party.Organization", {partyId, organizationName})
     for (const roleTypeId of ["OrgInternal", "OrgHousehold"]) make("mantle.party.PartyRole", {partyId, roleTypeId})
-    make(PROFILE, {
-        organizationPartyId: partyId,
-        timeZone: text(p.timeZone),
-        locale: text(p.locale),
-        unitSystemEnumId: text(p.unitSystemEnumId)
-    })
+    make(PROFILE, {organizationPartyId: partyId})
+    const given = ["timeZone", "locale", "unitSystemEnumId"].filter(name => text(p[name]))
+    settings().writeSettings(partyId, Object.fromEntries(given.map(name => [name, p[name]])))
     const member = organize
         ? join({
               organizationPartyId: partyId,
@@ -454,6 +506,7 @@ function createHousehold(p) {
               householdBundleId: bundle.householdBundleId
           })
         : null
+    if (member) startThings(partyId, ec.user.userId)
     return {organizationPartyId: partyId, householdMemberId: member?.householdMemberId || null}
 }
 
@@ -542,7 +595,11 @@ function changeKind(p) {
     for (const appKey of keptApps)
         if (!on.includes(appKey))
             make(APP, {householdMemberId: next.householdMemberId, appKey, fromDate: now(), isAdjustment: "Y"})
+    // what they let the others see is their own, and stays as they had it
+    const {showsBirthday, showsContact} = member
+    if (showsBirthday || showsContact) change(MEMBER, {householdMemberId: next.householdMemberId, showsBirthday, showsContact})
     keepOrganizer(organizationPartyId, before)
+    things().settle(organizationPartyId)
     tell(next)
     return {householdMemberId: next.householdMemberId}
 }
@@ -563,11 +620,21 @@ function endMember(p) {
         if (!endReason) denied("REASON_REQUIRED", "Say why: they are shown the reason")
     }
     finish(member, endReason)
+    // the rest of the request of who left is HOME's with no household, and so is the work that waits for its commit
+    if (self && access.household() === organizationPartyId) access.enterHousehold(null)
     endSignInHelp(member)
+    if (member.managesSignIn === "Y") leaving().passSignIn(member.partyId)
     endRelation(member.partyRelationshipId)
     leaveSeat(organizationPartyId, member.partyId)
+    things().endSharedBy(
+        organizationPartyId,
+        member.partyId,
+        accountsOf(member.partyId).map(row => row.userId)
+    )
     ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").endChosen(organizationPartyId, member.partyId)
+    leaving().unassign(organizationPartyId, member.partyId)
     keepOrganizer(organizationPartyId, before)
+    tell(member, endReason)
     return {}
 }
 
@@ -613,6 +680,7 @@ function storePermissions(p) {
             grant(member, userId, id, permissions.starts.includes(id) ? member.householdBundleId : null)
     for (const row of held) if (changes.off.includes(row.userPermissionId)) endGrant(row)
     keepOrganizer(organizationPartyId, before)
+    things().settle(organizationPartyId)
     tell(member)
     return {}
 }
@@ -668,24 +736,55 @@ function reading(organizationPartyId) {
     if (!mine) missing()
     return {id, mine}
 }
+// The user's own place there
+function ownRow(organizationPartyId) {
+    const row = households.membershipOf(organizationPartyId, me())
+    if (!row) missing()
+    return row
+}
+// Who invited each guest, by the guest's party
+function invitersOf(organizationPartyId) {
+    const accepted = rows(INVITATION, {organizationPartyId, memberKindEnumId: GUEST, statusId: "HinvAccepted"})
+    const inviters = {}
+    for (const row of accepted.sort((a, b) => lib.ms(a.acceptedDate) - lib.ms(b.acceptedDate))) {
+        const inviter = one(ACCOUNT, {userId: row.inviterUserId})
+        inviters[row.partyId] = inviter?.partyId ? lib.partyName(inviter.partyId, {stored: true}) : null
+    }
+    return inviters
+}
 function findMembers(p) {
     const {id} = reading(p.organizationPartyId)
     requireIn(VIEW, id)
     const organizing = organizers(id)
+    const members = current(MEMBER, {organizationPartyId: id})
+    const inviters = members.some(row => row.memberKindEnumId === GUEST) ? invitersOf(id) : {}
     return {
-        memberList: current(MEMBER, {organizationPartyId: id})
-            .map(row => shown(row, organizing))
+        memberList: members
+            .map(row => ({
+                ...shown(row, organizing),
+                invitedByName: (row.memberKindEnumId === GUEST && inviters[row.partyId]) || null
+            }))
             .sort((a, b) => a.name.localeCompare(b.name))
     }
 }
-// One person, with their apps and capabilities for an organizer and for themself
+// One person, with what they let the others see of them, and with their apps and capabilities for an organizer and for themself. Of a
+// child an organizer also reads what there is of the help to sign in (HouseholdSignIn.js).
 function getMember(p) {
     const {id, mine} = reading(p.organizationPartyId)
     const member = text(p.householdMemberId) ? memberRow(id, p.householdMemberId) : mine
     const self = member.partyId === me()
     if (!self) requireIn(VIEW, id)
-    const out = {member: shown(member, organizers(id)), appList: [], permissionList: []}
-    if (!self && !access.hasIn(ACCESS, id)) return out
+    const out = {
+        member: shown(member, organizers(id)),
+        about: settings().aboutOf(member, self),
+        appList: [],
+        permissionList: [],
+        signInHelp: null
+    }
+    const organizes = access.hasIn(ACCESS, id)
+    if (!self && !organizes) return out
+    if (organizes && member.memberKindEnumId === CHILD)
+        out.signInHelp = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdSignIn.js").helpOf(member)
     const bundle = bundleOf(member.householdBundleId)
     const state = (kind, field, ids) => {
         const {starts, optional, extras} = choices(kind, field, bundle)
@@ -725,8 +824,16 @@ function getMember(p) {
     mergeParties,
     organizers,
     open,
+    isNew,
+    reading,
     memberRow,
+    ownRow,
     requireIn,
+    startThings,
+    tellJoined,
+    tellWaiting,
+    // of one account of a person, closed or not (HouseholdSignIn.js)
+    accountOf,
     // for the invitations (HouseholdInvitations.js)
     missing,
     current,

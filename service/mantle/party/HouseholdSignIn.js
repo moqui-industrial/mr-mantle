@@ -7,8 +7,9 @@
 // CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
-const {open, memberRow, requireIn} = ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
+const {open, memberRow, requireIn, organizers, accountOf, tellWaiting, confirmUser} = ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 const {closed} = ec.resource.script("component://framework/service/org/moqui/impl/AccountMail.js")
+const {yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {find, one, rows, ms, denied, uncheckedCall} = lib
 const ORGANIZE = "HOUSEHOLD_ACCESS_MANAGE"
 const USERS = "org.moqui.impl.UserServices."
@@ -63,6 +64,72 @@ function helped(member) {
     if (beyond) refuse("the account has access beside households: " + beyond)
     return userId
 }
+// ===== handing it on =====
+// The household that keeps a child's sign-in offers that to the child's other households, and an organizer of one of them agrees. Neither is
+// told anything of the other but that it is: the child is the child of both.
+const OFFER_DAYS = 7
+const MEMBER = "mantle.party.HouseholdMember"
+const isChild = row => row.memberKindEnumId === "HmkChild"
+const childRows = partyId => rows(MEMBER, {partyId, memberKindEnumId: "HmkChild"}).filter(row => lasting(row))
+// Whether the offer stands: it was made these days, by who still organizes the household
+const offerStands = row =>
+    !!row &&
+    row.managesSignIn === "Y" &&
+    ms(row.signInOfferedDate) > ms(ec.user.nowTimestamp) - OFFER_DAYS * 86400000 &&
+    organizers(row.organizationPartyId).includes(row.signInOfferedByUserId)
+// What an organizer reads of the help for a child: whether this household gives it, whether the child has another household to hand it to
+// (who agreed to that already), whether it is offered, by this household or to it, and whether the child could go by mail without it
+function helpOf(member) {
+    const isKept = member.managesSignIn === "Y"
+    const others = childRows(member.partyId).filter(row => row.householdMemberId !== member.householdMemberId)
+    return {
+        isKept,
+        isElsewhere: isKept && others.length > 0,
+        isOffered: isKept && offerStands(member),
+        isOfferedHere: !isKept && others.some(offerStands),
+        hasEmail: isKept ? !!accountOf(member.partyId)?.emailAddress : null
+    }
+}
+// hand#SignInHelp: the offer, or its end
+function handHelp(p) {
+    const member = memberOf(p)
+    const {householdMemberId, partyId} = member
+    if (member.managesSignIn !== "Y" || !isChild(member)) denied("SIGN_IN_HELP_UNAVAILABLE", "Another household helps them sign in")
+    if (!yes(p.offer)) {
+        uncheckedCall("update#" + MEMBER, {householdMemberId, signInOfferedDate: null, signInOfferedByUserId: null})
+        return {}
+    }
+    const others = childRows(partyId).filter(row => row.householdMemberId !== householdMemberId)
+    if (!others.length) denied("NO_OTHER_HOUSEHOLD", "They are in no other household")
+    confirmUser()
+    uncheckedCall("update#" + MEMBER, {
+        householdMemberId,
+        signInOfferedDate: ec.user.nowTimestamp,
+        signInOfferedByUserId: ec.user.userId
+    })
+    const memberName = lib.partyName(partyId, {stored: true})
+    for (const row of others)
+        tellWaiting({organizationPartyId: row.organizationPartyId, householdMemberId: row.householdMemberId, memberName})
+    return {}
+}
+// accept#SignInHelp: from now this household helps the child, and what the other had made for that ends
+function acceptHelp(p) {
+    const member = memberOf(p)
+    const {householdMemberId, partyId} = member
+    if (!isChild(member)) denied("SIGN_IN_HELP_UNAVAILABLE", "Only a child is helped to sign in")
+    const kept = childRows(partyId).find(row => row.managesSignIn === "Y")
+    // held, so that of two who agree at once one is the first
+    const keeper = kept ? find(MEMBER, {householdMemberId: kept.householdMemberId}).forUpdate(true).one() : null
+    if (!keeper || keeper.householdMemberId === householdMemberId || !lasting(keeper) || !offerStands(keeper))
+        denied("OFFER_OVER", "The other household offers that no more")
+    confirmUser()
+    const ended = {managesSignIn: "N", signInOfferedDate: null, signInOfferedByUserId: null}
+    uncheckedCall("update#" + MEMBER, {householdMemberId: keeper.householdMemberId, ...ended})
+    uncheckedCall("update#" + MEMBER, {householdMemberId, managesSignIn: "Y"})
+    for (const {userId} of rows("moqui.security.UserAccount", {partyId})) uncheckedCall(USERS + "end#SignInCode", {userId})
+    return {}
+}
+
 // The member an organizer names in their household
 function memberOf(p) {
     const {organizationPartyId} = open(p.organizationPartyId)
@@ -73,7 +140,7 @@ function memberOf(p) {
 // issue#SignInCode: {username, signInCode, expireDate}, answered this once
 function issueCode(p) {
     const userId = helped(memberOf(p))
-    if (lib.call("org.moqui.sso.RecentAuthServices.require#RecentAuth").recent !== true) throw lib.errorsError()
+    confirmUser()
     const {username, signInCode, expireDate} = uncheckedCall(USERS + "issue#SignInCode", {userId})
     return {username, signInCode, expireDate}
 }
@@ -85,4 +152,4 @@ function endCode(p) {
     return {ended: accounts.map(({userId}) => uncheckedCall(USERS + "end#SignInCode", {userId}).ended).includes(true)}
 }
 
-;({issueCode, endCode})
+;({issueCode, endCode, helpOf, handHelp, acceptHelp})

@@ -66,6 +66,14 @@ along with this software (see the LICENSE.md file). If not, see
             capabilities came from.</description></field>
         <field name="partyRelationshipId" type="id"/>
         <field name="managesSignIn" type="text-indicator" enable-audit-log="true"/>
+        <field name="signInOfferedDate" type="date-time"><description>When this household, which keeps the child's sign-in, offered
+            that to the child's other households. One that agrees within seven days keeps it from then
+            (party/HouseholdSignIn.js).</description></field>
+        <field name="signInOfferedByUserId" type="id" enable-audit-log="true"/>
+        <field name="showsBirthday" type="text-indicator"><description>Y: the person lets the others of this household see their
+            birthday, the month and day. Theirs alone to say, as is showsContact.</description></field>
+        <field name="showsContact" type="text-indicator"><description>Y: the person lets the others of this household see their
+            email address and phone number.</description></field>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="endReason" type="text-medium"><description>Why it ended, which the person is shown.</description></field>
@@ -79,6 +87,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.party.PartyRelationship" short-alias="relationship"/>
         <relationship type="one-nofk" title="EndedBy" related="moqui.security.UserAccount">
             <key-map field-name="endedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="SignInOfferedBy" related="moqui.security.UserAccount">
+            <key-map field-name="signInOfferedByUserId" related="userId"/></relationship>
         <relationship type="many" related="mantle.party.HouseholdMemberApp" short-alias="apps">
             <key-map field-name="householdMemberId"/></relationship>
         <index name="HOUSEHOLD_MBR_ORG"><index-field name="organizationPartyId"/><index-field name="partyId"/></index>

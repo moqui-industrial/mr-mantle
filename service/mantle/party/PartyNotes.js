@@ -20,7 +20,7 @@
 // delete# and undelete# for a party, mr-moqui plans/archive/Big-Reviews1.md 2.1) on their own party and their own personal contact;
 // another user's party only by the account administrator or a contact admin (ADMIN_IDENTITY_MANAGE or CONTACT_ADMIN, the
 // owner's call; and not an account holding access the user lacks); any other party they read (PARTY_UNAVAILABLE): an internal organization or a unit under one by its settings
-// manager who works in it (ADMIN_SETTINGS_MANAGE, as BOSS's check#ContactAccess and MapPlaces.partyAccess), a shared party
+// manager who works in it (ADMIN_SETTINGS_MANAGE, a household's by HOUSEHOLD_SETTINGS_MANAGE there, as BOSS's check#ContactAccess and MapPlaces.partyAccess), a shared party
 // (no owner) by CONTACT_ADMIN alone, anything else by CONTACT_ADMIN, the permission of one of its role kinds above, or
 // Sales' account editor for a contact of an account of their scope (as check#ContactAccess's isSalesEditor). The name,
 // details (PartyDetails.js) and contact information of a shared customer or supplier that is nothing else (tradeOnly) are also
@@ -191,7 +191,7 @@ function requirePartyEdit(partyId, correction = false) {
     }
     const organizations = internalAbove(id)
     if (organizations.length) {
-        if (!access.has("ADMIN_SETTINGS_MANAGE")) refused(id, "ADMIN_SETTINGS_MANAGE: it is an internal organization's")
+        if (!access.managesSettings(id)) refused(id, "ADMIN_SETTINGS_MANAGE: it is an internal organization's")
         if (!worksIn([id, ...organizations])) refused(id, "work in its organization")
         return party
     }

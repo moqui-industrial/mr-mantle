@@ -77,6 +77,12 @@ function hasIn(permission, organizationPartyId) {
     if (households.mode() || !has(permission)) return false
     return systemAdmin() || Array.from(organizations().userOrgIds || []).includes(organizationPartyId)
 }
+// Whether the user changes an organization's own record: its name, address, map location and settings. A household's by the scoped
+// permission of who organizes it; a business's by ADMIN_SETTINGS_MANAGE, beside what the asker checks of whose organization it is.
+const managesSettings = organizationPartyId =>
+    households.isHousehold(organizationPartyId)
+        ? hasIn("HOUSEHOLD_SETTINGS_MANAGE", organizationPartyId)
+        : has("ADMIN_SETTINGS_MANAGE")
 // The users among userIds who hold a permission in an organization, as hasIn reads it for the user. A business's counts nobody in
 // a household's request.
 function heldIn(userIds, permission, organizationPartyId) {
@@ -282,4 +288,4 @@ function inHousehold(organizationPartyId, body) {
             else context.remove(name)
     }
 }
-;({household, holds, hasIn, heldIn, projectClient, enterHousehold, inHousehold, scope, isEvery, changesShared, handsOver, organizations, ownPartyApart, systemAdmin, serverAdmin, scopedHolders, has, managesMoney, workMoney, workFields, heldBy, reach, areaAdmin, areaAdminFor})
+;({household, holds, hasIn, heldIn, managesSettings, projectClient, enterHousehold, inHousehold, scope, isEvery, changesShared, handsOver, organizations, ownPartyApart, systemAdmin, serverAdmin, scopedHolders, has, managesMoney, workMoney, workFields, heldBy, reach, areaAdmin, areaAdminFor})

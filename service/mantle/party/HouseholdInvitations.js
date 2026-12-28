@@ -457,6 +457,8 @@ function takeIn(row, place, {userId, partyId}, created) {
     else if (place) household.takePlace(place, partyId)
     else household.join({organizationPartyId, partyId, memberKindEnumId, householdBundleId, managesSignIn: created})
     household.givenBy(organizationPartyId, userId, row.inviterUserId)
+    household.startThings(organizationPartyId, userId)
+    household.tellJoined(households.membershipOf(organizationPartyId, partyId), row.inviterUserId)
 }
 function lockHouseholds(...ids) {
     for (const organizationPartyId of Array.from(new Set(ids)).sort()) find(PROFILE, {organizationPartyId}).forUpdate(true).one()
@@ -493,6 +495,12 @@ function acceptInvitation(p) {
         acceptedDate: now(),
         acceptVisitId: tokens.currentSession()
     })
+    if (keeper)
+        household.tellWaiting({
+            organizationPartyId: keeper,
+            memberName: nameOf(account.partyId),
+            otherName: nameOf(row.organizationPartyId)
+        })
     ec.logger.info(
         "Household invitation " + row.householdInvitationId + " accepted by user " + account.userId + (created ? ", a new account" : "")
     )

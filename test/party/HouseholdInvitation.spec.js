@@ -122,6 +122,13 @@ const names = list =>
         .sort()
         .join()
 
+// the notices of a household that somebody was given, by topic
+const told = (userId, topic) =>
+    rows("moqui.security.user.NotificationMessageUser", {userId})
+        .map(row => rows("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId})[0])
+        .filter(row => row.topic === topic)
+        .map(row => JSON.parse(row.messageJson))
+
 spec({
     stepwise: true,
     setupSpec() {
@@ -372,6 +379,9 @@ feature("a child whose sign-in another household keeps is in the new one once an
                 .map(row => row.name + " " + row.state)
                 .join(),
             asked: waiting("BOB"),
+            told: ["BOB", "CAROL"].map(name =>
+                told(id(name), "HouseholdInvitation").filter(message => message.organizationPartyId === homes.JONES)
+            ),
             notAsked: waiting("CAROL").length,
             refused: [
                 confirm("CAROL", "JONES", householdInvitationId, true),
@@ -395,13 +405,16 @@ feature("a child whose sign-in another household keeps is in the new one once an
             row: invitation(householdInvitationId)
         }
     },
-    then({no, afterNo, mode, accepted, before, seen, asked, notAsked, refused, late, agreed, after, keeps, row}) {
+    then({no, afterNo, mode, accepted, before, seen, asked, told, notAsked, refused, late, agreed, after, keeps, row}) {
         no == "" && afterNo == "spent"
         mode.signedInMode == "keeper" && mode.confirmingName == "JONES Household"
         accepted.step == "confirming" && before == 0
         seen == "Sammy Jones confirming"
         asked.length == 1 && asked[0].name == "SAM Jones" && asked[0].householdName == "SMITH Household"
         notAsked == 0
+        // once for each invitation, to who organizes that household alone
+        told[0].map(message => message.memberName + " " + message.otherName).join() == "SAM Jones SMITH Household,SAM Jones SMITH Household"
+        told[1].length == 0
         refused[0].includes("PERMISSION_DENIED") && refused[1].includes("RECORD_UNAVAILABLE")
         late.includes("INVITATION_OVER") && late.endsWith(",0")
         agreed == ""
@@ -566,14 +579,18 @@ feature("who runs the server invites the first organizer of a household, and nob
             plain,
             accepted: holder("GRANT", "accept#Invitation", {token: link.token}).step,
             organizers: Array.from(Household().organizers(organizationPartyId)).join(),
+            // their coming in makes what the household shares, and is told to who invited them
+            made: !!rows("mantle.party.HouseholdProfile", {organizationPartyId})[0].setUpDate,
+            joined: told(ec.user.userId, "HouseholdJoined").filter(message => message.organizationPartyId === organizationPartyId).length,
             second: summary(second.token).step,
             after: as("john.doe", "find#Invitations", {organizationPartyId}).error || "",
             // the one that is over is another's to send again
             resent: as("GRANT", "resend#Invitation", {householdInvitationId: second.householdInvitationId}).linkPending
         }
     },
-    then({plain, accepted, organizers, second, after, resent}) {
+    then({plain, accepted, organizers, made, joined, second, after, resent}) {
         plain.includes("BUNDLE_UNAVAILABLE")
+        made == true && joined == 1
         accepted == "done" && organizers == id("GRANT")
         second == "spent" && after.includes("RECORD_UNAVAILABLE")
         resent == true
