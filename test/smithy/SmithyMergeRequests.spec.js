@@ -588,6 +588,10 @@ feature("a draft, a missing required check and an unapproved protected file do n
         locked.none = waits()
         locked.approved.push(approve("SMQ_MAINT"))
         locked.left = request(null, drafted.mergeRequestNum).missingList
+        // a push group an operator set merges where no approval is asked, and is not told either
+        rule({pushUserGroupId: "ADMIN"})
+        locked.push = waits()
+        rule({pushUserGroupId: null})
         locked.merged = merge(drafted.mergeRequestNum).state
         // an account that is silenced on the site opens one through the git host (as Projects would): its text is refused
         lib.account(SITE, "SMQ_SILENCED", {handle: "smqsilenced"})
@@ -620,6 +624,8 @@ feature("a draft, a missing required check and an unapproved protected file do n
         locked.none.missing.includes("It changes protected files (third.txt): its newest commit needs the approval of a Maintainer who is not its author")
         locked.none.refused.includes("a Maintainer who is not its author")
         locked.left == []
+        locked.push.missing.includes("Only members of the target's push group merge into it, as its rules ask for no approval")
+        locked.push.refused.includes("only members of the group the branch rule names may merge into main")
         locked.merged == "merged"
         row.statusId == "GmrClosed"
         row.hiddenDate != null
