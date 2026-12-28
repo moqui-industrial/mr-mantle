@@ -23,6 +23,7 @@
             "mantle.ledger.account.GlAccountGroup", "mantle.ledger.account.GlAccountGroupMember",
             "mantle.marketing.tracking.MarketingReportWatermark", "mantle.other.tax.TaxAuthority",
             "mantle.other.tax.TaxAuthorityCategory", "mantle.other.tax.TaxGatewayConfig", "mantle.party.FormPurpose",
+            "mantle.party.HouseholdBundle", "mantle.party.HouseholdBundleApp", "mantle.party.HouseholdBundlePermission",
             "mantle.party.PartyClassification", "mantle.party.PartySettingType", "mantle.party.PartySettingTypeRole",
             "mantle.party.RoleGroupMember", "mantle.party.RoleType", "mantle.party.communication.CommunicationEventType",
             "mantle.party.contact.ContactMechPurpose", "mantle.party.contact.ContactProjection",

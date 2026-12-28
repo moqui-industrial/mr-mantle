@@ -159,4 +159,24 @@
             filterMap="({_join:'or', _list:[{noteWriterOrganizationPartyId:null}, {noteWriterOrganizationPartyId:(filterOrgIds || [])}, {audienceEnumId:['RecExternal', 'RecPublic']}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_NoteWriter" someRecordsOnly="Y" entityName="mantle.party.communication.CommunicationEvent"
             filterMap="({_join:'or', _list:[{noteWriterOrganizationPartyId:null}, {noteWriterOrganizationPartyId:activeOrgId}, {audienceEnumId:['RecExternal', 'RecPublic']}]})"/>
+
+    <!-- A household's own records (entity/party/HouseholdEntities.xml): those of the user's organizations, and what says where
+        they are a member, what they may do there and what was shared with them, wherever that is. In both sets, though
+        OrganizationRules.spec.js asks for the first alone: with none in MANTLE_ACTIVE_ORG an administrator finds them all. -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_HouseholdProfile" entityName="mantle.party.HouseholdProfile"
+            filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_HouseholdMember" entityName="mantle.party.HouseholdMember" joinOr="Y"
+            filterMap="({organizationPartyId: (filterOrgIds || []), partyId: ec.user.userAccount?.partyId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_OrganizationPermission" entityName="mantle.party.OrganizationPermission" joinOr="Y"
+            filterMap="({organizationPartyId: (filterOrgIds || []), userId: ec.user.userId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_RecordAudienceParty" entityName="mantle.party.RecordAudienceParty" joinOr="Y"
+            filterMap="({organizationPartyId: (filterOrgIds || []), partyId: ec.user.userAccount?.partyId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_HouseholdProfile" entityName="mantle.party.HouseholdProfile"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_HouseholdMember" entityName="mantle.party.HouseholdMember" joinOr="Y"
+            filterMap="({organizationPartyId: activeOrgId, partyId: ec.user.userAccount?.partyId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_OrganizationPermission" entityName="mantle.party.OrganizationPermission" joinOr="Y"
+            filterMap="({organizationPartyId: activeOrgId, userId: ec.user.userId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_RecordAudienceParty" entityName="mantle.party.RecordAudienceParty" joinOr="Y"
+            filterMap="({organizationPartyId: activeOrgId, partyId: ec.user.userAccount?.partyId || []})"/>
 </entity-facade-xml>

@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+<!-- A household and its people (mr-home plan/design-core-apps.md §3, §4, §12.2). A household is an organization with the roles
+    OrgInternal and OrgHousehold. What a person may do in it is a row here for that one household, never a permission of a user
+    group, which would hold in every organization. The rows that give or end access are dated and never deleted, and are written
+    only by mantle.party.HouseholdServices. -->
+    <entity entity-name="HouseholdProfile" package="mantle.party" cache="never" generic-access="read">
+        <description>A household's own settings and the shared things made for it as it is set up: its audience group (a
+            UserGroup of its members that holds no permission and no grant), drive, calendar, contact book, page space and
+            chat room. In use from setUpDate; read only from closedDate.</description>
+        <field name="organizationPartyId" type="id" is-pk="true"/>
+        <field name="audienceUserGroupId" type="id"/>
+        <field name="timeZone" type="text-short"/>
+        <field name="locale" type="text-short"/>
+        <field name="unitSystemEnumId" type="id"/>
+        <field name="pictureLocation" type="text-medium"/>
+        <field name="driveId" type="id"/>
+        <field name="calendarId" type="id"/>
+        <field name="contactBookId" type="id"/>
+        <field name="wikiSpaceId" type="id"/>
+        <field name="chatRoomId" type="id"/>
+        <field name="setUpDate" type="date-time"/>
+        <field name="closedDate" type="date-time" enable-audit-log="true"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Audience" related="moqui.security.UserGroup" short-alias="audienceGroup">
+            <key-map field-name="audienceUserGroupId" related="userGroupId"/></relationship>
+        <relationship type="one" title="HouseholdUnitSystem" related="moqui.basic.Enumeration" short-alias="unitSystem">
+            <key-map field-name="unitSystemEnumId" related="enumId"/></relationship>
+        <relationship type="many" related="mantle.party.HouseholdMember" short-alias="members">
+            <key-map field-name="organizationPartyId"/></relationship>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Household Unit System" enumTypeId="HouseholdUnitSystem"/>
+            <moqui.basic.Enumeration enumId="HusMetric" description="Metric" sequenceNum="1" enumTypeId="HouseholdUnitSystem"/>
+            <moqui.basic.Enumeration enumId="HusUsCustomary" description="US customary" sequenceNum="2"
+                    enumTypeId="HouseholdUnitSystem"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="HouseholdMember" package="mantle.party" cache="never" generic-access="read">
+        <description>A person in a household for a period, as a member, a child or a guest. A member or child also has a
+            PrtMember relationship to the household (partyRelationshipId), which the organization filters, calendars and shares
+            read; a guest has none, so no rule about an organization's own people reaches them. managesSignIn is Y in the one
+            household that helps a child sign in. A change of kind ends the row and starts another.</description>
+        <field name="householdMemberId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true"/>
+        <field name="memberKindEnumId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="householdBundleId" type="id" enable-audit-log="true"><description>The starting bundle the person's apps and
+            capabilities came from.</description></field>
+        <field name="partyRelationshipId" type="id"/>
+        <field name="managesSignIn" type="text-indicator" enable-audit-log="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="endReason" type="text-medium"><description>Why it ended, which the person is shown.</description></field>
+        <field name="endedByUserId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <relationship type="one" title="HouseholdMemberKind" related="moqui.basic.Enumeration" short-alias="memberKind">
+            <key-map field-name="memberKindEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="mantle.party.HouseholdBundle" short-alias="bundle"/>
+        <relationship type="one-nofk" related="mantle.party.PartyRelationship" short-alias="relationship"/>
+        <relationship type="one-nofk" title="EndedBy" related="moqui.security.UserAccount">
+            <key-map field-name="endedByUserId" related="userId"/></relationship>
+        <relationship type="many" related="mantle.party.HouseholdMemberApp" short-alias="apps">
+            <key-map field-name="householdMemberId"/></relationship>
+        <index name="HOUSEHOLD_MBR_ORG"><index-field name="organizationPartyId"/><index-field name="partyId"/></index>
+        <index name="HOUSEHOLD_MBR_PARTY"><index-field name="partyId"/></index>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Household Member Kind" enumTypeId="HouseholdMemberKind"/>
+            <moqui.basic.Enumeration enumId="HmkMember" description="Member" sequenceNum="1" enumTypeId="HouseholdMemberKind"/>
+            <moqui.basic.Enumeration enumId="HmkChild" description="Child" sequenceNum="2" enumTypeId="HouseholdMemberKind"/>
+            <moqui.basic.Enumeration enumId="HmkGuest" description="Guest" sequenceNum="3" enumTypeId="HouseholdMemberKind"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="HouseholdMemberApp" package="mantle.party" cache="never" generic-access="read">
+        <description>An app that is on for a person in one household for a period, by the key of its root screen. isAdjustment is
+            Y when an organizer turned it on beside the person's bundle.</description>
+        <field name="householdMemberAppId" type="id" is-pk="true"/>
+        <field name="householdMemberId" type="id" not-null="true" create-only="true"/>
+        <field name="appKey" type="text-short" not-null="true" create-only="true"/>
+        <field name="isAdjustment" type="text-indicator"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.party.HouseholdMember" short-alias="member" filter-through="all"/>
+        <index name="HOUSEHOLD_MBR_APP"><index-field name="householdMemberId"/><index-field name="appKey"/></index>
+    </entity>
+    <entity entity-name="OrganizationPermission" package="mantle.party" cache="never" generic-access="read">
+        <description>A permission one account holds in one household for a period (service/mantle/Access.js hasIn). It counts only
+            there: a permission of a user group never counts in a household, and this never counts in a business. It is given only
+            in an organization with the role OrgHousehold, and never for a sealed permission. householdBundleId is the bundle it
+            came from, empty when an organizer gave it beside the bundle.</description>
+        <field name="organizationPermissionId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true"/>
+        <field name="userId" type="id" not-null="true" create-only="true"/>
+        <field name="userPermissionId" type="id-long" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="householdBundleId" type="id"/>
+        <field name="grantedByUserId" type="id"/>
+        <field name="endedByUserId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="moqui.security.UserAccount" short-alias="user"/>
+        <relationship type="one-nofk" related="moqui.security.UserPermission" short-alias="permission"/>
+        <relationship type="one" related="mantle.party.HouseholdBundle" short-alias="bundle"/>
+        <relationship type="one-nofk" title="GrantedBy" related="moqui.security.UserAccount">
+            <key-map field-name="grantedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="EndedBy" related="moqui.security.UserAccount">
+            <key-map field-name="endedByUserId" related="userId"/></relationship>
+        <index name="ORG_PERM_USER"><index-field name="userId"/><index-field name="organizationPartyId"/></index>
+        <index name="ORG_PERM_ORG"><index-field name="organizationPartyId"/><index-field name="userPermissionId"/></index>
+    </entity>
+
+    <!-- The starting bundles: setup data of the application that has households (IronStone HOME), the same for each of them -->
+    <entity entity-name="HouseholdBundle" package="mantle.party" cache="never" generic-access="read">
+        <description>What a person of a kind starts with in a household. A later change of a bundle changes nobody's access.
+            isExtra is Y for one given beside a starting bundle, as who looks after the money.</description>
+        <field name="householdBundleId" type="id" is-pk="true"/>
+        <field name="memberKindEnumId" type="id"/>
+        <field name="description" type="text-medium"/>
+        <field name="isExtra" type="text-indicator"/>
+        <field name="sequenceNum" type="number-integer"/>
+        <relationship type="one" title="HouseholdMemberKind" related="moqui.basic.Enumeration" short-alias="memberKind">
+            <key-map field-name="memberKindEnumId" related="enumId"/></relationship>
+    </entity>
+    <entity entity-name="HouseholdBundlePermission" package="mantle.party" cache="never" generic-access="read">
+        <description>A permission a bundle has, or with isOptional Y one an organizer may add for a person of its kind. One in
+            neither way is refused for them.</description>
+        <field name="householdBundleId" type="id" is-pk="true"/>
+        <field name="userPermissionId" type="id-long" is-pk="true"/>
+        <field name="isOptional" type="text-indicator"/>
+        <relationship type="one" related="mantle.party.HouseholdBundle" short-alias="bundle"/>
+        <relationship type="one-nofk" related="moqui.security.UserPermission" short-alias="permission"/>
+    </entity>
+    <entity entity-name="HouseholdBundleApp" package="mantle.party" cache="never" generic-access="read">
+        <description>An app a bundle turns on, or with isOptional Y one an organizer may turn on for a person of its
+            kind.</description>
+        <field name="householdBundleId" type="id" is-pk="true"/>
+        <field name="appKey" type="text-short" is-pk="true"/>
+        <field name="isOptional" type="text-indicator"/>
+        <relationship type="one" related="mantle.party.HouseholdBundle" short-alias="bundle"/>
+    </entity>
+
+    <entity entity-name="RecordAudienceParty" package="mantle.party" cache="never" generic-access="read">
+        <description>A person chosen to read, or also to change, one record whose audience is chosen people
+            (service/mantle/party/Audience.js). The row has the record's organization, copied by the service that writes it,
+            since a record of any kind may be named.</description>
+        <field name="recordAudiencePartyId" type="id" is-pk="true"/>
+        <field name="recordEntityName" type="text-medium" not-null="true" create-only="true"/>
+        <field name="recordId" type="text-medium" not-null="true" create-only="true"/>
+        <field name="organizationPartyId" type="id" create-only="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true"/>
+        <field name="permissionEnumId" type="id" enable-audit-log="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <relationship type="one" title="AudiencePermission" related="moqui.basic.Enumeration" short-alias="permission">
+            <key-map field-name="permissionEnumId" related="enumId"/></relationship>
+        <index name="REC_AUDIENCE_REC"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
+        <index name="REC_AUDIENCE_PARTY"><index-field name="partyId"/></index>
+        <seed-data>
+            <!-- Who reads a household's record. RecordAudience (CommunicationEntities.xml) is another question: which side of
+                a business record a note is for. -->
+            <moqui.basic.EnumerationType description="Household Audience" enumTypeId="HouseholdAudience"/>
+            <moqui.basic.Enumeration enumId="HhaPrivate" description="Private" sequenceNum="1" enumTypeId="HouseholdAudience"/>
+            <moqui.basic.Enumeration enumId="HhaChosen" description="Chosen people" sequenceNum="2" enumTypeId="HouseholdAudience"/>
+            <moqui.basic.Enumeration enumId="HhaHousehold" description="Household" sequenceNum="3" enumTypeId="HouseholdAudience"/>
+            <!-- Each including the one before it -->
+            <moqui.basic.EnumerationType description="Audience Permission" enumTypeId="AudiencePermission"/>
+            <moqui.basic.Enumeration enumId="AupView" description="View" sequenceNum="1" enumTypeId="AudiencePermission"/>
+            <moqui.basic.Enumeration enumId="AupEdit" description="Edit" sequenceNum="2" enumTypeId="AudiencePermission"/>
+        </seed-data>
+    </entity>
+</entities>
