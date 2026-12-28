@@ -476,7 +476,8 @@ feature("the whole number of an identity document is a step of its own, for the 
             otherEmployer: answer(show(state.hrB))
         }
         ec.factory.flushSecretLog()
-        out.seenBy = Array.from(ec.entity.find("moqui.security.SecretAccessLog").condition({pkText: state.permit}).disableAuthz().list())
+        out.seenBy = Array.from(ec.entity.find("moqui.security.SecretAccessLog")
+            .condition({entityName: "mantle.humanres.ability.PartyQualification", pkText: state.permit}).disableAuthz().list())
             .filter(row => row.artifactName.includes("get#QualificationNumber"))
             .map(row => row.userId)
         const permit = {qualificationTypeEnumId: "QualWorkPermit", thruDate: stamp(90)}
