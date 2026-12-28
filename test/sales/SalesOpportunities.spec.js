@@ -304,6 +304,19 @@ feature("a stale move is refused naming the stamp; a manual probability is kept 
             estimatedAmount: "1200",
             currencyUomId: "USD"
         }).refused
+        // the expected close: set, kept by an update that leaves it out, cleared by an empty one
+        const closeAfter = changes => {
+            as(users.rep, "update#Opportunity", {
+                salesOpportunityId: deals.rep,
+                expectedRevision: revision(users.rep, deals.rep),
+                ...changes
+            })
+            const {estimatedCloseDate} = system(() =>
+                one("mantle.sales.opportunity.SalesOpportunity", {salesOpportunityId: deals.rep})
+            )
+            return estimatedCloseDate == null ? null : ec.l10n.format(estimatedCloseDate, "yyyy-MM-dd", null, "UTC")
+        }
+        const closes = [{estimatedCloseDate: "2026-12-15"}, {nextStep: "Call"}, {estimatedCloseDate: ""}].map(closeAfter)
         const moved = as(users.rep, "move#Opportunity", {
             salesOpportunityId: deals.rep,
             opportunityStageId: "SalesDiscovery",
@@ -342,12 +355,13 @@ feature("a stale move is refused naming the stamp; a manual probability is kept 
                 pkPrimaryValue: deals.rep
             }).map(row => row.changeReason)
         )
-        return {read, stale, manual, moved, afterMove, otherPipeline, staged, afterStage, audit, rival, afterRival}
+        return {read, stale, manual, closes, moved, afterMove, otherPipeline, staged, afterStage, audit, rival, afterRival}
     },
     then(r) {
         r.stale.includes("REVISION_CHANGED")
         r.stale.includes("revision " + r.read)
         r.manual == ""
+        assert.deepEqual(r.closes, ["2026-12-15", "2026-12-15", null])
         r.moved == ""
         r.afterMove.opportunityStageId == "SalesDiscovery"
         r.afterMove.probabilityModeEnumId == "SpmManual"

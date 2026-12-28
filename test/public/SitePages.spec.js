@@ -837,8 +837,8 @@ feature(
 )
 
 // IronStone Marketing P15 (impl-marketing §4 Nov 14): a landing page's optional review. An editor asks at the text version, an approver
-// of the organization is told and approves it (not whoever saved it or asked); a later save leaves the approval at its version; a
-// reader cannot ask; publishing never waits for a review.
+// of the organization is told and approves it (not whoever saved it or asked); a later save leaves the approval at its version and
+// ends a request that waits, with its notice; a reader cannot ask; publishing never waits for a review.
 feature(
     "a landing page's review: an author asks, an approver approves the version, a new save is not reviewed, publishing never waits",
     {
@@ -883,6 +883,10 @@ feature(
                 targetRevision: revision,
                 decision: "approve"
             })
+            // the notice approves nothing: its page does, beside what the version changes
+            const fromNotice = run(approver, "org.moqui.ui.NotificationServices.approve#NotificationMessage", {
+                notificationMessageId: notices.notificationMessageId
+            })
             const forApprover = run(approver, R, {sitePageId})
             const approved = run(approver, C + "decide#MarketingApproval", {
                 targetKind: "page",
@@ -905,13 +909,46 @@ feature(
                 decision: "refuse",
                 reason: "Old"
             })
-            const published = publish(author, sitePageId, {versionName: saved.versionName})
+            // a request that waits when the text is saved again ends with its notice: no list shows a review nobody can give
+            const waiting = () =>
+                Array.from(
+                    run(approver, "org.moqui.ui.NotificationServices.get#UserNotifications", {approvals: true, topic: "MarketingPageReview"})
+                        .notificationList || []
+                ).map(row => row.recordId)
+            const ask = () =>
+                run(editor, C + "request#MarketingApproval", {
+                    targetKind: "page",
+                    targetId: sitePageId,
+                    targetRevision: run(author, R, {sitePageId}).review.revision
+                })
+            const askedAgain = ask()
+            const listed = waiting()
+            const renamed = run(author, T + "store#SitePage", {sitePageId, title: "Spring sale"})
+            const listedRenamed = waiting()
+            const savedAgain = run(author, T + "store#SitePage", {sitePageId, pageText: "# Spring\n\nForty percent off.\n"})
+            const ended = {
+                listed: waiting(),
+                approval: one("mantle.approval.Approval", {approvalId: askedAgain.approvalId}),
+                first: one("mantle.approval.Approval", {approvalId: approved.approvalId}),
+                review: run(author, R, {sitePageId}),
+                askedAnew: ask(),
+                listedAnew: waiting()
+            }
+            const published = publish(author, sitePageId, {versionName: savedAgain.versionName})
             return {
+                askedAgain,
+                listed,
+                renamed,
+                listedRenamed,
+                savedAgain,
+                ended,
+                sitePageId,
                 before,
                 readerAsks,
                 asked,
                 notices,
                 own,
+                fromNotice,
                 forApprover,
                 approved,
                 after,
@@ -930,6 +967,7 @@ feature(
             code(r.readerAsks) == "PERMISSION_DENIED"
             r.asked.error == "" && r.asked.notifiedCount == 1 && r.notices != null
             code(r.own) == "SELF_APPROVAL"
+            r.fromNotice.error.includes("Open the page to approve it")
             r.forApprover.capabilities.canDecide == true && r.forApprover.review.pending == true
             r.approved.error == "" &&
                 r.after.review.approved == true &&
@@ -939,6 +977,12 @@ feature(
             r.saved.error == "" && r.changed.review.revision == r.revision + 1 && r.changed.review.approved == false
             r.changed.review.stateText.startsWith("Not reviewed at version") && r.changed.capabilities.canRequest == true
             code(r.stale) == "STALE_REVISION"
+            r.askedAgain.error == "" && r.listed.includes(r.sitePageId)
+            r.renamed.error == "" && r.listedRenamed.includes(r.sitePageId)
+            r.savedAgain.error == "" && !r.ended.listed.includes(r.sitePageId)
+            r.ended.approval.statusId == "ApvSuperseded" && r.ended.first.statusId == "ApvApproved"
+            r.ended.review.review.pending == false && r.ended.review.capabilities.canRequest == true
+            r.ended.askedAnew.error == "" && r.ended.listedAnew.includes(r.sitePageId)
             r.published.error == "" && r.published.result.state == "published"
         }
     }

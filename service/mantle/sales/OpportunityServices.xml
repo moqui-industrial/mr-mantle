@@ -254,7 +254,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="currencyUomId"/>
             <parameter name="estimatedProbability"/>
             <parameter name="probabilityModeEnumId"><description>SpmStage (the stage's default, the default) or SpmManual</description></parameter>
-            <parameter name="estimatedCloseDate" type="Timestamp" format="yyyy-MM-dd"/>
+            <parameter name="estimatedCloseDate" type="Date" format="yyyy-MM-dd"/>
             <parameter name="recurringAmount"/>
             <parameter name="recurringPlanEnumId"/>
             <parameter name="dataSourceId"/>
@@ -284,8 +284,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="salesPipelineId"/>
             <parameter name="opportunityStageId"/>
             <parameter name="statusId"><description>SalesOppOpen, SalesOppWon, SalesOppLost or closed; empty for every one</description></parameter>
-            <parameter name="closeFrom" type="Timestamp" format="yyyy-MM-dd"/>
-            <parameter name="closeThru" type="Timestamp" format="yyyy-MM-dd"/>
+            <parameter name="closeFrom" type="Date" format="yyyy-MM-dd"/>
+            <parameter name="closeThru" type="Date" format="yyyy-MM-dd"><description>The last day, included</description></parameter>
             <parameter name="accountPartyId"/>
             <parameter name="dataSourceId"/>
             <parameter name="marketingCampaignId"/>
@@ -465,7 +465,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="expectedRevision" required="true"/>
             <parameter name="reason"/>
             <parameter name="opportunityStageId"/>
-            <parameter name="estimatedCloseDate" type="Timestamp" format="yyyy-MM-dd"/>
+            <parameter name="estimatedCloseDate" type="Date" format="yyyy-MM-dd"/>
         </in-parameters>
         <out-parameters>
             <parameter name="salesOpportunityId"/>
@@ -503,7 +503,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="ownerPartyId"/>
             <parameter name="estimatedAmount"/>
             <parameter name="currencyUomId"/>
-            <parameter name="estimatedCloseDate" type="Timestamp" format="yyyy-MM-dd"/>
+            <parameter name="estimatedCloseDate" type="Date" format="yyyy-MM-dd"/>
         </in-parameters>
         <out-parameters>
             <parameter name="salesOpportunityId"/>

@@ -180,7 +180,7 @@
             titleTemplate="Your push to ${repositoryId} logged ${hours} h: ${summary}"/>
     <!-- a page to review and the decision on it: the framework seeds both topics (moqui.resource.wiki.WikiPageReview in
         framework/entity/ResourceEntities.xml), with the approval services of WikiPageReview (approveServiceName,
-        refuseServiceName, refuseReasonRequired) and the message fields (wikiPageReviewId, wikiPageId, wikiSpaceId, pagePath,
+        approveAtLink, refuseServiceName, refuseReasonRequired) and the message fields (wikiPageReviewId, wikiPageId, wikiSpaceId, pagePath,
         pageName, versionName, authorName, note, dueDate; for the decision reviewerName, decision, decisionText, decisionNote).
         Mantle sets only the email template, so the framework's row wins whichever file loads first (a data load updates
         only the fields an element has). -->

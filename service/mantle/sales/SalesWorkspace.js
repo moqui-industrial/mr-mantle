@@ -39,7 +39,7 @@ const dayOf = at => ec.l10n.format(new Date(at), "yyyy-MM-dd")
 // opportunities and those of them past their expected close (to yesterday, in the user's zone).
 function counterDefinitions(organizationPartyId) {
     const organization = organizationPartyId ? {organizationPartyId} : {}
-    const yesterday = dayOf(ms(ec.user.nowTimestamp) - dayMs)
+    const yesterday = lib.addDays(dayOf(ms(ec.user.nowTimestamp)), -1)
     return [
         {
             counterKey: "leads",
