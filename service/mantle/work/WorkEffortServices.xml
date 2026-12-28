@@ -333,7 +333,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="delete" noun="WorkEffort">
         <description>Delete a work effort if it has nothing related to it; one with time on it stays (delete#TimeEntry asks for each
             entry's). Called by a person (not through another Mantle service), one they may change, by the rule of its kind
-            (WorkAccess.js requireChange).</description>
+            (WorkAccess.js requireChange), a household's task by who made it or an organizer (requireDelete).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="parentWorkEffortId"/>
@@ -349,7 +349,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="workEffortId"/></entity-find-one>
             <if condition="!workEffort"><return/></if>
             <!-- who may delete it (WorkAccess.js; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireDelete(workEffortId)"><return/></if>
 
             <!-- what keeps it, past the user's filters: whether or not they find it -->
             <entity-find entity-name="mantle.work.effort.WorkEffort" list="childWorkEfforts" disable-authz="true">
@@ -396,7 +396,8 @@ along with this software (see the LICENSE.md file). If not, see
             requirePartyAdd: the projects rule or BOSS Commons', the owner or an assignee), a project's by one who manages it
             (requireParty: a party they reach, who works for no organization or in the group of organizations they work for),
             a project's milestone or event by one who works in the project, an event of no project by its owner or a party on
-            it. A watcher follows a task through CommunicationServices.follow#Record instead.</description>
+            it. On a household's task only somebody of the household is put (HouseholdTasks.js). A watcher follows a task through
+            CommunicationServices.follow#Record instead.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="partyId" required="true"/>

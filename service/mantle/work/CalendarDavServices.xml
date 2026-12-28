@@ -98,7 +98,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="TaskObjectTags">
         <description>The user's tasks for CalDAV's Tasks collection: the WetTask work efforts the user's party is assigned to
-            now, not cancelled, and completed or closed ones only for 30 days after they were completed, each named by its
+            now, a household's while they are in it, not cancelled, and completed or closed ones only for 30 days after they were completed, each named by its
             UID (universalId, else workEffortId) with .ics, an entity tag over the task and the user's assignment, and the
             collection's ctag. A protected task (People's offboarding and separation tasks, ChecklistStep isProtected, and the
             tasks linked to a confidential case, P21; IronStone People design §12, F22) is left out, so a phone never lists, reads or
@@ -121,12 +121,15 @@ along with this software (see the LICENSE.md file). If not, see
             objectList = []
             const partyId = ec.user.userAccount?.partyId
             if (!partyId) { ctag = hash('none'); return }
+            const households = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')
             const assigned = new Map(Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('partyId', partyId)
                     .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list()).map((row) => [row.workEffortId, row]))
             const ids = Array.from(assigned.keys())
             const since = Date.now() - 30 * 86400000
             const tasks = ids.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition(cf.makeCondition('workEffortId', 'in', ids))
-                    .condition('workEffortTypeEnumId', 'WetTask').condition(cf.makeCondition('statusId', 'not-equals', 'WeCancelled', true)).list()) : []
+                    .condition('workEffortTypeEnumId', 'WetTask').condition(cf.makeCondition('statusId', 'not-equals', 'WeCancelled', true)).list())
+                    // a phone asks for all of the person's work at once: a household's only while they are in it
+                    .filter((task) => !households.isHousehold(task.organizationPartyId) || households.membershipOf(task.organizationPartyId, partyId)) : []
             // People's protected tasks are left out (impl-people P7, F22)
             // P21: and the tasks linked to a confidential case (PeopleCases.js protectedTaskIds)
             const protectedIds = new Set(tasks.length ? ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js')
