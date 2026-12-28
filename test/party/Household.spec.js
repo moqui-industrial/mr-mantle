@@ -245,6 +245,11 @@ feature("who looks after the money is named once by an organizer, and after that
         switchOne("BOB", "CAROL", prefix + "_MONEY", true, true) == ""
         held("CAROL") == prefix + "_MONEY,VIEW"
         switchOne("BOB", "BOB", prefix + "_MONEY", true, true).includes("PERMISSION_DENIED")
+        // it is theirs to give up, and then an organizer names somebody else
+        switchOne("BOB", "CAROL", prefix + "_MONEY", false).includes("PERMISSION_DENIED")
+        switchOne("CAROL", "CAROL", prefix + "_MONEY", false) == ""
+        switchOne("BOB", "BOB", prefix + "_MONEY", true, true).includes("PERMISSION_DENIED")
+        switchOne("BOB", "CAROL", prefix + "_MONEY", true, true) == ""
     }
 })
 

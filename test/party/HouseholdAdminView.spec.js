@@ -37,6 +37,36 @@ const found = entity =>
         .join()
 const foundAll = () => Object.keys(kinds).map(found)
 const of = (entity, conditions) => Array.from(ec.entity.find(entity).condition(conditions).list()).length
+// views over kinds of records that households have, each of which a list of a business reads
+const views = ["PartyTaskSummary", "WorkEffortProductionRunFind", "WorkEffortShipmentLoadFind"]
+const inView = view =>
+    Array.from(
+        ec.entity
+            .find("mantle.work.effort." + view)
+            .condition(
+                "workEffortId",
+                "in",
+                Object.keys(owners).map(name => id("R_" + name))
+            )
+            .selectField("workEffortId")
+            .distinct(true)
+            .list()
+    )
+        .map(row => row.workEffortId.substring(prefix.length + 3))
+        .sort()
+        .join()
+const comments = () =>
+    Array.from(ec.entity.find("mantle.party.communication.CommunicationEvent").condition("subject", prefix).list())
+        .map(row => row.communicationEventId.substring(prefix.length + 3))
+        .sort()
+        .join()
+const reads = name => {
+    try {
+        return !!ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").readable(id("R_" + name))
+    } catch (error) {
+        return false
+    }
+}
 const visible = name =>
     call("mantle.party.CommunicationServices.get#RecordLinkInfo", {
         recordEntityName: "mantle.work.effort.WorkEffort",
@@ -101,6 +131,13 @@ spec({
                     userId: id("CAROL"),
                     fromDate: 0
                 })
+                make("mantle.party.communication.CommunicationEvent", {
+                    communicationEventId: key,
+                    communicationEventTypeId: "Comment",
+                    subject: prefix,
+                    content: name
+                })
+                make("mantle.work.effort.WorkEffortCommEvent", {workEffortId: key, communicationEventId: key})
                 // a tag is always an organization's
                 if (organizationPartyId)
                     make("mantle.record.RecordTagDefinition", {
@@ -127,16 +164,22 @@ feature("an administrator held to no organization finds every business's records
             organizations: [HOME, BUSINESS].map(organizationPartyId =>
                 of("mantle.party.InternalOrganization", {organizationPartyId})
             ),
-            visible: Object.keys(owners).map(visible)
+            visible: Object.keys(owners).map(visible),
+            lists: views.map(inView),
+            comments: comments(),
+            reads: Object.keys(owners).map(reads)
         }))
     },
-    then({found, relationships, working, profiles, organizations, visible}) {
+    then({found, relationships, working, profiles, organizations, visible, lists, comments, reads}) {
         same(found, ["BUS,NONE", "BUS,NONE", "BUS,NONE", "BUS"])
         relationships === 0
         working === 1
         profiles === 0
         same(organizations, [0, 1])
         same(visible, [false, true, true])
+        same(lists, ["BUS,NONE", "BUS,NONE", "BUS,NONE"])
+        comments === "BUS,NONE"
+        same(reads, [false, true, true])
     }
 })
 
@@ -145,7 +188,9 @@ feature("a member finds the household's records in it, and their own party in a 
         return {
             home: as("CAROL", HOME, () => ({
                 found: foundAll().map(names => names.split(",").includes("HOME") && !names.split(",").includes("BUS")),
-                visible: visible("HOME")
+                visible: visible("HOME"),
+                comments: comments(),
+                reads: Object.keys(owners).map(reads)
             })),
             business: as("CAROL", undefined, () => ({
                 own: of("mantle.party.Party", {partyId: id("CAROL")}),
@@ -156,6 +201,8 @@ feature("a member finds the household's records in it, and their own party in a 
     then({home, business}) {
         home.found.every(Boolean)
         home.visible
+        home.comments.split(",").includes("HOME")
+        same(home.reads, [true, false, false])
         business.own === 1
         !business.found
     }

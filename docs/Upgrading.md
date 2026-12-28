@@ -1796,7 +1796,9 @@ organization nor a type which the user's areas take in. Give such a request its 
 The set also keeps the records of households out (`service/mantle/party/Households.js`). A grant of your own with an organization
 filter set needs this set beside it.
 
-These are seed data, which a seed load brings to an existing database. Two rows are initial data, which it leaves out: the set on the
+These are seed data, which a seed load brings to an existing database. The grant itself is seed data now too (it was initial
+data): a seed load gives `ADMIN` the REST API again on a server that had taken it away or narrowed it. Take it away once more after
+the load. Two rows are initial data, which it leaves out: the set on the
 simple warehouse screens' grant of mr-marble (`SimpleHhWh_ADMIN`), and on the village's bundle of mr-three. A server with those
 components loads them once (a grant of these two files that was changed gets its shipped values again):
 

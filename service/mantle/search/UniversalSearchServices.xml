@@ -330,7 +330,8 @@ along with this software (see the LICENSE.md file). If not, see
             // per-hit rule: a page cannot tell whether the hits it does not hold are hidden ones, so its counts are the
             // page's (SEC-DAT-82, a second page)
             const ruledTypes = ['MantleParty', 'MantleTask', 'MantleRequest', 'MantleCommunicationEvent', 'MantleAcctgTrans',
-                'MantleInvoice', 'MantlePayment']
+                'MantleInvoice', 'MantlePayment'].concat(ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').ids().length
+                ? ['MantleProject', 'MantleEvent'] : [])
             const wholeMatch = Number(offset || 0) === 0 && page.hits.length >= Number(page.total || 0)
             const unseenTypes = wholeMatch ? [] : types.filter((type) => ruledTypes.includes(type))
             const liveTypes = [...new Set((liveMailboxCounts ? ['MantleCommunicationEvent'] : [])

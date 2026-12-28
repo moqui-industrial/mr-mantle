@@ -198,6 +198,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The files a user has on records and their bytes (record/RecordContent.js).</description>
         <member-entity entity-alias="RC" entity-name="mantle.record.RecordContent"/>
         <alias name="userId" entity-alias="RC"/>
+        <!-- for the filters of a household's records, only compared -->
+        <alias name="organizationPartyId" entity-alias="RC" default-select="false"/>
         <alias name="fromDate" entity-alias="RC"/>
         <alias name="thruDate" entity-alias="RC"/>
         <alias name="fileCount" entity-alias="RC" field="recordContentId" function="count"/>

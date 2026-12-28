@@ -221,7 +221,7 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_TimeEntry" someRecordsOnly="Y" entityName="mantle.work.time.TimeEntry"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limitWork()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_CommunicationEvent" someRecordsOnly="Y" entityName="mantle.party.communication.CommunicationEvent"
-            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('noteWriterOrganizationPartyId')"/>
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').here('noteWriterOrganizationPartyId')"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_ContactBook" someRecordsOnly="Y" entityName="mantle.party.contact.ContactBook"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_RecordTag" someRecordsOnly="Y" entityName="mantle.record.RecordTag"

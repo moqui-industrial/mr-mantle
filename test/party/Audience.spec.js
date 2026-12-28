@@ -146,6 +146,30 @@ feature("the owner chooses people of the household, a guest too, to read or also
     }
 })
 
+feature("who has left keeps their own record and shares it there no more", {
+    when() {
+        const row = system(() =>
+            ec.entity
+                .find("mantle.party.HouseholdMember")
+                .condition("householdMemberId", id("CAROL") + "_" + HOME)
+                .one()
+        )
+        const set = thruDate =>
+            system(() => call("update#mantle.party.HouseholdMember", {householdMemberId: row.householdMemberId, thruDate}))
+        set(1)
+        const out = as("CAROL", null, () => ({
+            own: Audience().sees(RECORD, rowOf("PRIVATE"), shape),
+            refused: refusal(() => choose([["BOB", "AupView"]]))
+        }))
+        set(null)
+        return out
+    },
+    then({own, refused}) {
+        own
+        refused.startsWith("RECORD_UNAVAILABLE")
+    }
+})
+
 feature("who is chosen no more, or has left the household, reads it no more", {
     when() {
         as("CAROL", HOME, () => choose([["SAM", "AupView"]]))

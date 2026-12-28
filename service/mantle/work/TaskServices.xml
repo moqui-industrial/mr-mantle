@@ -185,7 +185,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="MyTasks">
         <description>The current user's open tasks (assigned to their party, not complete, closed or cancelled), by priority:
             what a developer's tools show as "my tasks", such as Dev AIDE's task panel on another instance. A protected People task
-            and a confidential issue's task the user is no Owner of (design-smithy §8.3) are left out.</description>
+            and a confidential issue's task the user is no Owner of (design-smithy §8.3) are left out, and so is a household's task but in
+            its own request (party/Households.js here).</description>
         <in-parameters>
             <parameter name="rootWorkEffortId"><description>Only this project's tasks</description></parameter>
             <parameter name="pageSize" type="Integer" default="200"/>
@@ -200,7 +201,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="taskList" from="[]"/>
             <set field="partyId" from="ec.user.userAccount &amp;&amp; ec.user.userAccount.partyId"/>
             <if condition="!partyId"><return/></if>
+            <set field="households" from="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')"/>
             <entity-find entity-name="mantle.work.effort.WorkEffortAndParty" list="assignedList" limit="pageSize">
+                <econdition-object field="households.conditionOf(households.here())"/>
                 <econdition field-name="partyId"/>
                 <econdition field-name="workEffortTypeEnumId" value="WetTask"/>
                 <econdition field-name="statusId" operator="not-in" value="WeComplete,WeClosed,WeCancelled"/>

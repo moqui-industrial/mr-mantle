@@ -110,6 +110,10 @@ function choose(entityName, row, options, people) {
     if (permissionOf(entityName, row, options) !== "own") denied("RECORD_UNAVAILABLE", "That is not available")
     const {organizationPartyId} = row
     if (!households.isHousehold(organizationPartyId)) denied("NO_HOUSEHOLD", "People are chosen in a household")
+    // one's own record of a household one has left stays readable, and is shared there no more
+    const profile = find("mantle.party.HouseholdProfile", {organizationPartyId}).useCache(false).one()
+    if (!households.membershipOf(organizationPartyId, me()) || profile?.closedDate)
+        denied("RECORD_UNAVAILABLE", "That is not available")
     const recordId = String(row[shapeOf(options).key])
     const wanted = new Map()
     for (const person of Array.from(people || [])) {

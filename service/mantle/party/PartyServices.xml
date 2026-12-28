@@ -809,7 +809,12 @@ along with this software (see the LICENSE.md file). If not, see
                     disable-authz="true"/>
             <set field="systemAdmin" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductAccess.js').systemAdmin()"/>
             <if condition="systemAdmin &amp;&amp; !organizationInfo.activeOrgId">
-                <set field="filter" from="{match_all: {}}"/><return/></if>
+                <!-- every business: a household's rows are its own request's -->
+                <script>
+                    const households = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')
+                    const homes = households.ids().filter(households.foreign)
+                    filter = homes.length ? {field: {name: organizationField, op: 'in', values: homes, negate: true}} : {match_all: {}}
+                </script><return/></if>
             <!-- the active organization narrows the viewer's own; one outside them (a finance administrator may select any internal
                 organization for Accounting's scope) widens no dataset's rows, so it counts here only for a system administrator -->
             <set field="userOrgIds" from="Array.from(organizationInfo.userOrgIds || [])"/>

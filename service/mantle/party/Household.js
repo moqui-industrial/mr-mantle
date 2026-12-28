@@ -31,7 +31,8 @@ const me = () => ec.user.userAccount?.partyId || null
 const current = (entity, conditions) =>
     Array.from(find(entity, conditions).conditionDate("fromDate", "thruDate", now()).useCache(false).orderByKey().list())
 const missing = () => denied("RECORD_UNAVAILABLE", "That is not available")
-const accountOf = partyId => rows(ACCOUNT, {partyId})[0] || null
+const accountsOf = partyId => rows(ACCOUNT, {partyId})
+const accountOf = partyId => accountsOf(partyId)[0] || null
 const mayAct = account => !!account && account.disabled !== "Y" && (lib.ms(account.terminateDate) ?? Infinity) > lib.ms(now())
 // The accounts of a household's current people, but for guests, who organize it: hold its access permission and may sign in
 function organizers(organizationPartyId) {
@@ -87,17 +88,20 @@ function choices(kind, field, bundle) {
 }
 const mayHave = ({starts, optional, extras}, id) => starts.includes(id) || optional.includes(id) || extras.includes(id)
 const sealed = () => new Set(Array.from(UserSecurityChecks.sealedPermissions() || []))
-// Whether the user may give a permission in the household: one they hold, one their own bundle starts with, or one of an extra
-// bundle that nobody holds yet, whose first holder an organizer names.
-function mayGive(organizationPartyId, userPermissionId) {
+// Whether the user may give a permission in the household: one they hold; to themself also one their own bundle starts with; or one
+// of an extra bundle (the money) that nobody holds, whose holder an organizer names. Themself only as the first there ever was: an
+// organizer does not get to the money by ending who looks after it.
+function mayGive(organizationPartyId, userPermissionId, self) {
     if (access.hasIn(userPermissionId, organizationPartyId)) return true
     const mine = households.membershipOf(organizationPartyId, me())
     const own = choices("Permission", "userPermissionId", bundleOf(mine?.householdBundleId))
-    if (own.starts.includes(userPermissionId)) return true
-    return own.extras.includes(userPermissionId) && !current(PERMISSION, {organizationPartyId, userPermissionId}).length
+    if (self && own.starts.includes(userPermissionId)) return true
+    if (!own.extras.includes(userPermissionId)) return false
+    const granted = {organizationPartyId, userPermissionId}
+    return self ? !rows(PERMISSION, granted).length : !current(PERMISSION, granted).length
 }
-function requireGive(organizationPartyId, userPermissionIds) {
-    if (userPermissionIds.some(id => !mayGive(organizationPartyId, id)))
+function requireGive(organizationPartyId, userPermissionIds, self = false) {
+    if (userPermissionIds.some(id => !mayGive(organizationPartyId, id, self)))
         denied("PERMISSION_DENIED", "Only a person who may do that themselves gives it to another")
 }
 // Making an organizer, or one who looks after the money, asks who the user is again
@@ -126,10 +130,9 @@ function grant(organizationPartyId, userId, userPermissionId, householdBundleId 
 const endGrant = row =>
     change(PERMISSION, {organizationPermissionId: row.organizationPermissionId, thruDate: now(), endedByUserId: ec.user.userId})
 const endApp = row => change(APP, {householdMemberAppId: row.householdMemberAppId, thruDate: now()})
-const grantsOf = (organizationPartyId, partyId) => {
-    const userId = accountOf(partyId)?.userId
-    return userId ? current(PERMISSION, {organizationPartyId, userId}) : []
-}
+// of every account the person has
+const grantsOf = (organizationPartyId, partyId) =>
+    accountsOf(partyId).flatMap(({userId}) => current(PERMISSION, {organizationPartyId, userId}))
 const appsOf = householdMemberId => current(APP, {householdMemberId})
 
 // The household as one target of the shares there are (a drive, a file, a calendar, a contact book, a place): a group of the accounts
@@ -152,9 +155,10 @@ function takeSeat(member, userId) {
     if (!seats(userGroupId, userId).length) make("moqui.security.UserGroupMember", {userGroupId, userId, fromDate: now()})
 }
 function leaveSeat(organizationPartyId, partyId) {
-    const userId = accountOf(partyId)?.userId
-    if (!userId) return
-    for (const row of seats(audienceGroup(organizationPartyId), userId))
+    const accounts = accountsOf(partyId)
+    if (!accounts.length) return
+    const userGroupId = audienceGroup(organizationPartyId)
+    for (const row of accounts.flatMap(({userId}) => seats(userGroupId, userId)))
         change("moqui.security.UserGroupMember", {userGroupMemberId: row.userGroupMemberId, thruDate: now()})
 }
 
@@ -212,8 +216,9 @@ function createHousehold(p) {
     const organize = truthy(p.organizeSelf)
     if (organize && !me()) denied("NO_PERSON", "This account has no person to organize the household")
     const bundle = organize ? startingBundle(p.householdBundleId, "HmkMember") : null
-    if (organize && !choices("Permission", "userPermissionId", bundle).starts.includes(ACCESS))
-        denied("BUNDLE_UNAVAILABLE", "The first person of a household is an organizer")
+    const starts = organize ? choices("Permission", "userPermissionId", bundle).starts : []
+    if (organize && !starts.includes(ACCESS)) denied("BUNDLE_UNAVAILABLE", "The first person of a household is an organizer")
+    if (organize) confirmGive(bundle, starts)
     const {partyId} = make("mantle.party.Party", {partyTypeEnumId: "PtyOrganization"})
     change("mantle.party.Party", {partyId, ownerPartyId: partyId})
     make("mantle.party.Organization", {partyId, organizationName})
@@ -284,7 +289,7 @@ function changeKind(p) {
     const permissions = choices("Permission", "userPermissionId", bundle)
     const held = grantsOf(organizationPartyId, member.partyId)
     const added = permissions.starts.filter(id => !held.some(row => row.userPermissionId === id))
-    requireGive(organizationPartyId, added)
+    requireGive(organizationPartyId, added, member.partyId === me())
     confirmGive(bundle, added)
     const before = organizers(organizationPartyId)
     const keptGrants = held
@@ -326,7 +331,8 @@ function endMember(p) {
     if (self && member.memberKindEnumId === CHILD)
         denied("PERMISSION_DENIED", "An organizer ends a child's place in the household")
     if (!self) {
-        const organizes = before.includes(accountOf(member.partyId)?.userId)
+        // also one whose account is closed for a time
+        const organizes = grantsOf(organizationPartyId, member.partyId).some(row => row.userPermissionId === ACCESS)
         requireIn(organizes ? ACCESS : MEMBERS, organizationPartyId)
         if (!endReason) denied("REASON_REQUIRED", "Say why: they are shown the reason")
     }
@@ -364,7 +370,9 @@ function storePermissions(p) {
     if (changes.on.length && !userId) denied("NO_ACCOUNT", "Give them a sign-in first")
     if (changes.on.some(id => never.has(id) || !mayHave(permissions, id)))
         denied("PERMISSION_UNAVAILABLE", "That is not given to a person of this kind")
-    requireGive(organizationPartyId, changes.on)
+    requireGive(organizationPartyId, changes.on, self)
+    if (!self && changes.off.some(id => permissions.extras.includes(id) && !access.hasIn(id, organizationPartyId)))
+        denied("PERMISSION_DENIED", "Only a person who may do that themselves takes it from another")
     if (self && changes.on.some(id => permissions.optional.includes(id)))
         denied("PERMISSION_DENIED", "Another organizer gives you more than you started with")
     confirmGive(bundle, changes.on)

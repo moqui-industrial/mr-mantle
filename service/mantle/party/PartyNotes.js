@@ -92,12 +92,26 @@ function roleKind(roleTypeId) {
 }
 const internal = partyId => !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 
+// Whether the party is one the request's household decides (party/Households.js), and how: in a household's request its own records and
+// people are read and no others but the user's; in a business's a household's are nobody's to read by rank. Null: the rules below.
+function byHousehold(party) {
+    const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+    if (party.partyId === ec.user.userAccount?.partyId) return null
+    if (party.privateOwnerUserId) return null
+    const mode = households.mode()
+    if (!mode) return [party.partyId, party.ownerPartyId].some(households.foreign) ? false : null
+    const householdPartyId = households.inside(mode) ? mode.householdPartyId : null
+    if (!householdPartyId) return false
+    return [party.partyId, party.ownerPartyId].includes(householdPartyId) || households.peopleOf(householdPartyId).includes(party.partyId)
+}
 // The party, when the user reads it; else PARTY_UNAVAILABLE.
 function readable(partyId) {
     const unavailable = () => denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " not found")
     const party = blank(partyId) ? null : one("mantle.party.Party", {partyId: String(partyId)})
     if (!party) unavailable()
-    if (access.systemAdmin && access.systemAdmin()) return party
+    const homes = byHousehold(party)
+    if (homes === false) unavailable()
+    if (homes || (access.systemAdmin && access.systemAdmin())) return party
     if (party.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId) unavailable()
     // a person who is only an applicant is their recruiters' alone
     if (!ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js").withoutApplicants([party]).length) unavailable()
@@ -163,7 +177,7 @@ function requirePartyEdit(partyId, correction = false) {
     if (!party) denied("PARTY_UNAVAILABLE", "Party " + (id || "") + " not found")
     if (id === ec.user.userAccount?.partyId) return party
     if (party.privateOwnerUserId && party.privateOwnerUserId === ec.user.userId) return party
-    if (access.systemAdmin && access.systemAdmin()) return party
+    if (byHousehold(party) !== false && access.systemAdmin && access.systemAdmin()) return party
     readable(id)
     const accounts = rows("moqui.security.UserAccount", {partyId: id}).filter(row => row.userId !== ec.user.userId)
     if (accounts.length) {
