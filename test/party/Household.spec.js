@@ -40,7 +40,7 @@ function as(name, service, parameters, confirmed = false) {
         const out =
             ec.service
                 .sync()
-                .name(S + service)
+                .name(service.includes(".") ? service : S + service)
                 .parameters(parameters)
                 .call() || {}
         return ec.message.hasError() ? {error: ec.message.getErrorsString()} : out
@@ -75,8 +75,8 @@ const joined = (home, name, kind, bundle) =>
         memberKindEnumId: kind,
         householdBundleId: prefix + bundle
     }).householdMemberId
-const held = name =>
-    open(rows("mantle.party.OrganizationPermission", {userId: id(name), organizationPartyId: homes.JONES}))
+const held = (name, home = "JONES") =>
+    open(rows("mantle.party.OrganizationPermission", {userId: id(name), organizationPartyId: homes[home]}))
         .map(row => row.userPermissionId.replace("HOUSEHOLD_", ""))
         .sort()
         .join()
@@ -248,20 +248,20 @@ feature("an account has what its person has in the household, for as long as it 
             ).length
         const state = () => [held("SAM2") || "none", seats("SAM2")].join()
         const {partyId} = rows("mantle.party.HouseholdMember", {householdMemberId: members.SAM})[0]
-        // beside the one that has the permissions there, it brings none of what was taken from the person
+        // beside another of theirs, it has what the person has there now
         system(() => account("SAM2", partyId))
         const second = state()
         const become = name => system(() => call("update#moqui.security.UserAccount", {userId: id("SAM2"), partyId: name}))
         become(id("ERIN"))
         const moved = state()
-        const smith = open(rows("mantle.party.OrganizationPermission", {userId: id("SAM2"), organizationPartyId: homes.SMITH})).length
+        const smith = held("SAM2", "SMITH")
         become(null)
         return {second, moved, smith, none: open(rows("mantle.party.OrganizationPermission", {userId: id("SAM2")})).length}
     },
     then({second, moved, smith, none}) {
-        second == "none,1"
+        second == "LINK_SHARE,VIEW,1"
         moved == "none,0"
-        smith == 0
+        smith == held("ERIN", "SMITH") && smith != ""
         none == 0
     }
 })
@@ -394,5 +394,126 @@ feature("a household keeps an organizer, and one who leaves keeps nothing there"
             endReason: "The visit is over"
         }).error || "") == ""
         as("BOB", "find#Members", {organizationPartyId: homes.JONES}).error.includes("RECORD_UNAVAILABLE")
+    }
+})
+
+feature("an account made after a person's first one was closed has what the person has there, as a member and as the only organizer", {
+    when() {
+        homes.LANE = as("john.doe", "create#Household", {householdName: "Lane Household"}).organizationPartyId
+        const store = (name, userPermissionId, on) =>
+            as(name, "store#MemberPermissions", {
+                organizationPartyId: homes.LANE,
+                householdMemberId: members.HANK,
+                permissionList: [{userPermissionId, on}]
+            }).error || ""
+        system(() => {
+            for (const name of ["GAIL", "HANK"]) person(name)
+            members.GAIL = joined("LANE", "GAIL", "HmkMember", "_ORGANIZER")
+            members.HANK = joined("LANE", "HANK", "HmkMember", "_MEMBER")
+        })
+        const errors = [store("GAIL", "HOUSEHOLD_LINK_SHARE", false), store("GAIL", "HOUSEHOLD_MEMBER_MANAGE", true)]
+        system(() => {
+            for (const name of ["GAIL", "HANK"]) {
+                call("update#moqui.security.UserAccount", {userId: id(name), disabled: "Y"})
+                account(name + "2", id(name))
+            }
+        })
+        const found = {organizer: held("GAIL2", "LANE"), member: held("HANK2", "LANE")}
+        errors.push(store("GAIL2", "HOUSEHOLD_LINK_SHARE", true))
+        return {...found, errors, given: held("HANK2", "LANE")}
+    },
+    then({organizer, member, errors, given}) {
+        errors.join("") == ""
+        organizer == "ACCESS_MANAGE,LINK_SHARE,MEMBER_MANAGE,VIEW"
+        member == "MEMBER_MANAGE,VIEW"
+        given == "LINK_SHARE,MEMBER_MANAGE,VIEW"
+    }
+})
+
+feature("a seat in the household's group is had by being there, and not ended by hand", {
+    when() {
+        const userGroupId = rows("mantle.party.HouseholdProfile", {organizationPartyId: homes.LANE})[0].audienceUserGroupId
+        const seats = () =>
+            open(rows("moqui.security.UserGroupMember", {userId: id("GAIL2"), userGroupId})).map(row => row.userGroupMemberId)
+        const before = seats()
+        system(() =>
+            call("update#moqui.security.UserGroupMember", {userGroupMemberId: before[0], thruDate: ec.user.nowTimestamp})
+        )
+        return {before: before.length, after: seats().length}
+    },
+    then({before, after}) {
+        before == 1
+        after == 1
+    }
+})
+
+feature("two parties that are one person: the place, what each account may do and what they were chosen for go with the merge", {
+    when() {
+        const merge = (to, from) => {
+            try {
+                call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: id(to), fromPartyId: id(from)})
+                return ""
+            } catch (error) {
+                ec.message.clearErrors()
+                return String(error.message)
+            }
+        }
+        return system(() => {
+            for (const name of ["IDA", "IDA2", "JUNE"]) person(name)
+            homes.PARK = as("john.doe", "create#Household", {householdName: "Park Household"}).organizationPartyId
+            ec.artifactExecution.disableAuthz()
+            members.IDA = joined("PARK", "IDA", "HmkMember", "_ORGANIZER")
+            joined("PARK", "JUNE", "HmkMember", "_MEMBER")
+            joined("LANE", "IDA2", "HmkGuest", "_GUEST")
+            const {recordAudiencePartyId} = make("mantle.party.RecordAudienceParty", {
+                recordEntityName: "mantle.work.effort.WorkEffort",
+                recordId: prefix,
+                organizationPartyId: homes.PARK,
+                partyId: id("IDA"),
+                permissionEnumId: "AupView",
+                fromDate: 0
+            })
+            const both = merge("IDA", "JUNE")
+            const done = merge("IDA2", "IDA")
+            return {
+                both,
+                done,
+                chosen: rows("mantle.party.RecordAudienceParty", {recordAudiencePartyId})[0].partyId,
+                place: open(rows("mantle.party.HouseholdMember", {partyId: id("IDA2")}))
+                    .map(row => row.organizationPartyId)
+                    .sort()
+            }
+        })
+    },
+    then({both, done, chosen, place}) {
+        both.includes("HOUSEHOLD_PLACE_CONFLICT")
+        done == ""
+        chosen == id("IDA2")
+        place == [homes.PARK, homes.LANE].sort()
+        held("IDA", "PARK") == "ACCESS_MANAGE,LINK_SHARE,MEMBER_MANAGE,VIEW"
+        held("IDA2", "PARK") == "ACCESS_MANAGE,LINK_SHARE,MEMBER_MANAGE,VIEW"
+        apps(members.IDA) == "lab,today"
+    }
+})
+
+feature("a household's own person is not there for a business's contact administrator to merge", {
+    when() {
+        system(() => {
+            const group = prefix + "_CONTACTS"
+            make("moqui.security.UserGroup", {userGroupId: group, description: "Household spec contacts"})
+            make("moqui.security.UserGroupPermission", {userGroupId: group, userPermissionId: "CONTACT_ADMIN", fromDate: 0})
+            make("moqui.security.UserGroupMember", {userGroupId: group, userId: id("ERIN"), fromDate: 0})
+            for (const [name, ownerPartyId] of [["PAT", homes.LANE], ["PAT2", null], ["PAT3", null]]) {
+                make("mantle.party.Party", {partyId: id(name), partyTypeEnumId: "PtyPerson", ownerPartyId})
+                make("mantle.party.Person", {partyId: id(name), firstName: "Pat", lastName: "Lane"})
+            }
+        })
+        const check = from =>
+            as("ERIN", "mantle.party.DuplicateServices.check#PartyMerge", {toPartyId: id("PAT2"), fromPartyId: id(from)}).reasonCode
+        return {theirs: check("PAT"), shared: check("PAT3")}
+    },
+    then({theirs, shared}) {
+        theirs == "RECORD_UNAVAILABLE"
+        shared == null
     }
 })

@@ -35,6 +35,8 @@
 //   each for one step; and not both in one training session (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT,
 //   PAY_ACCOUNT_CONFLICT, TIMESHEET_CONFLICT, PAY_RUN_OPEN, PEOPLE_LINE_CONFLICT, APPROVAL_RULE_CONFLICT, TRAINING_CONFLICT). A payee
 //   of what is held back from pay is not merged into the employer itself (PAYEE_INVALID);
+// - the two have no place in one household (HOUSEHOLD_PLACE_CONFLICT, told to an instance administrator alone; party/Household.js, which also
+//   moves the merged one's places in households);
 // - no approved payment run pays the merged party (account/PaymentRuns.js mergePayee: PAYMENT_RUN_OPEN);
 // - no active automation enrollment, live event registration of an occurrence not ended or recipient waiting in a send of the
 //   merged party (impl-marketing P19, F82: ENROLLMENT_ACTIVE, ENROLLMENT_CONFLICT, REGISTRATION_ACTIVE, RECIPIENT_PENDING;
@@ -47,6 +49,8 @@
 // hemp: mr-mantle:process/MergeParties
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {one, denied} = lib
+const households = () => ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 const access = lib.access
 const salesAccess = () => ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const peopleMerge = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleMerge.js")
@@ -55,11 +59,16 @@ const marketingMerge = () => ec.resource.script("component://mr-mantle/service/m
 const sharedOwner = "_NA_"
 const ownerOf = party => party.ownerPartyId || sharedOwner
 
-// The two parties as the caller may see them: another user's personal contact is not found.
+// The two parties as the caller may see them: another user's personal contact is not found, nor, but by the system and an instance
+// administrator, a person whom a household owns that the request is not in.
 function partiesOf(toPartyId, fromPartyId) {
+    const everything = !ec.user.userId || ec.artifactExecution.authzDisabled() || access.systemAdmin()
     const read = partyId => {
         const party = partyId ? one("mantle.party.Party", {partyId}) : null
-        if (!party || (party.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId))
+        const hidden = party?.privateOwnerUserId
+            ? party.privateOwnerUserId !== ec.user.userId
+            : !everything && households().foreign(party?.ownerPartyId)
+        if (!party || hidden)
             denied("RECORD_UNAVAILABLE", "Party " + (partyId || "") + " is not available")
         return party
     }
@@ -184,6 +193,7 @@ function rules(to, from, admitted, options = {}) {
             "Party " + from.partyId + " is a department and is not merged. Close it in Organization, which moves its people"
         )
     if (admitted.by !== "system") accounts(to, from)
+    household().checkMerge(to.partyId, from.partyId, admitted.by === "system" || access.systemAdmin())
     const toOwner = ownerOf(to)
     const fromOwner = ownerOf(from)
     const organizationPartyId = toOwner !== sharedOwner ? toOwner : fromOwner !== sharedOwner ? fromOwner : null

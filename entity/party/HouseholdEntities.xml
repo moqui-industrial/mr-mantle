@@ -56,10 +56,11 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A person in a household for a period, as a member, a child or a guest. A member or child also has a
             PrtMember relationship to the household (partyRelationshipId), which the organization filters, calendars and shares
             read; a guest has none, so no rule about an organization's own people reaches them. managesSignIn is Y in the one
-            household that helps a child sign in. A change of kind ends the row and starts another.</description>
+            household that helps a child sign in. A change of kind ends the row and starts another. Only a merge of two parties
+            that are one person changes partyId.</description>
         <field name="householdMemberId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" not-null="true" create-only="true"/>
-        <field name="partyId" type="id" not-null="true" create-only="true"/>
+        <field name="partyId" type="id" not-null="true" enable-audit-log="update"/>
         <field name="memberKindEnumId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
         <field name="householdBundleId" type="id" enable-audit-log="true"><description>The starting bundle the person's apps and
             capabilities came from.</description></field>
@@ -128,6 +129,13 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="ORG_PERM_ORG"><index-field name="organizationPartyId"/><index-field name="userPermissionId"/></index>
     </entity>
 
+    <extend-entity entity-name="UserGroupMember" package="moqui.security">
+        <field name="byHousehold" type="text-indicator" create-only="true"><description>Y for a membership that the account has by what
+            its person's households say, and that the application with households also ends: a seat in a household's audience
+            group (party/Household.js) and IronStone HOME's groups. The end of somebody's work for a business leaves it
+            (party/Lifecycle.js). One that an administrator or another application gave has no mark.</description></field>
+    </extend-entity>
+
     <!-- The starting bundles: setup data of the application that has households (IronStone HOME), the same for each of them -->
     <entity entity-name="HouseholdBundle" package="mantle.party" cache="never" generic-access="read">
         <description>What a person of a kind starts with in a household. A later change of a bundle changes nobody's access.
@@ -166,7 +174,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recordEntityName" type="text-medium" not-null="true" create-only="true"/>
         <field name="recordId" type="text-medium" not-null="true" create-only="true"/>
         <field name="organizationPartyId" type="id" create-only="true"/>
-        <field name="partyId" type="id" not-null="true" create-only="true"/>
+        <field name="partyId" type="id" not-null="true" enable-audit-log="update"/>
         <field name="permissionEnumId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>

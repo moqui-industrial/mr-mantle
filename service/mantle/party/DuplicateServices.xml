@@ -898,7 +898,8 @@ along with this software (see the LICENSE.md file). If not, see
             REGISTRATION_ACTIVE, RECIPIENT_PENDING); People's (humanres/PeopleMerge.js): two records that one person cannot have
             (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT, PAY_ACCOUNT_CONFLICT, TIMESHEET_CONFLICT,
             PEOPLE_LINE_CONFLICT, APPROVAL_RULE_CONFLICT, TRAINING_CONFLICT), a pay run being approved or paid (PAY_RUN_OPEN) or an
-            employer that would be its own payee (PAYEE_INVALID), each told to HR alone where the kept one is an employee; a department (DEPARTMENT_PARTY); an approved payment run that pays
+            employer that would be its own payee (PAYEE_INVALID), each told to HR alone where the kept one is an employee; two places
+            in one household (HOUSEHOLD_PLACE_CONFLICT); a department (DEPARTMENT_PARTY); an approved payment run that pays
             the merged party (PAYMENT_RUN_OPEN); its list memberships and consent move with a withdrawal kept where the two
             parties disagree.</description>
         <in-parameters><parameter name="toPartyId" required="true"/><parameter name="fromPartyId" required="true"/>
@@ -1072,8 +1073,11 @@ along with this software (see the LICENSE.md file). If not, see
                 moveAll("mantle.work.effort.WorkEffortCategory", "ownerPartyId", "ownerPartyId")
                 if (ownWorkCount) ec.message.addMessage(`Moved ${ownWorkCount} Work Efforts from Party ${fromPartyId} to ${toPartyId}`)
 
+                // its places in households, before the accounts, whose rules read where the person is; what each account has there after
+                const settleHouseholds = ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').mergeParties(toPartyId, fromPartyId)
                 // UserAccount
                 moveAll("moqui.security.UserAccount", "partyId", "partyId")
+                settleHouseholds()
                 // what is still to come for the account or the person: a closing on its date or that waits, an open invitation; on
                 // the date the closing asks where the kept person works
                 for (const [entityName, statusIds] of [
