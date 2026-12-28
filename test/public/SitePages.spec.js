@@ -883,6 +883,10 @@ feature(
                 targetRevision: revision,
                 decision: "approve"
             })
+            // the notice approves nothing: its page does, beside what the version changes
+            const fromNotice = run(approver, "org.moqui.ui.NotificationServices.approve#NotificationMessage", {
+                notificationMessageId: notices.notificationMessageId
+            })
             const forApprover = run(approver, R, {sitePageId})
             const approved = run(approver, C + "decide#MarketingApproval", {
                 targetKind: "page",
@@ -912,6 +916,7 @@ feature(
                 asked,
                 notices,
                 own,
+                fromNotice,
                 forApprover,
                 approved,
                 after,
@@ -930,6 +935,7 @@ feature(
             code(r.readerAsks) == "PERMISSION_DENIED"
             r.asked.error == "" && r.asked.notifiedCount == 1 && r.notices != null
             code(r.own) == "SELF_APPROVAL"
+            r.fromNotice.error.includes("Open the page to approve it")
             r.forApprover.capabilities.canDecide == true && r.forApprover.review.pending == true
             r.approved.error == "" &&
                 r.after.review.approved == true &&
