@@ -34,7 +34,7 @@ function itemsOf(workEffortIds) {
             .condition("workEffortId", "in", ids)
             .condition("workEffortTypeEnumId", "WetTask")
             .selectField("workEffortId,workEffortName,purposeEnumId,statusId,rootWorkEffortId,parentWorkEffortId,isTemplate")
-            .selectField("ownerPartyId,resolutionEnumId,visibilityEnumId")
+            .selectField("ownerPartyId,organizationPartyId,resolutionEnumId,visibilityEnumId")
             .list()
     ).filter(row => !OTHER_WORK.includes(row.purposeEnumId))
     if (!rows.length) return new Map()

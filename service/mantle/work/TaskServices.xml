@@ -1727,7 +1727,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="notify" noun="WorkItemChanged" authenticate="anonymous-all" allow-remote="false" transaction-timeout="600">
         <description>Tells of the changes that one save, or each of a bulk action or an import (WorkNotices.js together), made to
             work items, on the topic WorkItemChanged: an item's followers whose RecordFollower row has changes on, its assignees
-            and its reporter unless they follow it with changes off, and the topic's subscribers to every notice; not who made
+            and its reporter unless they follow it with changes off, and the topic's subscribers to every notice (of a household's
+            work only followers with changes on, and of no change of its status); not who made
             the change, nor one it assigns (notify#TaskAssigned tells them), nor a client contact. Each gets one notice, with
             the changes they may see of the item, or with the number of the items and the first of them; one who may not open an
             item is told nothing of it. A note written with the changes (WorkNotices.js noted) is quoted to those who may read it,

@@ -214,4 +214,4 @@ function noticeLinks(url, recordEntityName, recordId, parameters) {
     return [url, home].filter(Boolean)
 }
 
-;({page, personPages, sees, householdOf, recordRoute, openRecord, noticeLinks})
+;({page, personPages, sees, householdOf, recordRoute, openRecord, openUrl, noticeLinks})

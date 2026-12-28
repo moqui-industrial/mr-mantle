@@ -1957,3 +1957,19 @@ A record of a household opens in a page of the household's suite, by the framewo
 - `ironstone.commons.PaletteServices.get#RecordLink`, and the `url` that BOSS's services answer, may be null in a household's request. Show the name as plain text.
 - `ironstone.shared.ChatterServices.check#RecordUrl` needs `recordEntityName` and `recordId`.
 - `Access.js` has `inBusiness(body)`, the other way of `inHousehold`.
+
+## Tasks of a household, and a change of status taken back (December 2026)
+
+A task of no project that a household owns is for the household's people, in a request of the household: a member or child makes, takes, gives, changes and
+finishes it, and a guest one that is given to them. To everybody else, an administrator and the person's own business request among them, `get#TaskAccess`
+answers that it is not available. Nothing changes for a business's tasks, or on a server with no household. For code of your own:
+
+- `get#TaskAccess` answers `canDelete` (the owner and who manages the project, as before; of a household's task who made it and an organizer) and
+  `householdPartyId`. Ask these in place of comparing the owner. `delete#WorkEffort` asks for the first.
+- Who sees a task is chosen as it is made: another owner, or a parent of the other audience, is refused with `AUDIENCE_FIXED`, whatever writes the row. A
+  household's task has the household as its owner, also when a service names another. Make a sub-task with its parent (`create#SimpleTask`), and not beside it to move it there.
+- Only somebody of the household is put on its task, with an account or without (`PARTY_UNAVAILABLE`), also by a write of `WorkEffortParty`.
+- `mantle.work.TaskServices.undo#TaskStatus` takes back the user's own last change of a task's status within ten minutes, a business's too.
+- `WorkItemChanged` tells nobody of a change of status of a household's work, and of its other changes those who follow it with changes on.
+- The words of a status for a person come from `mantle/work/StatusWords.js`: a home's (To do, Working on it, Waiting, Done, Skipped) in a household's request or for
+  its record, and the description of the status otherwise.

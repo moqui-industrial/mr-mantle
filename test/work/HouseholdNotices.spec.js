@@ -1,0 +1,120 @@
+// The notices of the changes of a household's work are quiet (service/mantle/work/WorkNotices.js; mr-home plan/design-projects.md
+// HP-NOTICE): a change of status tells nobody, and other changes those who chose to follow them, in the words of a home. A business's
+// notices are as they were. Bob, Carol and Sam are of Jones Household; Bob and Erin work at Bob Jones Consulting.
+// Run: ./moq test mr-mantle --spec HouseholdNotices
+const prefix = "HNQ"
+const HOME = prefix + "_HOME",
+    BUSINESS = prefix + "_BUS"
+const SCREEN = "component://mr-mantle/test/work/HouseholdNotices.xml"
+const {id, system, make, organization, person, member, as, grant} = ec.resource
+    .script("component://mr-mantle/test/party/HouseholdFixture.js")
+    .fixture({prefix, artifact: "mantle.spec.HouseholdNotices", call, login})
+const T = "mantle.work.TaskServices.",
+    W = "mantle.work.WorkEffortServices."
+const WORK = "mantle.work.effort.WorkEffort"
+const rows = (entity, conditions) =>
+    Array.from(ec.entity.find(entity).condition(conditions).useCache(false).disableAuthz().list())
+
+// A service of a page that the person has open, and who was told of the item by it: {name: summary}
+function told(name, household, workEffortId, service, parameters) {
+    const topic = "WorkItemChanged"
+    const notices = () =>
+        rows("moqui.security.user.NotificationMessageByUser", {topic}).filter(
+            row => JSON.parse(row.messageJson).recordId === workEffortId
+        )
+    const before = new Set(notices().map(row => row.notificationMessageId))
+    as(name, household, () => {
+        ec.artifactExecution.push(SCREEN, "AT_XML_SCREEN", "AUTHZA_VIEW", true)
+        try {
+            ec.service
+                .sync()
+                .name(service)
+                .parameters({workEffortId, ...parameters})
+                .throwOnError(true)
+                .call()
+        } finally {
+            ec.artifactExecution.pop()
+        }
+    })
+    assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
+    return notices()
+        .filter(row => !before.has(row.notificationMessageId))
+        .map(row => row.userId.substring(prefix.length + 1) + ": " + JSON.parse(row.messageJson).summary)
+        .sort()
+}
+function item(ownerPartyId, assignees, followers) {
+    const workEffortId = system(() =>
+        call(T + "create#Task", {workEffortName: "Notices", ownerPartyId, priority: 5})
+    ).workEffortId
+    system(() => {
+        for (const name of assignees)
+            make(WORK + "Party", {
+                workEffortId,
+                partyId: id(name),
+                roleTypeId: "Assignee",
+                statusId: "WeptAssigned",
+                fromDate: ec.user.nowTimestamp
+            })
+        for (const name of followers)
+            make("mantle.record.RecordFollower", {
+                recordEntityName: WORK,
+                recordId: workEffortId,
+                userId: id(name),
+                fromDate: ec.user.nowTimestamp,
+                notifyChanges: "Y"
+            })
+    })
+    return workEffortId
+}
+
+spec({
+    setupSpec() {
+        system(() => {
+            organization(HOME, "Jones Household", true)
+            organization(BUSINESS, "Bob Jones Consulting", false)
+            make("moqui.security.UserGroup", {userGroupId: prefix + "_USERS", description: "Household notice users"})
+            grant(prefix, prefix + "_USERS", ["MANTLE_USER_ORG", "MANTLE_PRIVATE_CONTACT"])
+            make("moqui.security.ArtifactGroupMember", {
+                artifactGroupId: id("ARTIFACT"),
+                artifactName: SCREEN,
+                artifactTypeEnumId: "AT_XML_SCREEN",
+                inheritAuthz: "Y"
+            })
+            person("BOB", BUSINESS, [BUSINESS, HOME])
+            person("ERIN", BUSINESS, [BUSINESS])
+            for (const name of ["CAROL", "SAM", "LEE"]) person(name, HOME, [HOME])
+            for (const name of ["BOB", "CAROL", "LEE"]) member(name, HOME, "HmkMember")
+            member("SAM", HOME, "HmkChild")
+        })
+    },
+    cleanup() {
+        ec.message.clearErrors()
+    }
+})
+
+feature("a change of status of a household's task tells nobody, another change who chose to follow it", {
+    when() {
+        const workEffortId = item(HOME, ["SAM", "BOB"], ["CAROL", "LEE"])
+        const set = statusId => told("SAM", HOME, workEffortId, T + "set#TaskStatus", {statusId})
+        const status = [...set("WeInProgress"), ...set("WeComplete"), ...set("WeInProgress")]
+        const renamed = told("SAM", HOME, workEffortId, T + "update#Task", {workEffortName: "Notices of home"})
+        // who is put on it has it in their Today
+        const given = told("BOB", HOME, workEffortId, W + "add#WorkEffortParty", {partyId: id("CAROL"), roleTypeId: "Assignee"})
+        return {status, renamed, given}
+    },
+    then({status, renamed, given}) {
+        status == []
+        renamed == ["CAROL: Title: Notices → Notices of home", "LEE: Title: Notices → Notices of home"]
+        given.map(line => line.split(":")[0]) == ["LEE"]
+    }
+})
+
+feature("a business's task tells its assignees of its status, in a business's words", {
+    when() {
+        const workEffortId = item(BUSINESS, ["BOB", "ERIN"], [])
+        return {status: told("ERIN", undefined, workEffortId, T + "set#TaskStatus", {statusId: "WeInProgress"})}
+    },
+    then({status}) {
+        status == ["BOB: Status: In Planning → In Progress"]
+    }
+})
