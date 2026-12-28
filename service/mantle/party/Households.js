@@ -120,6 +120,8 @@ const current = conditions =>
     Array.from(find(MEMBER, conditions).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).useCache(false).list())
 const membershipOf = (organizationPartyId, partyId) =>
     (organizationPartyId && partyId && current({organizationPartyId, partyId})[0]) || null
+// The households a person is in now, a row for each
+const membershipsOf = partyId => (partyId ? current({partyId}).filter(row => isHousehold(row.organizationPartyId)) : [])
 // The household's people by party: its members and children, with guests too when asked
 const peopleOf = (organizationPartyId, guests = false) =>
     current({organizationPartyId})
@@ -160,6 +162,7 @@ function enter(organizationPartyId) {
     inside,
     enter,
     membershipOf,
+    membershipsOf,
     peopleOf,
     NO_ORGANIZATION,
     KEY

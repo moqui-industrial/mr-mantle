@@ -10,6 +10,8 @@ const HOME = prefix + "_HOME",
     BUSINESS = prefix + "_BUS"
 const artifact = "mantle.spec.HouseholdSignIn"
 const GROUPS = "mantle@household-account-groups"
+// with those of an application with households, where there is one, which puts the spec's accounts in them
+const named = [prefix + "_USERS", ec.factory.getConfValue(GROUPS)].filter(Boolean).join()
 const Household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 const {id, system, make, organization, person, allow, as, grant} = ec.resource
     .script("component://mr-mantle/test/party/HouseholdFixture.js")
@@ -96,7 +98,7 @@ spec({
             allow("ERIN", OTHER_HOME, "HOUSEHOLD_ACCESS_MANAGE")
         })
         // as the application with households names its groups
-        setConf(GROUPS, prefix + "_USERS")
+        setConf(GROUPS, named)
         setConf("user-facade/password@sign-in-codes", "true")
     }
 })
@@ -152,7 +154,7 @@ feature("an account that reaches anything beside households gets no code, and th
                 fromDate: Date.now() + 86400000
             }),
             // a group the application names, but with a permission that Bob does not hold
-            beyond: withConf(GROUPS, `${prefix}_USERS,${prefix}_STAFF`, () =>
+            beyond: withConf(GROUPS, `${named},${prefix}_STAFF`, () =>
                 whileHeld("moqui.security.UserGroupMember", {userGroupId: prefix + "_STAFF", userId: partyId, fromDate: 0})
             ),
             adult: whileHeld("mantle.party.HouseholdMember", {

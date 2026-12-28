@@ -138,6 +138,7 @@ spec({
             bundle("_MEMBER", "HmkMember", ["HOUSEHOLD_VIEW", "HOUSEHOLD_LINK_SHARE"], ["HOUSEHOLD_MEMBER_MANAGE"], ["today"])
             bundle("_CHILD", "HmkChild", ["HOUSEHOLD_VIEW"], ["HOUSEHOLD_LINK_SHARE"], ["today", "chores"])
             bundle("_GUEST", "HmkGuest", [], [], ["today"])
+            make("mantle.party.HouseholdBundleApp", {householdBundleId: prefix + "_ORGANIZER", appKey: "garden", isOptional: "Y"})
             bundle("_MANAGER", "HmkMember", [prefix + "_MONEY"], [], [], "Y")
             for (const name of ["BOB", "CAROL", "DAN", "ERIN"]) person(name)
         })
@@ -226,7 +227,6 @@ feature("an organizer gives what a person of the kind may have, once they can si
         system(() => {
             const partyId = rows("mantle.party.HouseholdMember", {householdMemberId: members.SAM})[0].partyId
             account("SAM", partyId)
-            Household().start(rows("mantle.party.HouseholdMember", {householdMemberId: members.SAM})[0])
         })
         held("SAM") == "VIEW"
         switchOne("BOB", "SAM", "HOUSEHOLD_LINK_SHARE", true) == ""
@@ -237,6 +237,57 @@ feature("an organizer gives what a person of the kind may have, once they can si
         // giving up is one's own to do
         switchOne("CAROL", "CAROL", "HOUSEHOLD_LINK_SHARE", false) == ""
         held("CAROL") == "VIEW"
+    }
+})
+
+feature("an account has what its person has in the household, for as long as it is theirs", {
+    when() {
+        const seats = name =>
+            open(rows("moqui.security.UserGroupMember", {userId: id(name)})).filter(
+                row => row.userGroupId === rows("mantle.party.HouseholdProfile", {organizationPartyId: homes.JONES})[0].audienceUserGroupId
+            ).length
+        const state = () => [held("SAM2") || "none", seats("SAM2")].join()
+        const {partyId} = rows("mantle.party.HouseholdMember", {householdMemberId: members.SAM})[0]
+        // beside the one that has the permissions there, it brings none of what was taken from the person
+        system(() => account("SAM2", partyId))
+        const second = state()
+        const become = name => system(() => call("update#moqui.security.UserAccount", {userId: id("SAM2"), partyId: name}))
+        become(id("ERIN"))
+        const moved = state()
+        const smith = open(rows("mantle.party.OrganizationPermission", {userId: id("SAM2"), organizationPartyId: homes.SMITH})).length
+        become(null)
+        return {second, moved, smith, none: open(rows("mantle.party.OrganizationPermission", {userId: id("SAM2")})).length}
+    },
+    then({second, moved, smith, none}) {
+        second == "none,1"
+        moved == "none,0"
+        smith == 0
+        none == 0
+    }
+})
+
+feature("a person is told that somebody changed what they can use or do, and not of their own change", {
+    when() {
+        const told = name =>
+            rows("moqui.security.user.NotificationMessageUser", {userId: id(name)}).filter(
+                row =>
+                    rows("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId})[0].topic ===
+                    "HouseholdAccessChanged"
+            ).length
+        const app = (name, on) =>
+            as("BOB", "store#MemberApps", {
+                organizationPartyId: homes.JONES,
+                householdMemberId: members[name],
+                appList: [{appKey: name === "BOB" ? "lab" : "chores", on}]
+            }).error || ""
+        const before = [told("SAM"), told("BOB")]
+        const errors = [app("SAM", false), app("SAM", true), app("BOB", false), app("BOB", true)].join("")
+        return {errors, sam: told("SAM") - before[0], bob: told("BOB") - before[1]}
+    },
+    then({errors, sam, bob}) {
+        errors == ""
+        sam == 2
+        bob == 0
     }
 })
 
@@ -314,6 +365,15 @@ feature("a household keeps an organizer, and one who leaves keeps nothing there"
         )
         members.CAROL = promoted.householdMemberId
         !!members.CAROL
+        // an app that the bundle does not start with is the other organizer's to turn on
+        const garden = name =>
+            as("BOB", "store#MemberApps", {
+                organizationPartyId: homes.JONES,
+                householdMemberId: members[name],
+                appList: [{appKey: "garden", on: true}]
+            }).error || ""
+        garden("BOB").includes("PERMISSION_DENIED")
+        garden("CAROL") == ""
         leave() == ""
         held("BOB") == ""
         apps(members.BOB) == ""

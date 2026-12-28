@@ -12,6 +12,16 @@
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_LINK_SHARE" description="Household Link Share (a link that works without an account)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_CONTACTS_EDIT" description="Household Contacts Edit (the household contact book)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_ASSIST_MANAGE" description="Household Assist Manage (what Child Assist may do)"/>
+    <!-- Who looks after a household's money (mr-home plan/design-money.md §1.1): never part of what makes an organizer. No service asks
+        for it yet; it is here for the bundle that names who does. -->
+    <moqui.security.UserPermission userPermissionId="PERSONAL_FINANCE_MANAGE" description="Personal Finance Manage (a household's books, categories, rules and shared budget)"/>
+
+    <!-- What somebody may use or do in a household was changed by another: told to them alone, without what it was (Household.js tell).
+        The message holds organizationPartyId, householdName, householdMemberId and changedByName. -->
+    <moqui.security.user.NotificationTopic topic="HouseholdAccessChanged" inboxEnumId="NinNotifications"
+            description="What you can use or do in a household changed" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="${changedByName} changed what you can use or do in ${householdName}"/>
 
     <!-- Artifact group for all of the Mantle REST API via the mantle resource (the root resource). A grant of it to a group
         other than ADMIN needs an organization filter set (MANTLE_USER_ORG or MANTLE_ACTIVE_ORG): see the README.
