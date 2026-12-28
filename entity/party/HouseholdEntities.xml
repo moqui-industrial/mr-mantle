@@ -118,8 +118,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="householdBundleId" type="id"/>
         <field name="grantedByUserId" type="id"/>
         <field name="endedByUserId" type="id"/>
-        <field name="endedWithAccount" type="text-indicator"><description>Y where it ended as the account became another person's or
-            nobody's. It was not taken from the person, whose next account in the household has it.</description></field>
+        <field name="endedWithAccount" type="text-indicator" enable-audit-log="true"><description>Y where it ended as the account became
+            another person's or nobody's. It was not taken from the person, whose next account in the household has it. N from when
+            an organizer takes it from them meanwhile, who is endedByUserId then.</description></field>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="moqui.security.UserAccount" short-alias="user"/>

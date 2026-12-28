@@ -135,14 +135,13 @@ function grant({organizationPartyId, partyId}, userId, userPermissionId, househo
         grantedByUserId: ec.user.userId
     })
 }
-// withAccount: the account goes to another person, and nothing is taken from this one
+// withAccount: the account goes to another person, and nothing is taken from this one. A row that ended so already keeps its end and is
+// taken from the person now (waiting).
 function endGrant(row, withAccount = false) {
-    change(PERMISSION, {
-        organizationPermissionId: row.organizationPermissionId,
-        thruDate: now(),
-        endedByUserId: ec.user.userId,
-        endedWithAccount: withAccount ? "Y" : "N"
-    })
+    const {organizationPermissionId} = row
+    const ended = {organizationPermissionId, endedByUserId: ec.user.userId, endedWithAccount: withAccount ? "Y" : "N"}
+    if (!active(row)) return change(PERMISSION, ended)
+    change(PERMISSION, {...ended, thruDate: now()})
     if (row.userPermissionId !== ACCESS) return
     // who organizes no more helps no child sign in: the codes they made here end too
     for (const child of current(MEMBER, {organizationPartyId: row.organizationPartyId, managesSignIn: "Y"}))
@@ -154,10 +153,28 @@ function endSignInCodes(partyId, issuedByUserId = null) {
         uncheckedCall("org.moqui.impl.UserServices.end#SignInCode", {userId, issuedByUserId})
 }
 const endApp = row => change(APP, {householdMemberAppId: row.householdMemberAppId, thruDate: now()})
+// The rows of what the person of a member has had there since they came in, by any account
+const hadBy = ({organizationPartyId, partyId, fromDate}) =>
+    rows(PERMISSION, {organizationPartyId, partyId}).filter(row => lib.ms(row.fromDate) >= lib.ms(fromDate))
+// Of those, what the person has: one row of each permission, the last one, which is open or ended only as the account became another's
+function kept(had) {
+    const never = sealed()
+    // one that is open, else the one that ended last, one that was taken before one that was not
+    const until = row => (active(row) ? Infinity : lib.ms(row.thruDate))
+    const stays = row => active(row) || row.endedWithAccount === "Y"
+    const last = new Map()
+    for (const row of had.sort((a, b) => until(b) - until(a) || stays(a) - stays(b)))
+        if (!last.has(row.userPermissionId)) last.set(row.userPermissionId, row)
+    return Array.from(last.values()).filter(row => stays(row) && !never.has(row.userPermissionId))
+}
 // What a person may do is each of their accounts', a closed one's too: it may be opened again, and one made after it takes over what
-// it has (followPerson).
-const grantsOf = (organizationPartyId, partyId) =>
-    accountsOf(partyId).flatMap(({userId}) => current(PERMISSION, {organizationPartyId, userId}))
+// it has (followPerson). While they have no account it is what the next one gets, which an organizer sees and takes as any other.
+function grantsOf(member) {
+    const {organizationPartyId, partyId} = member
+    const accounts = accountsOf(partyId)
+    if (!accounts.length) return kept(hadBy(member))
+    return accounts.flatMap(({userId}) => current(PERMISSION, {organizationPartyId, userId}))
+}
 const appsOf = householdMemberId => current(APP, {householdMemberId})
 
 // The household as one target of the shares there are (a drive, a file, a calendar, a contact book, a place): a group of the accounts
@@ -213,19 +230,10 @@ function start(member) {
 // their account became another's. What was taken from the person does not come back with it, and what somebody else had by the account
 // does not come along. Where the person has had nothing there by an account, it starts as one of theirs would have.
 function followPerson(member, userId) {
-    const {organizationPartyId, partyId} = member
-    const had = rows(PERMISSION, {organizationPartyId, partyId}).filter(row => lib.ms(row.fromDate) >= lib.ms(member.fromDate))
+    const had = hadBy(member)
     if (!had.length) return startAccount(member, userId)
     takeSeat(member, userId)
-    const never = sealed()
-    // of each permission the last row says: one that is open, else the one that ended last, one that was taken before one that was not
-    const until = row => (active(row) ? Infinity : lib.ms(row.thruDate))
-    const stays = row => active(row) || row.endedWithAccount === "Y"
-    const last = new Map()
-    for (const row of had.sort((a, b) => until(b) - until(a) || stays(a) - stays(b)))
-        if (!last.has(row.userPermissionId)) last.set(row.userPermissionId, row)
-    for (const row of last.values())
-        if (stays(row) && !never.has(row.userPermissionId)) grant(member, userId, row.userPermissionId, row.householdBundleId)
+    for (const row of kept(had)) grant(member, userId, row.userPermissionId, row.householdBundleId)
 }
 // An account became a person's or another's, whoever wrote it (entity/Households.eecas.xml): what it had by the person before ends in
 // their households, and in the households the person is in now it has what the person has. The apps are the person's. In a merge of
@@ -395,7 +403,7 @@ function keepOrganizer(organizationPartyId, before) {
 }
 function finish(member, endReason) {
     for (const row of appsOf(member.householdMemberId)) endApp(row)
-    for (const row of grantsOf(member.organizationPartyId, member.partyId)) endGrant(row)
+    for (const row of grantsOf(member)) endGrant(row)
     change(MEMBER, {
         householdMemberId: member.householdMemberId,
         thruDate: now(),
@@ -419,7 +427,7 @@ function changeKind(p) {
     if (bundle.householdBundleId === member.householdBundleId) return {householdMemberId: member.householdMemberId}
     requireIn(ACCESS, organizationPartyId)
     const permissions = choices("Permission", "userPermissionId", bundle)
-    const held = grantsOf(organizationPartyId, member.partyId)
+    const held = grantsOf(member)
     const added = permissions.starts.filter(id => !held.some(row => row.userPermissionId === id))
     requireGive(organizationPartyId, added, member.partyId === me())
     confirmGive(bundle, added)
@@ -464,8 +472,8 @@ function endMember(p) {
     if (self && member.memberKindEnumId === CHILD)
         denied("PERMISSION_DENIED", "An organizer ends a child's place in the household")
     if (!self) {
-        // also one whose account is closed for a time
-        const organizes = grantsOf(organizationPartyId, member.partyId).some(row => row.userPermissionId === ACCESS)
+        // also one whose account is closed or another's for a time
+        const organizes = grantsOf(member).some(row => row.userPermissionId === ACCESS)
         requireIn(organizes ? ACCESS : MEMBERS, organizationPartyId)
         if (!endReason) denied("REASON_REQUIRED", "Say why: they are shown the reason")
     }
@@ -493,13 +501,13 @@ function storePermissions(p) {
     const {organizationPartyId} = open(p.organizationPartyId)
     const member = memberRow(organizationPartyId, p.householdMemberId)
     const self = member.partyId === me()
-    const held = grantsOf(organizationPartyId, member.partyId)
+    const held = grantsOf(member)
     const accounts = accountsOf(member.partyId)
-    // on once each of their accounts has it, off once none has
-    const holds = id => account => held.some(row => row.userPermissionId === id && row.userId === account.userId)
-    const changes = asked(p.permissionList, "userPermissionId", (id, on) =>
-        on ? accounts.length > 0 && accounts.every(holds(id)) : accounts.some(holds(id))
-    )
+    // on once each of their accounts has it, off once none has; without an account, by what waits for the next one
+    const changes = asked(p.permissionList, "userPermissionId", (id, on) => {
+        const by = held.filter(row => row.userPermissionId === id).map(row => row.userId)
+        return by.length > 0 && (!on || accounts.every(({userId}) => by.includes(userId)))
+    })
     if (!changes.on.length && !changes.off.length) return {}
     if (changes.on.length || !self) requireIn(ACCESS, organizationPartyId)
     const bundle = bundleOf(member.householdBundleId)
@@ -610,7 +618,7 @@ function getMember(p) {
     out.permissionList = state(
         "Permission",
         "userPermissionId",
-        grantsOf(id, member.partyId).map(row => row.userPermissionId)
+        grantsOf(member).map(row => row.userPermissionId)
     )
     return out
 }

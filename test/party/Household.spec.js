@@ -440,7 +440,7 @@ feature("an account that comes back to its person has what was not taken from th
             for (const name of ["KIT", "LEE", "NED"]) person(name)
             // Ned is in the household and has no account yet
             call("update#moqui.security.UserAccount", {userId: id("NED"), partyId: null})
-            joined("MOSS", "KIT", "HmkMember", "_ORGANIZER")
+            members.KIT = joined("MOSS", "KIT", "HmkMember", "_ORGANIZER")
             joined("MOSS", "NED", "HmkMember", "_MEMBER")
             members.LEE = joined("MOSS", "LEE", "HmkMember", "_MEMBER")
             account("LEE2", id("LEE"))
@@ -473,6 +473,50 @@ feature("an account that comes back to its person has what was not taken from th
         none && other
         !taken
         without
+    }
+})
+
+feature("while a person has no account, what the next one gets is shown as theirs and an organizer takes it", {
+    when() {
+        const become = (names, person) =>
+            system(() => {
+                for (const name of names)
+                    call("update#moqui.security.UserAccount", {userId: id(name), partyId: person && id(person)})
+            })
+        const {MOSS: organizationPartyId} = homes
+        const manage = "HOUSEHOLD_MEMBER_MANAGE"
+        const lee = {organizationPartyId, householdMemberId: members.LEE}
+        // Kit organizes the household by the account NED, and Lee has two
+        const store = on => as("NED", "store#MemberPermissions", {...lee, permissionList: [{userPermissionId: manage, on}]}).error
+        const shown = () =>
+            Array.from(as("NED", "get#Member", lee).permissionList)
+                .filter(row => row.on)
+                .map(row => row.userPermissionId.replace("HOUSEHOLD_", ""))
+                .sort()
+                .join()
+        const found = {given: store(true)}
+        become(["NED"], null)
+        found.ended = as("LEE", "end#Member", {organizationPartyId, householdMemberId: members.KIT, endReason: "Moved out"}).error
+        become(["NED"], "KIT")
+        become(["LEE", "LEE2"], null)
+        found.waits = shown()
+        // the page saved as it is shown changes nothing
+        found.same = store(true)
+        found.stillWaits = shown()
+        found.taken = store(false)
+        found.left = shown()
+        become(["LEE"], "LEE")
+        found.back = held("LEE", "MOSS")
+        return found
+    },
+    then({given, ended, waits, same, stillWaits, taken, left, back}) {
+        !given && !same && !taken
+        // who organizes the household is ended by an organizer alone, also while they have no account
+        ended.includes("PERMISSION_DENIED")
+        waits == "MEMBER_MANAGE,VIEW"
+        stillWaits == waits
+        left == "VIEW"
+        back == "VIEW"
     }
 })
 
