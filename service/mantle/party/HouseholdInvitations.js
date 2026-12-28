@@ -480,7 +480,7 @@ function acceptInvitation(p) {
     lockHouseholds(found.organizationPartyId)
     const row = find(INVITATION, {householdInvitationId: found.householdInvitationId}).forUpdate(true).one()
     // a new link was made while this one waited
-    if (row.tokenHash !== found.tokenHash) return spent()
+    if (!System.secretEquals(row.tokenHash, found.tokenHash)) return spent()
     const step = stepOf(row)
     if (["done", "confirming"].includes(step)) return {applied: true, step, retried: true}
     if (step !== "invitation") return spent()

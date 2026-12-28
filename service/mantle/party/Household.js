@@ -7,7 +7,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const {closed} = ec.resource.script("component://framework/service/org/moqui/impl/AccountMail.js")
-const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {find, one, rows, active, uncheckedCall, denied} = lib
 
 const PROFILE = "mantle.party.HouseholdProfile"
@@ -493,7 +493,7 @@ function createHousehold(p) {
     if (!access.serverAdmin()) denied("PERMISSION_DENIED", "The server's administrator sets up a household")
     const organizationName = text(p.householdName)
     if (!organizationName) denied("NAME_REQUIRED", "Name the household")
-    const organize = truthy(p.organizeSelf)
+    const organize = yes(p.organizeSelf)
     if (organize && !me()) denied("NO_PERSON", "This account has no person to organize the household")
     const bundle = organize ? startingBundle(p.householdBundleId, "HmkMember") : null
     const starts = organize ? choices("Permission", "userPermissionId", bundle).starts : []
@@ -648,7 +648,7 @@ function endMember(p) {
 
 // The changes asked for, [{<field>, on}], each once, those that change something: has(id, on) says how it is now
 function asked(list, field, has) {
-    const wanted = new Map(Array.from(list || [], item => [text(item[field]), truthy(item.on)]).filter(([id]) => id))
+    const wanted = new Map(Array.from(list || [], item => [text(item[field]), yes(item.on)]).filter(([id]) => id))
     const ids = on =>
         Array.from(wanted.entries())
             .filter(([id, value]) => value === on && has(id, on) !== on)

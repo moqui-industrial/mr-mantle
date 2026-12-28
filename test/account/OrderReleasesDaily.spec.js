@@ -94,7 +94,11 @@ feature("the gateway is asked before a release: only what it still holds is rele
         ledger.answering({})
         return {
             ...{byHand: say(byHand), daily, times: times.join(" ")},
-            only: Array.from(releasedOrderIds).join() === cases.held.orderId,
+            // of the orders of this spec: the job is asked for every order there is
+            only:
+                Object.keys(cases)
+                    .filter(name => Array.from(releasedOrderIds).includes(cases[name].orderId))
+                    .join() === "held",
             silent: say(silent),
             part: say(part[0]),
             untold: say(untold)

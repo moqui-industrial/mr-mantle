@@ -59,11 +59,10 @@ along with this software (see the LICENSE.md file). If not, see
                     if (tooLarge(contactFile.size)) return
                     text = decode(contactFile.getInputStream().readAllBytes(), (charset) => contactFile.getString(charset))
                 } else if (fileLocation) {
-                    const source = ec.resource.getLocationReference(fileLocation)
-                    if (tooLarge(source.getSize())) return
-                    const stream = source.openStream()
+                    // its size as the stream tells it: a location may name an earlier version of the file
+                    const stream = ec.resource.getLocationReference(fileLocation).openStream()
                     if (stream == null) return
-                    try { text = decode(stream.readAllBytes(), (charset) => stream.getText(charset)) } finally { stream.close() }
+                    try { if (tooLarge(stream.size)) return; text = decode(stream.readAllBytes(), (charset) => stream.getText(charset)) } finally { stream.close() }
                 }
             } catch (err) {
                 ec.message.addError(`The contact file could not be read in ${characterSetUsed || chosen}: ${err && err.message ? err.message : err}`)
