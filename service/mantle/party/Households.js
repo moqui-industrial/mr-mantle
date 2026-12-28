@@ -57,6 +57,13 @@ function inMode(partyIds) {
 // Whether an organization is a household the request is not in: its records are shown to nobody by their rank, as an
 // administrator held to no organization is shown every other record
 const foreign = partyId => isHousehold(partyId) && !inMode([partyId]).length
+// Whether an organization of this server is not of what the request is of: a household in a business's request, and in HOME's every other than the
+// household in use. What it shares with a person is theirs to see there too, once they turn it on (mr-home plan/design-core-apps.md §3.3)
+function elsewhere(partyId) {
+    const current = mode()
+    if (!current) return isHousehold(partyId)
+    return !!partyId && partyId !== current.householdPartyId && having("OrgInternal").includes(String(partyId))
+}
 
 // ----- the filters of MANTLE_PRIVATE_CONTACT (data/10-seed/01OrganizationFilterSets.xml) -----
 // They keep the records of households out of every business's request, an administrator's that is held to no organization too,
@@ -163,6 +170,7 @@ function enter(organizationPartyId) {
     everyBusiness,
     inMode,
     foreign,
+    elsewhere,
     here,
     conditionOf,
     limit,
