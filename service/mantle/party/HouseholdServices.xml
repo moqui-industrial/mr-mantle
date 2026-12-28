@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- A household, its people and what each may do there (mr-home plan/design-core-apps.md §3.5, §4, §12.3); the bodies are Household.js.
+<!-- A household, its people and what each may do there (mr-home plan/design-core-apps.md §3.5, §4, §12.3); the bodies are Household.js, and for a child's
+    sign-in HouseholdSignIn.js.
     None is remote: an application with households calls them from its screens. Each checks the signed-in person's own scoped
     permission in the household named (Access.js hasIn), so its answer never depends on the page, and answers a household or a
     member that is not theirs to know as one that does not exist (RECORD_UNAVAILABLE). A refusal is an error "CODE: message". -->
@@ -77,7 +78,8 @@
     <service verb="change" noun="MemberKind" allow-remote="false">
         <description>A child to a member, a member to an organizer or back, by the starting bundle: the row ends and a new one starts,
             the old bundle's apps and permissions end and the new one's start, and what an organizer added stays where the new bundle
-            allows it. Needs HOUSEHOLD_ACCESS_MANAGE; the last organizer is kept.</description>
+            allows it. Who is a child no more is not helped to sign in any more. Needs HOUSEHOLD_ACCESS_MANAGE; the last organizer is
+            kept.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="householdMemberId" required="true"/>
@@ -97,6 +99,33 @@
             <parameter name="endReason"/>
         </in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').endMember(context)</script></actions>
+    </service>
+    <service verb="issue" noun="SignInCode" allow-remote="false">
+        <description>A sign-in code for a child who forgot their password, answered this once and good for fifteen minutes: the child
+            gives it with their username as the old password on the page that changes a password, and chooses a new one. For an
+            organizer (HOUSEHOLD_ACCESS_MANAGE) with a recent sign-in, of the household that keeps the child's sign-in, and while the
+            account reaches nothing beside households: SIGN_IN_HELP_UNAVAILABLE for another, without saying why. The child is told who
+            made it once it is used (org.moqui.impl.UserServices issue#SignInCode).</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdMemberId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="username"/>
+            <parameter name="signInCode"/>
+            <parameter name="expireDate" type="Timestamp"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdSignIn.js').issueCode(context))</script></actions>
+    </service>
+    <service verb="end" noun="SignInCode" allow-remote="false">
+        <description>End a child's sign-in code before its time, by an organizer of the household that keeps the child's sign-in. It
+            ends by itself when it is used, when another is made, and when the child leaves or is a child no more.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdMemberId" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="ended" type="Boolean"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdSignIn.js').endCode(context))</script></actions>
     </service>
     <service verb="store" noun="MemberPermissions" allow-remote="false">
         <description>Give or take single permissions of a person in the household: permissionList [{userPermissionId, on}]. Needs

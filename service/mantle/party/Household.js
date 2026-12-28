@@ -6,7 +6,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
-const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {find, one, rows, active, uncheckedCall, denied} = lib
 
 const PROFILE = "mantle.party.HouseholdProfile"
@@ -23,7 +23,6 @@ const [VIEW, MEMBERS, ACCESS, INVITE] = [
 ]
 const GUEST = "HmkGuest"
 const CHILD = "HmkChild"
-const truthy = value => value === true || value === "true" || value === "Y"
 const now = () => ec.user.nowTimestamp
 const me = () => ec.user.userAccount?.partyId || null
 
@@ -193,16 +192,18 @@ function endRelation(partyRelationshipId) {
     if (row && active(row)) change("mantle.party.PartyRelationship", {partyRelationshipId, thruDate: now()})
 }
 // A person in the household from now: the row, the relationship, what their bundle starts them with. The caller has checked who may
-// add them and that they agreed (a new person, oneself, or an accepted invitation).
+// add them and that they agreed (a new person, oneself, or an accepted invitation). managesSignIn: this household made the account
+// of the child and helps them sign in, as one household at a time does (HouseholdSignIn.js).
 function join({organizationPartyId, partyId, memberKindEnumId, householdBundleId, managesSignIn}) {
     if (households.membershipOf(organizationPartyId, partyId)) denied("ALREADY_MEMBER", "They are in this household already")
+    const helps = managesSignIn && memberKindEnumId === CHILD && !current(MEMBER, {partyId, managesSignIn: "Y"}).length
     const {householdMemberId} = make(MEMBER, {
         organizationPartyId,
         partyId,
         memberKindEnumId,
         householdBundleId,
         partyRelationshipId: memberKindEnumId === GUEST ? null : relate(organizationPartyId, partyId),
-        managesSignIn: managesSignIn && memberKindEnumId === CHILD ? "Y" : "N",
+        managesSignIn: helps ? "Y" : "N",
         fromDate: now()
     })
     const member = one(MEMBER, {householdMemberId})
@@ -279,6 +280,11 @@ function finish(member, endReason) {
         managesSignIn: "N"
     })
 }
+// Who is no child of the household any more is not helped by it to sign in: with managesSignIn a code that is open ends
+function endSignInHelp(member) {
+    if (member.managesSignIn !== "Y") return
+    for (const {userId} of accountsOf(member.partyId)) uncheckedCall("org.moqui.impl.UserServices.end#SignInCode", {userId})
+}
 
 // change#MemberKind: a child to a member, a member to an organizer or back. The old row ends and a new one starts with its bundle;
 // what an organizer had added or turned on stays where the new bundle allows it.
@@ -303,6 +309,7 @@ function changeKind(p) {
         .filter(row => row.isAdjustment === "Y" && mayHave(apps, row.appKey))
         .map(row => row.appKey)
     finish(member, null)
+    if (memberKindEnumId !== CHILD) endSignInHelp(member)
     if (memberKindEnumId === GUEST) {
         endRelation(member.partyRelationshipId)
         leaveSeat(organizationPartyId, member.partyId)
@@ -340,6 +347,7 @@ function endMember(p) {
         if (!endReason) denied("REASON_REQUIRED", "Say why: they are shown the reason")
     }
     finish(member, endReason)
+    endSignInHelp(member)
     endRelation(member.partyRelationshipId)
     leaveSeat(organizationPartyId, member.partyId)
     ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").endChosen(organizationPartyId, member.partyId)
@@ -486,5 +494,6 @@ function getMember(p) {
     start,
     organizers,
     open,
-    memberRow
+    memberRow,
+    requireIn
 })

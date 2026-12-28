@@ -6,8 +6,8 @@
 <entity-facade-xml type="seed">
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_VIEW" description="Household View (its people, name and address)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_SETTINGS_MANAGE" description="Household Settings Manage (its name, picture, address, language, time zone and units)"/>
-    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_MEMBER_MANAGE" description="Household Member Manage (add, invite and end people, and help a child sign in)"/>
-    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_ACCESS_MANAGE" description="Household Access Manage (an organizer: the apps and capabilities of each person)"/>
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_MEMBER_MANAGE" description="Household Member Manage (add, invite and end people)"/>
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_ACCESS_MANAGE" description="Household Access Manage (an organizer: the apps and capabilities of each person, and help for a child to sign in)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_GUEST_INVITE" description="Household Guest Invite (a guest to something of one's own)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_LINK_SHARE" description="Household Link Share (a link that works without an account)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_CONTACTS_EDIT" description="Household Contacts Edit (the household contact book)"/>
