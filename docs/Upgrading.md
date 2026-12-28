@@ -1994,3 +1994,12 @@ For code of your own:
   source the `appKey` of its app, which the shell data has on the app.
 - `mantle/work/WorkScope.js` has the condition of what is on Today (`onToday`, `eventsElsewhere`). Use it in a count of your own, as a count with authorization off has no filters.
 - Which calendars a person has turned off is read by `mantle/work/CalendarRail.js`, which was in `mr-boss/service/ironstone/commons`.
+- `snooze#UserTodayItem` puts off for a person, in a home's request, also what they have no part in: a private task of theirs that nobody is on, an event of the household's
+  calendar, a task that anyone can do. It is kept in the new entity `mantle.work.effort.WorkEffortSnooze`, whose table is made at the next start, and not as a row of `WorkEffortParty`.
+  A query of your own that leaves out what is snoozed reads both.
+- With `wholeHousehold` the service gives a member or child the household's tasks that others have too, and each item says `inHousehold`.
+- `get#ShellCounts` takes `withToday` false, for a counts service of your own that counts the day of the household its page is in. Of who is in several households a push cannot
+  know it: answer null for the two counts, and the page asks.
+- A private task that is made or changed with nobody on it publishes the counts of its owner.
+- The photo of a user is at `/apps/userPhoto?userId=` for every app, and the address under Commons' settings is gone. An existing database needs the row `STRT_AVATAR_URL` of
+  mr-boss's `BossSetupData03CommonsAndPermissions.xml` loaded, or avatars show initials. Who is shown whose photo is `Photos.js` of `ironstone.commons`.

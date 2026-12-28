@@ -292,6 +292,107 @@ feature("a child has the day of a member, a guest what names them, and each the 
     }
 })
 
+feature("what a person has no part in they put off for themself alone, and nobody puts off what is not on their day", {
+    when() {
+        const snooze = (name, key, more = {}) =>
+            as(name, HOME, () => {
+                try {
+                    ec.service
+                        .sync()
+                        .name("mantle.work.WorkEffortServices.snooze#UserTodayItem")
+                        .parameters({workEffortId: id(key), ...more})
+                        .call()
+                    return ec.message.hasError()
+                } finally {
+                    ec.message.clearErrors()
+                }
+            })
+        const refused = [
+            snooze("EVE", "MINE"),
+            snooze("SAM", "SOCCER"),
+            snooze("SAM", "FREE"),
+            snooze("BOB", "MINE"),
+            snooze("SAM", "OWN")
+        ].join()
+        const off = {eve: shown("EVE", HOME), sam: shown("SAM", HOME), carol: shown("CAROL", HOME)}
+        for (const [name, key] of [
+            ["EVE", "MINE"],
+            ["SAM", "SOCCER"],
+            ["SAM", "FREE"]
+        ])
+            snooze(name, key, {unsnooze: true})
+        return {refused, off, back: {eve: shown("EVE", HOME), sam: shown("SAM", HOME)}}
+    },
+    then({refused, off, back}) {
+        refused == "false,false,false,true,true"
+        off.eve.today.includes("MINE") == false
+        off.sam.later == "DINNER,PARADE,SHARED,SURPRISE"
+        off.sam.anyone == "FREELATE"
+        off.carol.later.includes("SOCCER") == true
+        Object.keys(off)
+            .filter(key => !off[key].badge)
+            .join() == ""
+        back.eve.today.includes("MINE") == true
+        back.sam.later == "DINNER,PARADE,SHARED,SOCCER,SURPRISE"
+        back.sam.anyone == "FREE,FREELATE"
+    }
+})
+
+feature("the household's day has what others have, late to nobody else, and none of it for a guest", {
+    when() {
+        const all = name => as(name, HOME, () => read({wholeHousehold: true}))
+        const keys = out =>
+            sorted(
+                itemsOf(out)
+                    .filter(item => item.inHousehold && item.kind === "task")
+                    .map(item => nameOf(item.itemKey))
+            )
+        const [sam, dan] = [all("SAM"), all("DAN")]
+        return {
+            sam: keys(sam),
+            dan: keys(dan),
+            late: itemOf(sam, "LATE").isLate,
+            own: itemsOf(all("BOB")).find(item => nameOf(item.itemKey) === "OWN").inHousehold
+        }
+    },
+    then({sam, dan, late, own}) {
+        ;["LATE", "DUE", "GUESTS", "FREE", "BEGUN"].every(key => sam.split(",").includes(key)) == true
+        sam.split(",").some(key => ["OWN", "MINE", "WORK"].includes(key)) == false
+        dan == "GUESTS"
+        late == false
+        own == false
+    }
+})
+
+feature("the badge of who owns a private task that nobody is on is told of it, and nobody's of a household's free one", {
+    when() {
+        const told = (key, eecaOperation, values = {}) =>
+            system(() =>
+                Array.from(
+                    call("mantle.party.PartyServices.handle#ShellCountsChange", {
+                        entityName: WORK,
+                        eecaOperation,
+                        workEffortId: id(key),
+                        ...values
+                    }).publishedUserIds || []
+                ).join()
+            )
+        const done = {newValues: {statusId: "WeComplete"}, oldValues: {statusId: "WeInPlanning"}}
+        return {
+            made: told("MINE", "create"),
+            done: told("MINE", "update", done),
+            given: told("GIVEN", "update", done),
+            free: told("FREE", "update", done)
+        }
+    },
+    then({made, done, given, free}) {
+        made == id("EVE")
+        done == id("EVE")
+        given.includes(id("EVE")) == false
+        free == ""
+    }
+})
+
 feature("an item of a business's day has the fields it had, and one of a home's what its page needs besides", {
     when() {
         const {business, home} = {business: shown("BOB", undefined).out, home: shown("BOB", HOME).out}

@@ -67,6 +67,7 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="designs" ref="story/PlanWork#a2pkk" pin="b029ea3b"/>
         <link type="designs" ref="story/PlanWork#auhv8" pin="10271869"/>
         <link type="implements" artifact="field:mantle.work.effort.WorkEffortParty.snoozedThruDate"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortSnooze"/>
     </statement>
     <statement id="d68pv">
         <text>A room or piece of equipment is part of a meeting with the state of its booking.</text>

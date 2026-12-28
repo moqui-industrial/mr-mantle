@@ -8,9 +8,13 @@
 // - Tasks: the person's own of no organization, a private one that names nobody but them as its owner too; of the household those given to them;
 //   and for its members and children those of no project that nobody has. A task is on Today by its due date or by the day it is planned for
 //   (its start). Only one whose due date has passed is late.
+//   With wholeHousehold also the household's that others have, none of them late or from earlier: a glance at the household, and
+//   no list of who is behind.
 //   Work that has services of its own (a checklist of an employer, a production run, a work order; WorkItems.js) is on no home's Today.
 // - Events: of get#FullCalendarData, which expands what recurs, those the person is on and those of the household's calendars that they have on.
 //   An event is there once, however the person has it. What the calendar shows as Busy is Busy here, with nothing to open.
+//
+// What the person put off is on none of it until then: by their own part in it (WorkEffortParty), or where they have none by WorkEffortSnooze.
 //
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
 const {find, one, unique, toMillis} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -20,6 +24,7 @@ const scope = script("work/WorkScope.js")
 const words = script("work/StatusWords.js")
 const {WORK, DONE, itemsOf} = script("work/WorkItems.js")
 const PARTY = WORK + "Party"
+const SNOOZE = WORK + "Snooze"
 // The statuses of one who is on work in name only
 const AWAY = ["WeptDeclined", "WeptUnassigned"]
 // The app whose items these are: another app's own version of one of them takes its place (merged)
@@ -40,8 +45,8 @@ const byId = rows => new Map(Array.from(rows, row => [row.workEffortId, row]))
 const ask = (service, parameters) => ec.service.sync().name(service).parameters(parameters).disableAuthz().call() || {}
 
 // day: {now, todayText, todayStart, tomorrowStart} in milliseconds, dayStart(text) the start of a day of the person's; countOnly leaves out what a
-// count has no use for
-function dayOf({partyId, day, countOnly}) {
+// count has no use for; wholeHousehold adds the household's tasks that others have
+function dayOf({partyId, day, countOnly, wholeHousehold}) {
     const {householdPartyId} = households.mode()
     const isInside = households.inside(households.mode())
 
@@ -64,6 +69,13 @@ function dayOf({partyId, day, countOnly}) {
         return found
     }
     const isSnoozed = rows => rows.some(row => row.partyId === partyId && toMillis(row.snoozedThruDate) > day.now)
+    // What the person put off without a part in it
+    let putOff = null
+    function isPutOff(workEffortId) {
+        const later = ec.entity.conditionFactory.makeCondition("snoozedThruDate", "greater", new Date(day.now))
+        putOff ||= new Set(Array.from(find(SNOOZE, {partyId}).condition(later).list(), row => row.workEffortId))
+        return putOff.has(workEffortId)
+    }
 
     // ----- tasks -----
     function openTasks(query) {
@@ -101,12 +113,15 @@ function dayOf({partyId, day, countOnly}) {
         const given = Array.from(own.values()).filter(
             ({row, isAssignee, isSnoozed}) => !isSnoozed && (isAssignee || !row.organizationPartyId)
         )
-        const rows = given.map(entry => entry.row).concat(ownOfNobody(own))
+        const rows = given
+            .map(entry => entry.row)
+            .concat(ownOfNobody(own))
+            .filter(row => !isPutOff(row.workEffortId))
         const rest =
             countOnly || !isInside
                 ? []
                 : listed(openTasks(find(WORK, {organizationPartyId: householdPartyId})).list()).filter(
-                      row => !own.get(row.workEffortId)?.isAssignee
+                      row => !own.get(row.workEffortId)?.isAssignee && !isPutOff(row.workEffortId)
                   )
         const items = itemsOf(rows.concat(rest).map(row => row.workEffortId))
         const hidden = keptBack(rows)
@@ -121,10 +136,12 @@ function dayOf({partyId, day, countOnly}) {
                 .filter(row => row.roleTypeId === "Assignee")
                 .map(row => row.partyId)
         // the items of a project that nobody has are its own app's to offer
-        const free = rest.filter(row => items.has(row.workEffortId) && !above.projectOf(row) && !assignees(row).length)
-        const may = actionsOf(shown.concat(free), assignees, above.projectOf)
+        const ofNoProject = rest.filter(row => items.has(row.workEffortId) && !above.projectOf(row))
+        const free = ofNoProject.filter(row => !assignees(row).length)
+        const others = wholeHousehold ? ofNoProject.filter(row => assignees(row).length) : []
+        const may = actionsOf(shown.concat(free, others), assignees, above.projectOf)
         const complete = (row, isFree) => {
-            const others = [row.ownerPartyId, ...on.get(row.workEffortId).map(other => other.partyId)].some(
+            const isWithOthers = [row.ownerPartyId, ...on.get(row.workEffortId).map(other => other.partyId)].some(
                 id => id && id !== partyId
             )
             const people = named(assignees(row))
@@ -134,11 +151,19 @@ function dayOf({partyId, day, countOnly}) {
                 forPartyIds: isFree || people.length ? people : [partyId],
                 actions: may.actionsFor(row, isFree),
                 note: above.nameOf(row),
-                othersSee: !!row.organizationPartyId || others
+                othersSee: !!row.organizationPartyId || isWithOthers,
+                inHousehold: !!row.organizationPartyId
             })
             return {at, item}
         }
-        return shown.map(row => complete(row, false)).concat(free.map(row => complete(row, true)))
+        const theirs = others.map(row => complete(row, false))
+        for (const {item} of theirs) Object.assign(item, {isLate: false, group: "today"})
+        return shown
+            .map(row => complete(row, false))
+            .concat(
+                free.map(row => complete(row, true)),
+                theirs
+            )
     }
     // The person's own of no organization and no project that nobody has, as a private task is made: its owner has it to do (HouseholdTasks.js)
     function ownOfNobody(own) {
@@ -265,7 +290,7 @@ function dayOf({partyId, day, countOnly}) {
             return isOther || !!managedMap?.[id] || own.includes(purposeEnumId) || elsewhere.includes(id)
         }
         const on = peopleOn(ids)
-        const shown = found.filter(event => !idsOf(event).some(id => isKept(id) || isSnoozed(on.get(id))))
+        const shown = found.filter(event => !idsOf(event).some(id => isKept(id) || isSnoozed(on.get(id)) || isPutOff(id)))
         const shared = countOnly ? null : sharedCalendars(calendars)
         return shown.map(event => {
             const row = rows.get(event.workEffortId)
@@ -281,7 +306,8 @@ function dayOf({partyId, day, countOnly}) {
                 forPartyIds: people.length || isHouseholds ? people : [partyId],
                 note: event.location || null,
                 othersSee:
-                    isHouseholds || isShared || others || !!row.organizationPartyId || row.visibilityEnumId === "WevAllUsers"
+                    isHouseholds || isShared || others || !!row.organizationPartyId || row.visibilityEnumId === "WevAllUsers",
+                inHousehold: isHouseholds || !!row.organizationPartyId
             })
             return {at, item}
         })
@@ -358,6 +384,7 @@ const homeFields = () => ({
     actions: [],
     note: null,
     othersSee: false,
+    inHousehold: false,
     instanceStart: null
 })
 

@@ -698,13 +698,14 @@ along with this software (see the LICENSE.md file). If not, see
               share it and differ in instanceStart), appKey (the app whose service alone completes it, Commons here), state
               (toDo, working, waiting, done or skipped; null for an event) and stateText, group (earlier, today, later or anyone),
               forPartyIds (whose it is, empty for anybody's), actions (at most three {key, label, needsText} that the person
-              may do now), note (a short caption: its project, the task it is under, or the place) and othersSee (whether anybody else
-              sees it). Here the actions are done and start (mantle.work.TaskServices.set#TaskStatus to WeComplete and
+              may do now), note (a short caption: its project, the task it is under, or the place), othersSee (whether anybody else
+              sees it) and inHousehold (whether it is the household's and not the person's own). Here the actions are done and start (mantle.work.TaskServices.set#TaskStatus to WeComplete and
               WeInProgress) and take (add#WorkEffortParty of oneself as the Assignee); undo#TaskStatus takes the first two back;
             - groupList has every item in its group, the household's tasks of no project that nobody has, for its members and
               children, in anyone. sourceGroups is empty. A thing that two sources name is there by one of them: the app it is of,
               by the appKey of the source, else a source before the one here. All of that one's occurrences of an event are there;
-            - each source gets householdPartyId too.
+            - each source gets householdPartyId too;
+            - with wholeHousehold a member or child also has the household's tasks that others have, never as late.
             The tasks of a purpose that has a source and a service of its own (the enumeration group EngTaskOwnService, which the
             app that brings the purpose adds it to) are left to that source on every Today.
 
@@ -721,6 +722,7 @@ along with this software (see the LICENSE.md file). If not, see
                 whose root declares the source, which the shell data has on the app and not on the source: without it no source is
                 known as the owner of what it names, and its items have no appKey but one they give themselves</description></parameter>
             <parameter name="countOnly" type="Boolean" default="false"/>
+            <parameter name="wholeHousehold" type="Boolean" default="false"/>
         </in-parameters>
         <out-parameters>
             <parameter name="overdue" type="List"><parameter name="item" type="Map"/></parameter>
@@ -816,7 +818,7 @@ along with this software (see the LICENSE.md file). If not, see
             const mode = partyId === currentPartyId ? ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').mode() : null
             const homeToday = mode ? ec.resource.script('component://mr-mantle/service/mantle/work/HouseholdToday.js') : null
             const homeEntries = []
-            if (homeToday) for (const part of homeToday.dayOf({partyId: partyId, countOnly: countOnly, day: {now: nowMillis, todayText: todayText,
+            if (homeToday) for (const part of homeToday.dayOf({partyId: partyId, countOnly: countOnly, wholeHousehold: wholeHousehold, day: {now: nowMillis, todayText: todayText,
                     todayStart: todayStartMillis, tomorrowStart: tomorrowStartMillis, dayStart: dayStart}})) {
                 const read = attempt(part.read)
                 if (read.ok) { homeEntries.push(...read.out); continue }
@@ -1091,7 +1093,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             Hides a task, activity or event from the current user's Today until snoozedThruDate, tomorrow 09:00 in the
             user's time zone by default, on the user's own WorkEffortParty rows of the work effort in effect now: the work
-            effort's dates and every other party's Today stay as they are. unsnooze shows it again. (An empty
+            effort's dates and every other party's Today stay as they are. What is on a home's Today with no such row, as a
+            private task that nobody is on or an event of the household's calendar, is put off by a row of WorkEffortSnooze,
+            which gives the user no part in it. unsnooze shows it again. (An empty
             snoozedThruDate takes the default, as any blank parameter does, so unsnooze is its own flag.)
             Mark done and Reschedule are mantle.work.TaskServices.update#Task with statusId WeComplete or
             estimatedCompletionDate.
@@ -1113,7 +1117,17 @@ along with this software (see the LICENSE.md file). If not, see
             const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const rows = Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId)
                     .condition('partyId', partyId).condition(cf.makeConditionDate('fromDate', 'thruDate', ec.user.nowTimestamp)).list())
-            if (rows.length === 0) { ec.message.addError(`You are not on ${workEffortId}, so it is not on your Today`); return }
+            const SNOOZE = 'mantle.work.effort.WorkEffortSnooze'
+            const putOff = () => ec.entity.find(SNOOZE).condition({workEffortId, partyId})
+            if (unsnooze) updatedCount = Number(putOff().deleteAll())
+            else if (rows.length === 0) {
+                const isHome = !!ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').mode()
+                const day = isHome ? ec.service.sync().name('mantle.work.WorkEffortServices.get#UserTodayItems').call() : null
+                if (!Array.from(day?.groupList || []).some((group) => Array.from(group.items).some((item) => item.workEffortId === workEffortId))) {
+                    ec.message.addError(`You are not on ${workEffortId}, so it is not on your Today`)
+                    return
+                }
+            }
             let thruMillis = null
             if (!unsnooze) {
                 thruMillis = toMillis(snoozedThruDate)
@@ -1131,6 +1145,10 @@ along with this software (see the LICENSE.md file). If not, see
                 row.snoozedThruDate = snoozedThruDate
                 row.update()
                 updatedCount++
+            }
+            if (!unsnooze && rows.length === 0) {
+                ec.entity.makeValue(SNOOZE).setAll({workEffortId, partyId, snoozedThruDate}).createOrUpdate()
+                updatedCount = 1
             }
         ]]></script></actions>
     </service>
