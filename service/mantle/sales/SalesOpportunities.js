@@ -48,7 +48,9 @@ const {
     textOrNull: text,
     yes: flag,
     nowMillis: nowMs,
-    dayText
+    dayText,
+    calendarDateText,
+    calendarDayText
 } = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
@@ -258,6 +260,10 @@ function dateOf(value, label) {
     if (at == null || !Number.isFinite(at)) denied("DATE_INVALID", label + " is a date")
     return value
 }
+// A calendar day given (the expected close, the close period's first and last day) as yyyy-MM-dd, null for none.
+function dayOf(value, label) {
+    return blank(value) ? null : calendarDateText(dateOf(value, label))
+}
 
 // ===== party rows =====
 const partyRowsOf = salesOpportunityId => rows(OPPORTUNITY_PARTY, {salesOpportunityId})
@@ -325,7 +331,7 @@ function createOpportunity(p) {
         estimatedProbability: mode === modes.stage ? (stage?.defaultProbability ?? null) : manualProbability,
         estimatedAmount,
         currencyUomId: currencyFor(organizationPartyId, p.currencyUomId, estimatedAmount != null || recurringAmount != null),
-        estimatedCloseDate: dateOf(p.estimatedCloseDate, "The expected close"),
+        estimatedCloseDate: dayOf(p.estimatedCloseDate, "The expected close"),
         recurringAmount,
         recurringPlanEnumId: enumFor("SalesRecurringPlan", p.recurringPlanEnumId, "PLAN_INVALID", "recurring plan"),
         dataSourceId: sourceFor(organizationPartyId, p.dataSourceId),
@@ -374,7 +380,8 @@ function updateOpportunity(p) {
                 ? currencyFor(organizationPartyId, p.currencyUomId, hasAmount)
                 : opportunity.currencyUomId || currencyFor(organizationPartyId, null, hasAmount)
     }
-    if (given("estimatedCloseDate")) changes.estimatedCloseDate = dateOf(p.estimatedCloseDate, "The expected close")
+    // a typed parameter: an empty one given is null here, and one left out is not there
+    if (Object.hasOwn(p, "estimatedCloseDate")) changes.estimatedCloseDate = dayOf(p.estimatedCloseDate, "The expected close")
     if (given("dataSourceId")) changes.dataSourceId = sourceFor(organizationPartyId, p.dataSourceId)
     if (given("marketingCampaignId")) changes.marketingCampaignId = campaignFor(p.marketingCampaignId, organizationPartyId)
     // impl-marketing P13: a tracking code of the deal's campaign, kept once
@@ -479,7 +486,7 @@ function reopenOpportunity(p) {
                 changes.estimatedProbability = stage.defaultProbability ?? null
         }
     }
-    if (!blank(p.estimatedCloseDate)) changes.estimatedCloseDate = dateOf(p.estimatedCloseDate, "The expected close")
+    if (!blank(p.estimatedCloseDate)) changes.estimatedCloseDate = dayOf(p.estimatedCloseDate, "The expected close")
     call("update#" + OPPORTUNITY, changes)
     return {salesOpportunityId: opportunity.salesOpportunityId, statusId: statuses.open}
 }
@@ -574,7 +581,7 @@ function qualifyLead(p) {
     }
     if (mode === modes.stage) changes.estimatedProbability = stage.defaultProbability ?? null
     if (stage.opportunityStageId !== opportunity.opportunityStageId) changes.stageEnteredDate = ec.user.nowTimestamp
-    if (!blank(p.estimatedCloseDate)) changes.estimatedCloseDate = dateOf(p.estimatedCloseDate, "The expected close")
+    if (!blank(p.estimatedCloseDate)) changes.estimatedCloseDate = dayOf(p.estimatedCloseDate, "The expected close")
     call("update#" + OPPORTUNITY, changes)
     if (contactPartyId) addContactRow(opportunity.salesOpportunityId, contactPartyId)
     const result = {salesOpportunityId: opportunity.salesOpportunityId, accountPartyId, contactPartyId}
@@ -808,8 +815,8 @@ function findOpportunities(p) {
         )
     else if (statusId === "closed") add("statusId", "in", closedStatuses)
     else if (statusId) add("statusId", "equals", statusId)
-    if (!blank(p.closeFrom)) add("estimatedCloseDate", "greater-equals", dateOf(p.closeFrom, "The close period"))
-    if (!blank(p.closeThru)) add("estimatedCloseDate", "less", new Date(ms(dateOf(p.closeThru, "The close period")) + dayMs))
+    if (!blank(p.closeFrom)) add("estimatedCloseDate", "greater-equals", dayOf(p.closeFrom, "The close period"))
+    if (!blank(p.closeThru)) add("estimatedCloseDate", "less-equals", dayOf(p.closeThru, "The close period"))
     if (!blank(p.closeFrom) || !blank(p.closeThru)) add("estimatedCloseDate", "is-not-null", null)
     const term = text(p.text)
     if (term)
@@ -918,8 +925,8 @@ function findOpportunities(p) {
             estimatedProbability: row.estimatedProbability,
             probabilityText: percentText(row.estimatedProbability),
             probabilityModeEnumId: row.probabilityModeEnumId,
-            estimatedCloseDate: row.estimatedCloseDate,
-            closeText: dayText(row.estimatedCloseDate),
+            estimatedCloseDate: calendarDateText(row.estimatedCloseDate) || null,
+            closeText: calendarDayText(row.estimatedCloseDate),
             salesPipelineId: row.salesPipelineId,
             opportunityStageId: row.opportunityStageId,
             stageText: stage ? stage.description || stage.opportunityStageId : "",
@@ -1130,8 +1137,8 @@ function getOpportunity(p) {
         probabilityText: percentText(row.estimatedProbability),
         probabilityModeEnumId: row.probabilityModeEnumId || modes.stage,
         probabilityModeText: enums[row.probabilityModeEnumId] || "",
-        estimatedCloseDate: row.estimatedCloseDate,
-        closeText: dayText(row.estimatedCloseDate),
+        estimatedCloseDate: calendarDateText(row.estimatedCloseDate) || null,
+        closeText: calendarDayText(row.estimatedCloseDate),
         recurringAmount: row.recurringAmount,
         recurringPlanEnumId: row.recurringPlanEnumId,
         recurringText:

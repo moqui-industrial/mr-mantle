@@ -275,8 +275,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="marketingCampaignId"/>
             <parameter name="accountPartyId"/>
             <parameter name="currencyUomId"/>
-            <parameter name="closeFrom"/>
-            <parameter name="closeThru"/>
+            <parameter name="closeFrom" type="Date" format="yyyy-MM-dd"/>
+            <parameter name="closeThru" type="Date" format="yyyy-MM-dd"><description>The last day, included</description></parameter>
             <parameter name="cohortFrom"/>
             <parameter name="cohortThru"/>
             <parameter name="asOfDate"/>

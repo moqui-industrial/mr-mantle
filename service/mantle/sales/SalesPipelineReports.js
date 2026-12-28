@@ -54,7 +54,12 @@ const ageBands = [
 // available, never zero.
 const visitService = "mantle.marketing.MarketingReportServices.count#SalesVisits"
 
-const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    textOrNull: text,
+    calendarDateText,
+    calendarDayText
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const zero = () => toDecimal(0)
 const moneyText = (value, currencyUomId) =>
@@ -91,6 +96,8 @@ function dateOf(value, label) {
     if (found == null || !Number.isFinite(found)) denied("DATE_INVALID", label + " is not a date")
     return found
 }
+// A calendar day a request gives (the close period's first and last day) as yyyy-MM-dd, null for none.
+const dayOf = (value, label) => (dateOf(value, label) == null ? null : calendarDateText(value))
 const inChunks = (ids, read) => {
     const out = []
     for (let index = 0; index < ids.length; index += 500) out.push(...read(ids.slice(index, index + 500)))
@@ -199,7 +206,7 @@ function dealAt(deal, history, at) {
         opportunityStageId: value("opportunityStageId"),
         estimatedAmount: decimalOf(value("estimatedAmount")),
         estimatedProbability: decimalOf(value("estimatedProbability")),
-        estimatedCloseDate: timeOf(value("estimatedCloseDate")),
+        estimatedCloseDate: calendarDateText(value("estimatedCloseDate")) || null, // yyyy-MM-dd
         recurringAmount: decimalOf(value("recurringAmount")),
         closedDate: timeOf(value("closedDate")),
         lostReasonEnumId: value("lostReasonEnumId"),
@@ -323,8 +330,8 @@ function pipelineAnalysis(p) {
     const at = asOfOf(p)
     const groupBy = text(p.groupBy) || "stage"
     if (!groupings.includes(groupBy)) denied("GROUPING_INVALID", "Group by stage, source, owner or age")
-    const closeFrom = dateOf(p.closeFrom, "The close period")
-    const closeThru = dateOf(p.closeThru, "The close period")
+    const closeFrom = dayOf(p.closeFrom, "The close period")
+    const closeThru = dayOf(p.closeThru, "The close period")
     const currencyUomId = text(p.currencyUomId)
     const stageFilter = text(p.opportunityStageId)
     const all = deals(scope, p, at)
@@ -340,7 +347,7 @@ function pipelineAnalysis(p) {
             (!stageFilter || deal.opportunityStageId === stageFilter) &&
             (!currencyUomId || deal.currencyUomId === currencyUomId) &&
             (closeFrom == null || (deal.estimatedCloseDate != null && deal.estimatedCloseDate >= closeFrom)) &&
-            (closeThru == null || (deal.estimatedCloseDate != null && deal.estimatedCloseDate < closeThru + dayMs))
+            (closeThru == null || (deal.estimatedCloseDate != null && deal.estimatedCloseDate <= closeThru))
     )
     const openLeadCount = then.filter(deal => !closedStatuses.includes(deal.statusId) && deal.typeEnumId === types.lead).length
     const activities = nextActivities(open.map(deal => deal.salesOpportunityId))
@@ -550,7 +557,7 @@ function pipelineAnalysis(p) {
                 amountText: deal.estimatedAmount == null ? L("Unestimated") : moneyText(deal.estimatedAmount, deal.currencyUomId),
                 probabilityText:
                     deal.estimatedProbability == null ? "" : String(Number(String(deal.estimatedProbability))) + " %",
-                closeText: dayText(deal.estimatedCloseDate),
+                closeText: calendarDayText(deal.estimatedCloseDate),
                 ageDays: age == null ? null : Math.floor(age),
                 ageText: age == null ? "" : Math.floor(age) + " d",
                 nextActivityText: next
