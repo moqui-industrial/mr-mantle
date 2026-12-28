@@ -388,6 +388,8 @@ along with this software (see the LICENSE.md file). If not, see
             approvalCount, those whose topic has an approve service, so wait on the user's decision, a part of
             notificationCount. The approve and refuse services get recordEntityName, recordId, the message's messageJson
             map and, for a refuse, reason (IronStone R23).
+            On a page of a suite of apps, or counted for one, without the topics that only apps of another suite's shell register
+            (org.moqui.ui.ShellServices.get#OtherSuiteTopics): their notifications are counted there.
             The rows are read with authorization disabled, for that user only; another user's counts only with
             authorization disabled already.
         </description>
@@ -411,15 +413,18 @@ along with this software (see the LICENSE.md file). If not, see
                     return
                 }
             }
-            const unviewed = ec.entity.find('moqui.security.user.NotificationMessageUser').condition('userId', userId)
+            let unviewed = ec.entity.find('moqui.security.user.NotificationMessageUser').condition('userId', userId)
                     .condition('viewedDate', null).disableAuthz().count()
             if (unviewed === 0) return
+            const elsewhere = new Set(Array.from(ec.service.sync().name('org.moqui.ui.ShellServices.get#OtherSuiteTopics')
+                    .parameters({userId: userId}).disableAuthz().call()?.topicList || []))
             const topicRows = Array.from(ec.entity.find('moqui.security.user.NotificationTopic').useCache(true).disableAuthz().list())
-            const updateTopics = topicRows.filter((topic) => topic.inboxEnumId === 'NinUpdates' && !topic.approveServiceName)
-                    .map((topic) => topic.topic)
-            const approvalTopics = topicRows.filter((topic) => topic.approveServiceName).map((topic) => topic.topic)
+            const hereOf = (rows) => rows.map((topic) => topic.topic).filter((topic) => !elsewhere.has(topic))
+            const updateTopics = hereOf(topicRows.filter((topic) => topic.inboxEnumId === 'NinUpdates' && !topic.approveServiceName))
+            const approvalTopics = hereOf(topicRows.filter((topic) => topic.approveServiceName))
             const countOf = (topics) => topics.length === 0 ? 0 : ec.entity.find('moqui.security.user.NotificationMessageByUser')
                     .condition('userId', userId).condition('viewedDate', null).condition('topic', 'in', topics).disableAuthz().count()
+            if (elsewhere.size) unviewed -= countOf(Array.from(elsewhere))
             updateCount = countOf(updateTopics)
             notificationCount = unviewed - updateCount
             approvalCount = countOf(approvalTopics)
@@ -2064,7 +2069,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="store" noun="PartySetting">
         <description>A setting of a party. A person's call needs the right to change the party (PartyNotes.js requireSettingEdit:
-            an internal organization's settings are its settings manager's, ADMIN_SETTINGS_MANAGE), a system administrator for a
+            an internal organization's settings are its settings manager's, ADMIN_SETTINGS_MANAGE, a household's those of who has
+            HOUSEHOLD_SETTINGS_MANAGE there), a system administrator for a
             template's location (OrgTemplate*), and leaves People's and Payroll's to their own settings (OWNER_SETTING). Mantle's
             callers, a call with no user and an app's service that checks its own permission and disables authorization
             pass.</description>

@@ -45,6 +45,9 @@
         "it is what is usual of a count, which only an administrator reads and the count's own service is asked before it is used": [
             "ironstone.three.WorldSourceNormal"
         ],
+        "it says where a chat room meets in the village, and its readers are asked for: who may join that room's call": [
+            "ironstone.three.WorldRoom"
+        ],
         "no page or service of a person finds it": [
             "mantle.request.support.ServiceAssignmentCursor",
             "mantle.account.method.PaymentGatewayAccessToken", "mantle.edi.EdiControlSequence",

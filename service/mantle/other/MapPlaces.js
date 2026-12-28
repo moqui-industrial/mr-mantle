@@ -52,7 +52,7 @@ const PROVENANCE = "mantle.party.contact.GeoPointProvenance"
 const GEO_POINT = "moqui.basic.GeoPoint"
 const DATA_SOURCE = "MANTLE_MAP_CHOICE"
 // a home address, named with the other private contacts in party/PersonPrivacy.js
-const {privatePurposes} = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
+const {privatePurposes, contactPrivacy} = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
 const PRIVATE_PURPOSES = [privatePurposes.homeAddress]
 // a person's address another user reads: the public work identity's (as People's Employees.js workPurposes)
 const PERSON_BUSINESS_PURPOSES = ["PostalWork"]
@@ -207,8 +207,8 @@ function hrReader(who, partyId) {
 // or by one of them; the staff of an internal organization (or of a unit under an internal top-level one, a department)
 // and such an organization itself only under one of the caller's top-level organizations, and write only within theirs. An
 // internal organization's own places, and a unit's under one, are its configuration's (SEC-BOS-89, as BOSS's contact record):
-// written only with ADMIN_SETTINGS_MANAGE too, by a caller who works in it (or in the unit's top-level organization). A shared
-// party (owned by _NA_) is read, never written.
+// written only with ADMIN_SETTINGS_MANAGE too, by a caller who works in it (or in the unit's top-level organization); a household's
+// own, with HOUSEHOLD_SETTINGS_MANAGE there alone. A shared party (owned by _NA_) is read, never written.
 function partyAccess(who, party) {
     const none = {read: false, write: false}
     if (!party || !who.userId) return none
@@ -228,8 +228,10 @@ function partyAccess(who, party) {
         return internalParty(orgId) || internalParty(root) ? root : null
     }
     // an internal organization or a unit under one: its settings manager's to write
-    const settings = () => access.has("ADMIN_SETTINGS_MANAGE")
-    if (organizations.includes(party.partyId))
+    const settings = () => access.managesSettings(party.partyId)
+    const isOurs = organizations.includes(party.partyId)
+    if (households.isHousehold(party.partyId)) return {read: isOurs, write: isOurs && settings(), person}
+    if (isOurs)
         return reach(true, !tenantOf(party.partyId) || settings())
     // staff of internal organizations (their units included)
     const staffOf = employersOf(party.partyId).filter(orgId => tenantOf(orgId))
@@ -261,6 +263,8 @@ function purposeAccess(who, found, partyId, purposeId, hr = true) {
     if (PRIVATE_PURPOSES.includes(purposeId))
         return found.person && hr && hrReader(who, partyId) ? {read: true, write: false} : NO_ACCESS
     if (found.person && !PERSON_BUSINESS_PURPOSES.includes(purposeId)) return NO_ACCESS
+    // somebody of the household in use shares no address there
+    if (found.person && households.mode() && contactPrivacy([partyId], who.userId).hides(partyId, purposeId)) return NO_ACCESS
     return {read: true, write: !!found.write}
 }
 function partyLabel(partyId) {

@@ -489,15 +489,25 @@ feature("a voice note is not sent to the speech model unless the organization's 
         as(state.settings, "mantle.work.MaintenanceSettingsServices.store#MaintenancePolicy", {organizationPartyId: orgA, voiceNoteTranscription: "Y"})
         const turnedOn = as(state.settings, "mantle.work.MaintenanceSettingsServices.get#MaintenancePolicy", {organizationPartyId: orgA})
         const on = as(state.tech, W + "transcribe#CheckVoiceNote", {workEffortCheckId: checked.workEffortCheckId})
+        // the recorder is a guarded account (GUARDED_ACCOUNT): their voice goes to no model, whoever asks
+        const userId = one("mantle.work.effort.WorkEffortCheck", {workEffortCheckId: checked.workEffortCheckId}).userId
+        const grant = {userGroupId: "PROCESS_CHECKS_GUARDED", fromDate: new Date(Date.now() - 60000)}
+        call("create#moqui.security.UserGroup", {userGroupId: grant.userGroupId, description: "Process checks spec"})
+        call("create#moqui.security.UserGroupPermission", {...grant, userPermissionId: "GUARDED_ACCOUNT"})
+        call("create#moqui.security.UserGroupMember", {...grant, userId})
+        const guarded = as(state.supervisor, W + "transcribe#CheckVoiceNote", {workEffortCheckId: checked.workEffortCheckId})
+        for (const row of [...find("moqui.security.UserGroupMember", {userGroupId: grant.userGroupId}),
+            ...find("moqui.security.UserGroupPermission", {userGroupId: grant.userGroupId})]) row.delete()
         as(state.settings, "mantle.work.MaintenanceSettingsServices.store#MaintenancePolicy", {organizationPartyId: orgA, voiceNoteTranscription: "N"})
-        return {off, defaults, turnedOn, on, voice}
+        return {off, defaults, turnedOn, on, guarded, voice}
     },
-    then({off, defaults, turnedOn, on, voice}) {
+    then({off, defaults, turnedOn, on, guarded, voice}) {
         off.transcribed == false && off.reasonCode == "TRANSCRIPTION_OFF"
         defaults.policy.voiceNoteTranscription == false
         turnedOn.policy.voiceNoteTranscription == true
         // on, the speech model is asked (none is bound here, so it answers its own reason)
-        on.reasonCode != "TRANSCRIPTION_OFF"
+        on.reasonCode != "TRANSCRIPTION_OFF" && on.reasonCode != "refused"
+        guarded.transcribed == false && guarded.reasonCode == "refused"
         one("mantle.work.effort.WorkEffortContent", {workEffortContentId: voice}) != null
     }
 })

@@ -481,7 +481,14 @@ function transcribeVoiceNote(p) {
             ec.service
                 .sync()
                 .name("org.moqui.call.SpeechServices.transcribe#Audio")
-                .parameters({audioLocation: location, mediaType, purpose: "maintenanceCheck:" + check.workEffortCheckId, timeoutSeconds: 60})
+                .parameters({
+                    audioLocation: location,
+                    mediaType,
+                    // whose voice it is: a guarded account's is not transcribed, whoever asks
+                    speakerUserIdList: [check.userId],
+                    purpose: "maintenanceCheck:" + check.workEffortCheckId,
+                    timeoutSeconds: 60
+                })
                 .disableAuthz()
                 .call() || {}
     } catch (error) {

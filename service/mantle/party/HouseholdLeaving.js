@@ -1,0 +1,93 @@
+// What a person who leaves a household leaves behind (mr-home plan/design-core-apps.md §4.6): the open tasks of the household that
+// were theirs to do have nobody and wait for an organizer to give them on, what they shared with it is shared no more, and the help
+// for a child to sign in passes to another household of the child. What each app of the application keeps besides is asked of the app
+// before (mr-home get#LeavingItems). Called by Household.js endMember, in its transaction. CC0 plus patent grant.
+const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const household = ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
+const {find, one, rows, active, uncheckedCall} = lib
+const WORK = "mantle.work.effort.WorkEffort"
+const PARTY = "mantle.work.effort.WorkEffortParty"
+const MEMBER = "mantle.party.HouseholdMember"
+const DONE = ["WeComplete", "WeClosed", "WeCancelled"]
+const LISTED = 50
+
+// The assignments of the household's open tasks
+function assignments(organizationPartyId, conditions = {}) {
+    const open = Array.from(
+        find(WORK, {organizationPartyId, workEffortTypeEnumId: "WetTask"})
+            .condition("statusId", "not-in", DONE)
+            .selectField("workEffortId")
+            .useCache(false)
+            .list(),
+        row => row.workEffortId
+    )
+    if (!open.length) return []
+    return Array.from(
+        find(PARTY, {roleTypeId: "Assignee", ...conditions})
+            .condition("workEffortId", "in", open)
+            .orderBy("workEffortId,fromDate")
+            .useCache(false)
+            .list()
+    )
+}
+const theirs = (organizationPartyId, partyId) => assignments(organizationPartyId, {partyId}).filter(row => active(row))
+// Nobody does them for now: the household's history keeps who did. Who leaves by themselves is in the household's request no more, where
+// those that follow the task are told of the change, so that is the system's work.
+function unassign(organizationPartyId, partyId) {
+    const {lockWork} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkPeriods.js")
+    const thruDate = ec.user.nowTimestamp
+    const end = () => {
+        for (const {workEffortId, workEffortPartyId} of theirs(organizationPartyId, partyId)) {
+            lockWork(workEffortId)
+            uncheckedCall("update#" + PARTY, {workEffortPartyId, thruDate})
+        }
+    }
+    if (partyId === ec.user.userAccount?.partyId) ec.artifactExecution.runAsSystem(end)
+    else end()
+}
+// The tasks given to the person of a place are those of who takes it: they are one person (Household.js takePlace)
+function handTasks(organizationPartyId, fromPartyId, toPartyId) {
+    const {transfer} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkPartyPeriods.js")
+    const {lockWork} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkPeriods.js")
+    const was = ec.artifactExecution.disableAuthz()
+    try {
+        const own = theirs(organizationPartyId, toPartyId).map(row => row.workEffortId)
+        for (const row of theirs(organizationPartyId, fromPartyId)) {
+            lockWork(row.workEffortId)
+            if (!own.includes(row.workEffortId)) transfer(row, toPartyId)
+        }
+    } finally {
+        if (!was) ec.artifactExecution.enableAuthz()
+    }
+}
+// find#UnassignedTasks: those that somebody who is here no more had and nobody has now, for who manages the people. One that the user may
+// not see is left out, as it is anywhere else.
+function findUnassigned(p) {
+    const {id} = household.reading(p.organizationPartyId)
+    household.requireIn("HOUSEHOLD_MEMBER_MANAGE", id)
+    const here = households.peopleOf(id, true)
+    const byTask = new Map()
+    for (const row of assignments(id)) byTask.set(row.workEffortId, (byTask.get(row.workEffortId) || []).concat(row))
+    const {recordSeen} = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
+    const taskList = []
+    for (const [workEffortId, assigned] of byTask) {
+        const last = assigned[assigned.length - 1]
+        if (taskList.length >= LISTED || assigned.some(row => active(row)) || here.includes(last.partyId)) continue
+        if (!recordSeen("MantleTask", workEffortId)) continue
+        taskList.push({
+            workEffortId,
+            workEffortName: one(WORK, {workEffortId}).workEffortName,
+            formerName: lib.partyName(last.partyId, {stored: true})
+        })
+    }
+    return {taskList}
+}
+// Another household where they are a child helps them from now: the one they have been in longest
+function passSignIn(partyId) {
+    const others = rows(MEMBER, {partyId, memberKindEnumId: "HmkChild"}).filter(row => active(row))
+    const next = others.sort((a, b) => lib.ms(a.fromDate) - lib.ms(b.fromDate))[0]
+    if (next) uncheckedCall("update#" + MEMBER, {householdMemberId: next.householdMemberId, managesSignIn: "Y"})
+}
+
+;({unassign, handTasks, findUnassigned, passSignIn})

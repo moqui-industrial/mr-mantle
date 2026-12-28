@@ -57,6 +57,13 @@ function inMode(partyIds) {
 // Whether an organization is a household the request is not in: its records are shown to nobody by their rank, as an
 // administrator held to no organization is shown every other record
 const foreign = partyId => isHousehold(partyId) && !inMode([partyId]).length
+// Whether an organization of this server is not of what the request is of: a household in a business's request, and in HOME's every other than the
+// household in use. What it shares with a person is theirs to see there too, once they turn it on (mr-home plan/design-core-apps.md §3.3)
+function elsewhere(partyId) {
+    const current = mode()
+    if (!current) return isHousehold(partyId)
+    return !!partyId && partyId !== current.householdPartyId && having("OrgInternal").includes(String(partyId))
+}
 
 // ----- the filters of MANTLE_PRIVATE_CONTACT (data/10-seed/01OrganizationFilterSets.xml) -----
 // They keep the records of households out of every business's request, an administrator's that is held to no organization too,
@@ -120,11 +127,23 @@ const current = conditions =>
     Array.from(find(MEMBER, conditions).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).useCache(false).list())
 const membershipOf = (organizationPartyId, partyId) =>
     (organizationPartyId && partyId && current({organizationPartyId, partyId})[0]) || null
+// The households a person is in now, a row for each
+const membershipsOf = partyId => (partyId ? current({partyId}).filter(row => isHousehold(row.organizationPartyId)) : [])
 // The household's people by party: its members and children, with guests too when asked
 const peopleOf = (organizationPartyId, guests = false) =>
     current({organizationPartyId})
         .filter(row => guests || row.memberKindEnumId !== "HmkGuest")
         .map(row => row.partyId)
+
+// Whether a user group is one that people are in by being in a household: a household's audience group, which opens nothing of its own,
+// and those the application with households names (mantle@household-account-groups; none as Mantle ships)
+function isHouseholdGroup(userGroupId) {
+    const named = String(ec.factory.getConfValue("mantle@household-account-groups") || "")
+        .split(",")
+        .map(id => id.trim())
+    if (named.includes(userGroupId)) return true
+    return find("mantle.party.HouseholdProfile", {audienceUserGroupId: userGroupId}).limit(1).list().length > 0
+}
 
 // Put the request in a household of the signed-in user, or in HOME with none (no organizationPartyId). Answers the mode, or null
 // when they are not in that household, leaving the request as it was. The caller fills the organization filters after it.
@@ -151,6 +170,7 @@ function enter(organizationPartyId) {
     everyBusiness,
     inMode,
     foreign,
+    elsewhere,
     here,
     conditionOf,
     limit,
@@ -160,7 +180,9 @@ function enter(organizationPartyId) {
     inside,
     enter,
     membershipOf,
+    membershipsOf,
     peopleOf,
+    isHouseholdGroup,
     NO_ORGANIZATION,
     KEY
 })

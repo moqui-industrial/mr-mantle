@@ -6,12 +6,42 @@
 <entity-facade-xml type="seed">
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_VIEW" description="Household View (its people, name and address)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_SETTINGS_MANAGE" description="Household Settings Manage (its name, picture, address, language, time zone and units)"/>
-    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_MEMBER_MANAGE" description="Household Member Manage (add, invite and end people, and help a child sign in)"/>
-    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_ACCESS_MANAGE" description="Household Access Manage (an organizer: the apps and capabilities of each person)"/>
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_MEMBER_MANAGE" description="Household Member Manage (add, invite and end people)"/>
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_ACCESS_MANAGE" description="Household Access Manage (an organizer: the apps and capabilities of each person, and help for a child to sign in)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_GUEST_INVITE" description="Household Guest Invite (a guest to something of one's own)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_LINK_SHARE" description="Household Link Share (a link that works without an account)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_CONTACTS_EDIT" description="Household Contacts Edit (the household contact book)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_ASSIST_MANAGE" description="Household Assist Manage (what Child Assist may do)"/>
+    <!-- Who looks after a household's money (mr-home plan/design-money.md §1.1): never part of what makes an organizer. No service asks
+        for it yet; it is here for the bundle that names who does. -->
+    <moqui.security.UserPermission userPermissionId="PERSONAL_FINANCE_MANAGE" description="Personal Finance Manage (a household's books, categories, rules and shared budget)"/>
+
+    <!-- What somebody may use or do in a household was changed by another: told to them alone, without what it was (Household.js tell).
+        The message holds organizationPartyId, householdName, householdMemberId and changedByName, and as an organizer ended
+        their place there endReason. The link of each topic is the application's (NotificationTopicLink). -->
+    <moqui.security.user.NotificationTopic topic="HouseholdAccessChanged" inboxEnumId="NinNotifications"
+            description="What you can use or do in a household changed" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="${changedByName} changed what you can use or do in ${householdName}"/>
+    <!-- Somebody is in: told to who invited them and to the organizers (tellJoined). memberName -->
+    <moqui.security.user.NotificationTopic topic="HouseholdJoined" inboxEnumId="NinNotifications"
+            description="Somebody you invited, or whose household you organize, joined it" typeString="success" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION" titleTemplate="${memberName} joined ${householdName}"/>
+    <!-- Something waits for an answer of a household's organizers (tellWaiting): memberName, otherName the household that invites a child
+        whose sign-in this one keeps; with householdMemberId, the help for that child is offered to this one -->
+    <moqui.security.user.NotificationTopic topic="HouseholdInvitation" inboxEnumId="NinNotifications"
+            description="An invitation or an offer waits for an answer of your household" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="${memberName} is invited to ${otherName}: say whether you agree"/>
+
+    <!-- The mail of an invitation to a household, by the outbound ledger as a staff invitation's: its build makes the link's token at
+        each attempt, and no stored message keeps it (service/mantle/party/HouseholdInvitations.js) -->
+    <moqui.basic.Enumeration enumId="MdsrcHouseholdInvitation" description="Household invitation" sequenceNum="42"
+            enumTypeId="MessageDeliverySource" enumCode="mantle.party.HouseholdInvitationServices.build#InvitationMessage"/>
+    <moqui.basic.email.EmailTemplate emailTemplateId="MANTLE_HOME_INVITATION" description="Household invitation" emailServerId="SYSTEM"
+            emailTypeEnumId="EMT_ACCOUNT_INVITE" bodyScreenLocation="component://mr-mantle/template/party/HouseholdInvitation.xml"
+            webappName="webroot" fromAddress="" ccAddresses="" bccAddresses="" subject="${householdName}: you are invited"
+            sendPartial="Y"/>
 
     <!-- Artifact group for all of the Mantle REST API via the mantle resource (the root resource). A grant of it to a group
         other than ADMIN needs an organization filter set (MANTLE_USER_ORG or MANTLE_ACTIVE_ORG): see the README.

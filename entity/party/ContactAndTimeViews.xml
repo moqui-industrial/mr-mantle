@@ -109,6 +109,37 @@ along with this software (see the LICENSE.md file). If not, see
         <entity-condition><econdition entity-alias="REL" field-name="relationshipTypeEnumId" value="PrtEmployee"/></entity-condition>
     </view-entity>
 
+    <view-entity entity-name="HouseholdContactMech" package="mantle.party.contact">
+        <description>As EmployeeContactMech, of the people who are or were in a household: a row per place in one and contact
+            mechanism.</description>
+        <member-entity entity-alias="HM" entity-name="mantle.party.HouseholdMember"/>
+        <member-entity entity-alias="PCM" entity-name="mantle.party.contact.PartyContactMech" join-from-alias="HM">
+            <key-map field-name="partyId"/></member-entity>
+        <member-entity entity-alias="CM" entity-name="mantle.party.contact.ContactMech" join-from-alias="PCM" join-optional="true">
+            <key-map field-name="contactMechId"/></member-entity>
+        <member-entity entity-alias="PA" entity-name="mantle.party.contact.PostalAddress" join-from-alias="PCM" join-optional="true">
+            <key-map field-name="contactMechId"/></member-entity>
+        <member-entity entity-alias="TN" entity-name="mantle.party.contact.TelecomNumber" join-from-alias="PCM" join-optional="true">
+            <key-map field-name="contactMechId"/></member-entity>
+        <alias entity-alias="HM" name="partyId"/>
+        <alias entity-alias="HM" name="organizationPartyId"/>
+        <alias entity-alias="PCM" name="contactMechPurposeId"/>
+        <alias entity-alias="PCM" name="fromDate"/>
+        <alias entity-alias="PCM" name="thruDate"/>
+        <alias entity-alias="CM" name="contactMechTypeEnumId"/>
+        <alias entity-alias="CM" name="emailAddress" field="infoString"/>
+        <alias entity-alias="PA" name="address1"/>
+        <alias entity-alias="PA" name="address2"/>
+        <alias entity-alias="PA" name="unitNumber"/>
+        <alias entity-alias="PA" name="city"/>
+        <alias entity-alias="PA" name="stateProvinceGeoId"/>
+        <alias entity-alias="PA" name="countryGeoId"/>
+        <alias entity-alias="PA" name="postalCode"/>
+        <alias entity-alias="TN" name="countryCode"/>
+        <alias entity-alias="TN" name="areaCode"/>
+        <alias entity-alias="TN" name="contactNumber"/>
+    </view-entity>
+
     <view-entity entity-name="ContactMechTelecomNumber" package="mantle.party.contact">
         <member-entity entity-alias="CTM" entity-name="mantle.party.contact.ContactMech"/>
         <member-entity entity-alias="TLNM" entity-name="mantle.party.contact.TelecomNumber" join-from-alias="CTM">

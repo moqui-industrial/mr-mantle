@@ -146,5 +146,11 @@ function endChosen(organizationPartyId, partyId) {
     for (const row of Array.from(find(CHOSEN, {organizationPartyId, partyId}).useCache(false).list()).filter(row => active(row)))
         uncheckedCall("update#" + CHOSEN, {recordAudiencePartyId: row.recordAudiencePartyId, thruDate: now()})
 }
+// Two parties that are one person: what the merged one was chosen for, now or before, the kept one was; in one household when it is given
+function mergeChosen(toPartyId, fromPartyId, organizationPartyId = null) {
+    const chosen = {partyId: fromPartyId, ...(organizationPartyId ? {organizationPartyId} : {})}
+    for (const {recordAudiencePartyId} of Array.from(find(CHOSEN, chosen).useCache(false).list()))
+        uncheckedCall("update#" + CHOSEN, {recordAudiencePartyId, partyId: toPartyId})
+}
 
-;({PRIVATE, CHOSEN_PEOPLE, HOUSEHOLD, filterMap, condition, permissionOf, sees, choose, endChosen})
+;({PRIVATE, CHOSEN_PEOPLE, HOUSEHOLD, filterMap, condition, permissionOf, sees, choose, endChosen, mergeChosen})
