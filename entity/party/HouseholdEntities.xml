@@ -44,6 +44,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="many" related="mantle.party.HouseholdMember" short-alias="members">
             <key-map field-name="organizationPartyId"/></relationship>
         <seed-data>
+            <!-- The accounts of a household's members and children, one group for each household (party/Household.js) -->
+            <moqui.basic.Enumeration enumId="UgtHousehold" description="Household" enumTypeId="UserGroupType"/>
             <moqui.basic.EnumerationType description="Household Unit System" enumTypeId="HouseholdUnitSystem"/>
             <moqui.basic.Enumeration enumId="HusMetric" description="Metric" sequenceNum="1" enumTypeId="HouseholdUnitSystem"/>
             <moqui.basic.Enumeration enumId="HusUsCustomary" description="US customary" sequenceNum="2"

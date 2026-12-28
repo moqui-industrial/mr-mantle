@@ -132,6 +132,32 @@ const grantsOf = (organizationPartyId, partyId) => {
 }
 const appsOf = householdMemberId => current(APP, {householdMemberId})
 
+// The household as one target of the shares there are (a drive, a file, a calendar, a contact book, a place): a group of the accounts
+// of its members and children, that holds no permission and no grant. Its description names no household: administrators
+// of the server list groups.
+function audienceGroup(organizationPartyId) {
+    const kept = one(PROFILE, {organizationPartyId})?.audienceUserGroupId
+    if (kept) return kept
+    const {userGroupId} = make("moqui.security.UserGroup", {
+        description: "People of a household",
+        groupTypeEnumId: "UgtHousehold"
+    })
+    change(PROFILE, {organizationPartyId, audienceUserGroupId: userGroupId})
+    return userGroupId
+}
+const seats = (userGroupId, userId) => current("moqui.security.UserGroupMember", {userGroupId, userId})
+function takeSeat(member, userId) {
+    if (member.memberKindEnumId === GUEST) return
+    const userGroupId = audienceGroup(member.organizationPartyId)
+    if (!seats(userGroupId, userId).length) make("moqui.security.UserGroupMember", {userGroupId, userId, fromDate: now()})
+}
+function leaveSeat(organizationPartyId, partyId) {
+    const userId = accountOf(partyId)?.userId
+    if (!userId) return
+    for (const row of seats(audienceGroup(organizationPartyId), userId))
+        change("moqui.security.UserGroupMember", {userGroupMemberId: row.userGroupMemberId, thruDate: now()})
+}
+
 // What a member's bundle starts them with: its apps, and its permissions once they have an account. What they have already stays.
 function start(member) {
     const bundle = bundleOf(member.householdBundleId)
@@ -141,6 +167,7 @@ function start(member) {
             make(APP, {householdMemberId: member.householdMemberId, appKey, fromDate: now(), isAdjustment: "N"})
     const account = accountOf(member.partyId)
     if (!account) return
+    takeSeat(member, account.userId)
     const never = sealed()
     for (const userPermissionId of choices("Permission", "userPermissionId", bundle).starts)
         if (!never.has(userPermissionId))
@@ -268,7 +295,10 @@ function changeKind(p) {
         .filter(row => row.isAdjustment === "Y" && mayHave(apps, row.appKey))
         .map(row => row.appKey)
     finish(member, null)
-    if (memberKindEnumId === GUEST) endRelation(member.partyRelationshipId)
+    if (memberKindEnumId === GUEST) {
+        endRelation(member.partyRelationshipId)
+        leaveSeat(organizationPartyId, member.partyId)
+    }
     const next = join({
         organizationPartyId,
         partyId: member.partyId,
@@ -302,6 +332,8 @@ function endMember(p) {
     }
     finish(member, endReason)
     endRelation(member.partyRelationshipId)
+    leaveSeat(organizationPartyId, member.partyId)
+    ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").endChosen(organizationPartyId, member.partyId)
     keepOrganizer(organizationPartyId, before)
     return {}
 }

@@ -292,6 +292,13 @@ feature("a household keeps an organizer, and one who leaves keeps nothing there"
         held("BOB") == ""
         apps(members.BOB) == ""
         open(rows("mantle.party.PartyRelationship", {fromPartyId: id("BOB"), toPartyId: homes.JONES})).length == 0
+        // the household's group, which its shares name, has its members and children, and nothing it allows
+        const {audienceUserGroupId} = rows("mantle.party.HouseholdProfile", {organizationPartyId: homes.JONES})[0]
+        const group = {userGroupId: audienceUserGroupId}
+        open(rows("moqui.security.UserGroupMember", group))
+            .map(row => row.userId)
+            .sort() == [id("CAROL"), id("SAM")]
+        rows("moqui.security.UserGroupPermission", group).length + rows("moqui.security.ArtifactAuthz", group).length == 0
         as("CAROL", "end#Member", {organizationPartyId: homes.JONES, householdMemberId: members.DAN}).error.includes(
             "REASON_REQUIRED"
         )

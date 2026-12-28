@@ -6,6 +6,7 @@
 // filters do not reach.
 ({
     entities: {
+        "a spec's own, with the filter set the spec makes": ["mantle.test.AudienceRecord"],
         "the same for every organization": [
             "ironstone.admin.LifecycleParticipant", "ironstone.insights.AttentionProvider", "ironstone.insights.DatasetClass",
             "ironstone.insights.FlowTarget", "ironstone.insights.MetricRegistration", "ironstone.insights.ReportCatalogEntry",
