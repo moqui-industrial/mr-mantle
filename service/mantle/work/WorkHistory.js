@@ -61,6 +61,8 @@ const RECORDED = [
     "rootWorkEffortId"
 ]
 const FIRST_VALUE = ["resolutionEnumId", "parentWorkEffortId"]
+// logged by record for a change to be taken back (WorkUndo.js), and shown in no entry and told in no notice
+const UNSHOWN = ["percentComplete"]
 // a link by its type: [field and label with the item as workEffortId, field and label with it as toWorkEffortId]
 const LINKS = {
     WeatDependsOn: [
@@ -116,16 +118,16 @@ const ROW_LISTS = new RegExp(
 
 function auditText(field, value) {
     if (value == null || value === "") return null
-    if (FIELDS[field][1] === "date") return new Date(toMillis(value)).toISOString()
+    if (FIELDS[field]?.[1] === "date") return new Date(toMillis(value)).toISOString()
     return String(value).slice(0, TEXT_LIMIT)
 }
 // The audit rows of a work item's update for the fields its entity does not log, as one change of the log.
 function record(workEffortId, before, after) {
     const changes = []
-    for (const field of RECORDED.concat(FIRST_VALUE)) {
+    for (const field of RECORDED.concat(FIRST_VALUE, UNSHOWN)) {
         const [oldValue, newValue] = [before[field], after[field]].map(value => (value == null ? "" : String(value)))
         if (oldValue === newValue || (FIRST_VALUE.includes(field) && oldValue !== "")) continue
-        if (FIELDS[field][1] === "date" && toMillis(before[field]) === toMillis(after[field])) continue
+        if (FIELDS[field]?.[1] === "date" && toMillis(before[field]) === toMillis(after[field])) continue
         changes.push(field)
     }
     if (!changes.length || !itemOf(workEffortId)) return

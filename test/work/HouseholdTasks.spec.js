@@ -58,6 +58,27 @@ const may = (name, household, workEffortId) =>
             .call()
         return [out.visible && "sees", out.canUpdate && "changes", out.canDelete && "deletes"].filter(Boolean).join()
     })
+// What a person's phone does by CalDAV: a request of its own, whose grant has no filters
+const phone = (name, service, parameters) =>
+    as(name, undefined, () => {
+        const was = ec.artifactExecution.disableAuthz()
+        try {
+            return ec.service
+                .sync()
+                .name("mantle.work.CalendarDavServices." + service)
+                .parameters({collectionId: "tasks", ...parameters})
+                .call()
+        } finally {
+            if (!was) ec.artifactExecution.enableAuthz()
+        }
+    })
+const todo = (uid, summary, status, percent) =>
+    ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VTODO", "UID:" + uid, "SUMMARY:" + summary, "STATUS:" + status]
+        .concat("PERCENT-COMPLETE:" + percent, "END:VTODO", "END:VCALENDAR", "")
+        .join("\r\n")
+const link = (workEffortId, toWorkEffortId, workEffortAssocTypeEnumId) =>
+    system(() => make(WORK + "Assoc", {workEffortId, toWorkEffortId, workEffortAssocTypeEnumId, fromDate: 0}))
+const undo = (name, household, workEffortId) => refusal(name, household, T + "undo#TaskStatus", {workEffortId})
 const setStatus = (name, household, workEffortId, statusId) =>
     doing(name, household, T + "set#TaskStatus", {workEffortId, statusId})
 
@@ -249,6 +270,12 @@ feature("who sees a task stays as it was made: its owner, a parent of the other 
         const shared = made("BOB", HOME, "Garden")
         const own = made("BOB", HOME, "Letter", {ownerPartyId: id("BOB")})
         const under = made("SAM", HOME, "Water the beans", {parentWorkEffortId: shared, ownerPartyId: null})
+        // a guest's copy is a task they make: for themself, under one that names them
+        const copyByGuest = (baseWorkEffortId, copyParty) =>
+            refusal("DAN", HOME, W + "clone#WorkEffort", {baseWorkEffortId, workEffortName: "Again", copyParty})
+        const named = made("BOB", HOME, "Hedge", {assignToPartyId: id("DAN")})
+        const part = made("BOB", HOME, "Cut the hedge", {parentWorkEffortId: named, assignToPartyId: id("DAN")})
+        const guest = [copyByGuest(named, true), copyByGuest(part, false), copyByGuest(part, true)]
         const {workEffortId: copy, error} = doing("CAROL", HOME, W + "clone#WorkEffort", {
             baseWorkEffortId: shared,
             workEffortName: "Garden again",
@@ -257,6 +284,7 @@ feature("who sees a task stays as it was made: its owner, a parent of the other 
         const change = (service, workEffortId, values) => refusal("BOB", HOME, service, {workEffortId, ...values})
         return {
             error,
+            guest,
             refused: [
                 change(T + "update#Task", shared, {ownerPartyId: id("BOB")}),
                 change(W + "update#WorkEffort", shared, {ownerPartyId: id("CAROL")}),
@@ -269,12 +297,77 @@ feature("who sees a task stays as it was made: its owner, a parent of the other 
             still: [shared, own, under, copy].map(workEffortId => nameOf(stored(workEffortId)?.ownerPartyId))
         }
     },
-    then({error, refused, still}) {
+    then({error, guest, refused, still}) {
         error == null
+        guest == ["PERMISSION_DENIED", "PERMISSION_DENIED", ""]
         refused == Array(7).fill("AUDIENCE_FIXED")
         still == ["HOME", "BOB", "HOME", "HOME"]
     }
 })
+
+feature("a private task made of a chat message is the person's own, and is made for nobody else", {
+    when() {
+        const {chatRoomId, eventSeq} = as("CAROL", HOME, () => {
+            const was = ec.artifactExecution.disableAuthz()
+            try {
+                const CHAT = "org.moqui.chat.ChatServices."
+                const {chatRoomId} = call(CHAT + "create#Room", {roomTypeEnumId: "CrtDirect", memberUserIdList: [id("BOB")]})
+                return {chatRoomId, eventSeq: call(CHAT + "send#Message", {chatRoomId, body: "<p>Call the plumber</p>"}).eventSeq}
+            } finally {
+                if (!was) ec.artifactExecution.enableAuthz()
+            }
+        })
+        const make = more =>
+            doing("CAROL", HOME, "mantle.party.CommunicationServices.create#RecordFromChatMessage", {
+                chatRoomId,
+                eventSeq,
+                recordKind: "task",
+                ...more
+            })
+        const {workEffortId, error} = make({})
+        return {
+            error,
+            owner: nameOf(stored(workEffortId)?.ownerPartyId),
+            on: assignees(workEffortId),
+            forAnother: make({assignToPartyId: id("BOB")}).error
+        }
+    },
+    then({error, owner, on, forAnother}) {
+        error == null
+        owner == "CAROL"
+        on == "CAROL"
+        forAnother.includes("A private task is only yours")
+    }
+})
+
+feature(
+    "a household's task is not done over an open sub-item, which its people are told by name; its duplicate is done with it",
+    {
+        when() {
+            const workEffortId = made("BOB", HOME, "Clean the kitchen", {assignToPartyId: id("DAN")})
+            const part = made("BOB", HOME, "Clean the oven", {parentWorkEffortId: workEffortId})
+            const finish = (name, id) =>
+                doing(name, HOME, T + "set#TaskStatus", {workEffortId: id, statusId: "WeComplete"}).error || ""
+            const refusals = {member: finish("CAROL", workEffortId), guest: finish("DAN", workEffortId)}
+            setStatus("CAROL", HOME, part, "WeComplete")
+            const again = made("SAM", HOME, "Kitchen")
+            link(again, workEffortId, "WeatDuplicates")
+            refusals.after = finish("CAROL", workEffortId)
+            // private ones, of who has HOME alone
+            const [own, ownAgain] = ["Tax papers", "Taxes"].map(name => made("CAROL", HOME, name, {ownerPartyId: id("CAROL")}))
+            link(ownAgain, own, "WeatDuplicates")
+            finish("CAROL", own)
+            return {refusals, part, statuses: [again, ownAgain].map(id => stored(id).statusId)}
+        },
+        then({refusals, part, statuses}) {
+            refusals.member.includes(part + " Clean the oven")
+            refusals.guest.includes("other work on it is still open")
+            !refusals.guest.includes("Clean the oven")
+            refusals.after == ""
+            statuses == ["WeComplete", "WeComplete"]
+        }
+    }
+)
 
 feature("a guest adds a task for themself under one that names them, and no other", {
     when() {
@@ -464,6 +557,136 @@ feature(
         }
     }
 )
+
+feature(
+    "what the change of a status wrote with it is taken back: the percent and a request that followed; duplicates stay done",
+    {
+        when() {
+            const percentOf = workEffortId => {
+                const percent = stored(workEffortId).percentComplete
+                return percent == null ? null : Number(String(percent))
+            }
+            const percent = (workEffortId, percentComplete) =>
+                doing("CAROL", HOME, T + "update#Task", {workEffortId, percentComplete})
+            const workEffortId = made("BOB", HOME, "Paint the hall", {assignToPartyId: id("CAROL")})
+            const again = made("BOB", HOME, "Hall")
+            link(again, workEffortId, "WeatDuplicates")
+            percent(workEffortId, 50)
+            const {status} = phone("CAROL", "put#DavObject", {
+                objectName: workEffortId + ".ics",
+                data: todo("mantle-task-" + workEffortId, "Paint the hall", "COMPLETED", 100)
+            })
+            const done = [status ?? null, stored(workEffortId).statusId, percentOf(workEffortId)]
+            const answer = undo("CAROL", HOME, workEffortId)
+            const back = [stored(workEffortId).statusId, percentOf(workEffortId), stored(again).statusId]
+            // a percent that the change did not write
+            const kept = made("CAROL", HOME, "Hang the lamp")
+            percent(kept, 100)
+            setStatus("CAROL", HOME, kept, "WeCancelled")
+            undo("CAROL", HOME, kept)
+
+            const requestId = id("FOLLOWS")
+            const project = "HTKP"
+            const followed = system(() => {
+                call("mantle.work.ProjectServices.create#Project", {workEffortId: project, workEffortName: "Requests followed"})
+                call("mantle.work.ProjectServices.store#ProjectSetting", {workEffortId: project, settingTypeEnumId: "WstRequestFromWork", settingValue: "Y"})
+                const {workEffortId: item} = call(T + "create#Task", {workEffortName: "Answer it", rootWorkEffortId: project})
+                make("mantle.request.Request", {
+                    requestId,
+                    requestName: "A question",
+                    requestTypeEnumId: "RqtSupport",
+                    statusId: "ReqSubmitted",
+                    rootWorkEffortId: project
+                })
+                make("mantle.request.RequestWorkEffort", {requestId, workEffortId: item})
+                const statusOf = () => rows("mantle.request.Request", {requestId})[0].statusId
+                call(T + "set#TaskStatus", {workEffortId: item, statusId: "WeInProgress"})
+                const moved = statusOf()
+                call(T + "undo#TaskStatus", {workEffortId: item})
+                return [moved, statusOf()]
+            })
+            return {done, answer, back, kept: [stored(kept).statusId, percentOf(kept)], followed}
+        },
+        then({done, answer, back, kept, followed}) {
+            done == [null, "WeComplete", 100]
+            answer == ""
+            back == ["WeInPlanning", 50, "WeComplete"]
+            kept == ["WeInPlanning", 100]
+            followed == ["ReqInProgress", "ReqSubmitted"]
+        }
+    }
+)
+
+feature("work with a service of its own and managed work are not taken back as a task", {
+    when() {
+        const picking = made("BOB", HOME, "Of its own service", {purposeEnumId: "WepPickAssembly"})
+        setStatus("BOB", HOME, picking, "WeComplete")
+        const managed = made("BOB", HOME, "Of a process")
+        setStatus("BOB", HOME, managed, "WeComplete")
+        system(() =>
+            make(WORK + "ProcessPolicy", {
+                workEffortId: managed,
+                fromDate: 0,
+                processPolicyEnumId: "WppMaintenanceProcedure",
+                guardsExecution: "Y"
+            })
+        )
+        return {answers: [picking, managed].map(workEffortId => undo("BOB", HOME, workEffortId))}
+    },
+    then({answers}) {
+        answers == ["NOT_UNDONE_HERE", "MANAGED_WORK"]
+    }
+})
+
+feature("a phone: a new to-do is the person's own, and a household's task taken off the list stays for the others", {
+    when() {
+        const uid = "htk-phone-1"
+        const made1 = phone("CAROL", "put#DavObject", {
+            objectName: uid + ".ics",
+            data: todo(uid, "Buy stamps", "NEEDS-ACTION", 0)
+        })
+        const [own] = rows(WORK, {universalId: uid})
+        // one of before phones named an owner
+        const old = made("CAROL", HOME, "Buy envelopes", {ownerPartyId: id("CAROL"), assignToPartyId: id("CAROL")})
+        system(() => call("update#" + WORK, {workEffortId: old, ownerPartyId: null}))
+        const shared = made("BOB", HOME, "Wash the car", {assignToPartyId: id("CAROL")})
+        doing("BOB", HOME, W + "add#WorkEffortParty", {workEffortId: shared, partyId: id("SAM"), roleTypeId: "Assignee"})
+        const taken = phone("CAROL", "delete#DavObject", {objectName: shared + ".ics"})
+        return {
+            created: made1.created,
+            owner: nameOf(own.ownerPartyId),
+            may: [own.workEffortId, old].map(workEffortId => may("CAROL", HOME, workEffortId)),
+            taken: taken.status ?? null,
+            on: assignees(shared)
+        }
+    },
+    then({created, owner, may, taken, on}) {
+        created == true
+        owner == "CAROL"
+        may == ["sees,changes,deletes", "sees,changes,deletes"]
+        taken == null
+        on == "SAM"
+    }
+})
+
+feature("the next one of a person's own repeating task keeps a colleague who was on it at work, also when it is done at home", {
+    when() {
+        const workEffortId = made("BOB", undefined, "Weekly report", {
+            ownerPartyId: id("BOB"),
+            assignToPartyId: id("BOB"),
+            estimatedCompletionDate: Number(ec.user.nowTimestamp) + day
+        })
+        doing("BOB", undefined, W + "add#WorkEffortParty", {workEffortId, partyId: id("ERIN"), roleTypeId: "Assignee"})
+        doing("BOB", undefined, T + "set#TaskRecurrence", {workEffortId, rrule: "FREQ=WEEKLY"})
+        const {error} = setStatus("BOB", HOME, workEffortId, "WeComplete")
+        const next = rows(WORK + "RecurrenceInstance", {seriesWorkEffortId: workEffortId}).map(row => row.workEffortId)
+        return {error, on: next.map(assignees)}
+    },
+    then({error, on}) {
+        error == null
+        on == ["BOB,ERIN"]
+    }
+})
 
 feature("a phone's task list has a household's tasks while the person is in it", {
     when() {

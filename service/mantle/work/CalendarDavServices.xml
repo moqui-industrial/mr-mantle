@@ -365,7 +365,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="put" noun="DavObject">
         <description>Store an object a CalDAV client wrote: a calendar's event series (edit permission, not a subscription
             calendar) through store#CalendarFeedEvents by its UID, the name kept as davName; or a task in Tasks (a new one
-            made with create#SimpleTask assigned to the user). A task the user is assigned to changes through the task
+            made with create#SimpleTask, the user its owner and assignee). A task the user is assigned to changes through the task
             services, as on the screens: its name, description, priority, percent complete, start and due through
             TaskServices.update#Task, its status through set#TaskStatus along the task's status flow (get#TaskStatusFlow; Complete
             sets the resolution and the completion date), COMPLETED being Complete or Closed; a to-do reopened from Complete,
@@ -427,7 +427,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const partyId = ec.user.userAccount?.partyId
                     if (!partyId) { status = 403; return }
                     const made = ec.service.sync().name('mantle.work.TaskServices.create#SimpleTask').parameters(Object.assign({}, fields,
-                        {statusId: statusOf[todo.status] || 'WeInPlanning', universalId: todo.uid || objectName.replace(/\.ics$/, ''), assignToPartyId: partyId,
+                        {statusId: statusOf[todo.status] || 'WeInPlanning', universalId: todo.uid || objectName.replace(/\.ics$/, ''), ownerPartyId: partyId, assignToPartyId: partyId,
                             priority: fields.priority || 5})).call()
                     if (ec.message.hasError()) return
                     created = true

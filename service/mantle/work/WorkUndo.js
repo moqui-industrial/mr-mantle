@@ -1,6 +1,6 @@
 // The user's own last change of an item's status taken back (TaskServices.xml undo#TaskStatus): for the few seconds after a slip, whatever the
 // flow of the item says, as a flow leads from Complete only on to In Progress. What was written besides is read from the audit log by
-// the transaction of the change, and taken back with it: the resolution, the dates and percent of a finished item, the next one of a
+// the transaction of the change, and taken back with it: the resolution, the percent, the dates of a finished item, the next one of a
 // repeating item when nobody touched it, and a request that followed the item. A reminder needs nothing: one of an open item is due
 // again. What other items had of it stays: duplicates that were completed with it are items of their own, whose change the user takes
 // back there, and somebody who was told of it was told. The audit log keeps both changes, this one with its reason.
@@ -142,11 +142,13 @@ function undo(workEffortId) {
     row.set("statusId", statusId)
     const resolution = written.find(entry => entry.changedFieldName === "resolutionEnumId")
     if (resolution) row.set("resolutionEnumId", resolution.oldValueText || null)
+    // a phone sends the percent with the status; one that was changed since stays
+    const percent = written.find(entry => entry.changedFieldName === "percentComplete")
+    if (percent && String(row.percentComplete ?? "") === (percent.newValueText ?? ""))
+        row.set("percentComplete", percent.oldValueText ? Number(percent.oldValueText) : null)
     if (oldStatusId === "WeInProgress" && isWritten("actualStartDate")) row.set("actualStartDate", null)
-    if (DONE.includes(oldStatusId) && !DONE.includes(statusId)) {
-        if (isWritten("actualCompletionDate")) row.set("actualCompletionDate", null)
-        if (Number(String(row.percentComplete ?? 0)) === 100) row.set("percentComplete", null)
-    }
+    if (DONE.includes(oldStatusId) && !DONE.includes(statusId) && isWritten("actualCompletionDate"))
+        row.set("actualCompletionDate", null)
     if (["WeComplete", "WeClosed"].includes(statusId) && !row.actualCompletionDate)
         row.set("actualCompletionDate", completedAt(workEffortId, at))
 

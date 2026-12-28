@@ -74,7 +74,10 @@ function refusal(workEffortId, statusId, fromStatusId) {
     const below = openBelow(workEffortId)
     const blockers = statusId === "WeCancelled" ? [] : openBlockers(workEffortId)
     if (!below.length && !blockers.length) return null
-    const {staff, access} = ownAccess(below.concat(blockers).map(row => row.workEffortId))
+    const {staff, access} = ownAccess(
+        below.concat(blockers).map(row => row.workEffortId),
+        item
+    )
     if (!staff)
         return L(
             statusId === "WeCancelled"
@@ -180,7 +183,7 @@ function completeDuplicates(workEffortId, resolutionEnumId) {
     const item = itemOf(workEffortId)
     const duplicates = new Map((item ? openDuplicates(workEffortId) : []).map(row => [row.workEffortId, row]))
     if (!duplicates.size) return
-    const {staff, access} = ownAccess(duplicates.keys())
+    const {staff, access} = ownAccess(duplicates.keys(), item)
     const project = row => row.rootWorkEffortId || null
     const mayChange = row =>
         ec.user.userId ? !!access[row.workEffortId]?.canUpdate : !!project(item) && project(row) === project(item)

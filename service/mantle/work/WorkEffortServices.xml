@@ -248,7 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="value.workEffortPartyId" from="null"/>
                     <entity-sequenced-id-primary value-field="value"/>
                     <set field="value.workEffortId" from="workEffortId"/>
-                    <entity-create value-field="value"/>
+                    <script>ec.resource.script(workAccess).createCopiedParty(value)</script>
                 </iterate>
             </if>
             <if condition="copyProduct">

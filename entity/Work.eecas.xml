@@ -129,7 +129,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkHistory.js').record(workEffortId, originalValue, {
                 workEffortName, description, purposeEnumId, priority, visibilityEnumId, estimatedStartDate, estimatedCompletionDate,
-                rootWorkEffortId, resolutionEnumId, parentWorkEffortId})</script>
+                rootWorkEffortId, resolutionEnumId, parentWorkEffortId, percentComplete})</script>
         </actions>
     </eeca>
     <!-- a link or a person added to a work item is told as its other changes are (WorkNotices.js added) -->

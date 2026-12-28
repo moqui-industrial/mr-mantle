@@ -16,6 +16,7 @@ const access = () => ec.resource.script("component://mr-mantle/service/mantle/Ac
 const WORK = "mantle.work.effort.WorkEffort"
 const PARTY = "mantle.work.effort.WorkEffortParty"
 const ORGANIZER = "HOUSEHOLD_ACCESS_MANAGE"
+const CARRIED = "HouseholdTasks|carried"
 const L = text => ec.l10n.localize(text)
 const FIXED = "Who sees a task is chosen when it is made and stays so"
 const OUTSIDE = "Choose somebody of the household"
@@ -44,11 +45,8 @@ function allows(row) {
     if (!now?.householdPartyId || now.householdPartyId !== row.organizationPartyId) return false
     return households.inside(now) || assignment(row.workEffortId, me())
 }
-// Whoever made it, or an organizer, deletes it. The next one of a repeating task has the maker of the first.
-function mayDelete(row) {
-    if (!allows(row)) return false
-    if (access().hasIn(ORGANIZER, row.organizationPartyId)) return true
-    const {workEffortId} = row
+// Whether the user made a task. The next one of a repeating task has the maker of the first.
+function isMaker({workEffortId}) {
     const series = one(WORK + "RecurrenceInstance", {workEffortId})?.seriesWorkEffortId
     const made = Array.from(
         find("moqui.entity.EntityAuditLog", {
@@ -62,6 +60,10 @@ function mayDelete(row) {
     )
     return made.some(({changedByUserId}) => changedByUserId === ec.user.userId)
 }
+// Whoever made a household's task, or an organizer, deletes it
+const mayDelete = row => allows(row) && (access().hasIn(ORGANIZER, row.organizationPartyId) || isMaker(row))
+// Whether a private task that no owner was written on, as a phone's once were, is the user's own: they made it, for themself
+const isOwnUnowned = row => isPrivate(row) && !row.ownerPartyId && assignment(row.workEffortId, me()) && isMaker(row)
 const isOfHousehold = (organizationPartyId, partyId) => !!households.membershipOf(organizationPartyId, String(partyId))
 // Whether a party is not of the household whose task the row is; false for every other task
 function isOutside(row, partyId) {
@@ -124,6 +126,35 @@ function guard(row, original) {
 // The rule of a person newly on a task, whatever puts them there
 function guardParty({workEffortId, partyId}) {
     if (!ec.user.userId || !households.ids().length) return
-    if (isOutside(one(WORK, {workEffortId}), partyId)) denied("PARTY_UNAVAILABLE", L(OUTSIDE))
+    const row = one(WORK, {workEffortId})
+    const refusal = ec.context.sharedMap[CARRIED] ? isOutside(row, partyId) && L(OUTSIDE) : partyRefusal(row, partyId)
+    if (refusal) denied("PARTY_UNAVAILABLE", refusal)
 }
-;({householdOf, allows, mayDelete, isOutside, partyRefusal, ownerRefusal, parentRefusal, making, guard, guardParty})
+// Runs body, which puts the people of a repeating task on its next one: whoever was on a private one, as a colleague on a task from
+// work, is given nothing new
+function carrying(body) {
+    const shared = ec.context.sharedMap
+    const before = shared[CARRIED]
+    shared[CARRIED] = true
+    try {
+        return body()
+    } finally {
+        shared[CARRIED] = before
+    }
+}
+;({
+    householdOf,
+    isPrivate,
+    allows,
+    isAssigned: assignment,
+    mayDelete,
+    isOwnUnowned,
+    isOutside,
+    partyRefusal,
+    ownerRefusal,
+    parentRefusal,
+    making,
+    guard,
+    guardParty,
+    carrying
+})

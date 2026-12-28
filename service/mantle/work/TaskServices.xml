@@ -49,7 +49,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="isMember" type="Boolean"><description>projects: on the item's project's team</description></parameter>
             <parameter name="canManage" type="Boolean"><description>projects: a manager of the item's project</description></parameter>
             <parameter name="canDelete" type="Boolean"><description>The task's owner and who manages its project; of a household's task of no
-                project who made it and an organizer</description></parameter>
+                project who made it and an organizer; in HOME of a private one that has no owner who made it for themself</description></parameter>
             <parameter name="householdPartyId"><description>The household whose task of no project it is, which everybody in it sees; none for
                 another task</description></parameter>
         </out-parameters>
@@ -178,7 +178,7 @@ along with this software (see the LICENSE.md file). If not, see
             const closedProject = row.rootWorkEffortId && ec.entity.find('mantle.work.effort.WorkEffort')
                     .condition('workEffortId', row.rootWorkEffortId).one()?.statusId === 'WeClosed'
             if (closedProject) canUpdate = false
-            canDelete = householdPartyId ? homeTasks.mayDelete(row) : isOwner || canManage
+            canDelete = householdPartyId ? homeTasks.mayDelete(row) : isOwner || canManage || homeTasks.isOwnUnowned(row)
             if (production) {
                 canUpdate = false
                 // and no cost of it: the task roll-up writes the operation's cost at pay rates (F36)
@@ -1620,14 +1620,14 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: newWorkEffortId,
                     customFields: task.customFields}).disableAuthz().call())
             // its people (assignees, team, watchers, managers; not declined), labels and component; not who has left the household it is of
-            const {isOutside} = ec.resource.script('component://mr-mantle/service/mantle/work/HouseholdTasks.js')
+            const {isOutside, carrying} = ec.resource.script('component://mr-mantle/service/mantle/work/HouseholdTasks.js')
             for (const wep of ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId)
                     .conditionDate('fromDate', 'thruDate', null).disableAuthz().list()) {
                 if (['WeptDeclined', 'WeptUnassigned'].includes(wep.statusId) || isOutside(task, wep.partyId)) continue
                 // copied from the task, so no field rule of the first status holds it (WorkFieldRules.js)
-                ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(newWorkEffortId, () =>
+                ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(newWorkEffortId, () => carrying(() =>
                     ec.service.sync().name('mantle.work.WorkEffortServices.add#WorkEffortParty').parameters({workEffortId: newWorkEffortId, partyId: wep.partyId,
-                        roleTypeId: wep.roleTypeId, statusId: wep.statusId}).disableAuthz().call())
+                        roleTypeId: wep.roleTypeId, statusId: wep.statusId}).disableAuthz().call()))
             }
             for (const appl of ec.entity.find('mantle.work.effort.WorkEffortCategoryAppl').condition('workEffortId', workEffortId).disableAuthz().list())
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortCategoryAppl').parameters({workEffortId: newWorkEffortId,
@@ -1687,16 +1687,21 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="OwnWorkAccess" authenticate="anonymous-all" allow-remote="false">
         <description>What the current user may do with work efforts in an app of their own, for code that names one to them
             (WorkItems.js openable, ownAccess): asked in a scope of the user's own under the first of the work item screens
-            (mantle.record.RecordLinkScreen) they hold, never under the grants of the screen or service that calls.</description>
-        <in-parameters><parameter name="workEffortIds" type="List"/></in-parameters>
+            (mantle.record.RecordLinkScreen) they hold, never under the grants of the screen or service that calls. In a household's request they are asked there, and a
+            home's task of no project by its own rule (get#TaskAccess), as who is in HOME alone holds none of these screens.</description>
+        <in-parameters>
+            <parameter name="workEffortIds" type="List"/>
+            <parameter name="householdPartyId"><description>The household whose work the question is about, for a request with no household,
+                as a phone's: who is in it is asked there</description></parameter>
+        </in-parameters>
         <out-parameters>
             <parameter name="staff" type="Boolean"><description>Whether the user is of the organization: not a client contact, and
                 one who holds a work item screen or works for an internal organization</description></parameter>
-            <parameter name="access" type="Map"><description>By id, {visible, canUpdate}; empty for a user who holds no work item
-                screen</description></parameter>
+            <parameter name="access" type="Map"><description>By id, {visible, canUpdate}; for a user who holds no work item screen
+                only a home's tasks</description></parameter>
         </out-parameters>
         <actions><script>({staff, access} = ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js')
-            .askOwnAccess(workEffortIds || []))</script></actions>
+            .askOwnAccess(workEffortIds || [], householdPartyId))</script></actions>
     </service>
     <service verb="complete" noun="Duplicates" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
         <description>Completes the open duplicates of a completed work item with its resolution, each in a transaction of its own,

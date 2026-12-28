@@ -856,11 +856,12 @@ function copiedItems(items) {
     return rows.filter(row => !restricted(row) || taskSeen(row.workEffortId))
 }
 /* stores the row of a copy (clone#WorkEffort), within the user's filters but for an event, and an item copied with the project or
- * task above it, which requireCopy answered for: an event's organizer may be another whose calendar the user edits, and a new
- * project is not among those the user sees until its parties are on it */
+ * task above it, or a household's task, which requireCopy answered for: an event's organizer may be another whose calendar the
+ * user edits, and a new project is not among those the user sees until its parties are on it */
 function createCopy(row) {
     const copied = !entityLib.personCall() && !!(row.rootWorkEffortId || row.parentWorkEffortId)
-    if (row.workEffortTypeEnumId !== "WetEvent" && (!copied || row.workEffortTypeEnumId === "WetProject")) {
+    const answered = copied || homeTasks.householdOf(row)
+    if (row.workEffortTypeEnumId !== "WetEvent" && (!answered || row.workEffortTypeEnumId === "WetProject")) {
         row.create()
         return
     }
@@ -887,6 +888,13 @@ function copiedParties(rows, baseWorkEffortId, workEffortId) {
     return Array.from(rows).filter(
         ({partyId}) => partyId === me() || isOn(projectId, partyId) || !keptOff(partyId, organizationPartyId)
     )
+}
+/* stores a row that copiedParties has answered for: on a household's task past the user's filters, by which a guest is on the copy
+ * only once the row is there */
+function createCopiedParty(row) {
+    if (homeTasks.householdOf(workRow(row.workEffortId)))
+        ec.resource.script("component://mr-mantle/service/mantle/work/WorkRows.js").past(() => row.create())
+    else row.create()
 }
 /* how many of the parties now on a project are not on its copy (clone#Project, after copiedParties) */
 function partiesLeftOut(baseWorkEffortId, workEffortId) {
@@ -932,7 +940,8 @@ function requireBulkWork(p) {
 /* true when the user may make the copy (p: the parameters of clone#WorkEffort, clone#Project or create#ProjectTemplate): of a
  * work effort they see (requireBase), of the same kind, and as a new one of that kind is made, by what the copy will have: p's
  * owner, organization, project and parent, else the base's. A copy beside its base and with its owner, or the user as the owner,
- * needs no more than the right to change the base. A kind no copy is made of here (leave, a goal) is refused. */
+ * needs no more than the right to change the base; of a household's task it is a new one there (HouseholdTasks.js making). A kind
+ * no copy is made of here (leave, a goal) is refused. */
 function requireCopy(workEffortId, p) {
     if (systemCall()) return true
     if (!requireBase(workEffortId)) return false
@@ -954,8 +963,13 @@ function requireCopy(workEffortId, p) {
         (!p.ownerPartyId || [me(), base.ownerPartyId].includes(p.ownerPartyId))
     if (type === "WetTask") {
         if (!startsInFlow({...copy, statusFlowId: p.statusFlowId || base.statusFlowId})) return false
+        const home = homeTasks.householdOf(base)
+        // who comes with it is whom it is for
+        if (home) copy.assignToPartyId = p.copyParty && homeTasks.isAssigned(base.workEffortId, me()) ? me() : null
+        const atHome = home && beside ? homeTasks.making(copy, home) : null
+        if (atHome) return !atHome.refusal || refused(atHome.refusal)
         const access = {workEffortId: base.workEffortId, need: "check", app: "projects"}
-        if (beside && quiet("mantle.work.TaskServices.get#TaskAccess", access).canUpdate) return true
+        if (!home && beside && quiet("mantle.work.TaskServices.get#TaskAccess", access).canUpdate) return true
         // under a project or parent the organization is theirs, as create#Task's
         return requireCreate(above.length ? Object.assign(copy, {organizationPartyId: p.organizationPartyId}) : copy)
     }
@@ -1002,6 +1016,7 @@ function requireCopy(workEffortId, p) {
     copiedItems,
     createCopy,
     copiedParties,
+    createCopiedParty,
     partiesLeftOut,
     requireRequest,
     seenWork,
