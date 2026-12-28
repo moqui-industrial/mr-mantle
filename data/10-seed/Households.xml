@@ -23,6 +23,15 @@
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${changedByName} changed what you can use or do in ${householdName}"/>
 
+    <!-- The mail of an invitation to a household, by the outbound ledger as a staff invitation's: its build makes the link's token at
+        each attempt, and no stored message keeps it (service/mantle/party/HouseholdInvitations.js) -->
+    <moqui.basic.Enumeration enumId="MdsrcHouseholdInvitation" description="Household invitation" sequenceNum="42"
+            enumTypeId="MessageDeliverySource" enumCode="mantle.party.HouseholdInvitationServices.build#InvitationMessage"/>
+    <moqui.basic.email.EmailTemplate emailTemplateId="MANTLE_HOME_INVITATION" description="Household invitation" emailServerId="SYSTEM"
+            emailTypeEnumId="EMT_ACCOUNT_INVITE" bodyScreenLocation="component://mr-mantle/template/party/HouseholdInvitation.xml"
+            webappName="webroot" fromAddress="" ccAddresses="" bccAddresses="" subject="${householdName}: you are invited"
+            sendPartial="Y"/>
+
     <!-- Artifact group for all of the Mantle REST API via the mantle resource (the root resource). A grant of it to a group
         other than ADMIN needs an organization filter set (MANTLE_USER_ORG or MANTLE_ACTIVE_ORG): see the README.
         ADMIN's has the set that keeps the records of households, and what is private, out; seed, so an existing database gets it -->

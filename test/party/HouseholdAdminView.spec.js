@@ -80,6 +80,8 @@ const kept = {
     "mantle.party.PartyRelationship": "",
     "mantle.party.HouseholdProfile": "",
     "mantle.party.HouseholdMember": "",
+    "mantle.party.HouseholdInvitation": "",
+    "mantle.party.MessageDelivery": "",
     "mantle.party.OrganizationPermission": "",
     "mantle.party.RecordAudienceParty": "",
     "mantle.work.effort.WorkEffort": "",
@@ -93,6 +95,7 @@ const kept = {
     "mantle.record.RecordContent": "",
     "mantle.party.communication.CommunicationEvent": "",
     "mantle.party.HouseholdMemberApp": "found by the member's row (filter-through)",
+    "mantle.party.HouseholdInvitationShare": "found by the invitation (filter-through)",
     "mantle.work.effort.WorkEffortParty": "found by its work (filter-through)",
     "mantle.work.calendar.Calendar": "read by CalendarServices alone, by its owner and shares"
 }

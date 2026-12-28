@@ -17,7 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- A household and its people (mr-home plan/design-core-apps.md §3, §4, §12.2). A household is an organization with the roles
     OrgInternal and OrgHousehold. What a person may do in it is a row here for that one household, never a permission of a user
     group, which would hold in every organization. The rows that give or end access are dated and never deleted, and are written
-    only by mantle.party.HouseholdServices. -->
+    only by mantle.party.HouseholdServices, and an invitation by mantle.party.HouseholdInvitationServices. -->
     <entity entity-name="HouseholdProfile" package="mantle.party" cache="never" generic-access="read">
         <description>A household's own settings and the shared things made for it as it is set up: its audience group (a
             UserGroup of its members that holds no permission and no grant), drive, calendar, contact book, page space and
@@ -170,6 +170,101 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="appKey" type="text-short" is-pk="true"/>
         <field name="isOptional" type="text-indicator"/>
         <relationship type="one" related="mantle.party.HouseholdBundle" short-alias="bundle"/>
+    </entity>
+
+    <entity entity-name="HouseholdInvitation" package="mantle.party" cache="never" generic-access="read">
+        <description>An invitation to a household, as a member, a child or a guest, with what a starting bundle has: for a new person by
+            name, or for a person who is there already and cannot sign in yet (partyId), who keeps the place, kind and access they have
+            as it is accepted. Its single-use link is kept only as a hash until expireDate; it is mailed, or shown to who may invite,
+            and a new one takes the place of the one before. HinvWaiting past expireDate reads as ended. Accepted with the account of
+            a child whose sign-in another household keeps, it is HinvConfirming until an organizer there agrees
+            (confirmingOrganizationId), who has until expireDate for it. What it gives is asked of inviterUserId again as it is accepted. Written only by
+            mantle.party.HouseholdInvitationServices.</description>
+        <field name="householdInvitationId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true"/>
+        <field name="partyId" type="id"><description>The person of the household who is given a sign-in; once it is accepted, who
+            accepted.</description></field>
+        <field name="firstName" type="text-medium"/>
+        <field name="lastName" type="text-medium"/>
+        <field name="memberKindEnumId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="householdBundleId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="emailAddress" type="text-medium"><description>Where it is mailed; empty for one that is handed over.</description></field>
+        <field name="message" type="text-long"><description>What who invites writes to them.</description></field>
+        <field name="tokenHash" type="text-medium"><description>The hash of the current token (singleUseCodeHash), never the
+            token.</description></field>
+        <field name="expireDate" type="date-time" enable-audit-log="true"/>
+        <field name="statusId" type="id" not-null="true" enable-audit-log="true"/>
+        <field name="inviterUserId" type="id" enable-audit-log="true"><description>Who made the current link, by sending or showing
+            it.</description></field>
+        <field name="sentDate" type="date-time" enable-audit-log="true"/>
+        <field name="sendCount" type="number-integer"><description>How many links it has had; a mail of an earlier one is not
+            sent.</description></field>
+        <field name="mailSent" type="text-indicator"><description>Y when the current link goes by mail.</description></field>
+        <field name="linkShownDate" type="date-time" enable-audit-log="true"><description>When the current link was shown to who made it;
+            empty for one that went by mail alone, which whoever has it read in the mailbox of emailAddress.</description></field>
+        <field name="acceptedUserId" type="id" enable-audit-log="true"/>
+        <field name="acceptedDate" type="date-time" enable-audit-log="true"/>
+        <field name="acceptVisitId" type="id"><description>The session it was accepted in (ec.user.sessionKey), which is told what comes
+            next, as the account is.</description></field>
+        <field name="confirmingOrganizationId" type="id"><description>The household that keeps the sign-in of the child who accepted, and
+            has to agree or has agreed.</description></field>
+        <field name="confirmedByUserId" type="id" enable-audit-log="true"/>
+        <field name="revokedDate" type="date-time" enable-audit-log="true"/>
+        <field name="revokedByUserId" type="id"/>
+        <field name="operationKey" type="text-medium"><description>The caller's key of the request: a retry with it answers this
+            invitation.</description></field>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <relationship type="one" title="HouseholdMemberKind" related="moqui.basic.Enumeration" short-alias="memberKind">
+            <key-map field-name="memberKindEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="mantle.party.HouseholdBundle" short-alias="bundle"/>
+        <relationship type="one" title="HouseholdInvitation" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one-nofk" title="Inviter" related="moqui.security.UserAccount">
+            <key-map field-name="inviterUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="Accepted" related="moqui.security.UserAccount">
+            <key-map field-name="acceptedUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="Accept" related="moqui.server.Visit">
+            <key-map field-name="acceptVisitId" related="visitId"/></relationship>
+        <relationship type="one" title="Confirming" related="mantle.party.Party" short-alias="confirmingOrganization">
+            <key-map field-name="confirmingOrganizationId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="ConfirmedBy" related="moqui.security.UserAccount">
+            <key-map field-name="confirmedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="RevokedBy" related="moqui.security.UserAccount">
+            <key-map field-name="revokedByUserId" related="userId"/></relationship>
+        <relationship type="many" related="mantle.party.HouseholdInvitationShare" short-alias="shares">
+            <key-map field-name="householdInvitationId"/></relationship>
+        <index name="HOUSEHOLD_INV_TOKEN" unique="true"><index-field name="tokenHash"/></index>
+        <index name="HOUSEHOLD_INV_OPKEY" unique="true"><index-field name="operationKey"/></index>
+        <index name="HOUSEHOLD_INV_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
+        <index name="HOUSEHOLD_INV_CONF"><index-field name="confirmingOrganizationId"/><index-field name="statusId"/></index>
+        <index name="HOUSEHOLD_INV_USER"><index-field name="inviterUserId"/></index>
+        <seed-data>
+            <moqui.basic.StatusType statusTypeId="HouseholdInvitation" description="Household invitation"/>
+            <moqui.basic.StatusItem statusId="HinvWaiting" statusTypeId="HouseholdInvitation" description="Waiting" sequenceNum="1"/>
+            <moqui.basic.StatusItem statusId="HinvConfirming" statusTypeId="HouseholdInvitation"
+                    description="Waiting for the other household" sequenceNum="2"/>
+            <moqui.basic.StatusItem statusId="HinvAccepted" statusTypeId="HouseholdInvitation" description="Accepted" sequenceNum="3"/>
+            <moqui.basic.StatusItem statusId="HinvRevoked" statusTypeId="HouseholdInvitation" description="Ended" sequenceNum="4"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="HinvWaiting" toStatusId="HinvAccepted" transitionName="Accept"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="HinvWaiting" toStatusId="HinvConfirming" transitionName="Accept, another household agrees first"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="HinvWaiting" toStatusId="HinvRevoked" transitionName="End"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="HinvConfirming" toStatusId="HinvAccepted" transitionName="Agree"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="HinvConfirming" toStatusId="HinvRevoked" transitionName="End"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="HouseholdInvitationShare" package="mantle.party" cache="never" generic-access="read">
+        <description>One thing a guest is invited to with an invitation. Nothing writes or reads it yet: an invitation of a guest gives
+            the place alone, and what they were invited to is shared with them once they are in.</description>
+        <field name="householdInvitationShareId" type="id" is-pk="true"/>
+        <field name="householdInvitationId" type="id" not-null="true" create-only="true"/>
+        <field name="recordEntityName" type="text-medium" not-null="true" create-only="true"/>
+        <field name="recordId" type="text-medium" not-null="true" create-only="true"/>
+        <field name="permissionEnumId" type="id"/>
+        <relationship type="one" related="mantle.party.HouseholdInvitation" short-alias="invitation" filter-through="all"/>
+        <relationship type="one" title="AudiencePermission" related="moqui.basic.Enumeration" short-alias="permission">
+            <key-map field-name="permissionEnumId" related="enumId"/></relationship>
+        <index name="HOUSEHOLD_INV_SHR"><index-field name="householdInvitationId"/></index>
     </entity>
 
     <entity entity-name="RecordAudienceParty" package="mantle.party" cache="never" generic-access="read">

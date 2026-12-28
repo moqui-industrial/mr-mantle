@@ -1903,3 +1903,10 @@ its changed rows their shipped values again. Without it the notice opens the pag
 ```
 moqui load location=runtime/components/addon/mr-boss/data/BossSetupMarketingData.xml
 ```
+
+## Invitations to a household (December 2026)
+
+`HouseholdInvitation` and `HouseholdInvitationShare` are new, and the table check makes their tables. Their statuses, mail source, mail
+template (`MANTLE_HOME_INVITATION`) and row filters are seed data: load it (`moqui load types=seed`) before a household invites
+somebody. The filters of `MANTLE_PRIVATE_CONTACT` now also keep the outbound mail of a household (`MessageDelivery`) out of a business's lists.
+The mail goes by the server's system mail server; without one an invitation is handed over as a link.

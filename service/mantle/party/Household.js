@@ -14,6 +14,7 @@ const MEMBER = "mantle.party.HouseholdMember"
 const APP = "mantle.party.HouseholdMemberApp"
 const PERMISSION = "mantle.party.OrganizationPermission"
 const BUNDLE = "mantle.party.HouseholdBundle"
+const INVITATION = "mantle.party.HouseholdInvitation"
 const ACCOUNT = "moqui.security.UserAccount"
 const [VIEW, MEMBERS, ACCESS, INVITE] = [
     "HOUSEHOLD_VIEW",
@@ -50,10 +51,14 @@ function requireIn(permission, organizationPartyId) {
     if (!access.hasIn(permission, organizationPartyId))
         denied("PERMISSION_DENIED", "An organizer of the household does that, or gives you leave to")
 }
-// The household for a change, its profile locked: one the user is in now, and not closed
-function open(organizationPartyId) {
+// Nobody was ever in the household: who runs the server made it and invites its first organizer
+const isNew = organizationPartyId => !rows(MEMBER, {organizationPartyId}).length
+// The household for a change, its profile locked: one the user is in now, and not closed. forFirst: also one nobody was ever in, for
+// who runs the server.
+function open(organizationPartyId, forFirst = false) {
     const id = text(organizationPartyId)
-    if (!id || !households.isHousehold(id) || !households.membershipOf(id, me())) missing()
+    if (!id || !households.isHousehold(id)) missing()
+    if (!households.membershipOf(id, me()) && !(forFirst && access.serverAdmin() && isNew(id))) missing()
     const profile = find(PROFILE, {organizationPartyId: id}).forUpdate(true).one()
     if (!profile) missing()
     if (profile.closedDate) denied("HOUSEHOLD_CLOSED", "This household is closed and can only be read")
@@ -91,12 +96,18 @@ function choices(kind, field, bundle) {
 }
 const mayHave = ({starts, optional, extras}, id) => starts.includes(id) || optional.includes(id) || extras.includes(id)
 const sealed = () => new Set(Array.from(UserSecurityChecks.sealedPermissions() || []))
-// Whether the user may give a permission in the household: one they hold; to themself also one their own bundle starts with; or one
+// Who gives something: the user, or as an invitation is accepted who invited, whose rights then are read from the records
+const user = () => ({userId: ec.user.userId, partyId: me()})
+const holdsIn = (permission, organizationPartyId, {userId}) =>
+    userId === ec.user.userId
+        ? access.hasIn(permission, organizationPartyId)
+        : access.heldIn([userId], permission, organizationPartyId).length > 0
+// Whether somebody may give a permission in the household: one they hold; to themself also one their own bundle starts with; or one
 // of an extra bundle (the money) that nobody holds, whose holder an organizer names. Themself only as the first there ever was, or as
 // the household's only adult: with another adult there, an organizer does not get to the money by ending who looks after it.
-function mayGive(organizationPartyId, userPermissionId, self) {
-    if (access.hasIn(userPermissionId, organizationPartyId)) return true
-    const mine = households.membershipOf(organizationPartyId, me())
+function mayGive(organizationPartyId, userPermissionId, self, giver = user()) {
+    if (holdsIn(userPermissionId, organizationPartyId, giver)) return true
+    const mine = households.membershipOf(organizationPartyId, giver.partyId)
     const own = choices("Permission", "userPermissionId", bundleOf(mine?.householdBundleId))
     if (self && own.starts.includes(userPermissionId)) return true
     if (!own.extras.includes(userPermissionId)) return false
@@ -104,18 +115,43 @@ function mayGive(organizationPartyId, userPermissionId, self) {
     if (current(PERMISSION, granted).length) return false
     if (!self || !rows(PERMISSION, granted).length) return true
     const adults = current(MEMBER, {organizationPartyId, memberKindEnumId: "HmkMember"})
-    return adults.length === 1 && adults[0].partyId === me()
+    return adults.length === 1 && adults[0].partyId === giver.partyId
 }
 function requireGive(organizationPartyId, userPermissionIds, self = false) {
     if (userPermissionIds.some(id => !mayGive(organizationPartyId, id, self)))
         denied("PERMISSION_DENIED", "Only a person who may do that themselves gives it to another")
 }
-// Making an organizer, or one who looks after the money, asks who the user is again
-function confirmGive(bundle, userPermissionIds) {
-    const {extras} = choices("Permission", "userPermissionId", bundle)
-    if (!userPermissionIds.some(id => id === ACCESS || extras.includes(id))) return
+// Whether somebody adds people of a kind: a guest also with the permission for guests alone
+const addsPeople = (organizationPartyId, memberKindEnumId, giver = user()) =>
+    holdsIn(MEMBERS, organizationPartyId, giver) ||
+    (memberKindEnumId === GUEST && holdsIn(INVITE, organizationPartyId, giver))
+const requireAdds = (organizationPartyId, memberKindEnumId) =>
+    addsPeople(organizationPartyId, memberKindEnumId) || requireIn(MEMBERS, organizationPartyId)
+// The same of who invited, as the invitation is accepted, or of the user: whether they may give a place of the kind with these
+// permissions now. Nobody in the household yet, who runs the server gives the place of its first organizer, and nothing else.
+function mayPlace(organizationPartyId, memberKindEnumId, userPermissionIds, giver = user()) {
+    if (isNew(organizationPartyId)) {
+        const runsServer =
+            giver.userId === ec.user.userId
+                ? access.serverAdmin()
+                : rows("moqui.security.UserGroupMember", {userId: giver.userId, userGroupId: "ADMIN"}).some(row => active(row))
+        return runsServer && memberKindEnumId === "HmkMember" && userPermissionIds.includes(ACCESS)
+    }
+    return (
+        !!households.membershipOf(organizationPartyId, giver.partyId) &&
+        addsPeople(organizationPartyId, memberKindEnumId, giver) &&
+        userPermissionIds.every(id => mayGive(organizationPartyId, id, false, giver))
+    )
+}
+// Asks who the user is again, when they said so longer ago than a moment
+function confirmUser() {
     const out = ec.service.sync().name("org.moqui.sso.RecentAuthServices.require#RecentAuth").call()
     if (out?.recent !== true) throw lib.errorsError()
+}
+// Making an organizer, or one who looks after the money, does
+function confirmGive(bundle, userPermissionIds) {
+    const {extras} = choices("Permission", "userPermissionId", bundle)
+    if (userPermissionIds.some(id => id === ACCESS || extras.includes(id))) confirmUser()
 }
 
 // ===== writing =====
@@ -209,31 +245,43 @@ const leaveSeat = (organizationPartyId, partyId) =>
         accountsOf(partyId).map(row => row.userId)
     )
 
-// What an account of a member starts with: its seat in the audience group and the permissions of the bundle
-function startAccount(member, userId) {
-    takeSeat(member, userId)
+// What a bundle starts a person with: {apps: [{appKey, isAdjustment}], permissions: [{userPermissionId, householdBundleId}]}
+function startsWith(householdBundleId) {
+    const bundle = bundleOf(householdBundleId)
     const never = sealed()
-    for (const userPermissionId of choices("Permission", "userPermissionId", bundleOf(member.householdBundleId)).starts)
-        if (!never.has(userPermissionId)) grant(member, userId, userPermissionId, member.householdBundleId)
+    return {
+        apps: choices("App", "appKey", bundle).starts.map(appKey => ({appKey, isAdjustment: "N"})),
+        permissions: choices("Permission", "userPermissionId", bundle)
+            .starts.filter(id => !never.has(id))
+            .map(userPermissionId => ({userPermissionId, householdBundleId}))
+    }
 }
-// What a member's bundle starts them with: its apps, and its permissions once they have an account. What they have already stays.
-function start(member) {
-    const bundle = bundleOf(member.householdBundleId)
+// What a person who is here has, and what their first account gets: the apps that are on, and the permissions that wait for it, else
+// those of the bundle
+function comesWith(member) {
+    const had = hadBy(member)
+    const {permissions} = startsWith(member.householdBundleId)
+    return {apps: appsOf(member.householdMemberId), permissions: had.length ? kept(had) : permissions}
+}
+// An account of a member starts with its seat in the audience group and the permissions
+function startAccount(member, userId, permissions = startsWith(member.householdBundleId).permissions) {
+    takeSeat(member, userId)
+    for (const row of permissions) grant(member, userId, row.userPermissionId, row.householdBundleId)
+}
+// What a member starts with, of their bundle or as given: the apps, and the permissions once they have an account. What they have
+// already stays.
+function start(member, given = startsWith(member.householdBundleId)) {
     const on = appsOf(member.householdMemberId).map(row => row.appKey)
-    for (const appKey of choices("App", "appKey", bundle).starts)
-        if (!on.includes(appKey))
-            make(APP, {householdMemberId: member.householdMemberId, appKey, fromDate: now(), isAdjustment: "N"})
-    for (const {userId} of accountsOf(member.partyId)) startAccount(member, userId)
+    for (const {appKey, isAdjustment} of given.apps)
+        if (!on.includes(appKey)) make(APP, {householdMemberId: member.householdMemberId, appKey, fromDate: now(), isAdjustment})
+    for (const {userId} of accountsOf(member.partyId)) startAccount(member, userId, given.permissions)
 }
 // An account of a person who is in the household already, one that is theirs again too: its seat, and what the person has there, each
 // with its bundle or as an organizer gave it. That is what an account of theirs has now, a closed one's too, and what ended only as
 // their account became another's. What was taken from the person does not come back with it, and what somebody else had by the account
 // does not come along. Where the person has had nothing there by an account, it starts as one of theirs would have.
 function followPerson(member, userId) {
-    const had = hadBy(member)
-    if (!had.length) return startAccount(member, userId)
-    takeSeat(member, userId)
-    for (const row of kept(had)) grant(member, userId, row.userPermissionId, row.householdBundleId)
+    startAccount(member, userId, comesWith(member).permissions)
 }
 // An account became a person's or another's, whoever wrote it (entity/Households.eecas.xml): what it had by the person before ends in
 // their households, and in the households the person is in now it has what the person has. The apps are the person's. In a merge of
@@ -279,6 +327,9 @@ function mergeParties(toPartyId, fromPartyId) {
     for (const {householdMemberId} of places) change(MEMBER, {householdMemberId, partyId: toPartyId})
     for (const {organizationPermissionId} of rows(PERMISSION, {partyId: fromPartyId}))
         change(PERMISSION, {organizationPermissionId, partyId: toPartyId})
+    const waiting = ["HinvWaiting", "HinvConfirming"]
+    for (const {householdInvitationId} of rows(INVITATION, {partyId: fromPartyId}).filter(row => waiting.includes(row.statusId)))
+        change(INVITATION, {householdInvitationId, partyId: toPartyId})
     ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").mergeChosen(toPartyId, fromPartyId)
     return () => {
         // two children with a sign-in kept by two households: one keeps it, as join has it
@@ -303,12 +354,15 @@ function endRelation(partyRelationshipId) {
     const row = partyRelationshipId ? one("mantle.party.PartyRelationship", {partyRelationshipId}) : null
     if (row && active(row)) change("mantle.party.PartyRelationship", {partyRelationshipId, thruDate: now()})
 }
+// The household that keeps a person's sign-in, or null
+const keeperOf = partyId => current(MEMBER, {partyId, managesSignIn: "Y"})[0]?.organizationPartyId || null
 // A person in the household from now: the row, the relationship, what their bundle starts them with. The caller has checked who may
 // add them and that they agreed (a new person, oneself, or an accepted invitation). managesSignIn: this household made the account
-// of the child and helps them sign in, as one household at a time does (HouseholdSignIn.js).
-function join({organizationPartyId, partyId, memberKindEnumId, householdBundleId, managesSignIn}) {
+// of the child and helps them sign in, as one household at a time does (HouseholdSignIn.js). given: what they start with in place of
+// the bundle's.
+function join({organizationPartyId, partyId, memberKindEnumId, householdBundleId, managesSignIn, given}) {
     if (households.membershipOf(organizationPartyId, partyId)) denied("ALREADY_MEMBER", "They are in this household already")
-    const helps = managesSignIn && memberKindEnumId === CHILD && !current(MEMBER, {partyId, managesSignIn: "Y"}).length
+    const helps = managesSignIn && memberKindEnumId === CHILD && !keeperOf(partyId)
     const {householdMemberId} = make(MEMBER, {
         organizationPartyId,
         partyId,
@@ -321,8 +375,33 @@ function join({organizationPartyId, partyId, memberKindEnumId, householdBundleId
     const member = one(MEMBER, {householdMemberId})
     // the account of an adult in any household is nobody else's to open, whoever helped them as a child
     if (memberKindEnumId === "HmkMember") endSignInCodes(partyId)
-    start(member)
+    start(member, given)
     return member
+}
+
+// ===== an accepted invitation (HouseholdInvitations.js, which has checked it) =====
+// A child who was here without a sign-in has the account that an invitation of this household made
+function keepSignIn({householdMemberId, partyId, memberKindEnumId}) {
+    if (memberKindEnumId === CHILD && !keeperOf(partyId)) change(MEMBER, {householdMemberId, managesSignIn: "Y"})
+}
+// Somebody who has an account of their own takes the place that was made for them without one: they are one person. They have what
+// waited there, and are chosen for what was shared with it. The person made for the place is out of use, and stays where a record names it.
+function takePlace(member, toPartyId) {
+    const {organizationPartyId, partyId, memberKindEnumId, householdBundleId} = member
+    const given = comesWith(member)
+    finish(member, null)
+    endRelation(member.partyRelationshipId)
+    const next = join({organizationPartyId, partyId: toPartyId, memberKindEnumId, householdBundleId, given})
+    ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").mergeChosen(toPartyId, partyId, organizationPartyId)
+    const party = one("mantle.party.Party", {partyId})
+    if (party.ownerPartyId === organizationPartyId && !current(MEMBER, {partyId}).length)
+        change("mantle.party.Party", {partyId, disabled: "Y"})
+    return next
+}
+// What an account has in the household from an invitation was given by who invited, not by who accepted it
+function givenBy(organizationPartyId, userId, inviterUserId) {
+    for (const {organizationPermissionId} of current(PERMISSION, {organizationPartyId, userId}))
+        change(PERMISSION, {organizationPermissionId, grantedByUserId: inviterUserId})
 }
 
 // Every change of what a person may use or do is told to them, by the name of who made it, in the application and as their own settings
@@ -376,22 +455,26 @@ function createHousehold(p) {
     return {organizationPartyId: partyId, householdMemberId: member?.householdMemberId || null}
 }
 
+// The household's own: with no owner every business of the server would find a child by name
+function newPerson(organizationPartyId, firstName, lastName) {
+    const {partyId} = make("mantle.party.Party", {partyTypeEnumId: "PtyPerson", ownerPartyId: organizationPartyId})
+    make("mantle.party.Person", {partyId, firstName, lastName})
+    return partyId
+}
 // add#Member: a new person with no sign-in yet. Someone the server knows already comes in by an invitation they accept.
 function addMember(p) {
     const {organizationPartyId} = open(p.organizationPartyId)
     const memberKindEnumId = text(p.memberKindEnumId)
     if (!["HmkMember", CHILD, GUEST].includes(memberKindEnumId))
         denied("KIND_REQUIRED", "Say whether they are a member, a child or a guest")
-    if (memberKindEnumId !== GUEST || !access.hasIn(INVITE, organizationPartyId)) requireIn(MEMBERS, organizationPartyId)
+    requireAdds(organizationPartyId, memberKindEnumId)
     const bundle = startingBundle(p.householdBundleId, memberKindEnumId)
     const starts = choices("Permission", "userPermissionId", bundle).starts
     requireGive(organizationPartyId, starts)
     confirmGive(bundle, starts)
     const firstName = text(p.firstName)
     if (!firstName) denied("NAME_REQUIRED", "Give their name")
-    // the household's own: with no owner every business of the server would find a child by name
-    const {partyId} = make("mantle.party.Party", {partyTypeEnumId: "PtyPerson", ownerPartyId: organizationPartyId})
-    make("mantle.party.Person", {partyId, firstName, lastName: text(p.lastName)})
+    const partyId = newPerson(organizationPartyId, firstName, text(p.lastName))
     const member = join({organizationPartyId, partyId, memberKindEnumId, householdBundleId: bundle.householdBundleId})
     return {householdMemberId: member.householdMemberId, partyId}
 }
@@ -641,5 +724,24 @@ function getMember(p) {
     organizers,
     open,
     memberRow,
-    requireIn
+    requireIn,
+    // for the invitations (HouseholdInvitations.js)
+    missing,
+    current,
+    make,
+    change,
+    mayAct,
+    accountsOf,
+    startingBundle,
+    startsWith,
+    comesWith,
+    requireAdds,
+    requireGive,
+    mayPlace,
+    confirmUser,
+    newPerson,
+    keeperOf,
+    keepSignIn,
+    takePlace,
+    givenBy
 })

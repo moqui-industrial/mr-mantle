@@ -167,6 +167,8 @@
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_HouseholdMember" entityName="mantle.party.HouseholdMember" joinOr="Y"
             filterMap="({organizationPartyId: (filterOrgIds || []), partyId: ec.user.userAccount?.partyId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_HouseholdInvitation" entityName="mantle.party.HouseholdInvitation"
+            filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_OrganizationPermission" entityName="mantle.party.OrganizationPermission" joinOr="Y"
             filterMap="({organizationPartyId: (filterOrgIds || []), userId: ec.user.userId || []})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_RecordAudienceParty" entityName="mantle.party.RecordAudienceParty" joinOr="Y"
@@ -175,6 +177,8 @@
             filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_HouseholdMember" entityName="mantle.party.HouseholdMember" joinOr="Y"
             filterMap="({organizationPartyId: activeOrgId, partyId: ec.user.userAccount?.partyId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_HouseholdInvitation" entityName="mantle.party.HouseholdInvitation"
+            filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_OrganizationPermission" entityName="mantle.party.OrganizationPermission" joinOr="Y"
             filterMap="({organizationPartyId: activeOrgId, userId: ec.user.userId || []})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_RecordAudienceParty" entityName="mantle.party.RecordAudienceParty" joinOr="Y"
@@ -206,6 +210,11 @@
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_HouseholdMember" someRecordsOnly="Y" entityName="mantle.party.HouseholdMember"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId', {partyId: ec.user.userAccount?.partyId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_HouseholdInvitation" someRecordsOnly="Y" entityName="mantle.party.HouseholdInvitation"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
+    <!-- the mail of an invitation, with the address it goes to -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_MessageDelivery" someRecordsOnly="Y" entityName="mantle.party.MessageDelivery"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_OrganizationPermission" someRecordsOnly="Y" entityName="mantle.party.OrganizationPermission"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId', {userId: ec.user.userId || []})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_RecordAudienceParty" someRecordsOnly="Y" entityName="mantle.party.RecordAudienceParty"

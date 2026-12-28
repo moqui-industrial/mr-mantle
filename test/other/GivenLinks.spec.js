@@ -15,6 +15,7 @@ const run = countOnly =>
 // Whether each of the spec's links still works by its row.
 const works = () => ({
     staff: one("mantle.party.UserInvitation", {userInvitationId: ID}).statusId === "UinvPending",
+    household: one("mantle.party.HouseholdInvitation", {householdInvitationId: ID}).statusId === "HinvWaiting",
     site: one("mantle.public.PublicSiteInvitation", {publicSiteInvitationId: ID}).revokedDate == null,
     record: one("mantle.party.ExternalAccessCapability", {externalAccessCapabilityId: ID}).revokedDate == null,
     cart: one("mantle.order.StoreCartAccess", {storeCartAccessId: ID}).recoveryTokenHash != null,
@@ -43,6 +44,10 @@ feature("Each kind of link of the applications is counted and then ended, and an
             const now = ec.user.nowTimestamp
             make("mantle.party.UserInvitation", {userInvitationId: ID, emailAddress: "spec@example.org", statusId: "UinvPending",
                 tokenHash: "spec-glk", expireDate: later})
+            make("mantle.party.Party", {partyId: ID, partyTypeEnumId: "PtyOrganization"})
+            make("mantle.party.HouseholdBundle", {householdBundleId: ID, memberKindEnumId: "HmkGuest"})
+            make("mantle.party.HouseholdInvitation", {householdInvitationId: ID, organizationPartyId: ID, memberKindEnumId: "HmkGuest",
+                householdBundleId: ID, statusId: "HinvWaiting", tokenHash: "spec-glk", expireDate: later})
             make("mantle.public.PublicSiteInvitation", {publicSiteInvitationId: ID, tokenHash: "spec-glk", expireDate: later})
             make("mantle.party.ExternalAccessCapability", {externalAccessCapabilityId: ID, recordType: "Invoice", recordId: ID,
                 scopes: "InvoicePay", tokenHash: "spec-glk", fromDate: now, thruDate: later})
@@ -70,7 +75,7 @@ feature("Each kind of link of the applications is counted and then ended, and an
         }
     },
     then({before, counted, afterCount, ended, after, again, unsubscribe}) {
-        KINDS.map(kind => counted[kind].endedCount - before[kind].endedCount).join() == "2,5,5,0"
+        KINDS.map(kind => counted[kind].endedCount - before[kind].endedCount).join() == "3,5,5,0"
         Object.values(afterCount).every(Boolean)
         KINDS.every(kind => ended[kind].endedCount == counted[kind].endedCount && ended[kind].failedCount == 0)
         Object.values(after).every(value => !value)

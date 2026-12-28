@@ -29,6 +29,12 @@ along with this software (see the LICENSE.md file). If not, see
             .execute('endInvitationsOf', {userId, emailAddress, endedByUserId}))
             results.failedKinds = Array.from(results.failedKinds ?? []).concat(['invitations'])</script></actions>
     </seca>
+    <!-- and those to a household: the ones its user made always end, those to it with the others above -->
+    <seca id="AccountHouseholdInvitationsEnd" service="org.moqui.impl.UserServices.end#IssuedAccess" when="post-service">
+        <actions><script>if (!ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js')
+            .endOfAccount({userId, emailAddress, invitations, endedByUserId}))
+            results.failedKinds = Array.from(results.failedKinds ?? []).concat(['householdInvitations'])</script></actions>
+    </seca>
 
     <!-- Mantle's joins to a wiki page (comments, tasks, requests, followers) go before the framework deletes the page; a
         refused delete is an error, which rolls them back -->

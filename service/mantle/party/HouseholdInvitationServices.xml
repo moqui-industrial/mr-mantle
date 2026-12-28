@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invitations to a household (mr-home plan/design-core-apps.md §4.3, §12.3); the bodies are HouseholdInvitations.js. None is remote.
+    invite#Person, find#Invitations, reveal#Link, resend#Invitation and revoke#Invitation are who invites': HOUSEHOLD_MEMBER_MANAGE in the
+    household, or HOUSEHOLD_GUEST_INVITE for guests and the ones they invited themselves; for a household that nobody was ever in, who
+    runs the server. confirm#Invitation is an organizer's of the household that keeps a child's sign-in. check#InvitationToken,
+    get#InvitationSummary and accept#Invitation are the holder's of the link (the token route h), signed in or not; each checks the token first. A token
+    is never an out-parameter but in the link of reveal#Link. A refusal is an error "CODE: message", and one the holder of the link may
+    meet is applied false with reasonCode and reason. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+
+    <service verb="invite" noun="Person" allow-remote="false">
+        <description>Invite somebody to a household: a new person (firstName, memberKindEnumId and the starting bundle
+            householdBundleId), or one who is there and cannot sign in yet (householdMemberId), with the kind and access they have there. The
+            caller may give each permission of it, and signed in, or said who they are, in the last minutes. With an emailAddress, on a server that sends
+            mail, the link is mailed once this commits (mailSent); else linkPending: reveal#Link shows it. It works once, for seven
+            days, for a child one. One who has an open invitation is refused (ALREADY_INVITED), and one who has a sign-in
+            (HAS_ACCOUNT). A retry with the same operationKey answers the invitation it made (retried).</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdMemberId"/>
+            <parameter name="firstName"/>
+            <parameter name="lastName"/>
+            <parameter name="memberKindEnumId"/>
+            <parameter name="householdBundleId"/>
+            <parameter name="emailAddress"/>
+            <parameter name="message"/>
+            <parameter name="operationKey"/>
+            <parameter name="baseUrl"><description>The site of the link, such as https://home.example.com; else the mail template's, its mail
+                server's or the request's</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="householdInvitationId"/>
+            <parameter name="mailSent" type="Boolean"/>
+            <parameter name="linkPending" type="Boolean"/>
+            <parameter name="expireDate" type="Long"/>
+            <parameter name="retried" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').invitePerson(context))</script></actions>
+    </service>
+    <service verb="find" noun="Invitations" allow-remote="false" read-only="true">
+        <description>The household's invitations that the caller may change, newest first: name, kind, bundle, state (waiting, expired,
+            confirming; with includeEnded also accepted and ended), works (whether its link may still be accepted), who invited, when it was sent and ends, and how its mail
+            went. confirmationList: the children whose sign-in this household keeps and whom another household invited, for its
+            organizer (confirm#Invitation). Never a token.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="includeEnded" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="invitationList" type="List"/>
+            <parameter name="confirmationList" type="List"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').findInvitations(context))</script></actions>
+    </service>
+    <service verb="reveal" noun="Link" allow-remote="false">
+        <description>A new link of an invitation that waits, with its QR code, for the caller to hand over: the link before works no more, and
+            its end stays. What invite#Person asks is asked again, a recent sign-in too, and the caller is who invites now.</description>
+        <in-parameters>
+            <parameter name="householdInvitationId" required="true"/>
+            <parameter name="baseUrl"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="invitationUrl"/>
+            <parameter name="qrSvg"/>
+            <parameter name="expireDate" type="Long"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').revealLink(context))</script></actions>
+    </service>
+    <service verb="resend" noun="Invitation" allow-remote="false">
+        <description>A new link for an invitation that waits or ran out, for its whole time again: mailed, or linkPending, as by
+            invite#Person, which asks the same. The link before works no more, and the caller is who invites now.</description>
+        <in-parameters>
+            <parameter name="householdInvitationId" required="true"/>
+            <parameter name="baseUrl"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="householdInvitationId"/>
+            <parameter name="mailSent" type="Boolean"/>
+            <parameter name="linkPending" type="Boolean"/>
+            <parameter name="expireDate" type="Long"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').resendInvitation(context))</script></actions>
+    </service>
+    <service verb="revoke" noun="Invitation" allow-remote="false">
+        <description>End an invitation that is not accepted yet, or that waits for the other household. One that is ended stays so.</description>
+        <in-parameters><parameter name="householdInvitationId" required="true"/></in-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').revokeInvitation(context))</script></actions>
+    </service>
+    <service verb="confirm" noun="Invitation" allow-remote="false">
+        <description>For an organizer (HOUSEHOLD_ACCESS_MANAGE) of the household that keeps the sign-in of a child who accepted another household's invitation: with
+            agree the child is in that one too, if who invited may still give it; else the invitation ends. This household keeps the
+            sign-in.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdInvitationId" required="true"/>
+            <parameter name="agree" type="Boolean" required="true"/>
+        </in-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').confirmInvitation(context))</script></actions>
+    </service>
+    <service verb="build" noun="InvitationMessage" allow-remote="false">
+        <description>The outbound ledger's build of an invitation's mail (MdsrcHouseholdInvitation), at each attempt: nothing goes out for one
+            that is not open or has a later link; else a new token, and the message with the link, which no stored message
+            keeps.</description>
+        <in-parameters><parameter name="deliveryId" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="suppress"/>
+            <parameter name="toAddress"/>
+            <parameter name="storeMessage" type="Boolean"/>
+            <parameter name="bodyParameters" type="Map"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').buildMessage(context))</script></actions>
+    </service>
+
+    <service verb="check" noun="InvitationToken" authenticate="anonymous-view" allow-remote="false">
+        <description>The token check of the route h (/h/&lt;token&gt;): every well-formed token is valid, so that the page answers a used, ended, run
+            out and unknown one alike.</description>
+        <in-parameters>
+            <parameter name="token" required="true"/>
+            <parameter name="routeName"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="valid" type="Boolean"/>
+            <parameter name="routeContext" type="Map"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').checkToken(context))</script></actions>
+    </service>
+    <service verb="get" noun="InvitationSummary" authenticate="anonymous-view" allow-remote="false" read-only="true">
+        <description>For who has the link: step (invitation, confirming, done or spent). Of an open one who invites whom to which
+            household, as what (isOrganizer, memberKindEnumId), with which apps and permissions, until when, the address it was mailed to when it was mailed alone, and
+            what the signed-in account would come to (signedInMode: accept, keeper when the household confirmingName agrees first,
+            member, noPerson, shared; null for nobody signed in). confirming and done are told to the account or session that accepted alone; everything else is
+            spent, with message and nothing more.</description>
+        <in-parameters><parameter name="token" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="step"/>
+            <parameter name="message"/>
+            <parameter name="householdName"/>
+            <parameter name="inviterName"/>
+            <parameter name="invitedName"/>
+            <parameter name="personalMessage"/>
+            <parameter name="memberKindEnumId"/>
+            <parameter name="isOrganizer" type="Boolean"/>
+            <parameter name="appKeys" type="List"/>
+            <parameter name="userPermissionIds" type="List"/>
+            <parameter name="expireDate" type="Long"/>
+            <parameter name="emailAddress"/>
+            <parameter name="signedInName"/>
+            <parameter name="signedInMode"/>
+            <parameter name="confirmingName"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').getSummary(context))</script></actions>
+    </service>
+    <service verb="accept" noun="Invitation" authenticate="anonymous-all" allow-remote="false">
+        <description>Accept an open invitation, all of it or nothing: as the account signed in, which keeps its own person and takes the
+            place that was made for them, or with nobody signed in with a new account (username, password, and an address where it was not mailed to one) of the person
+            invited, by the server's rules for accounts. What it gives is asked of who invited again. The account of a child whose sign-in another
+            household keeps waits for its organizer (step confirming). A second accept by the same person answers the first (retried); a
+            link that is not open is INVITATION_SPENT. An address that another account has is left out of the new one, and nothing says
+            so.</description>
+        <in-parameters>
+            <parameter name="token" required="true"/>
+            <parameter name="username"/>
+            <parameter name="emailAddress"/>
+            <parameter name="newPassword" allow-html="any"/>
+            <parameter name="newPasswordVerify" allow-html="any"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="applied" type="Boolean"/>
+            <parameter name="reasonCode"/>
+            <parameter name="reason"/>
+            <parameter name="step"/>
+            <parameter name="retried" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').acceptInvitation(context))</script></actions>
+    </service>
+</services>
