@@ -1230,36 +1230,55 @@ function caseLink(p) {
         .caseLink(p.requestId, p.validDays || 60)
 }
 
+// How many open cases the account finds in its list (findCustomerCases), in one join: the organization's, by their current Customer
+// party, less a public form's case its sender has not confirmed (SEC-PSS-87). A contact counts a customer's cases as they may read them:
+// every one as its administrator, else those they filed or are on.
+function openCaseCount(organizationPartyId, acting) {
+    if (!acting.length) return 0
+    const cf = ec.entity.conditionFactory,
+        partyId = ec.user.userAccount?.partyId,
+        ids = list => list.map(row => row.partyId)
+    const administered = acting.filter(row => row.administrator)
+    const seen = administered.length ? [cf.makeCondition("partyId", "in", ids(administered))] : []
+    if (administered.length < acting.length && partyId) {
+        const on = Array.from(rows("mantle.request.RequestParty", {partyId}))
+            .filter(row => ["Reporter", "Customer"].includes(row.roleTypeId) && lib.active(row))
+            .map(row => row.requestId)
+        seen.push(cf.makeCondition("filedByPartyId", "equals", partyId))
+        if (on.length) seen.push(cf.makeCondition("requestId", "in", on))
+    }
+    if (!seen.length) return 0
+    return find("mantle.request.RequestAndParty")
+        .condition({organizationPartyId, roleTypeId: "Customer"})
+        .condition("partyId", "in", ids(acting))
+        .conditionDate("fromDate", "thruDate", now())
+        .condition("statusId", "in", openStatuses)
+        .condition(
+            cf.makeCondition(
+                [cf.makeCondition("senderVerified", "equals", null), cf.makeCondition("senderVerified", "not-equals", "N")],
+                "or"
+            )
+        )
+        .condition(cf.makeCondition(seen, "or"))
+        .selectField("requestId")
+        .distinct(true)
+        .count()
+}
+
 // The PASS Account hub's Support card (Shop P6, F6): the signed-in account's open cases and returns with the organization
 // the site's Support app serves.
 function accountCard(p) {
     const organizationPartyId = served(p.siteId)
     if (!ec.user.userId) signInRequired()
-    const customers = actingFor(organizationPartyId).map(row => row.partyId)
-    // the customers' open cases, by their current Customer party as find#CustomerCases reads them, counted in one join, less
-    // a public form's case its sender has not confirmed, which is no case of the account's yet (SEC-PSS-87)
-    const cf = ec.entity.conditionFactory
-    const openCases = customers.length
-        ? find("mantle.request.RequestAndParty")
-              .condition("partyId", "in", customers)
-              .condition("roleTypeId", "Customer")
-              .conditionDate("fromDate", "thruDate", now())
-              .condition("statusId", "in", openStatuses)
-              .condition(
-                  cf.makeCondition(
-                      [cf.makeCondition("senderVerified", "equals", null), cf.makeCondition("senderVerified", "not-equals", "N")],
-                      "or"
-                  )
-              )
-              .selectField("requestId")
-              .distinct(true)
-              .count()
-        : 0
+    const acting = actingFor(organizationPartyId),
+        customers = acting.map(row => row.partyId)
+    const openCases = openCaseCount(organizationPartyId, acting)
     const returns = customers.length
         ? find("mantle.order.return.ReturnHeader")
               .condition("customerPartyId", "in", customers)
               .condition("vendorPartyId", organizationPartyId)
-              .condition("statusId", "not-in", ["ReturnCompleted", "ReturnCancelled"])
+              // one being written is in no list of theirs yet (CustomerReturns' findCustomerReturns)
+              .condition("statusId", "not-in", ["ReturnCreated", "ReturnCompleted", "ReturnCancelled"])
               .count()
         : 0
     return {
