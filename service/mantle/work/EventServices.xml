@@ -1853,7 +1853,8 @@ along with this software (see the LICENSE.md file). If not, see
                         workEffortId: workEffortId, workEffortName: event.workEffortName || workEffortId, responderPartyId: partyId,
                         responderName: responderName, response: String(response).toLowerCase(), responseText: wordsOf[String(response).toLowerCase()],
                         statusId: statusId, message: message || null, recordEntityName: 'mantle.work.effort.WorkEffort', recordId: workEffortId})
-                    if (eventUrl) nm.link(eventUrl)
+                    if (eventUrl) nm.link(ec.resource.script('component://mr-mantle/service/mantle/record/RecordRoutes.js')
+                            .noticeLinks(eventUrl, 'mantle.work.effort.WorkEffort', workEffortId))
                     if (typeof nm.recordEntityName === 'function') nm.record('mantle.work.effort.WorkEffort', workEffortId)
                     nm.send()
                     notifiedUserIds = Array.from(nm.getNotifyUserIds() ?? [])
@@ -2092,7 +2093,8 @@ along with this software (see the LICENSE.md file). If not, see
                             workEffortName: event.workEffortName || workEffortId, organizerName: organizerName, whenText: whenText,
                             whereText: whereText || null, update: sentBefore, cancelled: cancelled, removed: removal, message: message || null,
                             recordEntityName: 'mantle.work.effort.WorkEffort', recordId: workEffortId})
-                        if (eventUrl) nm.link(eventUrl)
+                        if (eventUrl) nm.link(ec.resource.script('component://mr-mantle/service/mantle/record/RecordRoutes.js')
+                            .noticeLinks(eventUrl, 'mantle.work.effort.WorkEffort', workEffortId))
                         if (typeof nm.recordEntityName === 'function') nm.record('mantle.work.effort.WorkEffort', workEffortId)
                         nm.send()
                         for (const userId of Array.from(nm.getNotifyUserIds() ?? [])) if (!notifiedUserIds.includes(userId)) notifiedUserIds.push(userId)

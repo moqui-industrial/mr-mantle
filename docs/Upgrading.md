@@ -1952,6 +1952,8 @@ A record of a household opens in a page of the household's suite, by the framewo
 
 - The addresses of Commons' and Comms' pages in BOSS's services are in `mr-boss/service/ironstone/shared/AppPaths.js`. A service that a household's app calls too takes them
   from there: `path` for a page to go to now, which may be null, and `stored` for the link of a mail or a notice.
+- A notice of a record that people of a household get too is sent with `noticeLinks` of `mantle/record/RecordRoutes.js`: the business's link and HOME's, of which
+  each recipient gets the first they may open (`link` of `ec.makeNotificationMessage()` takes an array).
 - `ironstone.commons.PaletteServices.get#RecordLink`, and the `url` that BOSS's services answer, may be null in a household's request. Show the name as plain text.
 - `ironstone.shared.ChatterServices.check#RecordUrl` needs `recordEntityName` and `recordId`.
 - `Access.js` has `inBusiness(body)`, the other way of `inHousehold`.

@@ -4989,7 +4989,8 @@ along with this software (see the LICENSE.md file). If not, see
             const shown = direct.concat(subscribers).filter((id) => visible.has(id))
             if (shown.length) try {
                 const nm = ec.makeNotificationMessage().topic(topic).message(message).userIds(shown).directOnly()
-                if (recordUrl) nm.link(recordUrl)
+                if (recordUrl) nm.link(ec.resource.script('component://mr-mantle/service/mantle/record/RecordRoutes.js')
+                        .noticeLinks(recordUrl, recordEntityName, recordId))
                 nm.send()
                 notificationMessageId = nm.getNotificationMessageId()
                 for (const id of Array.from(nm.getNotifyUserIds() ?? [])) told.add(id)

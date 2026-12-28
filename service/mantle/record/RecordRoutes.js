@@ -174,7 +174,8 @@ function calendarHousehold(workEffortId) {
         ? find("mantle.party.HouseholdProfile").condition("calendarId", "in", calendars).list()[0]?.organizationPartyId
         : null
 }
-// The household a record is of, or null: for this file alone, as it says that the record is there
+// The household a record is of, or null. It asks nobody's right, so it is for this file and for the link of a notice, which a sender
+// writes of a record they have, and never an answer to a request
 const OWNERS = {
     [PARTY]: partyId => (households.isHousehold(partyId) ? partyId : one(PARTY, {partyId})?.ownerPartyId),
     [MEMBER]: householdMemberId => one(MEMBER, {householdMemberId})?.organizationPartyId,
@@ -198,12 +199,19 @@ function openRecord({recordEntityName, recordId, parameters}) {
     const found = home ? access.inHousehold(home, route) : households.mode() ? route() : null
     return {url: found?.url || null, householdPartyId: found ? home : null}
 }
-// The link to store in a mail, a push or a notice of a household's record: the transition that opens it, and not a page, as each who has
+// HOME's link to store in a mail, a push or a notice of a record: the transition that opens it, and not a page, as each who has
 // the link may use other apps. It names the record and no household. Null where the app has no such transition.
 function openUrl(recordEntityName, recordId, parameters = {}) {
     const given = {...parameters, recordEntityName, id: recordId}
     const found = maps.firstRoute(maps.rowsOf(OPEN, HOME), given, isThere)
     return found && withRest(found, given)
 }
+// The links of a notice of a record (link() of ec.makeNotificationMessage): the one given, the business's, and after it HOME's on a server
+// with households. Each recipient gets the first they may open, so it does not matter which suite the sender is in.
+function noticeLinks(url, recordEntityName, recordId, parameters) {
+    const home =
+        url && PAGES[recordEntityName] && households.ids().length ? openUrl(recordEntityName, recordId, parameters) : null
+    return [url, home].filter(Boolean)
+}
 
-;({page, personPages, recordRoute, openRecord, openUrl})
+;({page, personPages, sees, householdOf, recordRoute, openRecord, noticeLinks})
