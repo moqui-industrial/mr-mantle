@@ -110,15 +110,20 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPermissionId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" not-null="true" create-only="true"/>
         <field name="userId" type="id" not-null="true" create-only="true"/>
+        <field name="partyId" type="id"><description>The person whose account it was as it was given. What a person has in a household is
+            read by it when one of their accounts becomes another person's or theirs again (party/Household.js followPerson).</description></field>
         <field name="userPermissionId" type="id-long" not-null="true" create-only="true" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="householdBundleId" type="id"/>
         <field name="grantedByUserId" type="id"/>
         <field name="endedByUserId" type="id"/>
+        <field name="endedWithAccount" type="text-indicator"><description>Y where it ended as the account became another person's or
+            nobody's. It was not taken from the person, whose next account in the household has it.</description></field>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="moqui.security.UserAccount" short-alias="user"/>
+        <relationship type="one-nofk" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one-nofk" related="moqui.security.UserPermission" short-alias="permission"/>
         <relationship type="one" related="mantle.party.HouseholdBundle" short-alias="bundle"/>
         <relationship type="one-nofk" title="GrantedBy" related="moqui.security.UserAccount">

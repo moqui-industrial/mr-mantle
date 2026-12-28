@@ -122,19 +122,27 @@ function confirmGive(bundle, userPermissionIds) {
 // The services have checked the user's right in the household; the page's organization filters are a business's or another's.
 const make = (entity, values) => uncheckedCall("create#" + entity, values)
 const change = (entity, values) => uncheckedCall("update#" + entity, values)
-function grant(organizationPartyId, userId, userPermissionId, householdBundleId = null) {
+// Give an account of a member a permission in the household; the row keeps whose account it was.
+function grant({organizationPartyId, partyId}, userId, userPermissionId, householdBundleId = null) {
     if (current(PERMISSION, {organizationPartyId, userId, userPermissionId}).length) return
     make(PERMISSION, {
         organizationPartyId,
         userId,
+        partyId,
         userPermissionId,
         householdBundleId,
         fromDate: now(),
         grantedByUserId: ec.user.userId
     })
 }
-function endGrant(row) {
-    change(PERMISSION, {organizationPermissionId: row.organizationPermissionId, thruDate: now(), endedByUserId: ec.user.userId})
+// withAccount: the account goes to another person, and nothing is taken from this one
+function endGrant(row, withAccount = false) {
+    change(PERMISSION, {
+        organizationPermissionId: row.organizationPermissionId,
+        thruDate: now(),
+        endedByUserId: ec.user.userId,
+        endedWithAccount: withAccount ? "Y" : "N"
+    })
     if (row.userPermissionId !== ACCESS) return
     // who organizes no more helps no child sign in: the codes they made here end too
     for (const child of current(MEMBER, {organizationPartyId: row.organizationPartyId, managesSignIn: "Y"}))
@@ -189,7 +197,7 @@ function startAccount(member, userId) {
     takeSeat(member, userId)
     const never = sealed()
     for (const userPermissionId of choices("Permission", "userPermissionId", bundleOf(member.householdBundleId)).starts)
-        if (!never.has(userPermissionId)) grant(member.organizationPartyId, userId, userPermissionId, member.householdBundleId)
+        if (!never.has(userPermissionId)) grant(member, userId, userPermissionId, member.householdBundleId)
 }
 // What a member's bundle starts them with: its apps, and its permissions once they have an account. What they have already stays.
 function start(member) {
@@ -200,19 +208,24 @@ function start(member) {
             make(APP, {householdMemberId: member.householdMemberId, appKey, fromDate: now(), isAdjustment: "N"})
     for (const {userId} of accountsOf(member.partyId)) startAccount(member, userId)
 }
-// An account of a person who is in the household already: its seat, and what their accounts have there now, a closed one's too, each with
-// its bundle or as an organizer gave it. What was taken from the person does not come back with it. Where none of them has had
-// anything there, it starts as an account of theirs would have.
+// An account of a person who is in the household already, one that is theirs again too: its seat, and what the person has there, each
+// with its bundle or as an organizer gave it. That is what an account of theirs has now, a closed one's too, and what ended only as
+// their account became another's. What was taken from the person does not come back with it, and what somebody else had by the account
+// does not come along. Where the person has had nothing there by an account, it starts as one of theirs would have.
 function followPerson(member, userId) {
     const {organizationPartyId, partyId} = member
-    const had = accountsOf(partyId)
-        .flatMap(account => rows(PERMISSION, {organizationPartyId, userId: account.userId}))
-        .filter(row => lib.ms(row.fromDate) >= lib.ms(member.fromDate))
+    const had = rows(PERMISSION, {organizationPartyId, partyId}).filter(row => lib.ms(row.fromDate) >= lib.ms(member.fromDate))
     if (!had.length) return startAccount(member, userId)
     takeSeat(member, userId)
     const never = sealed()
-    for (const row of had.filter(row => active(row)))
-        if (!never.has(row.userPermissionId)) grant(organizationPartyId, userId, row.userPermissionId, row.householdBundleId)
+    // of each permission the last row says: one that is open, else the one that ended last, one that was taken before one that was not
+    const until = row => (active(row) ? Infinity : lib.ms(row.thruDate))
+    const stays = row => active(row) || row.endedWithAccount === "Y"
+    const last = new Map()
+    for (const row of had.sort((a, b) => until(b) - until(a) || stays(a) - stays(b)))
+        if (!last.has(row.userPermissionId)) last.set(row.userPermissionId, row)
+    for (const row of last.values())
+        if (stays(row) && !never.has(row.userPermissionId)) grant(member, userId, row.userPermissionId, row.householdBundleId)
 }
 // An account became a person's or another's, whoever wrote it (entity/Households.eecas.xml): what it had by the person before ends in
 // their households, and in the households the person is in now it has what the person has. The apps are the person's. In a merge of
@@ -221,7 +234,7 @@ function accountChanged({userId, partyId, formerPartyId}) {
     if (partyId && formerPartyId && one("mantle.party.Party", {partyId: formerPartyId})?.mergedToPartyId === partyId) return
     if (formerPartyId)
         for (const organizationPartyId of new Set(rows(MEMBER, {partyId: formerPartyId}).map(row => row.organizationPartyId))) {
-            for (const row of current(PERMISSION, {organizationPartyId, userId})) endGrant(row)
+            for (const row of current(PERMISSION, {organizationPartyId, userId})) endGrant(row, true)
             leaveSeats(organizationPartyId, [userId])
         }
     if (partyId) for (const member of current(MEMBER, {partyId})) followPerson(member, userId)
@@ -256,6 +269,8 @@ function mergeParties(toPartyId, fromPartyId) {
     for (const organizationPartyId of Array.from(new Set(places.map(row => row.organizationPartyId))).sort())
         find(PROFILE, {organizationPartyId}).forUpdate(true).one()
     for (const {householdMemberId} of places) change(MEMBER, {householdMemberId, partyId: toPartyId})
+    for (const {organizationPermissionId} of rows(PERMISSION, {partyId: fromPartyId}))
+        change(PERMISSION, {organizationPermissionId, partyId: toPartyId})
     ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").mergeChosen(toPartyId, fromPartyId)
     return () => {
         // two children with a sign-in kept by two households: one keeps it, as join has it
@@ -429,7 +444,7 @@ function changeKind(p) {
         householdBundleId: bundle.householdBundleId,
         managesSignIn: member.managesSignIn === "Y"
     })
-    for (const {userId} of accountsOf(member.partyId)) for (const id of keptGrants) grant(organizationPartyId, userId, id)
+    for (const {userId} of accountsOf(member.partyId)) for (const id of keptGrants) grant(next, userId, id)
     const on = appsOf(next.householdMemberId).map(row => row.appKey)
     for (const appKey of keptApps)
         if (!on.includes(appKey))
@@ -502,7 +517,7 @@ function storePermissions(p) {
     const before = organizers(organizationPartyId)
     for (const id of changes.on)
         for (const {userId} of accounts)
-            grant(organizationPartyId, userId, id, permissions.starts.includes(id) ? member.householdBundleId : null)
+            grant(member, userId, id, permissions.starts.includes(id) ? member.householdBundleId : null)
     for (const row of held) if (changes.off.includes(row.userPermissionId)) endGrant(row)
     keepOrganizer(organizationPartyId, before)
     tell(member)

@@ -430,6 +430,52 @@ feature("an account made after a person's first one was closed has what the pers
     }
 })
 
+feature("an account that comes back to its person has what was not taken from them, and nobody has it by the account meanwhile", {
+    when() {
+        const become = (name, person) =>
+            system(() => call("update#moqui.security.UserAccount", {userId: id(name), partyId: person && id(person)}))
+        const [organizer, starts] = ["ACCESS_MANAGE,LINK_SHARE,MEMBER_MANAGE,VIEW", "LINK_SHARE,VIEW"]
+        homes.MOSS = as("john.doe", "create#Household", {householdName: "Moss Household"}).organizationPartyId
+        system(() => {
+            for (const name of ["KIT", "LEE", "NED"]) person(name)
+            // Ned is in the household and has no account yet
+            call("update#moqui.security.UserAccount", {userId: id("NED"), partyId: null})
+            joined("MOSS", "KIT", "HmkMember", "_ORGANIZER")
+            joined("MOSS", "NED", "HmkMember", "_MEMBER")
+            members.LEE = joined("MOSS", "LEE", "HmkMember", "_MEMBER")
+            account("LEE2", id("LEE"))
+        })
+        const has = name => held(name, "MOSS")
+        const found = {first: has("KIT") === organizer && has("NED") === ""}
+        // the only organizer's account by mistake another member's, who has by it what a member starts with, and back
+        become("KIT", "NED")
+        found.others = has("KIT") === starts
+        become("KIT", "KIT")
+        found.back = has("KIT") === organizer
+        // nobody's for a time, and theirs by another account
+        become("KIT", null)
+        become("NED", "KIT")
+        found.none = has("KIT") === ""
+        found.other = has("NED") === organizer
+        // what an organizer takes from the person while one of their accounts is away does not come back with it
+        become("LEE2", null)
+        found.taken = as("NED", "store#MemberPermissions", {
+            organizationPartyId: homes.MOSS,
+            householdMemberId: members.LEE,
+            permissionList: [{userPermissionId: "HOUSEHOLD_LINK_SHARE", on: false}]
+        }).error
+        become("LEE2", "LEE")
+        found.without = has("LEE2") === "VIEW"
+        return found
+    },
+    then({first, others, back, none, other, taken, without}) {
+        first && others && back
+        none && other
+        !taken
+        without
+    }
+})
+
 feature("a seat in the household's group is had by being there, and not ended by hand", {
     when() {
         const userGroupId = rows("mantle.party.HouseholdProfile", {organizationPartyId: homes.LANE})[0].audienceUserGroupId
