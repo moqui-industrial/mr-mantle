@@ -431,6 +431,55 @@ feature("a task repeating from its completion: the next is due a week after the 
     },
 })
 
+// Chicago's clocks go back on Nov 1, 2026: 00:00 there is 05:00 UTC before it and 06:00 after
+feature("a repeating task finished days late: the dates that passed are skipped, today's is kept, and finishing it again another day makes no second one", {
+    when() {
+        const series = () => Array.from(ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("seriesWorkEffortId", daily).list())
+        // due by the day (its midnight), as Commons writes it, on Wednesday, Oct 28; finished on Monday, Nov 2
+        const daily = task("PWX", "Empty the inbox", { estimatedCompletionDate: Date.UTC(2026, 9, 28, 5, 0, 0) })
+        call(`${TASK}.set#TaskRecurrence`, { workEffortId: daily, rrule: "FREQ=DAILY", timeZone: "America/Chicago" })
+        call(`${TASK}.set#TaskStatus`, { workEffortId: daily, statusId: "WeComplete" })
+        const made = series()
+        try {
+            ec.user.setEffectiveTime(effectiveTime + 2 * dayMillis)
+            call(`${TASK}.set#TaskStatus`, { workEffortId: daily, statusId: "WeInProgress" })
+            call(`${TASK}.set#TaskStatus`, { workEffortId: daily, statusId: "WeComplete" })
+        } finally {
+            ec.user.setEffectiveTime(effectiveTime)
+        }
+        return { count: made.length, next: made[0] ? we(made[0].workEffortId) : null, countAgain: series().length }
+    },
+    then({ count, next, countAgain }) {
+        count == 1
+        Number(String(next.estimatedCompletionDate)) == Date.UTC(2026, 10, 2, 6, 0, 0)
+        countAgain == 1
+    },
+})
+
+feature("a task repeating from its completion, done in the evening: the day is the one of the rule's time zone, and one done early goes on to the date after its own", {
+    when() {
+        const nextOf = (seriesId, id) => Array.from(ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("seriesWorkEffortId", seriesId)
+                .orderBy("-recurrenceDate").list()).map((row) => we(row.workEffortId)).find((row) => row.workEffortId !== id)
+        try {
+            // Monday, Nov 2, 20:00 in Chicago is Tuesday in UTC; it was due at 17:00 there on Oct 20
+            ec.user.setEffectiveTime(Date.UTC(2026, 10, 3, 2, 0, 0))
+            const water = task("PWX", "Water the plants", { estimatedCompletionDate: Date.UTC(2026, 9, 20, 22, 0, 0) })
+            call(`${TASK}.set#TaskRecurrence`, { workEffortId: water, rrule: "FREQ=WEEKLY", recurFromCompletion: "Y", timeZone: "America/Chicago" })
+            call(`${TASK}.set#TaskStatus`, { workEffortId: water, statusId: "WeComplete" })
+            const second = nextOf(water, water)
+            call(`${TASK}.set#TaskStatus`, { workEffortId: second.workEffortId, statusId: "WeComplete" })
+            return { second, third: nextOf(water, second.workEffortId) }
+        } finally {
+            ec.user.setEffectiveTime(effectiveTime)
+        }
+    },
+    then({ second, third }) {
+        Number(String(second.estimatedCompletionDate)) == Date.UTC(2026, 10, 9, 23, 0, 0)
+        third != null
+        Number(String(third.estimatedCompletionDate)) == Date.UTC(2026, 10, 16, 23, 0, 0)
+    },
+})
+
 feature("a party assigned to a task of a project is told on WorkItemAssigned, not when assigning themselves", {
     when() {
         const messages = () => Array.from(ec.entity.find("moqui.security.user.NotificationMessage").condition("topic", "WorkItemAssigned").list())

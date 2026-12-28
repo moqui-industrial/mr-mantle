@@ -26,4 +26,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').writerScope(
             entityValue.communicationEventId, entityValue.recordEntityName, entityValue.recordId)</script></actions>
     </eeca>
+    <!-- a comment on a household's task or event is the household's, whoever wrote it -->
+    <eeca id="HouseholdNoteScope" entity="mantle.work.effort.WorkEffortCommEvent" on-create="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').householdScope(
+            entityValue.communicationEventId, entityValue.workEffortId)</script></actions>
+    </eeca>
 </eecas>

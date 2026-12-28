@@ -303,6 +303,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="lastUpdatedStamp" entity-alias="WEFF"/>
         <alias name="partyStatusId" entity-alias="WEP" field="statusId"/>
         <alias name="teamMemberPartyId" entity-alias="TPR" field="fromPartyId"/>
+        <!-- for the filters of a household's records, only compared -->
+        <alias entity-alias="TPR" name="teamToPartyId" field="toPartyId" default-select="false"/>
+        <alias entity-alias="WEFF_ASSOC" name="assocWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
 
         <!-- <alias name="workEffortAssocTypeEnumId" entity-alias="WEFF_ASSOC"/> -->
         <alias name="assocFromDate" entity-alias="WEFF_ASSOC" field="fromDate"/>
@@ -435,6 +438,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="bookingComments" entity-alias="WEF" field="comments"/>
         <alias name="eventFacilityId" entity-alias="WEFF" field="facilityId"/>
         <alias-all entity-alias="WEFF"><exclude field="facilityId"/></alias-all>
+        <!-- for the filters of a household's records, only compared -->
+        <alias entity-alias="WEF" name="bookingWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortAndAssetBooking" package="mantle.work.effort">
@@ -449,6 +454,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="bookingFromDate" entity-alias="WEAA" field="fromDate"/>
         <alias name="bookingThruDate" entity-alias="WEAA" field="thruDate"/>
         <alias name="bookingComments" entity-alias="WEAA" field="comments"/>
+        <!-- for the filters of a household's records, only compared -->
+        <alias entity-alias="WEAA" name="bookingWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="WEFF"/>
     </view-entity>
 
@@ -544,6 +551,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="shipFromPartyId" entity-alias="SHP" field="fromPartyId"/>
         <alias name="shipToPartyId" entity-alias="SHP" field="toPartyId"/>
         <alias name="assetId" entity-alias="WEAA"/>
+        <!-- for the filters of a household's records, only compared -->
+        <alias entity-alias="WEAA" name="assignWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias name="partyId" entity-alias="WEP"/>
         <alias name="roleTypeId" entity-alias="WEP"/>
         <alias name="facilityName" entity-alias="FAC"/>
@@ -570,6 +579,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="produceProductId" entity-alias="WEPP" field="productId"/>
         <alias name="produceTypeEnumId" entity-alias="WEPP" field="typeEnumId"/>
         <alias name="otherFacilityId" entity-alias="WEFA" field="facilityId"/>
+        <!-- for the filters of a household's records, only compared -->
+        <alias entity-alias="WEFA" name="otherWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortProductionRunDetailFind" package="mantle.work.effort">
@@ -777,6 +788,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="TWEF" name="twefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="TWEF" name="twefOwnerPartyId" field="ownerPartyId" default-select="false"/>
         <alias entity-alias="WEA" name="weaWorkEffortAssocId" field="workEffortAssocId" default-select="false" is-pk="false"/>
+        <alias entity-alias="WEA" name="weaWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEF" name="wefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEF" name="wefOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>

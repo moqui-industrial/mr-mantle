@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
+<!-- For moqui test runs of mr-mantle only (test/MoquiConf.xml). Not in moqui.*, whose finds have no entity filters -->
+<entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+    <entity entity-name="AudienceRecord" package="mantle.test" cache="never">
+        <description>A record of a household with an audience, for the Audience spec</description>
+        <field name="audienceRecordId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id"/>
+        <field name="ownerPartyId" type="id"/>
+        <field name="ownerUserId" type="id"/>
+        <field name="audienceEnumId" type="id"/>
+    </entity>
+</entities>

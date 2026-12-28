@@ -1,0 +1,317 @@
+// A household, its people and what each may do there (mantle.party.HouseholdServices, service/mantle/party/Household.js; mr-home
+// plan/design-core-apps.md §3.5, §4). Bob Jones organizes Jones Household with Carol Jones, the child Sam and a guest, Dan; the
+// Smith Household is another.
+// Run: ./moq test mr-mantle --spec Household
+const prefix = "HHD"
+const artifact = "mantle.spec.Household"
+const S = "mantle.party.HouseholdServices."
+const password = "Lantern-quartz-41!"
+const id = name => prefix + "_" + name
+const Household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
+const Access = () => ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+const make = (entity, values) => call("create#" + entity, values)
+const rows = (entity, conditions) => Array.from(ec.entity.find(entity).condition(conditions).disableAuthz().list())
+const open = list => list.filter(row => row.thruDate == null)
+const homes = {}
+const members = {}
+
+function system(action) {
+    login("john.doe")
+    const was = ec.artifactExecution.disableAuthz()
+    try {
+        return action()
+    } finally {
+        if (!was) ec.artifactExecution.enableAuthz()
+    }
+}
+// The service as the user with authorization on, as a screen calls it: its answer, or {error}. confirmed: they said who they are
+// just now.
+function as(name, service, parameters, confirmed = false) {
+    login(name === "john.doe" ? name : id(name), name === "john.doe" ? undefined : password)
+    if (confirmed)
+        ec.service
+            .sync()
+            .name("org.moqui.sso.RecentAuthServices.reauthenticate#User")
+            .parameters({password})
+            .disableAuthz()
+            .call()
+    ec.artifactExecution.push(artifact, "AT_OTHER", "AUTHZA_ALL", true)
+    try {
+        const out =
+            ec.service
+                .sync()
+                .name(S + service)
+                .parameters(parameters)
+                .call() || {}
+        return ec.message.hasError() ? {error: ec.message.getErrorsString()} : out
+    } catch (error) {
+        return {error: String(error.message)}
+    } finally {
+        ec.message.clearErrors()
+        ec.artifactExecution.pop()
+        login("john.doe")
+    }
+}
+function account(name, partyId) {
+    make("moqui.security.UserAccount", {userId: id(name), username: id(name), partyId})
+    call("org.moqui.impl.UserServices.update#PasswordInternal", {
+        userId: id(name),
+        newPassword: password,
+        newPasswordVerify: password,
+        requirePasswordChange: "N"
+    })
+    make("moqui.security.UserGroupMember", {userId: id(name), userGroupId: prefix, fromDate: 0})
+}
+function person(name) {
+    make("mantle.party.Party", {partyId: id(name), partyTypeEnumId: "PtyPerson"})
+    make("mantle.party.Person", {partyId: id(name), firstName: name, lastName: "Jones"})
+    account(name, id(name))
+}
+// as an accepted invitation brings a person in
+const joined = (home, name, kind, bundle) =>
+    Household().join({
+        organizationPartyId: homes[home],
+        partyId: id(name),
+        memberKindEnumId: kind,
+        householdBundleId: prefix + bundle
+    }).householdMemberId
+const held = name =>
+    open(rows("mantle.party.OrganizationPermission", {userId: id(name), organizationPartyId: homes.JONES}))
+        .map(row => row.userPermissionId.replace("HOUSEHOLD_", ""))
+        .sort()
+        .join()
+const apps = householdMemberId =>
+    open(rows("mantle.party.HouseholdMemberApp", {householdMemberId}))
+        .map(row => row.appKey)
+        .sort()
+        .join()
+const switchOne = (name, target, userPermissionId, on, confirmed) =>
+    as(
+        name,
+        "store#MemberPermissions",
+        {organizationPartyId: homes.JONES, householdMemberId: members[target], permissionList: [{userPermissionId, on}]},
+        confirmed
+    ).error || ""
+
+spec({
+    stepwise: true,
+    setupSpec() {
+        system(() => {
+            make("moqui.security.UserGroup", {userGroupId: prefix, description: "Household spec"})
+            make("moqui.security.ArtifactGroup", {artifactGroupId: prefix, description: "Household spec"})
+            make("moqui.security.ArtifactGroupMember", {
+                artifactGroupId: prefix,
+                artifactName: artifact,
+                artifactTypeEnumId: "AT_OTHER",
+                inheritAuthz: "Y"
+            })
+            for (const userGroupId of [prefix, "ADMIN"]) {
+                const artifactAuthzId = prefix + "_" + userGroupId
+                make("moqui.security.ArtifactAuthz", {
+                    artifactAuthzId,
+                    userGroupId,
+                    artifactGroupId: prefix,
+                    authzTypeEnumId: "AUTHZT_ALLOW",
+                    authzActionEnumId: "AUTHZA_ALL"
+                })
+                make("moqui.security.ArtifactAuthzFilter", {artifactAuthzId, entityFilterSetId: "MANTLE_USER_ORG"})
+            }
+            make("moqui.security.UserPermission", {userPermissionId: prefix + "_MONEY", description: "Household spec money"})
+            const bundle = (name, memberKindEnumId, permissions, optional, appKeys, isExtra) => {
+                const householdBundleId = prefix + name
+                make("mantle.party.HouseholdBundle", {householdBundleId, memberKindEnumId, description: name, isExtra})
+                for (const [ids, isOptional] of [
+                    [permissions, "N"],
+                    [optional, "Y"]
+                ])
+                    for (const userPermissionId of ids)
+                        make("mantle.party.HouseholdBundlePermission", {householdBundleId, userPermissionId, isOptional})
+                for (const appKey of appKeys) make("mantle.party.HouseholdBundleApp", {householdBundleId, appKey})
+            }
+            bundle(
+                "_ORGANIZER",
+                "HmkMember",
+                ["HOUSEHOLD_VIEW", "HOUSEHOLD_MEMBER_MANAGE", "HOUSEHOLD_ACCESS_MANAGE", "HOUSEHOLD_LINK_SHARE"],
+                [],
+                ["today", "lab"]
+            )
+            bundle("_MEMBER", "HmkMember", ["HOUSEHOLD_VIEW", "HOUSEHOLD_LINK_SHARE"], ["HOUSEHOLD_MEMBER_MANAGE"], ["today"])
+            bundle("_CHILD", "HmkChild", ["HOUSEHOLD_VIEW"], ["HOUSEHOLD_LINK_SHARE"], ["today", "chores"])
+            bundle("_GUEST", "HmkGuest", [], [], ["today"])
+            bundle("_MANAGER", "HmkMember", [prefix + "_MONEY"], [], [], "Y")
+            for (const name of ["BOB", "CAROL", "DAN", "ERIN"]) person(name)
+        })
+    }
+})
+
+feature("who runs the server sets up a household, and nobody else", {
+    when() {
+        const refused = as("BOB", "create#Household", {householdName: "Jones Household"})
+        const made = ["Jones Household", "Smith Household"].map(householdName =>
+            as("john.doe", "create#Household", {householdName, timeZone: "America/Denver"})
+        )
+        homes.JONES = made[0].organizationPartyId
+        homes.SMITH = made[1].organizationPartyId
+        return {refused, errors: made.map(out => out.error || "")}
+    },
+    then({refused, errors}) {
+        refused.error.includes("PERMISSION_DENIED")
+        errors.join("") == ""
+        rows("mantle.party.PartyRole", {partyId: homes.JONES})
+            .map(row => row.roleTypeId)
+            .sort()
+            .join() == "OrgHousehold,OrgInternal"
+        rows("mantle.party.Party", {partyId: homes.JONES})[0].ownerPartyId == homes.JONES
+    }
+})
+
+feature("a person comes in with what their bundle has, and a guest is nobody's staff", {
+    when() {
+        system(() => {
+            members.BOB = joined("JONES", "BOB", "HmkMember", "_ORGANIZER")
+            members.CAROL = joined("JONES", "CAROL", "HmkMember", "_MEMBER")
+            members.DAN = joined("JONES", "DAN", "HmkGuest", "_GUEST")
+            joined("SMITH", "ERIN", "HmkMember", "_ORGANIZER")
+        })
+        const sam = as("BOB", "add#Member", {
+            organizationPartyId: homes.JONES,
+            firstName: "Sam",
+            memberKindEnumId: "HmkChild",
+            householdBundleId: prefix + "_CHILD"
+        })
+        members.SAM = sam.householdMemberId
+        return {
+            sam,
+            related: name => open(rows("mantle.party.PartyRelationship", {fromPartyId: id(name), toPartyId: homes.JONES})).length,
+            list: as("CAROL", "find#Members", {organizationPartyId: homes.JONES}).memberList
+        }
+    },
+    then({sam, related, list}) {
+        held("BOB") == "ACCESS_MANAGE,LINK_SHARE,MEMBER_MANAGE,VIEW"
+        held("CAROL") == "LINK_SHARE,VIEW"
+        apps(members.BOB) == "lab,today"
+        related("CAROL") == 1
+        related("DAN") == 0
+        rows("mantle.party.Party", {partyId: sam.partyId})[0].ownerPartyId == homes.JONES
+        apps(members.SAM) == "chores,today"
+        Array.from(list)
+            .map(row => [row.name, row.isOrganizer, row.hasAccount].join(" "))
+            .join() == "BOB Jones true true,CAROL Jones false true,DAN Jones false true,Sam false false"
+    }
+})
+
+feature("a member manages nothing, and another household's people are not there to be found", {
+    expect() {
+        as("CAROL", "add#Member", {
+            organizationPartyId: homes.JONES,
+            firstName: "Pat",
+            memberKindEnumId: "HmkChild",
+            householdBundleId: prefix + "_CHILD"
+        }).error.includes("PERMISSION_DENIED")
+        switchOne("CAROL", "SAM", "HOUSEHOLD_LINK_SHARE", true).includes("PERMISSION_DENIED")
+        as("ERIN", "find#Members", {organizationPartyId: homes.JONES}).error.includes("RECORD_UNAVAILABLE")
+        as("john.doe", "find#Members", {organizationPartyId: homes.JONES}).error.includes("RECORD_UNAVAILABLE")
+        as("ERIN", "end#Member", {
+            organizationPartyId: homes.SMITH,
+            householdMemberId: members.CAROL,
+            endReason: "x"
+        }).error.includes("RECORD_UNAVAILABLE")
+        as("DAN", "find#Members", {organizationPartyId: homes.JONES}).error.includes("PERMISSION_DENIED")
+    }
+})
+
+feature("an organizer gives what a person of the kind may have, once they can sign in", {
+    expect() {
+        switchOne("BOB", "SAM", "HOUSEHOLD_LINK_SHARE", true).includes("NO_ACCOUNT")
+        system(() => {
+            const partyId = rows("mantle.party.HouseholdMember", {householdMemberId: members.SAM})[0].partyId
+            account("SAM", partyId)
+            Household().start(rows("mantle.party.HouseholdMember", {householdMemberId: members.SAM})[0])
+        })
+        held("SAM") == "VIEW"
+        switchOne("BOB", "SAM", "HOUSEHOLD_LINK_SHARE", true) == ""
+        held("SAM") == "LINK_SHARE,VIEW"
+        switchOne("BOB", "SAM", "HOUSEHOLD_MEMBER_MANAGE", true).includes("PERMISSION_UNAVAILABLE")
+        switchOne("BOB", "CAROL", "HOUSEHOLD_ACCESS_MANAGE", true).includes("PERMISSION_UNAVAILABLE")
+        switchOne("CAROL", "CAROL", "HOUSEHOLD_MEMBER_MANAGE", true).includes("PERMISSION_DENIED")
+        // giving up is one's own to do
+        switchOne("CAROL", "CAROL", "HOUSEHOLD_LINK_SHARE", false) == ""
+        held("CAROL") == "VIEW"
+    }
+})
+
+feature("who looks after the money is named once by an organizer, and after that by one who does", {
+    expect() {
+        switchOne("BOB", "CAROL", prefix + "_MONEY", true, true) == ""
+        held("CAROL") == prefix + "_MONEY,VIEW"
+        switchOne("BOB", "BOB", prefix + "_MONEY", true, true).includes("PERMISSION_DENIED")
+        // it is theirs to give up, and then an organizer names somebody else
+        switchOne("BOB", "CAROL", prefix + "_MONEY", false).includes("PERMISSION_DENIED")
+        switchOne("CAROL", "CAROL", prefix + "_MONEY", false) == ""
+        switchOne("BOB", "BOB", prefix + "_MONEY", true, true).includes("PERMISSION_DENIED")
+        switchOne("BOB", "CAROL", prefix + "_MONEY", true, true) == ""
+    }
+})
+
+feature("a child becomes a member: the new bundle starts, what was added stays", {
+    expect() {
+        system(() =>
+            make("mantle.party.HouseholdMemberApp", {
+                householdMemberId: members.SAM,
+                appKey: "extra",
+                fromDate: 0,
+                isAdjustment: "Y"
+            })
+        )
+        const old = members.SAM
+        const out = as("BOB", "change#MemberKind", {
+            organizationPartyId: homes.JONES,
+            householdMemberId: old,
+            memberKindEnumId: "HmkMember",
+            householdBundleId: prefix + "_MEMBER"
+        })
+        members.SAM = out.householdMemberId
+        !!members.SAM && members.SAM != old
+        rows("mantle.party.HouseholdMember", {householdMemberId: old})[0].thruDate != null
+        apps(old) == ""
+        apps(members.SAM) == "today"
+        held("SAM") == "LINK_SHARE,VIEW"
+    }
+})
+
+feature("a household keeps an organizer, and one who leaves keeps nothing there", {
+    expect() {
+        const leave = () =>
+            as("BOB", "end#Member", {organizationPartyId: homes.JONES, householdMemberId: members.BOB}).error || ""
+        leave().includes("LAST_ORGANIZER")
+        held("BOB") == "ACCESS_MANAGE,LINK_SHARE,MEMBER_MANAGE,VIEW"
+        const promoted = as(
+            "BOB",
+            "change#MemberKind",
+            {organizationPartyId: homes.JONES, householdMemberId: members.CAROL, householdBundleId: prefix + "_ORGANIZER"},
+            true
+        )
+        members.CAROL = promoted.householdMemberId
+        !!members.CAROL
+        leave() == ""
+        held("BOB") == ""
+        apps(members.BOB) == ""
+        open(rows("mantle.party.PartyRelationship", {fromPartyId: id("BOB"), toPartyId: homes.JONES})).length == 0
+        // the household's group, which its shares name, has its members and children, and nothing it allows
+        const {audienceUserGroupId} = rows("mantle.party.HouseholdProfile", {organizationPartyId: homes.JONES})[0]
+        const group = {userGroupId: audienceUserGroupId}
+        open(rows("moqui.security.UserGroupMember", group))
+            .map(row => row.userId)
+            .sort() == [id("CAROL"), id("SAM")]
+        rows("moqui.security.UserGroupPermission", group).length + rows("moqui.security.ArtifactAuthz", group).length == 0
+        as("CAROL", "end#Member", {organizationPartyId: homes.JONES, householdMemberId: members.DAN}).error.includes(
+            "REASON_REQUIRED"
+        )
+        ;(as("CAROL", "end#Member", {
+            organizationPartyId: homes.JONES,
+            householdMemberId: members.DAN,
+            endReason: "The visit is over"
+        }).error || "") == ""
+        as("BOB", "find#Members", {organizationPartyId: homes.JONES}).error.includes("RECORD_UNAVAILABLE")
+    }
+})

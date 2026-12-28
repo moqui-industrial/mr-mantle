@@ -291,7 +291,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             resourceList = []
             if (!ec.user.userId) { ec.message.addError('Sign in to see owned calendars'); return }
-            if (userId !== ec.user.userId && !ec.user.hasPermission('CALENDAR_OWNER_CHANGE')) {
+            if (userId !== ec.user.userId && !ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('CALENDAR_OWNER_CHANGE')) {
                 ec.message.addError('CALENDAR_OWNER_CHANGE is required for another user\'s calendars'); return }
             const {isOrganization, looksAfterOwn} = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js')
             const owners = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarOwners.js')
@@ -346,7 +346,7 @@ along with this software (see the LICENSE.md file). If not, see
             transferred = false
             const me = ec.user.userId
             if (!me) { ec.message.addError('Sign in to change a calendar\'s owner'); return }
-            if (fromUserId !== me && !ec.user.hasPermission('CALENDAR_OWNER_CHANGE')) {
+            if (fromUserId !== me && !ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('CALENDAR_OWNER_CHANGE')) {
                 ec.message.addError('CALENDAR_OWNER_CHANGE is required to change another user\'s calendar'); return }
             const cf = ec.entity.conditionFactory
             const account = (userId) => ec.entity.find('moqui.security.UserAccount').condition('userId', userId).disableAuthz().one()

@@ -130,7 +130,8 @@ feature("a period is addressed by its ID under its parent: #path", {
         for (const key of [own, other]) {
             if (path === "parties") make("mantle.party.Party", { partyId: key, partyTypeEnumId: "PtyPerson" })
             else if (path === "facilities") make("mantle.facility.Facility", { facilityId: key, facilityName: key })
-            else if (path === "requests") make("mantle.request.Request", { requestId: key, statusId: "ReqDraft", requestName: key })
+            else if (path === "requests") make("mantle.request.Request", { requestId: key, statusId: "ReqDraft", requestName: key,
+                        organizationPartyId: "ORG_ZIZI_SERVICES" })
             else make("mantle.work.effort.WorkEffort", { workEffortId: key, workEffortTypeEnumId: "WetTask", statusId: "WeInPlanning",
                         workEffortName: key })
         }

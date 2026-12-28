@@ -45,11 +45,22 @@ function visibleParties(partyIdList, includeDisabled) {
     // a user with no party and no filter organization belongs to no organization (a system or service account, a
     // framework-only user): no organization's staff is kept from them by employment, as no organization is kept from a
     // person with no party; what they read is still their filters' alone
-    if (!ec.user.userAccount?.partyId && !Array.from(ec.user.context.filterOrgIds || []).length)
-        return ids.filter(id => seen.has(id))
+    const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+    if (!ec.user.userAccount?.partyId && !Array.from(ec.user.context.filterOrgIds || []).length) {
+        // but for who is in a household and works nowhere else
+        const homes = households.ids()
+        const employers = homes.length ? workplaces().employersOf(Array.from(seen)) : []
+        const of = id => employers.filter(row => row.fromPartyId === id).map(row => row.toPartyId)
+        return ids.filter(id => seen.has(id) && (!of(id).length || of(id).some(partyId => !homes.includes(partyId))))
+    }
     // the organizations each works for, read with no authorization (a relationship is no record the user reads here), each
     // with its top-level organization (its PrtOrgRollup root): a party is staff when one of them, or its root, is internal
+    // A household is reached in its own request alone, and there only its people and those who work for nobody are: in a
+    // business's request it counts as an employer the user does not reach, so a child who is in a household alone is found by
+    // no colleague of a parent, where one with no employer would be found by everybody.
     const orgsOf = {}
+    const home = households.mode()
+    const people = new Set(home ? households.peopleOf(home.householdPartyId, true) : [])
     const {employersOf, root, rootOf, internalOf} = workplaces()
     let userRoots = new Set()
     const me = ec.user.userAccount?.partyId || null
@@ -78,8 +89,8 @@ function visibleParties(partyIdList, includeDisabled) {
               ).map(row => row.partyId)
             : []
     )
-    const reached = org => seenOrganizations.has(org) || userRoots.has(rootOf[org] ?? org)
-    return ids.filter(id => seen.has(id) && (!orgsOf[id] || orgsOf[id].some(reached)))
+    const reached = org => !households.isHousehold(org) && (seenOrganizations.has(org) || userRoots.has(rootOf[org] ?? org))
+    return ids.filter(id => seen.has(id) && (!orgsOf[id] || (home ? people.has(id) : orgsOf[id].some(reached))))
 }
 
 // Who works for which organization, read with no authorization (a relationship is no record the user reads here): employersOf
@@ -137,7 +148,8 @@ function workplaces() {
 }
 
 // Of the users, those who work for the same internal organization as the current user: their employers have one top-level
-// organization, and it or the employer is internal. Nobody for a user with no party, or of customers' and suppliers' people.
+// organization, and it or the employer is internal; in a household's request, those of the household, which counts in no
+// business's. Nobody for a user with no party, or of customers' and suppliers' people.
 function sameOrganization(userIdList) {
     const me = ec.user.userAccount?.partyId
     const ids = Array.from(new Set(Array.from(userIdList || []).map(String)))
@@ -155,9 +167,15 @@ function sameOrganization(userIdList) {
     const rows = employersOf(Array.from(new Set([me].concat(Object.values(partyOf)))))
     const employers = Array.from(new Set(rows.map(row => row.toPartyId)))
     const internal = internalOf(Array.from(new Set(employers.concat(employers.map(root)))))
+    const known = new Set(ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").inMode(employers))
     const rootsOf = partyId =>
         rows
-            .filter(row => row.fromPartyId === partyId && (internal.has(row.toPartyId) || internal.has(root(row.toPartyId))))
+            .filter(
+                row =>
+                    row.fromPartyId === partyId &&
+                    known.has(row.toPartyId) &&
+                    (internal.has(row.toPartyId) || internal.has(root(row.toPartyId)))
+            )
             .map(row => root(row.toPartyId))
     const mine = new Set(rootsOf(me))
     return ids.filter(id => partyOf[id] && rootsOf(partyOf[id]).some(org => mine.has(org)))

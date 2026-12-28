@@ -140,6 +140,7 @@ function caller() {
 }
 
 // ===== parties =====
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const internalParty = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 // An organization's top-level organization: up its current PrtOrgRollup parents (child to parent), at most ten levels, as
 // PartyReach.js reads it; memo is the call's.
@@ -218,7 +219,8 @@ function partyAccess(who, party) {
     if (party.disabled === "Y" || who.external) return none
     const organizations = who.organizations()
     const editor = access.has("PARTY_LOCATION_EDIT")
-    if (organizations == null) return {read: true, write: editor, person}
+    // every organization is every business: a household's people and its own address are its members' to see
+    if (organizations == null) return [party.partyId, party.ownerPartyId].some(households.foreign) ? none : {read: true, write: editor, person}
     if (!organizations.length) return none
     const reach = (read, write) => ({read, write: read && write && editor, person})
     const tenantOf = orgId => {
@@ -606,7 +608,7 @@ const inList = (list, partyId) => !!partyId && (list == null || list.includes(pa
 // Whether the caller's organizations hold a party (every one for a system administrator).
 const ourParty = (who, partyId) => {
     const organizations = who.organizations()
-    return !!partyId && (organizations == null || organizations.includes(partyId))
+    return !!partyId && (organizations == null ? !households.foreign(partyId) : organizations.includes(partyId))
 }
 function fulfillsAt(who, facilityId) {
     if (!facilityId || !anyOf(FULFILLMENT_READ)) return false

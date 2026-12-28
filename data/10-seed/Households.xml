@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What a person may do in a household (mr-home plan/design-core-apps.md §1.2; service/mantle/party/Household.js). Each is held in one
+    household, by a row of mantle.party.OrganizationPermission, and never by a user group: ADMIN has none of them in a household,
+    so no group is given one here. Which a person starts with is a bundle's (mantle.party.HouseholdBundle), which the application
+    that has households sets up. -->
+<entity-facade-xml type="seed">
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_VIEW" description="Household View (its people, name and address)"/>
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_SETTINGS_MANAGE" description="Household Settings Manage (its name, picture, address, language, time zone and units)"/>
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_MEMBER_MANAGE" description="Household Member Manage (add, invite and end people, and help a child sign in)"/>
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_ACCESS_MANAGE" description="Household Access Manage (an organizer: the apps and capabilities of each person)"/>
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_GUEST_INVITE" description="Household Guest Invite (a guest to something of one's own)"/>
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_LINK_SHARE" description="Household Link Share (a link that works without an account)"/>
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_CONTACTS_EDIT" description="Household Contacts Edit (the household contact book)"/>
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_ASSIST_MANAGE" description="Household Assist Manage (what Child Assist may do)"/>
+
+    <!-- Artifact group for all of the Mantle REST API via the mantle resource (the root resource). A grant of it to a group
+        other than ADMIN needs an organization filter set (MANTLE_USER_ORG or MANTLE_ACTIVE_ORG): see the README.
+        ADMIN's has the set that keeps the records of households, and what is private, out; seed, so an existing database gets it -->
+    <artifactGroups artifactGroupId="MANTLE_API" description="Mantle REST API (via root resource)">
+        <artifacts artifactTypeEnumId="AT_REST_PATH" artifactName="/mantle" inheritAuthz="Y"/>
+        <authz artifactAuthzId="MANTLE_API_ADMIN" userGroupId="ADMIN" authzTypeEnumId="AUTHZT_ALWAYS" authzActionEnumId="AUTHZA_ALL">
+            <filters entityFilterSetId="MANTLE_PRIVATE_CONTACT"/></authz>
+    </artifactGroups>
+</entity-facade-xml>

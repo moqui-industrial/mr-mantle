@@ -159,4 +159,75 @@
             filterMap="({_join:'or', _list:[{noteWriterOrganizationPartyId:null}, {noteWriterOrganizationPartyId:(filterOrgIds || [])}, {audienceEnumId:['RecExternal', 'RecPublic']}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_NoteWriter" someRecordsOnly="Y" entityName="mantle.party.communication.CommunicationEvent"
             filterMap="({_join:'or', _list:[{noteWriterOrganizationPartyId:null}, {noteWriterOrganizationPartyId:activeOrgId}, {audienceEnumId:['RecExternal', 'RecPublic']}]})"/>
+
+    <!-- A household's own records (entity/party/HouseholdEntities.xml): those of the user's organizations, and what says where
+        they are a member, what they may do there and what was shared with them, wherever that is. In both sets, though
+        OrganizationRules.spec.js asks for the first alone: with none in MANTLE_ACTIVE_ORG an administrator finds them all. -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_HouseholdProfile" entityName="mantle.party.HouseholdProfile"
+            filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_HouseholdMember" entityName="mantle.party.HouseholdMember" joinOr="Y"
+            filterMap="({organizationPartyId: (filterOrgIds || []), partyId: ec.user.userAccount?.partyId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_OrganizationPermission" entityName="mantle.party.OrganizationPermission" joinOr="Y"
+            filterMap="({organizationPartyId: (filterOrgIds || []), userId: ec.user.userId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_RecordAudienceParty" entityName="mantle.party.RecordAudienceParty" joinOr="Y"
+            filterMap="({organizationPartyId: (filterOrgIds || []), partyId: ec.user.userAccount?.partyId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_HouseholdProfile" entityName="mantle.party.HouseholdProfile"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_HouseholdMember" entityName="mantle.party.HouseholdMember" joinOr="Y"
+            filterMap="({organizationPartyId: activeOrgId, partyId: ec.user.userAccount?.partyId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_OrganizationPermission" entityName="mantle.party.OrganizationPermission" joinOr="Y"
+            filterMap="({organizationPartyId: activeOrgId, userId: ec.user.userId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_RecordAudienceParty" entityName="mantle.party.RecordAudienceParty" joinOr="Y"
+            filterMap="({organizationPartyId: activeOrgId, partyId: ec.user.userAccount?.partyId || []})"/>
+
+    <!-- A payment method is held as its owner is, a party every organization may deal with; another internal organization's own
+        bank accounts and cards are that organization's. A method with no owner is found only by who works in every business, or
+        while the active organization is the only one. Seed, as the note filters above are. -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_PaymentMethod" someRecordsOnly="Y" entityName="mantle.account.method.PaymentMethod"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').notOthers('ownerPartyId', filterOrgIds)"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PaymentMethod" someRecordsOnly="Y" entityName="mantle.account.method.PaymentMethod"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').notOthers('ownerPartyId', [activeOrgId])"/>
+
+    <!-- The records of households (service/mantle/party/Households.js; mr-home plan/design-core-apps.md §3.8): in no business's
+        request, whoever asks, and in a household's its own. In this set, since nearly every grant has it beside its organization
+        filters, an administrator's too, whose own filters hold them only while an organization is active. Each kind of record is
+        listed before an application first keeps a household's rows of it. The set's other filters are in
+        15-seed-initial/OrganizationFilters.xml. -->
+    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_PRIVATE_CONTACT" description="Personal contacts, and what a request or a party keeps private" allowMissingAlias="N"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_Party" someRecordsOnly="Y" entityName="mantle.party.Party"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limitParty()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_PartyRelationship" someRecordsOnly="Y" entityName="mantle.party.PartyRelationship"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('toPartyId')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_InternalOrganization" someRecordsOnly="Y" entityName="mantle.party.InternalOrganization"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_UserAccountOrganization" someRecordsOnly="Y" entityName="mantle.party.UserAccountOrganization"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_HouseholdProfile" someRecordsOnly="Y" entityName="mantle.party.HouseholdProfile"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_HouseholdMember" someRecordsOnly="Y" entityName="mantle.party.HouseholdMember"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId', {partyId: ec.user.userAccount?.partyId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_OrganizationPermission" someRecordsOnly="Y" entityName="mantle.party.OrganizationPermission"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId', {userId: ec.user.userId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_RecordAudienceParty" someRecordsOnly="Y" entityName="mantle.party.RecordAudienceParty"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId', {partyId: ec.user.userAccount?.partyId || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_WorkEffort" someRecordsOnly="Y" entityName="mantle.work.effort.WorkEffort"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').here()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_WorkEffortAssoc" someRecordsOnly="Y" entityName="mantle.work.effort.WorkEffortAssoc"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limitWork()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_WorkEffortAssetAssign" someRecordsOnly="Y" entityName="mantle.work.effort.WorkEffortAssetAssign"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limitWork()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_WorkEffortFacility" someRecordsOnly="Y" entityName="mantle.work.effort.WorkEffortFacility"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limitWork()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_TimeEntry" someRecordsOnly="Y" entityName="mantle.work.time.TimeEntry"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limitWork()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_CommunicationEvent" someRecordsOnly="Y" entityName="mantle.party.communication.CommunicationEvent"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').here('noteWriterOrganizationPartyId')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_ContactBook" someRecordsOnly="Y" entityName="mantle.party.contact.ContactBook"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_RecordTag" someRecordsOnly="Y" entityName="mantle.record.RecordTag"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_RecordTagDefinition" someRecordsOnly="Y" entityName="mantle.record.RecordTagDefinition"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_RecordContent" someRecordsOnly="Y" entityName="mantle.record.RecordContent"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
 </entity-facade-xml>

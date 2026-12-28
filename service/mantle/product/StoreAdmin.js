@@ -147,7 +147,9 @@ function scope(need = "view") {
     }
     return {organizationPartyIds, storeLimit, systemAdmin, canEdit, partyId}
 }
-const owns = (s, partyId) => !!partyId && (!s.organizationPartyIds || s.organizationPartyIds.includes(partyId))
+// every organization is every business
+const owns = (s, partyId) =>
+    !!partyId && (s.organizationPartyIds ? s.organizationPartyIds.includes(partyId) : !ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").foreign(partyId))
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 // The stores the user works, in the query.
 function storeQuery(s) {

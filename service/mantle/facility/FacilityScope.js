@@ -25,7 +25,10 @@ function requestScope() {
 }
 // Whether the scope covers an organization (an owner of a facility, stock or product).
 function owns(userScope, partyId) {
-    return !!partyId && (!userScope.organizationPartyIds || userScope.organizationPartyIds.includes(partyId))
+    if (!partyId) return false
+    if (userScope.organizationPartyIds) return userScope.organizationPartyIds.includes(partyId)
+    // every organization is every business
+    return !ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").foreign(partyId)
 }
 // Whether a product row may be named on the scope's records: its organization's, or one with no owner
 function ownsProduct(userScope, product) {

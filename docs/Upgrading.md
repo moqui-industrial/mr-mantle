@@ -1786,3 +1786,23 @@ whom it concerns, look for a person with a current `PrtEmployee`, `PrtAgent` or 
 dismissed by its team alone. A service manager or an administrator who is not on the team no longer has Accept and Dismiss for it in
 BOSS's Channel routing, and sees there only that it waits and for which team. Look that each restricted queue has someone on its team who
 can sign in and holds `SUPPORT_CASE_EDIT`. `heldRequests` of `request/Channels.js` takes the ids of the queues, not of organizations.
+
+## An administrator's REST calls keep private records private (December 2026)
+
+The grant of the Mantle REST API to `ADMIN` (`MANTLE_API_ADMIN`) now has the filter set `MANTLE_PRIVATE_CONTACT`, as the
+administrators of the IronStone apps have. A call no longer finds another user's personal contacts, the private notes of work items,
+the confidential HR cases and tax or government numbers its user has no part in or right to, and a request that has neither an
+organization nor a type which the user's areas take in. Give such a request its `organizationPartyId` when an integration makes it.
+The set also keeps the records of households out (`service/mantle/party/Households.js`). A grant of your own with an organization
+filter set needs this set beside it.
+
+These are seed data, which a seed load brings to an existing database. The grant itself is seed data now too (it was initial
+data): a seed load gives `ADMIN` the REST API again on a server that had taken it away or narrowed it. Take it away once more after
+the load. Two rows are initial data, which it leaves out: the set on the
+simple warehouse screens' grant of mr-marble (`SimpleHhWh_ADMIN`), and on the village's bundle of mr-three. A server with those
+components loads them once (a grant of these two files that was changed gets its shipped values again):
+
+```
+moqui load location=runtime/components/addon/mr-marble/data/SimpleScreensSetupData.xml
+moqui load location=runtime/components/addon/mr-three/data/ThreeSetupInitialData.xml
+```

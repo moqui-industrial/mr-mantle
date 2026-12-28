@@ -205,6 +205,15 @@ function others(organizationIds) {
     const roles = find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).useCache(true).list()
     return Array.from(roles, role => role.partyId).filter(partyId => !own.has(partyId)).sort()
 }
+// The entity filters' map of that, by the field that names the owner. A not-in list finds no empty field, so a record with no owner
+// is found by who has every organization, which has nothing to leave out; a household beside a business does not change that.
+function notOthers(field, organizationIds) {
+    const hidden = others(organizationIds)
+    const map = {[field]: hidden, _comp: "not-in"}
+    const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+    const onlyHouseholds = hidden.length > 0 && !households.mode() && hidden.every(households.isHousehold)
+    return onlyHouseholds ? {_join: "or", _list: [{[field]: null}, map]} : map
+}
 
 ;({request, orderChange, requirement, work, newWorkOrganization, registration, inherit, internal, checkRequestOwner, timesheet,
-    others})
+    others, notOthers})

@@ -199,7 +199,8 @@ along with this software (see the LICENSE.md file). If not, see
                         {field: {name: 'privateOwnerUserId', op: 'eq', value: ec.user.userId}}]}}
                         : {field: {name: 'privateOwnerUserId', op: 'exists', negate: true}};
                 filter = orgIds ? {bool: {all: [{field: {name: 'ownerPartyId', op: 'in', values: orgIds.concat(['_NA_'])}}, privateFilter]}}
-                        : privateFilter;
+                        : {bool: {all: [privateFilter].concat(ec.resource.script('component://mr-mantle/service/mantle/search/SearchScope.js')
+                                .householdClauses('MantleParty'))}};
             ]]></script>
 
             <set field="orderByFields" from="orderByField ? [orderByField.replace('combinedName', 'combinedName.keyword').replace('username', 'userAccounts.username.keyword')] : null"/>
@@ -572,7 +573,8 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.user.context.filterFacilityIds = []
                     ec.user.context.thirdPartyFacilityIds = []
                     ec.user.context.activeFacilityIds = []
-                    ec.user.context.activeOrgId = null
+                    const {mode, NO_ORGANIZATION} = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')
+                    ec.user.context.activeOrgId = mode() ? NO_ORGANIZATION : null
                     ec.user.context.filterOwnPartyId = null
                 </script>
                 <set field="userOrgIds" from="[]"/>
@@ -694,14 +696,14 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="find" noun="PasswordRefuseWords" authenticate="anonymous-all" allow-remote="false" read-only="true">
-        <description>The names of the internal organizations, which a new password may not contain (the framework's
+        <description>The names of the internal organizations that are no household, which a new password may not contain (the framework's
             user-facade/password@refuse-words-service; crates/moqui-core/src/user/screen.rs). Called with authorization
             disabled, for a person setting their own password before they are signed in too.</description>
         <in-parameters><parameter name="userId"/></in-parameters>
         <out-parameters><parameter name="words" type="List"/></out-parameters>
         <actions><script><![CDATA[
-            const partyIds = Array.from(ec.entity.find('mantle.party.PartyRole').condition('roleTypeId', 'OrgInternal')
-                .selectField('partyId').limit(200).useCache(true).list()).map(row => row.partyId)
+            // a household's name is not told to anybody else by a refused password
+            const partyIds = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').businessIds().slice(0, 200)
             words = !partyIds.length ? [] : Array.from(ec.entity.find('mantle.party.Organization').condition('partyId', 'in', partyIds)
                 .selectField('organizationName').useCache(true).list()).map(row => row.organizationName).filter(Boolean)
         ]]></script></actions>
@@ -721,6 +723,11 @@ along with this software (see the LICENSE.md file). If not, see
         </script></actions>
     </service>
     <service verb="get" noun="PartyOrganizationInfo">
+        <description>The internal organizations of a party (get#PartyInternalOrgIds) that the request may know, those the entity
+            filters find records of, and the one in use. In a business's request a household is none of them, and is not taken as
+            the one in use from anybody. In a household's (party/Households.js) they are the household alone, for its members and
+            children; anybody else has none, and the one in use is then no organization's id, so that an administrator's filters
+            hold too. The user's choice of a business (ACTIVE_ORGANIZATION) is not read or cleared there.</description>
         <in-parameters><parameter name="partyId" default="ec.user.userAccount?.partyId"/></in-parameters>
         <out-parameters>
             <parameter name="activeOrgId"/>
@@ -728,13 +735,28 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="filterOrgIds" type="List"><parameter name="userOrgId"/></parameter>
         </out-parameters>
         <actions>
+            <set field="households" from="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')"/>
             <if condition="!partyId">
                 <set field="userOrgIds" from="[]"/><set field="filterOrgIds" from="[]"/>
+                <set field="activeOrgId" from="households.mode() ? households.NO_ORGANIZATION : null"/>
+                <return/>
+            </if>
+            <set field="requestMode" from="households.mode()"/>
+            <if condition="requestMode">
+                <script><![CDATA[
+                    const ownKind = partyId === ec.user.userAccount?.partyId ? requestMode.memberKind
+                        : households.membershipOf(requestMode.householdPartyId, partyId)?.memberKindEnumId
+                    const found = !!requestMode.householdPartyId && !!ownKind && ownKind !== 'HmkGuest'
+                    userOrgIds = found ? [requestMode.householdPartyId] : []
+                    filterOrgIds = userOrgIds
+                    activeOrgId = found ? requestMode.householdPartyId : households.NO_ORGANIZATION
+                ]]></script>
                 <return/>
             </if>
 
             <!-- Establish the caller’s membership before applying filters that depend on it. -->
             <service-call disable-authz="true" name="mantle.party.PartyServices.get#PartyInternalOrgIds" in-map="{partyId: partyId}" out-map="context"/>
+            <set field="userOrgIds" from="households.inMode(userOrgIds)"/>
 
             <!-- active org -->
             <set field="activeOrgId" from="ec.resource.script('component://mr-mantle/service/mantle/party/QueuedContext.js').selection()"/>
@@ -747,7 +769,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.party.PartyRole" value-field="outsideOrgRole" cache="true" disable-authz="true">
                     <field-map field-name="partyId" from="activeOrgId"/><field-map field-name="roleTypeId" value="OrgInternal"/>
                 </entity-find-one>
-                <set field="outsideOrgAllowed" from="!!outsideOrgRole"/>
+                <set field="outsideOrgAllowed" from="!!outsideOrgRole &amp;&amp; !households.isHousehold(activeOrgId)"/>
             </if>
             <if condition="activeOrgId &amp;&amp; !userOrgIds.includes(activeOrgId) &amp;&amp; !outsideOrgAllowed">
                 <set field="activeOrgId" from="null"/>
@@ -787,7 +809,12 @@ along with this software (see the LICENSE.md file). If not, see
                     disable-authz="true"/>
             <set field="systemAdmin" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductAccess.js').systemAdmin()"/>
             <if condition="systemAdmin &amp;&amp; !organizationInfo.activeOrgId">
-                <set field="filter" from="{match_all: {}}"/><return/></if>
+                <!-- every business: a household's rows are its own request's -->
+                <script>
+                    const households = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')
+                    const homes = households.ids().filter(households.foreign)
+                    filter = homes.length ? {field: {name: organizationField, op: 'in', values: homes, negate: true}} : {match_all: {}}
+                </script><return/></if>
             <!-- the active organization narrows the viewer's own; one outside them (a finance administrator may select any internal
                 organization for Accounting's scope) widens no dataset's rows, so it counts here only for a system administrator -->
             <set field="userOrgIds" from="Array.from(organizationInfo.userOrgIds || [])"/>
@@ -929,7 +956,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- the caller's own account and party, or an account administrator: a screen or REST call that names another
                 account changes nothing of it -->
-            <if condition="!ec.artifactExecution.authzDisabled() &amp;&amp; !ec.user.hasPermission('ADMIN_IDENTITY_MANAGE')">
+            <if condition="!ec.artifactExecution.authzDisabled() &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('ADMIN_IDENTITY_MANAGE')">
                 <if condition="!ec.user.userId || userId !== ec.user.userId || (partyId &amp;&amp; partyId !== (ec.user.userAccount?.partyId ?? null))">
                     <return error="true" message="That account is not yours"/></if>
             </if>
@@ -1140,7 +1167,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="That account is not the party's"/></if>
             </if>
             <!-- the caller's own account and party, or an account administrator, as update#Account -->
-            <if condition="!ec.artifactExecution.authzDisabled() &amp;&amp; !ec.user.hasPermission('ADMIN_IDENTITY_MANAGE')">
+            <if condition="!ec.artifactExecution.authzDisabled() &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('ADMIN_IDENTITY_MANAGE')">
                 <if condition="!ec.user.userId || partyId !== (ec.user.userAccount?.partyId ?? null) || (userId &amp;&amp; userId !== ec.user.userId)">
                     <return error="true" message="That account is not yours"/></if>
             </if>

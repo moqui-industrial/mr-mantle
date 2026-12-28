@@ -237,3 +237,34 @@ feature("a view that sums over a held member it may not have, or reads a view of
         nested.join("\n") == ""
     }
 })
+
+// The filters of a household's records (the MPC_HOME rows of MANTLE_PRIVATE_CONTACT) are no condition until the server has a household,
+// and the set refuses a view without an alias of a field they compare: such a view finds nothing from then on.
+feature("a view with a record a household may have has an alias of each field its household filter compares", {
+    when() {
+        const compared = new Map()
+        for (const row of all("moqui.security.EntityFilter", {entityFilterSetId: "MANTLE_PRIVATE_CONTACT"})) {
+            if (!row.entityFilterId.startsWith("MPC_HOME_")) continue
+            const rule = String(row.filterMap).split("Households.js').")[1]
+            const known = Array.from(ec.entity.getEntityDefinition(row.entityName).allFieldNames)
+            const named = Array.from(rule.matchAll(/'(\w+)'|(\w+):/g), found => found[1] || found[2]).filter(name => known.includes(name))
+            const fields = rule.startsWith("limitParty") ? ["ownerPartyId", "partyId", "privateOwnerUserId"]
+                : rule.startsWith("limitWork") ? ["workEffortId"] : named.length ? named : ["organizationPartyId"]
+            compared.set(row.entityName, fields)
+        }
+        const missing = viewNodes().flatMap(node => node.children("member-entity").flatMap(member => {
+            const alias = member.attribute("entity-alias")
+            const has = field => node.children("alias").some(found => found.attribute("entity-alias") === alias
+                    && !found.attribute("function") && (found.attribute("field") || found.attribute("name")) === field)
+                || node.children("alias-all").some(found => found.attribute("entity-alias") === alias
+                    && !found.children("exclude").some(left => left.attribute("field") === field))
+            return (compared.get(member.attribute("entity-name")) || []).filter(field => !has(field))
+                .map(field => node.attribute("entity-name") + " " + alias + "." + field)
+        }))
+        return {entities: compared.size, missing}
+    },
+    then({entities, missing}) {
+        entities > 10
+        missing.join("\n") == ""
+    }
+})

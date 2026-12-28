@@ -111,6 +111,17 @@ function scopeClauses(type, scope, orgIds, userPartyId, extraClauses = []) {
     return any.concat(extraClauses)
 }
 
+// The clauses that leave out the records of households the request is not in (party/Households.js), for a search under no
+// organization limit: by the type's organization fields, or the owner's. A person's work of a household is not told by its document:
+// the read of each hit drops it, and the types of work count by the page then (UniversalSearchServices.xml ruledTypes).
+function householdClauses(type) {
+    const {ids, foreign} = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+    const homes = ids().filter(foreign)
+    const scope = scopeOf(type)
+    if (!homes.length || !scope) return []
+    const fields = (scope.org || []).concat((scope.party || []).filter(name => name === "ownerPartyId"))
+    return fields.map(name => ({field: {name, op: "in", values: homes, negate: true}}))
+}
 // a party that is a personal contact (privateOwnerUserId) only for its owner, with or without a limit
 function privateClause() {
     const notPrivate = {field: {name: "privateOwnerUserId", op: "exists", negate: true}}
@@ -422,6 +433,7 @@ function amountScope(fields = withheldFields()) {
     recordSeen,
     financeHidden,
     keepPage,
+    householdClauses,
     hideClauses,
     amountScope
 })

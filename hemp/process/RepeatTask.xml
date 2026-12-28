@@ -19,9 +19,9 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.work.TaskServices.set#TaskRecurrence"/>
     <link type="implements" artifact="service:mantle.work.TaskServices.make#NextRecurringTask"/>
     <trigger>A task that repeats is completed or cancelled.</trigger>
-    <step id="tgncj"><text>Find the next day of its rule after the day it was due or, if set so, after the day it
-        was done.</text></step>
+    <step id="tgncj"><text>Find the next day of its rule after the day it was due, passing over days that are
+        gone, or, if set so, after the day it was done.</text></step>
     <step id="te4g9"><text>Make the next task with the same name, people and labels, due that day, without the old
         one's time and comments.</text></step>
-    <step id="tnqjr"><text>Make nothing if the next one is there already or the rule has ended.</text></step>
+    <step id="tnqjr"><text>Make nothing if a later one is there already or the rule has ended.</text></step>
 </process-outline>

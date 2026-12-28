@@ -257,7 +257,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             resourceList = []
             if (!ec.user.userId) { ec.message.addError('Sign in to see owned contact books'); return }
-            if (userId !== ec.user.userId && !ec.user.hasPermission('CONTACT_BOOK_OWNER_CHANGE')) {
+            if (userId !== ec.user.userId && !ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('CONTACT_BOOK_OWNER_CHANGE')) {
                 ec.message.addError('CONTACT_BOOK_OWNER_CHANGE is required for another user\'s contact books'); return }
             const {handsOver} = ec.resource.script('component://mr-mantle/service/mantle/Access.js')
             const cf = ec.entity.conditionFactory
@@ -294,7 +294,7 @@ along with this software (see the LICENSE.md file). If not, see
             transferred = false
             const me = ec.user.userId
             if (!me) { ec.message.addError('Sign in to change a contact book\'s manager'); return }
-            if (fromUserId !== me && !ec.user.hasPermission('CONTACT_BOOK_OWNER_CHANGE')) {
+            if (fromUserId !== me && !ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('CONTACT_BOOK_OWNER_CHANGE')) {
                 ec.message.addError('CONTACT_BOOK_OWNER_CHANGE is required to change another user\'s contact book'); return }
             const cf = ec.entity.conditionFactory
             const book = ec.entity.find('mantle.party.contact.ContactBook').condition('contactBookId', contactBookId).disableAuthz().one()
@@ -1176,7 +1176,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (party == null || (party.privateOwnerUserId && party.privateOwnerUserId !== userId)) { ec.message.addError(`Contact ${partyId} not found`); return }
             if (party.disabled === 'Y') { ec.message.addError(`Contact ${partyId} was already deleted or merged`); return }
             if (!party.privateOwnerUserId) {
-                if (!ec.user.hasPermission('CONTACT_ADMIN')) { ec.message.addError(`You may not delete contact ${partyId}`); return }
+                if (!ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('CONTACT_ADMIN')) { ec.message.addError(`You may not delete contact ${partyId}`); return }
                 if (ec.user.userAccount?.partyId === partyId) { ec.message.addError('You cannot delete your own party'); return }
             }
             if (ec.entity.find('moqui.security.UserAccount').condition('partyId', partyId).disableAuthz().count() > 0) {

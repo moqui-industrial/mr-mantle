@@ -152,25 +152,30 @@ function knownFacilityZone(facilityId) {
 function facilityZone(facilityId) {
     return knownFacilityZone(facilityId) || defaultZone()
 }
-// The internal organizations a party works in (PartyServices.get#PartyInternalOrgIds), remembered for the run.
+// The internal organizations a party works in (PartyServices.get#PartyInternalOrgIds) that the request may know: the businesses, or
+// the household in use. Remembered for the run, by the household in use as a run may enter one after another.
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const inUse = () => (households.mode() ? "home:" + (households.mode().householdPartyId || "") + "|" : "")
 function internalOrganizationsOf(partyId) {
     if (blank(partyId)) return []
-    return remembered("orgsOf:" + partyId, () =>
-        Array.from(
-            ec.service
-                .sync()
-                .name("mantle.party.PartyServices.get#PartyInternalOrgIds")
-                .parameters({partyId})
-                .disableAuthz()
-                .call()?.userOrgIds || []
-        ).map(String)
+    return remembered("orgsOf:" + inUse() + partyId, () =>
+        households
+            .inMode(
+                ec.service
+                    .sync()
+                    .name("mantle.party.PartyServices.get#PartyInternalOrgIds")
+                    .parameters({partyId})
+                    .disableAuthz()
+                    .call()?.userOrgIds
+            )
+            .map(String)
     )
 }
 // An organizer's zone as a viewer sees it: the organizer's own (their account's) when the viewer works in one of the
 // organizer's internal organizations, else the zone set for the organizer's first organization; null when none is.
 function organizerZone(ownerPartyId, viewerPartyId) {
     if (blank(ownerPartyId)) return null
-    return remembered("organizer:" + ownerPartyId + "|" + (viewerPartyId || ""), () => {
+    return remembered("organizer:" + inUse() + ownerPartyId + "|" + (viewerPartyId || ""), () => {
         const theirs = internalOrganizationsOf(ownerPartyId)
         const shared = !blank(viewerPartyId) && internalOrganizationsOf(viewerPartyId).some(id => theirs.includes(id))
         if (shared) {

@@ -25,9 +25,11 @@ function organizationsOf(organizationPartyId) {
         .map(row => row.toPartyId)
     return unique([organizationPartyId].concat(parents).filter(Boolean))
 }
+// A household has no approvals: its members are nobody's accounting staff, whatever they may do in a business.
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 // The users of the organization: the enabled accounts of the parties who work for it now.
 function usersOf(organizationPartyId) {
-    if (!organizationPartyId) return []
+    if (!organizationPartyId || households.isHousehold(organizationPartyId)) return []
     const partyIds = unique(
         Array.from(
             find(RELATIONSHIP)
@@ -47,7 +49,7 @@ function usersOf(organizationPartyId) {
 // Whether a user may decide a step of the organization they were not listed for: an administrator, a holder of
 // accounting administrator access, or a user of the organization.
 function mayDecide(userId, organizationPartyId) {
-    if (!userId || !organizationPartyId) return false
+    if (!userId || !organizationPartyId || households.isHousehold(organizationPartyId)) return false
     if (access().areaAdminFor(userId, "ACCOUNTING")) return true
     return worksFor(userId, organizationPartyId)
 }

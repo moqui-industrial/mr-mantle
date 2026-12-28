@@ -32,18 +32,24 @@ function allUsersMap(orgIds) {
 function allUsers() {
     const scope = ec.user.userId ? ec.resource.script(base + "work/ProjectScope.js").scope() : {all: true}
     const every = scope.all
+    // of those marked in a household, its own people's alone
+    const {foreign, ids: homeIds} = ec.resource.script(base + "party/Households.js")
+    const homes = homeIds().filter(foreign)
     const orgIds = Array.from(scope.orgIds || [])
     return {
         condition() {
             const cf = ec.entity.conditionFactory
             const shared = cf.makeCondition("visibilityEnumId", "equals", SHARED)
-            if (every) return shared
             const none = cf.makeCondition("organizationPartyId", "is-null", null)
+            if (every)
+                return homes.length
+                    ? cf.makeCondition(shared, "and", cf.makeCondition(none, "or", cf.makeCondition("organizationPartyId", "not-in", homes)))
+                    : shared
             const theirs = orgIds.length ? cf.makeCondition(none, "or", cf.makeCondition("organizationPartyId", "in", orgIds)) : none
             return cf.makeCondition(shared, "and", theirs)
         },
         sees: row =>
-            row?.visibilityEnumId === SHARED && (every || !row.organizationPartyId || orgIds.includes(row.organizationPartyId))
+            row?.visibilityEnumId === SHARED && ((every && !homes.includes(row.organizationPartyId)) || !row.organizationPartyId || orgIds.includes(row.organizationPartyId))
     }
 }
 
@@ -80,7 +86,7 @@ function otherProjects(info, orgIds) {
         : null
     const seen = visible.length ? find(WORK).condition("workEffortId", "in", visible) : null
     const found = seen ? ids(other ? seen.condition(other) : seen) : []
-    if (!info.isClient && (ec.user.hasPermission("PROJECT_MANAGE") || access.areaAdmin("PROJECTS")))
+    if (!info.isClient && (access.holds("PROJECT_MANAGE") || access.areaAdmin("PROJECTS")))
         found.push(...ids(find(WORK).condition({...project, isTemplate: "Y"}).condition("organizationPartyId", "is-null", null)))
     return Array.from(new Set(found))
 }
@@ -101,7 +107,8 @@ function hiddenItems() {
 }
 
 // The work a user finds: that of the organizations; the projects of others they see, with the items get#VisibleProjectInfo gives;
-// what they own or have a part in, itself or the work order or run it is a step of; and work of no project that is marked for all
+// what they own or have a part in, itself or the work order or run it is a step of, where it is shown (a household's in that
+// household, party/Households.js here); and work of no project that is marked for all
 // users (allUsersMap).
 function filterMap(organizationIds) {
     const info = visibleProjects()
@@ -118,7 +125,8 @@ function filterMap(organizationIds) {
         if (others.length) found.push({workEffortId: others}, all({rootWorkEffortId: others}, itemsMap(info)))
     }
     if (partyId) {
-        const own = any(
+        const {here} = ec.resource.script(base + "party/Households.js")
+        const own = all(here(), any(
             {ownerPartyId: partyId},
             mine(partyId),
             {
@@ -126,7 +134,7 @@ function filterMap(organizationIds) {
                 _on: {rootWorkEffortId: "workEffortId"},
                 _where: all(except("workEffortTypeEnumId", ["WetProject"]), mine(partyId))
             }
-        )
+        ))
         // one who administers the projects of a selected organization is limited to it (ProjectScope.js)
         const {selection} = ec.resource.script(base + "work/ProjectScope.js").scope()
         found.push(selection ? all({organizationPartyId: null}, own) : own)
@@ -136,7 +144,7 @@ function filterMap(organizationIds) {
 }
 // What a user may create besides: one who manages projects makes a project before its people and its owner are on it.
 function writeMap() {
-    return ec.user.hasPermission("PROJECT_MANAGE") ? {...project, organizationPartyId: null, rootWorkEffortId: null} : nothing
+    return access.holds("PROJECT_MANAGE") ? {...project, organizationPartyId: null, rootWorkEffortId: null} : nothing
 }
 // The weeks of the organizations' people, the user's own and those of the people who report to them. A contractor's week, which
 // has no organization, its approvers read past the filters after get#TimesheetAccess.

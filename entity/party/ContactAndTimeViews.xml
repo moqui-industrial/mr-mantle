@@ -89,6 +89,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="TN" entity-name="mantle.party.contact.TelecomNumber" join-from-alias="PCM" join-optional="true">
             <key-map field-name="contactMechId"/></member-entity>
         <alias entity-alias="PCM" name="partyId"/>
+        <!-- for the filters of a household's records, only compared -->
+        <alias entity-alias="REL" name="relToPartyId" field="toPartyId" default-select="false"/>
         <alias entity-alias="PCM" name="contactMechPurposeId"/>
         <alias entity-alias="PCM" name="fromDate"/>
         <alias entity-alias="PCM" name="thruDate"/>

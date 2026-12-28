@@ -1367,9 +1367,10 @@ along with this software (see the LICENSE.md file). If not, see
             const account = ec.entity.find('moqui.basic.email.EmailAccount').condition('emailAccountId', emailAccountId).disableAuthz().one()
             const partyId = account?.ownerUserId ? ec.entity.find('moqui.security.UserAccount').condition('userId', account.ownerUserId).disableAuthz().one()?.partyId : null
             if (!partyId) return
+            const households = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')
             const internal = new Set(Array.from(ec.entity.find('mantle.party.PartyRole').condition('roleTypeId', 'OrgInternal').disableAuthz().list()).map((row) => row.partyId))
             const rel = Array.from(ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', partyId).conditionDate('fromDate', 'thruDate', null)
-                    .disableAuthz().list()).find((row) => internal.has(row.toPartyId))
+                    .disableAuthz().list()).find((row) => internal.has(row.toPartyId) && !households.isHousehold(row.toPartyId))
             organizationPartyId = rel?.toPartyId || null
         ]]></script></actions>
     </service>

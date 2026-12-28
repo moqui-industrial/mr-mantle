@@ -83,7 +83,9 @@ function currentDevice() {
 // The organizations a display account serves: those of its party.
 function displayOrganizations() {
     const partyId = ec.user.userAccount?.partyId
-    return partyId ? Array.from(call("mantle.party.PartyServices.get#PartyInternalOrgIds", {partyId}).userOrgIds || []) : []
+    if (!partyId) return []
+    const {userOrgIds} = call("mantle.party.PartyServices.get#PartyInternalOrgIds", {partyId})
+    return ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").inMode(userOrgIds)
 }
 const unavailable = id => denied("RECORD_UNAVAILABLE", "Registration offer " + (id || "") + " is not available")
 // The caller at an offer's door: {offer, staff: true, userScope} for an events manager of its organization, {offer, device} for its

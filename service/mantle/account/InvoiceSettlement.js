@@ -81,7 +81,8 @@ const returning = (invoiceId, action) => within(RETURN, invoiceId, action)
 // The side of an invoice between two internal organizations a payment is made in: the caller names it (organizationPartyId or
 // direction), else it is the active organization's; null when neither tells it.
 function sideOf(sides, {organizationPartyId, direction}) {
-    const active = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js").selection() || ec.user.context.activeOrgId
+    const home = ec.resource.script("component://mr-mantle/service/mantle/Access.js").household()
+    const active = home || ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js").selection() || ec.user.context.activeOrgId
     const named = organizationPartyId || direction
     const found = sides.filter(side => named
         ? (!organizationPartyId || side.organizationPartyId === organizationPartyId) && (!direction || side.direction === direction)

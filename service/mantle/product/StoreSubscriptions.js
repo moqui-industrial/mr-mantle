@@ -371,7 +371,7 @@ function sellable(s, resource) {
     if (!binding?.siteId || !s.organizationPartyIds) return true
     const served = ec.resource.script("component://mr-mantle/service/mantle/public/AccountHub.js").siteOrganizations(binding.siteId)
     if (served.size) return Array.from(served).some(id => s.organizationPartyIds.includes(id))
-    return rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).every(row => s.organizationPartyIds.includes(row.partyId))
+    return ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").everyBusiness(s.organizationPartyIds)
 }
 const termRowText = (count, uomId) =>
     count ? count + " " + uomText(uomId || "TF_mon").toLowerCase() + (Number(count) === 1 ? "" : "s") : ""

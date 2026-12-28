@@ -87,7 +87,9 @@ function scope() {
 }
 // Whether the scope covers an organization.
 function covers(userScope, partyId) {
-    return !!partyId && (userScope.organizationPartyIds == null || userScope.organizationPartyIds.includes(partyId))
+    if (!partyId) return false
+    // every organization is every business
+    return userScope.organizationPartyIds == null ? !ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").foreign(partyId) : userScope.organizationPartyIds.includes(partyId)
 }
 function requireCapability(userScope, capability) {
     if (!Object.hasOwn(userScope.capabilities, capability)) throw new Error("Unknown sales capability " + capability)
