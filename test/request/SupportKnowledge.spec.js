@@ -156,7 +156,7 @@ spec({
             publicPageUrl: "https://help.example.com/${pagePath}?v=${versionName}"
         })
         call(W + "create#WikiSpace", {wikiSpaceId: "KNSINT", description: "Spec service notes"})
-        call(W + "create#WikiSpace", {wikiSpaceId: "KNSDRFT", description: "Spec drafts"})
+        call(W + "create#WikiSpace", {wikiSpaceId: "KNSDRFT", description: "Spec drafts", allowAnyHtml: "Y"})
         state.english = page("KNSHELP", "help", "Z100 thermostat pairing", "Hold the button for five seconds to pair.")
         state.spanish = page("KNSHELP", "help/es", "Z100 termostato emparejar", "Mantenga el botón cinco segundos.")
         state.draft = page("KNSHELP", "help", "Z100 thermostat battery", "Not finished.", false)
@@ -483,15 +483,12 @@ feature("an article from a case: redacted, unpublished, in the source's draft sp
         const preview = create(state.author, {communicationEventIds: [state.outward], preview: true})
         const made = create(state.author, {title: "Pairing a Z100 thermostat", communicationEventIds: [state.outward]})
         const madePage = made.wikiPageId ? one(PAGE, {wikiPageId: made.wikiPageId}) : null
-        const text = madePage
-            ? ec.service
-                  .sync()
-                  .name(W + "get#WikiPageReference")
-                  .parameters({wikiPageId: made.wikiPageId})
-                  .call()
-                  .pageReference.getText()
-            : ""
+        const textOf = wikiPageId =>
+            wikiPageId ? ec.service.sync().name(W + "get#WikiPageReference").parameters({wikiPageId}).call().pageReference.getText() : ""
+        const text = textOf(made.wikiPageId)
         return {
+            // a customer's words, in a space that allows any HTML
+            quoted: textOf(create(state.author, {title: "Quoted", body: "They wrote <img src=x onerror=x()>"}).wikiPageId),
             preview,
             made,
             madePage,
@@ -525,6 +522,7 @@ feature("an article from a case: redacted, unpublished, in the source's draft sp
         r.made.pagePath == "drafts/Pairing a Z100 thermostat"
         r.madePage.publishedVersionName == null
         r.text.includes("five seconds")
+        r.quoted.includes("They wrote <img") && !r.quoted.includes("onerror")
         !r.text.includes("Ana Spec")
         !r.text.includes("rude")
         r.made.removedList.some(row => row.kind == "email")
