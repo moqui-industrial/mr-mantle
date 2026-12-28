@@ -388,6 +388,8 @@ along with this software (see the LICENSE.md file). If not, see
             approvalCount, those whose topic has an approve service, so wait on the user's decision, a part of
             notificationCount. The approve and refuse services get recordEntityName, recordId, the message's messageJson
             map and, for a refuse, reason (IronStone R23).
+            On a page of a suite of apps, or counted for one, without the topics that only apps of another suite's shell register
+            (org.moqui.ui.ShellServices.get#OtherSuiteTopics): their notifications are counted there.
             The rows are read with authorization disabled, for that user only; another user's counts only with
             authorization disabled already.
         </description>
@@ -411,15 +413,18 @@ along with this software (see the LICENSE.md file). If not, see
                     return
                 }
             }
-            const unviewed = ec.entity.find('moqui.security.user.NotificationMessageUser').condition('userId', userId)
+            let unviewed = ec.entity.find('moqui.security.user.NotificationMessageUser').condition('userId', userId)
                     .condition('viewedDate', null).disableAuthz().count()
             if (unviewed === 0) return
+            const elsewhere = new Set(Array.from(ec.service.sync().name('org.moqui.ui.ShellServices.get#OtherSuiteTopics')
+                    .parameters({userId: userId}).disableAuthz().call()?.topicList || []))
             const topicRows = Array.from(ec.entity.find('moqui.security.user.NotificationTopic').useCache(true).disableAuthz().list())
-            const updateTopics = topicRows.filter((topic) => topic.inboxEnumId === 'NinUpdates' && !topic.approveServiceName)
-                    .map((topic) => topic.topic)
-            const approvalTopics = topicRows.filter((topic) => topic.approveServiceName).map((topic) => topic.topic)
+            const hereOf = (rows) => rows.map((topic) => topic.topic).filter((topic) => !elsewhere.has(topic))
+            const updateTopics = hereOf(topicRows.filter((topic) => topic.inboxEnumId === 'NinUpdates' && !topic.approveServiceName))
+            const approvalTopics = hereOf(topicRows.filter((topic) => topic.approveServiceName))
             const countOf = (topics) => topics.length === 0 ? 0 : ec.entity.find('moqui.security.user.NotificationMessageByUser')
                     .condition('userId', userId).condition('viewedDate', null).condition('topic', 'in', topics).disableAuthz().count()
+            if (elsewhere.size) unviewed -= countOf(Array.from(elsewhere))
             updateCount = countOf(updateTopics)
             notificationCount = unviewed - updateCount
             approvalCount = countOf(approvalTopics)

@@ -1932,3 +1932,12 @@ already, index the parties again as [above](#an-employees-private-contacts-leave
 
 `get#UserCalendars` says of a calendar whether an organization owns it that the request is not of (`isElsewhere`). BOSS's calendar has a
 household's off until its person turns it on there.
+
+## Suites of apps (December 2026)
+
+An app root says which suite it is of (`<shell-providers suite="...">`, mr-moqui `docs/ui/Qvt-Client.md`, "Suites"); BOSS's say `business`. Nothing changes for apps that say
+none, or on a server with one suite. For code of your own:
+
+- What a shell provider, a nested render or a screen run as an agent's tool sets in `ec.user.context` ends with it. Code that relied on finding it afterwards sets it itself.
+- Whom `chat-target` and `call-target` refuse is `refusedUserIdList` of `org.moqui.ui.ShellServices.call#Providers`. Adding up `results` refuses too many where there are two suites.
+- `count#UserNotifications` leaves out the topics found only in another suite's shell, as `get#UserNotifications` of the framework does.
