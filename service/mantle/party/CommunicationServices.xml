@@ -2451,7 +2451,15 @@ along with this software (see the LICENSE.md file). If not, see
             // only a grant the framework counts for the user (isPermittedOwn: not a group they turned off for agents). Nobody is
             // staff in a household's request: such a grant is a business's
             const staff = {}
-            const inHome = !!ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').mode()
+            const households = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')
+            const inHome = !!households.mode()
+            // the row's organization, by which a household's record is known: an administrator held to no organization sees every
+            // other record, and a household's only by a part of their own in it
+            const HOME_FIELD = {[PARTY]: 'ownerPartyId', [COMM_EVENT]: 'noteWriterOrganizationPartyId'}
+            const ofHome = (entityName, row) => {
+                const field = HOME_FIELD[entityName] || registrations[entityName]?.organizationField || 'organizationPartyId'
+                return entityName !== ORDER && households.foreign(row[field])
+            }
             const staffSees = (entityName) => {
                 if (inHome) return false
                 if (Object.prototype.hasOwnProperty.call(staff, entityName)) return staff[entityName]
@@ -2610,8 +2618,9 @@ along with this software (see the LICENSE.md file). If not, see
                     const page = ec.entity.find(WIKI_PAGE).condition('wikiPageId', row.wikiPageId).disableAuthz().one()
                     return page == null || !wikiPageVisible(page)
                 })
-                if (s.orgIds == null && !hiddenPost && !onHiddenWikiPage()) return true
-                if (staffSees(COMM_EVENT)) return true
+                const home = ofHome(COMM_EVENT, commEvent)
+                if (s.orgIds == null && !home && !hiddenPost && !onHiddenWikiPage()) return true
+                if (!home && staffSees(COMM_EVENT)) return true
                 const partyId = s.userPartyId
                 if (partyId && (commEvent.fromPartyId === partyId || commEvent.toPartyId === partyId)) return true
                 if (partyId && ec.entity.find('mantle.party.communication.CommunicationEventParty')
@@ -2775,7 +2784,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (!authzOn || !value.ownerPartyId || value.ownerPartyId === '_NA_' || value.privateOwnerUserId) return true
                     if (value.partyId === ec.user.userAccount?.partyId) return true
                     const orgIds = userOrganizationIds()
-                    return orgIds == null || orgIds.includes(value.ownerPartyId) || orgIds.includes(value.partyId)
+                    return orgIds == null ? !households.foreign(value.ownerPartyId) : orgIds.includes(value.ownerPartyId) || orgIds.includes(value.partyId)
                 }
                 // An account's or a security group's notes (Admin's "Log as note", impl-admin F75): neither record has an
                 // organization of its own. An account is found through mantle.party.UserAccountOrganization (the account with
@@ -3074,7 +3083,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (!parentId && registration.organizationField) {
                         const orgIds = userOrganizationIds()
                         const organizationPartyId = value[registration.organizationField]
-                        return orgIds == null || (!!organizationPartyId && orgIds.includes(organizationPartyId))
+                        return orgIds == null ? !households.foreign(organizationPartyId) : !!organizationPartyId && orgIds.includes(organizationPartyId)
                     }
                     if (!parentId) return userOrganizationIds() == null
                     const parentKeys = Object.keys(ec.entity.makeValue(parent).getPrimaryKeys())
@@ -3083,7 +3092,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (registration?.organizationField) {
                     const orgIds = userOrganizationIds()
                     const organizationPartyId = value[registration.organizationField]
-                    return orgIds == null || (!!organizationPartyId && orgIds.includes(organizationPartyId))
+                    return orgIds == null ? !households.foreign(organizationPartyId) : !!organizationPartyId && orgIds.includes(organizationPartyId)
                 }
                 if (registration?.siteField) return true
                 // a registration with no rule of its own that does not say why (Mantle's codeRule, public content's publicRead)
@@ -3111,9 +3120,11 @@ along with this software (see the LICENSE.md file). If not, see
                 // (MaintenanceAccess.js requestHidden; impl-maintenance P4 review)
                 if (entityName === REQUEST && value.requestTypeEnumId === 'RqtMaintenance' && ec.resource
                         .script('component://mr-mantle/service/mantle/work/MaintenanceAccess.js').requestHidden(value, s.userPartyId)) return false
-                if (s.orgIds == null || staffSees(entityName)) return true
-                if (entityName === ORDER) return orderVisible(value, s)
-                return entityName === WORK_EFFORT ? workEffortVisible(value, s) : requestVisible(value, s)
+                const home = ofHome(entityName, value)
+                if (!home && (s.orgIds == null || staffSees(entityName))) return true
+                const by = home && s.orgIds == null ? Object.assign({}, s, {orgIds: []}) : s
+                if (entityName === ORDER) return orderVisible(value, by)
+                return entityName === WORK_EFFORT ? workEffortVisible(value, by) : requestVisible(value, by)
             }
 
             // strict: a check that fails (an exception, or an error from a service it calls) is not visible, and logged

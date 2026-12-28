@@ -108,7 +108,7 @@ const organizationParty = (party, organizationPartyId) =>
 function covers(userScope, partyId) {
     if (unowned(partyId)) return false
     return userScope.organizationPartyIds == null
-        ? internalOrganization(partyId)
+        ? internalOrganization(partyId) && !ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").foreign(partyId)
         : userScope.organizationPartyIds.includes(partyId)
 }
 function requireCapability(userScope, capability) {
@@ -122,9 +122,7 @@ function requireOrganization(userScope, partyId) {
 // The organizations of a scope as a list: its own, or every internal organization when it is every one.
 function organizationIds(userScope) {
     if (userScope.organizationPartyIds != null) return Array.from(userScope.organizationPartyIds)
-    return Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list()).map(
-        row => row.partyId
-    )
+    return ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").businessIds()
 }
 
 // ===== contact lists (impl-marketing F77) =====

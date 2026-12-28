@@ -173,6 +173,7 @@ along with this software (see the LICENSE.md file). If not, see
             const typeClauses = types.map((type) => {
                 const all = [{field: {name: '_document', op: 'eq', value: type}}]
                 if (documents[type].limit != null) all.push({bool: {any: documents[type].limit}})
+                else all.push(...searchScope.householdClauses(type))
                 if (type === 'MantleParty') all.push(privateClause)
                 // the hide rules an indexed field can say, in the trusted filter (SEC-DAT-82)
                 all.push(...searchScope.hideClauses(type))

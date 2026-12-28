@@ -199,7 +199,8 @@ along with this software (see the LICENSE.md file). If not, see
                         {field: {name: 'privateOwnerUserId', op: 'eq', value: ec.user.userId}}]}}
                         : {field: {name: 'privateOwnerUserId', op: 'exists', negate: true}};
                 filter = orgIds ? {bool: {all: [{field: {name: 'ownerPartyId', op: 'in', values: orgIds.concat(['_NA_'])}}, privateFilter]}}
-                        : privateFilter;
+                        : {bool: {all: [privateFilter].concat(ec.resource.script('component://mr-mantle/service/mantle/search/SearchScope.js')
+                                .householdClauses('MantleParty'))}};
             ]]></script>
 
             <set field="orderByFields" from="orderByField ? [orderByField.replace('combinedName', 'combinedName.keyword').replace('username', 'userAccounts.username.keyword')] : null"/>
@@ -695,14 +696,14 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="find" noun="PasswordRefuseWords" authenticate="anonymous-all" allow-remote="false" read-only="true">
-        <description>The names of the internal organizations, which a new password may not contain (the framework's
+        <description>The names of the internal organizations that are no household, which a new password may not contain (the framework's
             user-facade/password@refuse-words-service; crates/moqui-core/src/user/screen.rs). Called with authorization
             disabled, for a person setting their own password before they are signed in too.</description>
         <in-parameters><parameter name="userId"/></in-parameters>
         <out-parameters><parameter name="words" type="List"/></out-parameters>
         <actions><script><![CDATA[
-            const partyIds = Array.from(ec.entity.find('mantle.party.PartyRole').condition('roleTypeId', 'OrgInternal')
-                .selectField('partyId').limit(200).useCache(true).list()).map(row => row.partyId)
+            // a household's name is not told to anybody else by a refused password
+            const partyIds = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').businessIds().slice(0, 200)
             words = !partyIds.length ? [] : Array.from(ec.entity.find('mantle.party.Organization').condition('partyId', 'in', partyIds)
                 .selectField('organizationName').useCache(true).list()).map(row => row.organizationName).filter(Boolean)
         ]]></script></actions>

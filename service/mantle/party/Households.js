@@ -54,11 +54,49 @@ function inMode(partyIds) {
     const households = new Set(ids())
     return households.size ? list.filter(partyId => !households.has(partyId)) : list
 }
-// A filter's map that leaves out the records of the households but those of kept (the one in use), by the field that names a
-// record's organization. A record with none stays: a not-in list alone finds no empty field.
-function except(field, kept = []) {
-    const others = ids().filter(partyId => !Array.from(kept).includes(partyId))
-    return others.length ? {_join: "or", _list: [{[field]: null}, {[field]: others, _comp: "not-in"}]} : {}
+// Whether an organization is a household the request is not in: its records are shown to nobody by their rank, as an
+// administrator held to no organization is shown every other record
+const foreign = partyId => isHousehold(partyId) && !inMode([partyId]).length
+
+// ----- the filters of MANTLE_PRIVATE_CONTACT (data/10-seed/01OrganizationFilterSets.xml) -----
+// They keep the records of households out of every business's request, an administrator's that is held to no organization too,
+// and hold a household's request to its own. A record with no organization stays, for the other filters and the services: a
+// not-in list alone finds no empty field. On a server with no household they are no condition at all.
+const either = (...parts) => ({_join: "or", _list: parts})
+// By the field that names a record's organization; own is a further map of the user's own records, wherever they are
+function limit(field, own = null) {
+    const now = mode()
+    if (!now) {
+        const households = ids()
+        return households.length ? either({[field]: null}, {[field]: households, _comp: "not-in"}, ...(own ? [own] : [])) : {}
+    }
+    return either({[field]: null}, ...(inside(now) ? [{[field]: now.householdPartyId}] : []), ...(own ? [own] : []))
+}
+// Of a record that names the work it is of, and nothing of an organization itself
+function limitWork(field = "workEffortId") {
+    const now = mode()
+    const households = ids()
+    if (!now && !households.length) return {}
+    const others = now
+        ? {
+              _list: [{organizationPartyId: null, _comp: "is-not-null"}].concat(
+                  inside(now) ? [{organizationPartyId: now.householdPartyId, _comp: "!="}] : []
+              )
+          }
+        : {organizationPartyId: households}
+    return {_exists: "mantle.work.effort.WorkEffort", _on: {[field]: "workEffortId"}, _not: true, _where: others}
+}
+// Parties: a business finds none that a household owns, but the user themself. A household finds its own, its people whoever
+// owns their party (filterOwnPartyId, Access.js) and the user's personal contacts, and not the parties every business shares.
+function limitParty() {
+    const own = ec.user.context.filterOwnPartyId || ec.user.userAccount?.partyId || []
+    const now = mode()
+    if (!now) return limit("ownerPartyId", {partyId: ec.user.userAccount?.partyId || []})
+    return either(
+        {partyId: own},
+        {privateOwnerUserId: ec.user.userId},
+        ...(inside(now) ? [{ownerPartyId: now.householdPartyId}] : [])
+    )
 }
 
 // The current memberships of a household (or of the households a person is in), read past the cache: one ended counts at once
@@ -96,7 +134,10 @@ function enter(organizationPartyId) {
     businessIds,
     everyBusiness,
     inMode,
-    except,
+    foreign,
+    limit,
+    limitWork,
+    limitParty,
     mode,
     inside,
     enter,

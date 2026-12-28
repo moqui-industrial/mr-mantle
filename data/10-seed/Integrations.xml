@@ -54,9 +54,11 @@
     <moqui.security.ArtifactAuthz artifactAuthzId="MantleGatewayOrgServicesALL" userGroupId="ALL_USERS"
             artifactGroupId="MantleGatewayOrganizationServices" authzTypeEnumId="AUTHZT_ALLOW" authzActionEnumId="AUTHZA_ALL"/>
     <moqui.security.ArtifactAuthzFilter artifactAuthzId="MantleGatewayOrgServicesALL" entityFilterSetId="MANTLE_USER_ORG"/>
+    <moqui.security.ArtifactAuthzFilter artifactAuthzId="MantleGatewayOrgServicesALL" entityFilterSetId="MANTLE_PRIVATE_CONTACT"/>
     <moqui.security.ArtifactAuthz artifactAuthzId="MantleGatewayOrgServicesADMIN" userGroupId="ADMIN"
             artifactGroupId="MantleGatewayOrganizationServices" authzTypeEnumId="AUTHZT_ALWAYS" authzActionEnumId="AUTHZA_ALL"/>
     <moqui.security.ArtifactAuthzFilter artifactAuthzId="MantleGatewayOrgServicesADMIN" entityFilterSetId="MANTLE_ACTIVE_ORG"/>
+    <moqui.security.ArtifactAuthzFilter artifactAuthzId="MantleGatewayOrgServicesADMIN" entityFilterSetId="MANTLE_PRIVATE_CONTACT"/>
 
     <!-- Shippo (mantle.ext.shipment.ShippoServices, docs/Shippo.md; ported from mantle-shippo 1.2.1, 2356f07): its
         options group and its webhook (the gateway type ShGtwyShippo and its option SgoLookupGraceSeconds are seeded in

@@ -380,7 +380,7 @@ along with this software (see the LICENSE.md file). If not, see
                         const any = searchScope.scopeClauses(type, scope, orgIds, userPartyId)
                         if (!any.length) { leftOut.push(type); continue }
                         all.push({bool: {any: any}})
-                    }
+                    } else if (orgIds == null) all.push(...searchScope.householdClauses(type))
                     if (type === 'MantleParty') all.push(searchScope.privateClause())
                     // the hide rules an indexed field can say, in the trusted filter (SEC-DAT-82)
                     all.push(...searchScope.hideClauses(type))

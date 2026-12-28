@@ -1,0 +1,225 @@
+// The records of a household and an administrator (mr-home plan/design-core-apps.md §3.8; the MPC_HOME filters of
+// MANTLE_PRIVATE_CONTACT, service/mantle/party/Households.js): one who is held to no organization finds every business's records
+// and those of none, and a household's are found in its own request alone. Records are made for a household, a business and no
+// organization. What an application keeps for a household is listed here before it does.
+// Run: ./moq test mr-mantle --spec HouseholdAdminView
+const prefix = "HAV"
+const HOME = prefix + "_HOME",
+    BUSINESS = prefix + "_BUS"
+const {id, system, make, organization, person, member, as, grant} = ec.resource
+    .script("component://mr-mantle/test/party/HouseholdFixture.js")
+    .fixture({prefix, artifact: "mantle.spec.HouseholdAdminView", call, login})
+const Households = () => ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const all = (entity, conditions = {}) => Array.from(ec.entity.find(entity).condition(conditions).disableAuthz().list())
+const same = (found, wanted) => JSON.stringify(found) === JSON.stringify(wanted)
+
+// each kind of record of an organization, by its key; NONE is the row of no organization
+const owners = {HOME, BUS: BUSINESS, NONE: null}
+const kinds = {
+    "mantle.party.Party": "partyId",
+    "mantle.work.effort.WorkEffort": "workEffortId",
+    "mantle.party.contact.ContactBook": "contactBookId",
+    "mantle.record.RecordTagDefinition": "recordTagDefinitionId"
+}
+const found = entity =>
+    Array.from(
+        ec.entity
+            .find(entity)
+            .condition(
+                kinds[entity],
+                "in",
+                Object.keys(owners).map(name => id("R_" + name))
+            )
+            .list()
+    )
+        .map(row => row[kinds[entity]].substring(prefix.length + 3))
+        .sort()
+        .join()
+const foundAll = () => Object.keys(kinds).map(found)
+const of = (entity, conditions) => Array.from(ec.entity.find(entity).condition(conditions).list()).length
+const visible = name =>
+    call("mantle.party.CommunicationServices.get#RecordLinkInfo", {
+        recordEntityName: "mantle.work.effort.WorkEffort",
+        recordId: id("R_" + name),
+        checkOnly: true
+    }).recordVisible === true
+
+// Records HOME's first applications keep, with what holds each: a filter of the set, the record it is found by, or a reason
+const kept = {
+    "mantle.party.Party": "",
+    "mantle.party.PartyRelationship": "",
+    "mantle.party.HouseholdProfile": "",
+    "mantle.party.HouseholdMember": "",
+    "mantle.party.OrganizationPermission": "",
+    "mantle.party.RecordAudienceParty": "",
+    "mantle.work.effort.WorkEffort": "",
+    "mantle.work.effort.WorkEffortAssoc": "",
+    "mantle.work.effort.WorkEffortAssetAssign": "",
+    "mantle.work.effort.WorkEffortFacility": "",
+    "mantle.work.time.TimeEntry": "",
+    "mantle.party.contact.ContactBook": "",
+    "mantle.record.RecordTag": "",
+    "mantle.record.RecordTagDefinition": "",
+    "mantle.record.RecordContent": "",
+    "mantle.party.communication.CommunicationEvent": "",
+    "mantle.party.HouseholdMemberApp": "found by the member's row (filter-through)",
+    "mantle.work.effort.WorkEffortParty": "found by its work (filter-through)",
+    "mantle.work.calendar.Calendar": "read by CalendarServices alone, by its owner and shares"
+}
+
+spec({
+    stepwise: true,
+    setupSpec() {
+        system(() => {
+            organization(HOME, "Jones Household", true)
+            organization(BUSINESS, "Bob Jones Consulting", false)
+            make("moqui.security.UserGroup", {userGroupId: prefix + "_USERS", description: "Household view users"})
+            grant(prefix, prefix + "_USERS", ["MANTLE_USER_ORG", "MANTLE_PRIVATE_CONTACT"])
+            grant(prefix + "_ADMIN", "ADMIN", ["MANTLE_ACTIVE_ORG", "MANTLE_PRIVATE_CONTACT"], "AUTHZT_ALWAYS")
+            // the household made the party of one who works at the business too
+            person("CAROL", HOME, [HOME, BUSINESS])
+            member("CAROL", HOME, "HmkMember")
+            for (const [name, organizationPartyId] of Object.entries(owners)) {
+                const key = id("R_" + name)
+                make("mantle.party.Party", {partyId: key, partyTypeEnumId: "PtyPerson", ownerPartyId: organizationPartyId})
+                make("mantle.party.Person", {partyId: key, firstName: name, lastName: "Household view"})
+                make("mantle.work.effort.WorkEffort", {
+                    workEffortId: key,
+                    workEffortTypeEnumId: "WetTask",
+                    workEffortName: name,
+                    ownerPartyId: organizationPartyId
+                })
+                make("mantle.party.contact.ContactBook", {
+                    contactBookId: key,
+                    contactBookName: name,
+                    visibilityEnumId: "CbvShared",
+                    organizationPartyId
+                })
+                make("mantle.party.contact.ContactBookShare", {
+                    contactBookShareId: key,
+                    contactBookId: key,
+                    userId: id("CAROL"),
+                    fromDate: 0
+                })
+                // a tag is always an organization's
+                if (organizationPartyId)
+                    make("mantle.record.RecordTagDefinition", {
+                        recordTagDefinitionId: key,
+                        tagCode: name,
+                        description: name,
+                        organizationPartyId
+                    })
+            }
+        })
+    },
+    cleanup() {
+        ec.message.clearErrors()
+    }
+})
+
+feature("an administrator held to no organization finds every business's records and those of none", {
+    when() {
+        return as("john.doe", undefined, () => ({
+            found: foundAll(),
+            relationships: of("mantle.party.PartyRelationship", {toPartyId: HOME}),
+            working: of("mantle.party.PartyRelationship", {toPartyId: BUSINESS}),
+            profiles: of("mantle.party.HouseholdMember", {organizationPartyId: HOME}),
+            organizations: [HOME, BUSINESS].map(organizationPartyId =>
+                of("mantle.party.InternalOrganization", {organizationPartyId})
+            ),
+            visible: Object.keys(owners).map(visible)
+        }))
+    },
+    then({found, relationships, working, profiles, organizations, visible}) {
+        same(found, ["BUS,NONE", "BUS,NONE", "BUS,NONE", "BUS"])
+        relationships === 0
+        working === 1
+        profiles === 0
+        same(organizations, [0, 1])
+        same(visible, [false, true, true])
+    }
+})
+
+feature("a member finds the household's records in it, and their own party in a business's request", {
+    when() {
+        return {
+            home: as("CAROL", HOME, () => ({
+                found: foundAll().map(names => names.split(",").includes("HOME") && !names.split(",").includes("BUS")),
+                visible: visible("HOME")
+            })),
+            business: as("CAROL", undefined, () => ({
+                own: of("mantle.party.Party", {partyId: id("CAROL")}),
+                found: foundAll().some(names => names.includes("HOME"))
+            }))
+        }
+    },
+    then({home, business}) {
+        home.found.every(Boolean)
+        home.visible
+        business.own === 1
+        !business.found
+    }
+})
+
+feature("a list of organizations offers businesses, and a refused password names no household", {
+    when() {
+        return as("john.doe", undefined, () => ({
+            businesses: Households().businessIds(),
+            words: Array.from(call("mantle.party.PartyServices.find#PasswordRefuseWords", {}).words)
+        }))
+    },
+    then({businesses, words}) {
+        businesses.includes(BUSINESS)
+        !businesses.includes(HOME)
+        !words.includes("Jones Household")
+    }
+})
+
+feature(
+    "every grant with an organization filter set, and the Mantle REST API's, has the one that holds the records of households",
+    {
+        when() {
+            const sets = new Map()
+            for (const row of all("moqui.security.ArtifactAuthzFilter"))
+                sets.set(row.artifactAuthzId, (sets.get(row.artifactAuthzId) || []).concat(row.entityFilterSetId))
+            return {
+                without: Array.from(sets)
+                    .filter(([, ids]) => ids.some(setId => ["MANTLE_USER_ORG", "MANTLE_ACTIVE_ORG"].includes(setId)))
+                    .filter(([, ids]) => !ids.includes("MANTLE_PRIVATE_CONTACT"))
+                    // the shipped ones: another spec's are its own
+                    .filter(([artifactAuthzId]) =>
+                        /^(BOSS|HOME|MANTLE|Mantle|MARBLE|Marble|MY|PASS|Simple|SVC|THREE)/.test(artifactAuthzId)
+                    )
+                    .map(([artifactAuthzId]) => artifactAuthzId)
+                    .join(", "),
+                rest: sets.get("MANTLE_API_ADMIN") || []
+            }
+        },
+        then({without, rest}) {
+            without === ""
+            rest.includes("MANTLE_PRIVATE_CONTACT")
+        }
+    }
+)
+
+feature("each kind of record HOME keeps has a filter in that set, or a reason why not", {
+    when() {
+        const filtered = new Set(
+            all("moqui.security.EntityFilter", {entityFilterSetId: "MANTLE_PRIVATE_CONTACT"})
+                .filter(row => row.entityFilterId.startsWith("MPC_HOME_"))
+                .map(row => row.entityName)
+        )
+        return {
+            missing: Object.keys(kept)
+                .filter(name => !kept[name] && !filtered.has(name))
+                .join(", "),
+            unlisted: Array.from(filtered)
+                .filter(name => kept[name] !== "" && !/InternalOrganization$|UserAccountOrganization$/.test(name))
+                .join(", ")
+        }
+    },
+    then({missing, unlisted}) {
+        missing === ""
+        unlisted === ""
+    }
+})

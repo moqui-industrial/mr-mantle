@@ -22,9 +22,11 @@
     <moqui.security.ArtifactAuthz artifactAuthzId="MantleIdentityServicesALL" userGroupId="ALL_USERS"
             artifactGroupId="MantleIdentityServices" authzTypeEnumId="AUTHZT_ALLOW" authzActionEnumId="AUTHZA_ALL"/>
     <moqui.security.ArtifactAuthzFilter artifactAuthzId="MantleIdentityServicesALL" entityFilterSetId="MANTLE_USER_ORG"/>
+    <moqui.security.ArtifactAuthzFilter artifactAuthzId="MantleIdentityServicesALL" entityFilterSetId="MANTLE_PRIVATE_CONTACT"/>
     <moqui.security.ArtifactAuthz artifactAuthzId="MantleIdentityServicesADMIN" userGroupId="ADMIN"
             artifactGroupId="MantleIdentityServices" authzTypeEnumId="AUTHZT_ALWAYS" authzActionEnumId="AUTHZA_ALL"/>
     <moqui.security.ArtifactAuthzFilter artifactAuthzId="MantleIdentityServicesADMIN" entityFilterSetId="MANTLE_ACTIVE_ORG"/>
+    <moqui.security.ArtifactAuthzFilter artifactAuthzId="MantleIdentityServicesADMIN" entityFilterSetId="MANTLE_PRIVATE_CONTACT"/>
     <!-- The owner services the framework's operation screens call as the caller (org.moqui.admin.OperationServices; the
         registrations moqui.server.RecoveryDescriptor in 10-seed/MarketingAndCommerce.xml and moqui.server.MailOutcomeOwner in
         15-seed-initial/CommerceAndShipping.xml and 15-seed-initial/Communications.xml): every user may call them, and each checks its own permission

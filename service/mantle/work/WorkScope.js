@@ -32,18 +32,24 @@ function allUsersMap(orgIds) {
 function allUsers() {
     const scope = ec.user.userId ? ec.resource.script(base + "work/ProjectScope.js").scope() : {all: true}
     const every = scope.all
+    // of those marked in a household, its own people's alone
+    const {foreign, ids: homeIds} = ec.resource.script(base + "party/Households.js")
+    const homes = homeIds().filter(foreign)
     const orgIds = Array.from(scope.orgIds || [])
     return {
         condition() {
             const cf = ec.entity.conditionFactory
             const shared = cf.makeCondition("visibilityEnumId", "equals", SHARED)
-            if (every) return shared
             const none = cf.makeCondition("organizationPartyId", "is-null", null)
+            if (every)
+                return homes.length
+                    ? cf.makeCondition(shared, "and", cf.makeCondition(none, "or", cf.makeCondition("organizationPartyId", "not-in", homes)))
+                    : shared
             const theirs = orgIds.length ? cf.makeCondition(none, "or", cf.makeCondition("organizationPartyId", "in", orgIds)) : none
             return cf.makeCondition(shared, "and", theirs)
         },
         sees: row =>
-            row?.visibilityEnumId === SHARED && (every || !row.organizationPartyId || orgIds.includes(row.organizationPartyId))
+            row?.visibilityEnumId === SHARED && ((every && !homes.includes(row.organizationPartyId)) || !row.organizationPartyId || orgIds.includes(row.organizationPartyId))
     }
 }
 

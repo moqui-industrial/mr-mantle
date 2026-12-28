@@ -12,77 +12,10 @@ const P = "mantle.party.PartyServices."
 const Access = () => ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const Households = () => ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const Queued = () => ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js")
-const id = name => prefix + "_" + name
+const {id, system, make, organization, person, member, allow, as, grant} = ec.resource
+    .script("component://mr-mantle/test/party/HouseholdFixture.js")
+    .fixture({prefix, artifact, call, login})
 
-function system(action) {
-    login("john.doe")
-    const was = ec.artifactExecution.disableAuthz()
-    try {
-        return action()
-    } finally {
-        if (!was) ec.artifactExecution.enableAuthz()
-    }
-}
-const make = (entity, values) => call("create#" + entity, values)
-function organization(partyId, name, household) {
-    make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization", ownerPartyId: partyId})
-    make("mantle.party.Organization", {partyId, organizationName: name})
-    for (const roleTypeId of household ? ["OrgInternal", "OrgHousehold"] : ["OrgInternal"])
-        make("mantle.party.PartyRole", {partyId, roleTypeId})
-}
-// a person with an account: whose party it is, the organizations they work for or are a member of, their groups
-function person(name, ownerPartyId, organizationPartyIds, groups = []) {
-    const partyId = id(name)
-    make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson", ownerPartyId})
-    make("mantle.party.Person", {partyId, firstName: name, lastName: "Household mode"})
-    for (const toPartyId of organizationPartyIds)
-        make("mantle.party.PartyRelationship", {
-            fromPartyId: partyId,
-            toPartyId,
-            relationshipTypeEnumId: "PrtMember",
-            toRoleTypeId: "OrgInternal",
-            fromDate: 0
-        })
-    make("moqui.security.UserAccount", {
-        userId: partyId,
-        username: partyId,
-        partyId,
-        currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
-        passwordHashType: "SHA"
-    })
-    for (const userGroupId of [prefix + "_USERS"].concat(groups))
-        make("moqui.security.UserGroupMember", {userId: partyId, userGroupId, fromDate: 0})
-}
-const member = (name, organizationPartyId, memberKindEnumId) =>
-    make("mantle.party.HouseholdMember", {
-        householdMemberId: id(name) + "_" + organizationPartyId,
-        organizationPartyId,
-        partyId: id(name),
-        memberKindEnumId,
-        fromDate: 0
-    })
-const allow = (name, organizationPartyId, userPermissionId, more = {}) =>
-    make("mantle.party.OrganizationPermission", {organizationPartyId, userId: id(name), userPermissionId, fromDate: 0, ...more})
-
-// The action as the user under the spec's grant and its filters, in a household (null for HOME with none) or, with none given, in
-// a business's request.
-function as(name, household, action) {
-    login(name === "john.doe" ? name : id(name))
-    const was = ec.artifactExecution.disableAuthz()
-    if (household === undefined) call(P + "setup#UserOrganizationInfo", {})
-    else if (!Access().enterHousehold(household)) throw new Error(name + " is not in " + household)
-    ec.artifactExecution.enableAuthz()
-    ec.artifactExecution.push(artifact, "AT_OTHER", "AUTHZA_ALL", true)
-    try {
-        return action()
-    } finally {
-        ec.artifactExecution.pop()
-        if (was) ec.artifactExecution.disableAuthz()
-        for (const key of ["userOrgIds", "filterOrgIds", "activeOrgId", "filterOwnPartyId", "scopeMode"])
-            ec.user.context.remove(key)
-        login("john.doe")
-    }
-}
 const info = (parameters = {}) =>
     ec.service
         .sync()
@@ -124,22 +57,7 @@ spec({
                 userPermissionId: "CONTACT_ADMIN",
                 fromDate: 0
             })
-            make("moqui.security.ArtifactGroup", {artifactGroupId: prefix + "_ARTIFACT", description: "Household mode spec"})
-            make("moqui.security.ArtifactGroupMember", {
-                artifactGroupId: prefix + "_ARTIFACT",
-                artifactName: artifact,
-                artifactTypeEnumId: "AT_OTHER",
-                inheritAuthz: "Y"
-            })
-            make("moqui.security.ArtifactAuthz", {
-                artifactAuthzId: prefix,
-                userGroupId: prefix + "_USERS",
-                artifactGroupId: prefix + "_ARTIFACT",
-                authzTypeEnumId: "AUTHZT_ALLOW",
-                authzActionEnumId: "AUTHZA_ALL"
-            })
-            for (const entityFilterSetId of ["MANTLE_USER_ORG", "MANTLE_PRIVATE_CONTACT"])
-                make("moqui.security.ArtifactAuthzFilter", {artifactAuthzId: prefix, entityFilterSetId})
+            grant(prefix, prefix + "_USERS", ["MANTLE_USER_ORG", "MANTLE_PRIVATE_CONTACT"])
             // the business made Bob's party, so the household does not own it
             person("BOB", BUSINESS, [BUSINESS, HOME], [prefix + "_STAFF"])
             person("CAROL", HOME, [HOME])
@@ -335,20 +253,45 @@ feature("a call in a household leaves the request as it was, after an error too"
         login("john.doe")
     }
 })
-feature("a household's own document is changed by who may in the household, and a business's right to do that does not count there", {
-    expect() {
-        system(() => make("moqui.security.UserGroupPermission", {userGroupId: prefix + "_STAFF", userPermissionId: "ORG_CONSTITUTION_EDIT", fromDate: 0}))
-        const may = organizationPartyId => {
-            const out = ec.service.sync().name("mantle.party.ConstitutionServices.check#OrganizationConstitutionAccess")
-                .parameters({organizationPartyId, readOnly: true}).disableAuthz().call()
-            return [out.canRead, out.canEdit]
+feature(
+    "a household's own document is changed by who may in the household, and a business's right to do that does not count there",
+    {
+        expect() {
+            system(() =>
+                make("moqui.security.UserGroupPermission", {
+                    userGroupId: prefix + "_STAFF",
+                    userPermissionId: "ORG_CONSTITUTION_EDIT",
+                    fromDate: 0
+                })
+            )
+            const may = organizationPartyId => {
+                const out = ec.service
+                    .sync()
+                    .name("mantle.party.ConstitutionServices.check#OrganizationConstitutionAccess")
+                    .parameters({organizationPartyId, readOnly: true})
+                    .disableAuthz()
+                    .call()
+                return [out.canRead, out.canEdit]
+            }
+            same(
+                as("BOB", HOME, () => may(HOME)),
+                [true, false]
+            )
+            same(
+                as("BOB", HOME, () => may(BUSINESS)),
+                [false, false]
+            )
+            same(
+                as("BOB", undefined, () => may(HOME)),
+                [false, false]
+            )
+            same(
+                as("BOB", undefined, () => may(BUSINESS)),
+                [true, true]
+            )
         }
-        same(as("BOB", HOME, () => may(HOME)), [true, false])
-        same(as("BOB", HOME, () => may(BUSINESS)), [false, false])
-        same(as("BOB", undefined, () => may(HOME)), [false, false])
-        same(as("BOB", undefined, () => may(BUSINESS)), [true, true])
     }
-})
+)
 feature("another sign-in in the request is not in the household", {
     expect() {
         login(id("BOB"))

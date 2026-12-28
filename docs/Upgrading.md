@@ -1786,3 +1786,12 @@ whom it concerns, look for a person with a current `PrtEmployee`, `PrtAgent` or 
 dismissed by its team alone. A service manager or an administrator who is not on the team no longer has Accept and Dismiss for it in
 BOSS's Channel routing, and sees there only that it waits and for which team. Look that each restricted queue has someone on its team who
 can sign in and holds `SUPPORT_CASE_EDIT`. `heldRequests` of `request/Channels.js` takes the ids of the queues, not of organizations.
+
+## An administrator's REST calls keep private records private (December 2026)
+
+The grant of the Mantle REST API to `ADMIN` (`MANTLE_API_ADMIN`) now has the filter set `MANTLE_PRIVATE_CONTACT`, as the
+administrators of the IronStone apps have. A call no longer finds another user's personal contacts, the private notes of work items,
+the confidential HR cases and tax or government numbers its user has no part in or right to, and a request that has neither an
+organization nor a type which the user's areas take in. Give such a request its `organizationPartyId` when an integration makes it.
+The set also keeps the records of households out (`service/mantle/party/Households.js`). It is seed data: load it for an existing
+database. A grant of your own with an organization filter set needs this set beside it.

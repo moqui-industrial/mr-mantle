@@ -1663,7 +1663,8 @@ along with this software (see the LICENSE.md file). If not, see
                         const privateFilter = ec.user.userId ? {bool: {any: [notPrivate,
                                 {field: {name: 'privateOwnerUserId', op: 'eq', value: ec.user.userId}}]}} : notPrivate
                         partySearch.filter = orgIds ? {bool: {all: [{field: {name: 'ownerPartyId', op: 'in', values: orgIds.concat(['_NA_'])}},
-                                privateFilter]}} : privateFilter
+                                privateFilter]}} : {bool: {all: [privateFilter].concat(ec.resource.script('component://mr-mantle/service/mantle/search/SearchScope.js')
+                                .householdClauses('MantleParty'))}}
                     ]]></script>
                     <!-- <log level="warn" message="Doing party search with queryString [${termSb.toString()}], indexName:${indexName}, documentType:${documentType}"/> -->
                     <service-call name="org.moqui.search.SearchServices.search#DataDocuments" out-map="context"
