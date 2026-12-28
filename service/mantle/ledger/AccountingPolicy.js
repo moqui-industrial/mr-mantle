@@ -206,7 +206,7 @@ function everyOrganizationAdmin(s) {
     if (c.systemAdmin || c.allOrganizations) return true
     if (!c.admin) return false
     const mine = s.organizationPartyIds || []
-    return !households.mode() && households.businessIds().every(partyId => mine.includes(partyId))
+    return households.everyBusiness(mine)
 }
 // Why the scope's user may not change a chart account (its fields, categories and groups), or null when they may: an account
 // assigned to the scope's organization alone takes GL posting; one assigned to other organizations too (the standard chart's

@@ -728,9 +728,8 @@ function ratesAdminRefusal() {
         return "Exchange rates are shared by every organization: finance administration is required"
     // an organization-limited finance administrator (ACCOUNTING_ADMIN without accounting administrator access, SEC-BOS-02) must not
     // set the rates every organization posts at
-    const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
-    const mine = lib.access("admin").organizationPartyIds
-    if (households.mode() || !households.businessIds().every(partyId => mine.includes(partyId)))
+    const {everyBusiness} = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+    if (!everyBusiness(lib.access("admin").organizationPartyIds))
         return "Exchange rates need finance administration of every organization"
     return null
 }

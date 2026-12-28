@@ -4,8 +4,8 @@
 // no household every answer here is the one there was before.
 //
 // A request is a business's (the default), one household's, or HOME's with no household. The mode is one key of the user context,
-// with the user it was entered for: calls beneath the request share it, and another sign-in, a job or an async call does not have
-// it. service/mantle/Access.js and get#PartyOrganizationInfo answer by it. CC0 plus patent grant.
+// with the user it was entered for: calls beneath the request share it, and another sign-in, a job or work started apart from it does
+// not have it, and a queued call enters the household again (QueuedContext.js). service/mantle/Access.js and get#PartyOrganizationInfo answer by it. CC0 plus patent grant.
 const {find} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const HOUSEHOLD = "OrgHousehold"
 const MEMBER = "mantle.party.HouseholdMember"
@@ -15,7 +15,13 @@ const KEY = "scopeMode"
 const NO_ORGANIZATION = "_NO_ORG_"
 
 const having = roleTypeId => Array.from(find("mantle.party.PartyRole", {roleTypeId}).useCache(true).list(), role => role.partyId)
-const ids = () => having(HOUSEHOLD).sort()
+// a customer's party may have the role OrgHousehold alone, and is none
+function ids() {
+    const households = having(HOUSEHOLD)
+    if (!households.length) return households
+    const internal = new Set(having("OrgInternal"))
+    return households.filter(partyId => internal.has(partyId)).sort()
+}
 const isHousehold = partyId => !!partyId && ids().includes(String(partyId))
 // The internal organizations that are businesses, for a list that offers or counts them
 function businessIds() {
@@ -23,6 +29,13 @@ function businessIds() {
     return having("OrgInternal")
         .filter(partyId => !households.has(partyId))
         .sort()
+}
+
+// Whether organizations are every business there is, so that what all of them share is no other's. Who works for none is not of
+// every one because the server has households alone, and in a household's request nothing is every business's.
+function everyBusiness(partyIds) {
+    const own = Array.from(partyIds || [])
+    return !mode() && (own.length > 0 || !ids().length) && businessIds().every(partyId => own.includes(partyId))
 }
 
 // The mode of the request, {userId, householdPartyId, memberKind}, or null in a business's; householdPartyId is null in HOME with
@@ -77,4 +90,18 @@ function enter(organizationPartyId) {
     return mode()
 }
 
-;({ids, isHousehold, businessIds, inMode, except, mode, inside, enter, membershipOf, peopleOf, NO_ORGANIZATION, KEY})
+;({
+    ids,
+    isHousehold,
+    businessIds,
+    everyBusiness,
+    inMode,
+    except,
+    mode,
+    inside,
+    enter,
+    membershipOf,
+    peopleOf,
+    NO_ORGANIZATION,
+    KEY
+})

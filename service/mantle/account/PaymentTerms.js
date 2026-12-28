@@ -97,9 +97,8 @@ const usedBy = (settlementTermId, organizationIds) =>
 function requireTerm(scope, settlementTermId) {
     if (lib.policy.everyOrganizationAdmin(scope)) return
     const mine = scope.organizationPartyIds || [scope.organizationPartyId]
-    const others = rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"})
-        .map(row => row.partyId)
-        .filter(partyId => !mine.includes(partyId))
+    const {businessIds} = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+    const others = businessIds().filter(partyId => !mine.includes(partyId))
     if (others.length && usedBy(settlementTermId, others))
         denied("TERM_SHARED", "Other organizations use this payment term; add one for this organization")
 }

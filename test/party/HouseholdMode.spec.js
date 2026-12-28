@@ -328,6 +328,25 @@ feature("a call in a household leaves the request as it was, after an error too"
         same(seen.refused, null)
         same(seen.after, seen.before)
         same(seen.filter, [BUSINESS])
+        // where no filters were set there are none after, which is not the same as empty ones
+        login(id("BOB"))
+        Access().inHousehold(HOME, () => true)
+        !("filterOrgIds" in ec.user.context) && !("scopeMode" in ec.user.context)
+        login("john.doe")
+    }
+})
+feature("a household's own document is changed by who may in the household, and a business's right to do that does not count there", {
+    expect() {
+        system(() => make("moqui.security.UserGroupPermission", {userGroupId: prefix + "_STAFF", userPermissionId: "ORG_CONSTITUTION_EDIT", fromDate: 0}))
+        const may = organizationPartyId => {
+            const out = ec.service.sync().name("mantle.party.ConstitutionServices.check#OrganizationConstitutionAccess")
+                .parameters({organizationPartyId, readOnly: true}).disableAuthz().call()
+            return [out.canRead, out.canEdit]
+        }
+        same(as("BOB", HOME, () => may(HOME)), [true, false])
+        same(as("BOB", HOME, () => may(BUSINESS)), [false, false])
+        same(as("BOB", undefined, () => may(HOME)), [false, false])
+        same(as("BOB", undefined, () => may(BUSINESS)), [true, true])
     }
 })
 feature("another sign-in in the request is not in the household", {

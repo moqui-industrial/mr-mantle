@@ -11,8 +11,10 @@ const households = ec.resource.script("component://mr-mantle/service/mantle/part
 const household = () => households.mode()?.householdPartyId || null
 const reach = () => ["PUBLIC_SITE_OPERATE", "INSTANCE_ADMIN"]
 const adminMember = () => !!ec.user.userId && ec.user.isInGroup("ADMIN")
-function systemAdmin() {
-    return adminMember() && !households.mode() && !ec.user.isPermissionWithheld("INSTANCE_ADMIN") &&
+const systemAdmin = () => !households.mode() && serverAdmin()
+// Whether the user runs the server, in any request: for what is the server's own, as a new household, never for a record of one
+function serverAdmin() {
+    return adminMember() && !ec.user.isPermissionWithheld("INSTANCE_ADMIN") &&
         !Array.from(ec.user.withheldArtifactGroupIds() || []).length && !reach().some(permission => ec.user.isPermissionWithheld(permission))
 }
 // A permission as the domain reads it: an administrator holds every one, except one they turned off for agents in an
@@ -62,8 +64,9 @@ function scopedHolders(userIds, any = [], all = [], organizationPartyId = null) 
         return !!mine && (!any.length || any.some(id => mine.has(id))) && all.every(id => mine.has(id))
     })
 }
-// Whether the user holds a permission in the organization of a record, whatever page or service asks: a household's by a scoped
-// grant there; a business's by has() for who works for it, or for a system administrator. False for no organization.
+// Whether the user holds a permission in the organization of a record: a household's by a scoped grant there, whatever page or
+// service asks; a business's by has() for who works for it, or for a system administrator, and never in a household's request.
+// False for no organization.
 function hasIn(permission, organizationPartyId) {
     if (!ec.user.userId || !organizationPartyId) return false
     if (households.isHousehold(organizationPartyId))
@@ -232,6 +235,7 @@ function scope(area) {
 const isEvery = orgIds => {
     if (households.mode()) return false
     const homes = households.ids()
+    if (homes.length && !orgIds.length) return false
     return Array.from(ec.entity.find("mantle.party.PartyRole").condition("roleTypeId", "OrgInternal").useCache(false).disableAuthz().list())
         .filter(row => !orgIds.includes(row.partyId) && !homes.includes(row.partyId))
         .every(({partyId}) =>
@@ -268,11 +272,14 @@ function enterHousehold(organizationPartyId) {
 // an error too. null when they are not in it.
 function inHousehold(organizationPartyId, body) {
     const context = ec.user.context
-    const kept = FILTER_NAMES.map(name => [name, context[name] ?? null])
+    // a name that was not set is taken out again: "no filters yet" is another answer than none
+    const kept = FILTER_NAMES.map(name => [name, name in context, context[name]])
     try {
         return enterHousehold(organizationPartyId) ? body() : null
     } finally {
-        for (const [name, value] of kept) context[name] = value
+        for (const [name, was, value] of kept)
+            if (was) context[name] = value
+            else context.remove(name)
     }
 }
-;({household, holds, hasIn, heldIn, projectClient, enterHousehold, inHousehold, scope, isEvery, changesShared, handsOver, organizations, ownPartyApart, systemAdmin, has, managesMoney, workMoney, workFields, heldBy, reach, areaAdmin, areaAdminFor})
+;({household, holds, hasIn, heldIn, projectClient, enterHousehold, inHousehold, scope, isEvery, changesShared, handsOver, organizations, ownPartyApart, systemAdmin, serverAdmin, scopedHolders, has, managesMoney, workMoney, workFields, heldBy, reach, areaAdmin, areaAdminFor})

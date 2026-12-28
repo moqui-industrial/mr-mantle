@@ -2448,9 +2448,12 @@ along with this software (see the LICENSE.md file). If not, see
             // staff: a system administrator (Access.js systemAdmin: ADMIN whose every-organization reach this session holds), or
             // an explicit entity authorization for the record type of the user's own groups (not the inherited one of an app
             // root), decided as the framework decides it (authz.rs decide, Q16): an always-allow over a deny over an allow, and
-            // only a grant the framework counts for the user (isPermittedOwn: not a group they turned off for agents)
+            // only a grant the framework counts for the user (isPermittedOwn: not a group they turned off for agents). Nobody is
+            // staff in a household's request: such a grant is a business's
             const staff = {}
+            const inHome = !!ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').mode()
             const staffSees = (entityName) => {
+                if (inHome) return false
                 if (Object.prototype.hasOwnProperty.call(staff, entityName)) return staff[entityName]
                 let sees = false
                 try {

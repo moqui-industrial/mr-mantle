@@ -189,7 +189,7 @@ function knownTo(partyId, organizationIds) {
     const companyIds = new Set(rows(RELATIONSHIP, {fromPartyId: partyId}).map(row => row.toPartyId))
     if (Array.from(companyIds).some(id => !isInternal(id) && (ids.includes(ownerOf(id)) || relatedTo(id)))) return true
     // a household is no other organization: who is in one works for it, and is not asked about here
-    return households().businessIds().every(id => ids.includes(id))
+    return households().everyBusiness(ids)
 }
 // The identity userId as the caller may administer it: its account, all of its internal organizations (owners, read without
 // filters), those in scope (the filtered find) and whether it works for another (shared), or is to start at one (startsBeyond,

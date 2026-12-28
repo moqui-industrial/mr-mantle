@@ -110,11 +110,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="partyId" from="organizationPartyId"/><field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
             <set field="isInternal" from="!!internalRole &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').inMode([organizationPartyId]).length &gt; 0"/>
             <set field="member" from="userOrgIds.includes(organizationPartyId)"/>
-            <set field="instanceEditor" from="isCurrentUser &amp;&amp; isInternal &amp;&amp; ec.user.hasPermission('ADMIN_CONSTITUTION_GLOBAL')"/>
+            <set field="instanceEditor" from="isCurrentUser &amp;&amp; isInternal &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('ADMIN_CONSTITUTION_GLOBAL')"/>
             <set field="administeredIds" from="isCurrentUser &amp;&amp; isInternal ? ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').administered(readOnly) : null"/>
             <set field="administers" from="administeredIds != null &amp;&amp; administeredIds.includes(organizationPartyId)"/>
             <set field="canRead" from="isInternal &amp;&amp; (member || instanceEditor || administers)"/>
-            <set field="canEdit" from="canRead &amp;&amp; isCurrentUser &amp;&amp; ec.user.hasPermission('ORG_CONSTITUTION_EDIT') &amp;&amp; (administeredIds != null ? administers : (member || instanceEditor))"/>
+            <set field="canEdit" from="canRead &amp;&amp; isCurrentUser &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('ORG_CONSTITUTION_EDIT') &amp;&amp; (administeredIds != null ? administers : (member || instanceEditor))"/>
         </actions>
     </service>
 

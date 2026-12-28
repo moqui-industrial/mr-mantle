@@ -49,11 +49,7 @@ function scope() {
     const found = identityLib().scope()
     const ids = found.organizationIds
     const everyOrganization =
-        found.all ||
-        ec.resource
-            .script("component://mr-mantle/service/mantle/party/Households.js")
-            .businessIds()
-            .every(partyId => ids.includes(partyId))
+        found.all || ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").everyBusiness(ids)
     return {organizationIds: ids, everyOrganization}
 }
 function inScope(userScope, partyId) {

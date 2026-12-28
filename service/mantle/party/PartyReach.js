@@ -45,15 +45,20 @@ function visibleParties(partyIdList, includeDisabled) {
     // a user with no party and no filter organization belongs to no organization (a system or service account, a
     // framework-only user): no organization's staff is kept from them by employment, as no organization is kept from a
     // person with no party; what they read is still their filters' alone
-    if (!ec.user.userAccount?.partyId && !Array.from(ec.user.context.filterOrgIds || []).length)
-        return ids.filter(id => seen.has(id))
+    const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+    if (!ec.user.userAccount?.partyId && !Array.from(ec.user.context.filterOrgIds || []).length) {
+        // but for who is in a household and works nowhere else
+        const homes = households.ids()
+        const employers = homes.length ? workplaces().employersOf(Array.from(seen)) : []
+        const of = id => employers.filter(row => row.fromPartyId === id).map(row => row.toPartyId)
+        return ids.filter(id => seen.has(id) && (!of(id).length || of(id).some(partyId => !homes.includes(partyId))))
+    }
     // the organizations each works for, read with no authorization (a relationship is no record the user reads here), each
     // with its top-level organization (its PrtOrgRollup root): a party is staff when one of them, or its root, is internal
     // A household is reached in its own request alone, and there only its people and those who work for nobody are: in a
     // business's request it counts as an employer the user does not reach, so a child who is in a household alone is found by
     // no colleague of a parent, where one with no employer would be found by everybody.
     const orgsOf = {}
-    const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
     const home = households.mode()
     const people = new Set(home ? households.peopleOf(home.householdPartyId, true) : [])
     const {employersOf, root, rootOf, internalOf} = workplaces()
