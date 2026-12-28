@@ -1031,7 +1031,7 @@ function linkedMessages(ids) {
 function resendLinked(p) {
     const refuse = (reasonCode, reason) => ({applied: false, reasonCode, reason})
     const emailMessageId = text(p.emailMessageId)
-    if (!ec.user.hasPermission("ADMIN_OPERATION_MANAGE"))
+    if (!lib.access.holds("ADMIN_OPERATION_MANAGE"))
         return refuse("PERMISSION_DENIED", "Sending a message again needs ADMIN_OPERATION_MANAGE")
     if (!linkedMessages([emailMessageId]).length || attemptsOfMessages([emailMessageId]).size)
         return refuse("NOT_FAILED", "Only a message known not to have arrived is sent again")
@@ -1100,7 +1100,7 @@ function recoverMailOutcome(p) {
     if (p.action === "retry" && text(p.ownerRef) === LINKS_REF) return resendLinked(p)
     if (p.action === "retry") return refuse("OWNER_RETRIES", "The delivery ledger tries a delivery again on its own")
     if (!["sent", "notSent"].includes(p.action)) throw new Error("Choose sent or notSent")
-    if (!ec.user.hasPermission("MESSAGE_DELIVERY_REVIEW"))
+    if (!lib.access.holds("MESSAGE_DELIVERY_REVIEW"))
         return refuse("PERMISSION_DENIED", "Reviewing deliveries needs MESSAGE_DELIVERY_REVIEW")
     const found = attemptsOfMessages([text(p.emailMessageId)]).get(text(p.emailMessageId))
     const attempt = found?.messageDeliveryId === text(p.ownerRef) ? found : null

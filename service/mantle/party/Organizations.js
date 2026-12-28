@@ -44,12 +44,16 @@ function requirePermission(permission) {
     if (!access.has(permission)) denied("PERMISSION_DENIED", permission + " is required")
 }
 // The organizations the caller administers (the filtered find on InternalOrganization) and whether that is every internal
-// organization.
+// organization but the households, which nobody administers here.
 function scope() {
     const found = identityLib().scope()
     const ids = found.organizationIds
     const everyOrganization =
-        found.all || rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).every(row => ids.includes(row.partyId))
+        found.all ||
+        ec.resource
+            .script("component://mr-mantle/service/mantle/party/Households.js")
+            .businessIds()
+            .every(partyId => ids.includes(partyId))
     return {organizationIds: ids, everyOrganization}
 }
 function inScope(userScope, partyId) {

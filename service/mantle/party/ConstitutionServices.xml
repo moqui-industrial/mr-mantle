@@ -38,7 +38,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!userAccount?.partyId"><return/></if>
             <service-call name="mantle.party.PartyServices.get#PartyInternalOrgIds" out-map="orgInfo"
                     in-map="{partyId: userAccount.partyId}" disable-authz="true"/>
-            <set field="userOrgIds" from="orgInfo.userOrgIds || []"/>
+            <!-- a business's document is no household's, nor a household's a business's -->
+            <set field="households" from="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')"/>
+            <set field="userOrgIds" from="households.inMode(orgInfo.userOrgIds)"/>
             <set field="isCurrentUser" from="userId === ec.user.userId"/>
 
             <if condition="organizationPartyId"><then>
@@ -49,14 +51,14 @@ along with this software (see the LICENSE.md file). If not, see
             </then><else>
                 <entity-find-one entity-name="moqui.security.UserPreference" value-field="activePref" disable-authz="true">
                     <field-map field-name="userId"/><field-map field-name="preferenceKey" value="ACTIVE_ORGANIZATION"/></entity-find-one>
-                <set field="activeOrgId" from="activePref?.preferenceValue || null"/>
+                <set field="activeOrgId" from="households.mode() ? userOrgIds[0] || null : activePref?.preferenceValue || null"/>
                 <if condition="!activeOrgId"><return/></if>
                 <!-- the rule of get#PartyOrganizationInfo: a member, or an administrator choosing any internal organization -->
                 <set field="activeAllowed" from="userOrgIds.includes(activeOrgId)"/>
                 <if condition="!activeAllowed &amp;&amp; isCurrentUser &amp;&amp; (ec.resource.script('component://mr-mantle/service/mantle/Access.js').areaAdmin())">
                     <entity-find-one entity-name="mantle.party.PartyRole" value-field="internalRole" cache="true" disable-authz="true">
                         <field-map field-name="partyId" from="activeOrgId"/><field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
-                    <set field="activeAllowed" from="!!internalRole"/>
+                    <set field="activeAllowed" from="!!internalRole &amp;&amp; !households.isHousehold(activeOrgId)"/>
                 </if>
                 <if condition="!activeAllowed"><return/></if>
                 <set field="organizationPartyId" from="activeOrgId"/>
@@ -101,12 +103,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="ec.user.userAccount?.partyId">
                     <service-call name="mantle.party.PartyServices.get#PartyInternalOrgIds" out-map="orgInfo"
                             in-map="{partyId: ec.user.userAccount.partyId}" disable-authz="true"/>
-                    <set field="userOrgIds" from="orgInfo.userOrgIds || []"/>
+                    <set field="userOrgIds" from="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').inMode(orgInfo.userOrgIds)"/>
                 </if>
             </if>
             <entity-find-one entity-name="mantle.party.PartyRole" value-field="internalRole" cache="true" disable-authz="true">
                 <field-map field-name="partyId" from="organizationPartyId"/><field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
-            <set field="isInternal" from="!!internalRole"/>
+            <set field="isInternal" from="!!internalRole &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').inMode([organizationPartyId]).length &gt; 0"/>
             <set field="member" from="userOrgIds.includes(organizationPartyId)"/>
             <set field="instanceEditor" from="isCurrentUser &amp;&amp; isInternal &amp;&amp; ec.user.hasPermission('ADMIN_CONSTITUTION_GLOBAL')"/>
             <set field="administeredIds" from="isCurrentUser &amp;&amp; isInternal ? ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').administered(readOnly) : null"/>

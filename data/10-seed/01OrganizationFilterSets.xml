@@ -179,4 +179,12 @@
             filterMap="({organizationPartyId: activeOrgId, userId: ec.user.userId || []})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_RecordAudienceParty" entityName="mantle.party.RecordAudienceParty" joinOr="Y"
             filterMap="({organizationPartyId: activeOrgId, partyId: ec.user.userAccount?.partyId || []})"/>
+
+    <!-- A payment method is held as its owner is, a party every organization may deal with; another internal organization's own
+        bank accounts and cards are that organization's. A method with no owner is found only by who works in every business, or
+        while the active organization is the only one. Seed, as the note filters above are. -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_PaymentMethod" someRecordsOnly="Y" entityName="mantle.account.method.PaymentMethod"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').notOthers('ownerPartyId', filterOrgIds)"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PaymentMethod" someRecordsOnly="Y" entityName="mantle.account.method.PaymentMethod"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').notOthers('ownerPartyId', [activeOrgId])"/>
 </entity-facade-xml>

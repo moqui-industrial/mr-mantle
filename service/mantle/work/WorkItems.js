@@ -127,15 +127,19 @@ function mayName(workEffortId, visibleProjectInfo) {
     const info = visibleProjectInfo || visibleProjects()
     return !!info && (!!info.allProjects || Array.from(info.visibleProjectIds || []).includes(projectId))
 }
-// Whether the current user works for an internal organization.
+// Whether the current user works for an internal organization the request may know: a business, or in a household's request it.
 const employed = () =>
     !!ec.user.userAccount?.partyId &&
-    ec.service
-        .sync()
-        .name("mantle.party.PartyServices.get#PartyInternalOrgIds")
-        .parameters({partyId: ec.user.userAccount.partyId})
-        .disableAuthz()
-        .call()?.userOrgIds?.length > 0
+    ec.resource
+        .script("component://mr-mantle/service/mantle/party/Households.js")
+        .inMode(
+            ec.service
+                .sync()
+                .name("mantle.party.PartyServices.get#PartyInternalOrgIds")
+                .parameters({partyId: ec.user.userAccount.partyId})
+                .disableAuthz()
+                .call()?.userOrgIds
+        ).length > 0
 // The work of get#OwnWorkAccess: {staff, access}, access a map of each id to {visible, canUpdate} under the first of the work
 // item screens (RecordLinkScreen) the current user holds, empty for one who holds none. staff: not a client contact, and one
 // who holds such a screen or works for an internal organization.

@@ -405,9 +405,7 @@ function findScopes() {
     if (!ec.user.userId) return {scopeList: []}
     const userScope = salesAccess.scope()
     if (!userScope.capabilities.anyRead) return {scopeList: []}
-    const internal = Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list()).map(
-        row => row.partyId
-    )
+    const internal = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").businessIds()
     const ids =
         userScope.organizationPartyIds == null ? internal : userScope.organizationPartyIds.filter(id => internal.includes(id))
     return {

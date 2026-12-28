@@ -43,7 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- list posts are left out, except those filed on the party -->
             <script><![CDATA[
-                const external = !!ec.user.userId && (ec.user.hasPermission('EXTERNAL_USER') || ec.user.hasPermission('PROJECT_CLIENT'))
+                const external = !!ec.user.userId && (ec.user.hasPermission('EXTERNAL_USER') || ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient())
                 // staff who ask for what a customer sees of a person (Customer Service's contact history) read the party as one
                 messageCondition = audience === 'customer' && !external ? null
                         : ec.resource.script('component://mr-mantle/service/mantle/party/MessageAccess.js').timelineCondition(partyId)
@@ -2647,7 +2647,7 @@ along with this software (see the LICENSE.md file). If not, see
             // fall through to the internal caller's "everything" (impl-projects.md F121)
             let clientUser = null
             const isClientUser = () => {
-                if (clientUser == null) clientUser = !!ec.user.userId && ec.user.hasPermission('PROJECT_CLIENT')
+                if (clientUser == null) clientUser = !!ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient()
                 return clientUser
             }
             const clientVisible = (entityName, id) => {
@@ -2785,7 +2785,7 @@ along with this software (see the LICENSE.md file). If not, see
                     try { ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').identity(id); return true }
                     catch (error) { return false }
                 }
-                if (entityName === 'moqui.security.UserGroup') return !!ec.user.userId && ec.user.hasPermission('ADMIN_ACCESS_VIEW')
+                if (entityName === 'moqui.security.UserGroup') return !!ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('ADMIN_ACCESS_VIEW')
                 if (entityName === 'mantle.ledger.transaction.AcctgTrans') {
                     const finance = ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')
                     try { finance.record({kind:'journals', recordId:value.acctgTransId}); return true } catch (error) { return false }
@@ -3893,7 +3893,7 @@ along with this software (see the LICENSE.md file). If not, see
             const wantsAny = (kind) => wanted.size === 0 || wanted.has(kind) || (kind === 'chat' && wanted.has('message'))
             // a client contact (the PROJECT_CLIENT permission; design-projects.md §15 Chatter for client users, impl-projects.md
             // P10): the messages for it (get#ClientRecordVisibility) and the record's status changes, nothing else
-            const clientMode = !ec.artifactExecution.authzDisabled() && !!ec.user.userId && ec.user.hasPermission('PROJECT_CLIENT')
+            const clientMode = !ec.artifactExecution.authzDisabled() && !!ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient()
             const wants = (kind) => wantsAny(kind) && (!clientMode || kind === 'message' || kind === 'change')
             const start = pageIndex * pageSize
             // a page may be this much longer, to end after a whole group
@@ -4151,7 +4151,7 @@ along with this software (see the LICENSE.md file). If not, see
             // timeline at a time (get#Timeline pages by eventSeq, oldest first in each page)
             // a client contact never gets a record room's messages, with authorization disabled too (the framework's chat keeps
             // an EXTERNAL_USER out of record rooms as well)
-            if (wants('chat') && !(ec.user.userId && ec.user.hasPermission('PROJECT_CLIENT'))) runSource('chatRoom', () => {
+            if (wants('chat') && !(ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient())) runSource('chatRoom', () => {
                 let beforeSeq = null
                 let found = 0
                 for (let pages = 0; pages < 20; pages++) {
@@ -4467,7 +4467,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             isAuthor = notes.author(value)
             // another user's note deleted: RECORD_NOTE_ADMIN (ADMIN's by seed)
-            isAdmin = !!ec.user.userId && ec.user.hasPermission('RECORD_NOTE_ADMIN')
+            isAdmin = !!ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('RECORD_NOTE_ADMIN')
             if (action === 'update' && !isAuthor) { ec.message.addError('You may change only your own notes'); return }
             if (action === 'delete') {
                 if (!isAuthor && !isAdmin) { ec.message.addError('You may delete only your own notes'); return }
@@ -4609,7 +4609,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             const notes = ec.resource.script('component://mr-mantle/service/mantle/party/NoteReactions.js')
             if (!notes.KEYS.includes(reactionKey)) { ec.message.addError('Choose one of the reactions'); return }
-            if (ec.user.hasPermission('PROJECT_CLIENT')) { ec.message.addError(`Note ${communicationEventId} not found`); return }
+            if (ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient()) { ec.message.addError(`Note ${communicationEventId} not found`); return }
             const access = ec.service.sync().name('mantle.party.CommunicationServices.check#RecordNoteAccess').parameters({
                 recordEntityName: recordEntityName, recordId: recordId, communicationEventId: communicationEventId, action: 'view'}).call()
             if (ec.message.hasError()) return

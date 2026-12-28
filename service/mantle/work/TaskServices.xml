@@ -144,7 +144,7 @@ along with this software (see the LICENSE.md file). If not, see
             // PROJECT_MANAGE (never a client contact) when the task is of one of the user's organizations, change it too (an app's
             // full group, mr-marble plan/impl-projects.md); one of no organization is its own people's;
             // the commons rule (a person's own tasks, IronStone Commons) stays the owner's and the assignees'
-            if (app === 'projects' && !row.rootWorkEffortId && !canUpdate && ec.user.userId && !ec.user.hasPermission('PROJECT_CLIENT')) {
+            if (app === 'projects' && !row.rootWorkEffortId && !canUpdate && ec.user.userId && !ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient()) {
                 canUpdate = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
                         .managesUnprojected(row.organizationPartyId)
             }
@@ -155,7 +155,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition('partyId', partyId).condition(cf.makeConditionDate('fromDate', 'thruDate', null))
                         .condition(cf.makeCondition('roleTypeId', 'not-in', clientRoles)).count() > 0
                 canManage = !!projectInfo.allProjects || Array.from(projectInfo.managedProjectIds || []).includes(row.rootWorkEffortId)
-                        || (projectVisible && ec.user.hasPermission('PROJECT_MANAGE'))
+                        || (projectVisible && ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('PROJECT_MANAGE'))
                 canUpdate = canUpdate || isMember || canManage || roleList.includes('Manager')
                 // a client contact changes nothing (impl-projects.md P10; P10b opens its messages)
                 if (projectInfo.isClient) {

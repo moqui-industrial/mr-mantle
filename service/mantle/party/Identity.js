@@ -164,6 +164,7 @@ function partyOrganizations(partyId, later = false) {
 // other organization does, it has a relationship with the person of any kind and date, the person applied to it, or the person
 // is a contact of a company it owns or has a relationship with; or the instance has no other organization. A user's personal
 // contact is known: the callers refuse another user's before they ask.
+const households = () => ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 function knownTo(partyId, organizationIds) {
     const ids = Array.from(organizationIds || [])
     if (!ids.length) return false
@@ -187,7 +188,8 @@ function knownTo(partyId, organizationIds) {
     if (applied) return true
     const companyIds = new Set(rows(RELATIONSHIP, {fromPartyId: partyId}).map(row => row.toPartyId))
     if (Array.from(companyIds).some(id => !isInternal(id) && (ids.includes(ownerOf(id)) || relatedTo(id)))) return true
-    return !rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).some(row => !ids.includes(row.partyId))
+    // a household is no other organization: who is in one works for it, and is not asked about here
+    return households().businessIds().every(id => ids.includes(id))
 }
 // The identity userId as the caller may administer it: its account, all of its internal organizations (owners, read without
 // filters), those in scope (the filtered find) and whether it works for another (shared), or is to start at one (startsBeyond,

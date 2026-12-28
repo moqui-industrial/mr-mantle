@@ -97,7 +97,7 @@ function requireAny(permissions) {
 function organizationIds() {
     const {ids} = entityLib.access.scope("ACCOUNTING")
     if (ids) return ids
-    return Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list(), row => row.partyId)
+    return ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").businessIds()
 }
 function organizationOf(p) {
     const ids = organizationIds()

@@ -243,15 +243,15 @@ function joinedMember(siteId, partyId = me()) {
 const isSiteOwner = (siteId, partyId = me()) =>
     joinedMember(siteId, partyId)?.roleEnumId === 'PsroOwner'
 const Access = () => ec.resource.script('component://mr-mantle/service/mantle/Access.js')
-/* The internal organizations a party works in. */
+/* The internal organizations a party works in that the request may know: a household runs no site. */
 const organizationsOf = (partyId) =>
-    Array.from(
+    ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').inMode(
         ec.service
             .sync()
             .name('mantle.party.PartyServices.get#PartyInternalOrgIds')
             .parameters({ partyId })
             .disableAuthz()
-            .call()?.userOrgIds || [],
+            .call()?.userOrgIds,
     )
 /* The organizations whose sites the user may operate: every one (all) for an administrator not limited to organizations,
    else those they work in, whichever is selected. */

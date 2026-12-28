@@ -16,7 +16,7 @@
 // What decides is read past the user's filters: a rule holds though its user sees neither the project nor the flow. Not inert: who
 // the user is counts at each call.
 const {find, one, blank, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {active, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {active, denied, access} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {WORK, DONE, itemOf, ownAccess} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const ASKED = "WorkRules|asked"
 const MOVE = "moqui.basic.StatusFlowTransition"
@@ -115,7 +115,7 @@ function movesFrom(statusFlowId, statusId) {
     if (!blank(statusId) && isStop(statusFlowId, statusId))
         return openStatuses(statusFlowId, statusId).map(toStatusId => ({toStatusId, transitionName: null}))
     return movesOf(statusFlowId)
-        .filter(move => move.statusId === statusId && (!move.userPermissionId || ec.user.hasPermission(move.userPermissionId)))
+        .filter(move => move.statusId === statusId && (!move.userPermissionId || access.holds(move.userPermissionId)))
         .sort((left, right) => inOrder(left.toStatusId, right.toStatusId))
         .map(({toStatusId, transitionName}) => ({toStatusId, transitionName: transitionName || null}))
 }
@@ -151,7 +151,7 @@ function manages(projectId) {
     return (
         !!info.allProjects ||
         among(info.managedProjectIds) ||
-        (among(info.visibleProjectIds) && ec.user.hasPermission("PROJECT_MANAGE"))
+        (among(info.visibleProjectIds) && access.holds("PROJECT_MANAGE"))
     )
 }
 // Whether the user holds a role on a task, or on its project: (role) => true or false, what decides it read once. Who makes a task
@@ -322,7 +322,7 @@ function otherWorkMoves(row, toStatusId) {
         !cached(MOVE, {statusId: row.statusId}).some(({statusFlowId}) => isShared(statusFlowId)) ||
         moves.some(
             ({statusFlowId, userPermissionId}) =>
-                (statusFlowId === named || isShared(statusFlowId)) && (!userPermissionId || ec.user.hasPermission(userPermissionId))
+                (statusFlowId === named || isShared(statusFlowId)) && (!userPermissionId || access.holds(userPermissionId))
         )
     )
 }
@@ -343,7 +343,7 @@ function guard(original, row) {
 // Whether the framework's check, which asks for a move of any flow, refuses a move that the rules may allow (from a status that no move
 // leaves): the service writes the row (WorkAccess.js writeStatus).
 const isUnknownMove = (statusId, toStatusId) =>
-    !cached(MOVE, {statusId, toStatusId}).some(move => !move.userPermissionId || ec.user.hasPermission(move.userPermissionId))
+    !cached(MOVE, {statusId, toStatusId}).some(move => !move.userPermissionId || access.holds(move.userPermissionId))
 
 ;({flowOf, rolesOf, flowOfAll, statusesOf, isStop, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, isOpenMove, reason, refusal, refusalOf, moveRefusal, keepsFor, roleRefusal,
     isUnknownMove, asked, guard})

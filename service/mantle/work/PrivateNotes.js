@@ -13,12 +13,13 @@
 // Not inert: it turns authorization off for its own reads and writes.
 const {find} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const notes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
+const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const {itemOf} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {PRIVATE, EVENT} = notes
 
 // a client contact reads and writes none, those they wrote before they were one among them
-const mayAny = () => !!ec.user.userId && !ec.user.hasPermission("PROJECT_CLIENT")
-const may = permission => mayAny() && ec.user.hasPermission(permission)
+const mayAny = () => !!ec.user.userId && !access.projectClient()
+const may = permission => mayAny() && access.holds(permission)
 const canRead = () => may("RECORD_NOTE_PRIVATE_VIEW")
 // Whether the user may write private notes on the record: only a work item has them.
 const canWrite = workEffortId => may("RECORD_NOTE_PRIVATE_ADD") && !!itemOf(workEffortId)

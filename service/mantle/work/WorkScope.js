@@ -80,7 +80,7 @@ function otherProjects(info, orgIds) {
         : null
     const seen = visible.length ? find(WORK).condition("workEffortId", "in", visible) : null
     const found = seen ? ids(other ? seen.condition(other) : seen) : []
-    if (!info.isClient && (ec.user.hasPermission("PROJECT_MANAGE") || access.areaAdmin("PROJECTS")))
+    if (!info.isClient && (access.holds("PROJECT_MANAGE") || access.areaAdmin("PROJECTS")))
         found.push(...ids(find(WORK).condition({...project, isTemplate: "Y"}).condition("organizationPartyId", "is-null", null)))
     return Array.from(new Set(found))
 }
@@ -136,7 +136,7 @@ function filterMap(organizationIds) {
 }
 // What a user may create besides: one who manages projects makes a project before its people and its owner are on it.
 function writeMap() {
-    return ec.user.hasPermission("PROJECT_MANAGE") ? {...project, organizationPartyId: null, rootWorkEffortId: null} : nothing
+    return access.holds("PROJECT_MANAGE") ? {...project, organizationPartyId: null, rootWorkEffortId: null} : nothing
 }
 // The weeks of the organizations' people, the user's own and those of the people who report to them. A contractor's week, which
 // has no organization, its approvers read past the filters after get#TimesheetAccess.

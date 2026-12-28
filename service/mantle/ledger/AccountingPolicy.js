@@ -79,6 +79,8 @@ function capabilities() {
     ].some(Boolean)
     return out
 }
+// A household keeps its own books apart: no accounting user of a business selects one, and it is not one of "every organization".
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 // Accounting administrators can select any internal organization. A narrow capability opens only its named scope.
 function access(need = "read") {
     const c = capabilities()
@@ -86,9 +88,7 @@ function access(need = "read") {
     const org = domain.organizations()
     let ids, activeId
     if (c.allOrganizations) {
-        ids = Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list()).map(
-            r => r.partyId
-        )
+        ids = households.businessIds()
         activeId = org.activeOrgId || null
     } else {
         ids = Array.from(org.userOrgIds || [])
@@ -206,9 +206,7 @@ function everyOrganizationAdmin(s) {
     if (c.systemAdmin || c.allOrganizations) return true
     if (!c.admin) return false
     const mine = s.organizationPartyIds || []
-    return Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list()).every(row =>
-        mine.includes(row.partyId)
-    )
+    return !households.mode() && households.businessIds().every(partyId => mine.includes(partyId))
 }
 // Why the scope's user may not change a chart account (its fields, categories and groups), or null when they may: an account
 // assigned to the scope's organization alone takes GL posting; one assigned to other organizations too (the standard chart's
