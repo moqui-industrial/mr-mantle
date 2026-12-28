@@ -98,8 +98,6 @@ function dateOf(value, label) {
 }
 // A calendar day a request gives (the close period's first and last day) as yyyy-MM-dd, null for none.
 const dayOf = (value, label) => (dateOf(value, label) == null ? null : calendarDateText(value))
-// A calendar day from a stored value or an audit text, null for none: Java's log, which an import brings, has its time too.
-const storedDay = value => calendarDateText(/^\d{4}-\d\d-\d\d /.test(String(value)) ? value.slice(0, 10) : value) || null
 const inChunks = (ids, read) => {
     const out = []
     for (let index = 0; index < ids.length; index += 500) out.push(...read(ids.slice(index, index + 500)))
@@ -208,7 +206,7 @@ function dealAt(deal, history, at) {
         opportunityStageId: value("opportunityStageId"),
         estimatedAmount: decimalOf(value("estimatedAmount")),
         estimatedProbability: decimalOf(value("estimatedProbability")),
-        estimatedCloseDate: storedDay(value("estimatedCloseDate")), // yyyy-MM-dd
+        estimatedCloseDate: calendarDateText(value("estimatedCloseDate")) || null, // yyyy-MM-dd
         recurringAmount: decimalOf(value("recurringAmount")),
         closedDate: timeOf(value("closedDate")),
         lostReasonEnumId: value("lostReasonEnumId"),

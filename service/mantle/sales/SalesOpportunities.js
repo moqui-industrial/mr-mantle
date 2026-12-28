@@ -380,7 +380,8 @@ function updateOpportunity(p) {
                 ? currencyFor(organizationPartyId, p.currencyUomId, hasAmount)
                 : opportunity.currencyUomId || currencyFor(organizationPartyId, null, hasAmount)
     }
-    if (given("estimatedCloseDate")) changes.estimatedCloseDate = dayOf(p.estimatedCloseDate, "The expected close")
+    // a typed parameter: an empty one given is null here, and one left out is not there
+    if (Object.hasOwn(p, "estimatedCloseDate")) changes.estimatedCloseDate = dayOf(p.estimatedCloseDate, "The expected close")
     if (given("dataSourceId")) changes.dataSourceId = sourceFor(organizationPartyId, p.dataSourceId)
     if (given("marketingCampaignId")) changes.marketingCampaignId = campaignFor(p.marketingCampaignId, organizationPartyId)
     // impl-marketing P13: a tracking code of the deal's campaign, kept once

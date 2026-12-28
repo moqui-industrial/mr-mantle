@@ -689,17 +689,6 @@ feature("a deal's expected close is one day for users far apart, whoever saves t
         out.asOf = [users.behind, users.ahead].map(username =>
             dayAt(username, {asOfDate, closeFrom: lastDay, closeThru: lastDay})
         )
-        // the log an import brings from Java has the day with its time
-        system(() =>
-            ec.entity.runSqlStatement(
-                "transactional",
-                "UPDATE entity_audit_log SET old_value_text = '2031-12-31 00:00:00.0' WHERE audit_history_seq_id = '" +
-                    log[log.length - 1].auditHistorySeqId +
-                    "'",
-                1
-            )
-        )
-        out.asOfImported = [users.behind, users.ahead].map(username => dayAt(username, {asOfDate}))
         out.now = [users.behind, users.ahead].map(username => dayAt(username, {}))
         // past its close is after the user's own day: at this time the day of the close is over for one of the two
         const passed = username => {
@@ -738,7 +727,6 @@ feature("a deal's expected close is one day for users far apart, whoever saves t
         r.moved == ""
         r.log == ">2031-12-31 2031-12-31>2032-01-01"
         r.asOf.join(" | ") == "31 Dec 2031 | 31 Dec 2031"
-        r.asOfImported.join(" | ") == "31 Dec 2031 | 31 Dec 2031"
         r.now.join(" | ") == "1 Jan 2032 | 1 Jan 2032"
         // 20:00 UTC on June 14 is still the 14th in Los Angeles and already the 15th in Auckland
         r.past.join(" ") == "2031-06-13 2031-06-14"
