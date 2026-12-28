@@ -1941,3 +1941,5 @@ none, or on a server with one suite. For code of your own:
 - What a shell provider, a nested render or a screen run as an agent's tool sets in `ec.user.context` ends with it. Code that relied on finding it afterwards sets it itself.
 - Whom `chat-target` and `call-target` refuse is `refusedUserIdList` of `org.moqui.ui.ShellServices.call#Providers`. Adding up `results` refuses too many where there are two suites.
 - `count#UserNotifications` leaves out the topics found only in another suite's shell, as `get#UserNotifications` of the framework does.
+- On a page of a suite `sri.getShellData()` and `sri.getShellProviders(kind)` have that suite's apps and those of none. A screen that lets a user choose among all of
+  their apps asks `sri.getShellProviders(kind, true)`.
