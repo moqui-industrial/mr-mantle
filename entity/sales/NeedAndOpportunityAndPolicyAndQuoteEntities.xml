@@ -63,7 +63,8 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- hemp: mr-mantle:data-statement/Opportunity#dhpvf -->
         <field name="estimatedProbability" type="number-decimal" enable-audit-log="true"/>
         <!-- hemp: mr-mantle:data-statement/Opportunity#dhpvf -->
-        <field name="estimatedCloseDate" type="date-time" enable-audit-log="true"/>
+        <!-- a day, the same one for a reader in any time zone -->
+        <field name="estimatedCloseDate" type="date" enable-audit-log="true"/>
         <field name="currencyUomId" type="id"/>
         <field name="marketingCampaignId" type="id"/>
         <field name="dataSourceId" type="id"/>

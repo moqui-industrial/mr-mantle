@@ -47,7 +47,13 @@ const invoiceStatuses = ec.resource.script("component://mr-mantle/service/mantle
 const dealLimit = 2000
 const dayMs = 24 * 60 * 60 * 1000
 
-const {blank, textOrNull: text, yes: flag, dayText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    textOrNull: text,
+    yes: flag,
+    dayText,
+    calendarDayText
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const zero = () => toDecimal(0)
 const moneyText = (value, currencyUomId) =>
@@ -90,7 +96,8 @@ function nextDayText(dayText) {
     ].join("-")
 }
 const startOfDay = dayText => ms(ec.l10n.parseTimestamp(dayText + " 00:00", "yyyy-MM-dd HH:mm"))
-// The period of a key: a Sales or Fiscal TimePeriod of the organization, with its bounds in the user's zone ([from, thru)).
+// The period of a key: a Sales or Fiscal TimePeriod of the organization, with its first and last days, which the days of deals
+// (estimatedCloseDate) are compared with, and its bounds in the user's zone ([from, thru)) for times (closedDate, placedDate).
 function periodOf(organizationPartyId, timePeriodId) {
     const period = timePeriodId ? one(PERIOD, {timePeriodId: String(timePeriodId)}) : null
     if (!period || period.partyId !== organizationPartyId || !periodTypes.includes(period.timePeriodTypeId))
@@ -330,8 +337,8 @@ function dealMeasures(userScope, key, subjects, at) {
                     factory.makeCondition(
                         [
                             openStatus,
-                            factory.makeCondition("estimatedCloseDate", "greater-equals", from),
-                            factory.makeCondition("estimatedCloseDate", "less", thru)
+                            factory.makeCondition("estimatedCloseDate", "greater-equals", key.period.fromText),
+                            factory.makeCondition("estimatedCloseDate", "less-equals", key.period.thruText)
                         ],
                         "and"
                     ),
@@ -423,7 +430,7 @@ function dealMeasures(userScope, key, subjects, at) {
             manualProbability: row.probabilityModeEnumId === "SpmManual",
             weightedAmount,
             weightedText: weightedAmount == null ? "" : moneyText(weightedAmount, currency),
-            closeText: dayText(isWon ? row.closedDate : row.estimatedCloseDate),
+            closeText: isWon ? dayText(row.closedDate) : calendarDayText(row.estimatedCloseDate),
             included,
             includedText: included ? (reason ? L("Counted, not weighted") : L("Counted")) : L("Left out"),
             reasonText: reason

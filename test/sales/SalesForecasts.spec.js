@@ -594,6 +594,157 @@ feature(
     }
 )
 
+// The expected close is a day: a user behind UTC and one ahead of it read the same one everywhere, and a save of another field
+// by either, which posts the day as their form shows it, moves it for nobody (own year, so no other measure has the deal).
+feature("a deal's expected close is one day for users far apart, whoever saves the deal, and the period's last day is in it", {
+    when() {
+        const zones = {behind: "America/Los_Angeles", ahead: "Pacific/Auckland"}
+        system(() => {
+            const permissions = ["SALES_VIEW", "SALES_OPPORTUNITY_EDIT", "SALES_TEAM_VIEW", "SALES_REPORT_VIEW"]
+            for (const [kind, timeZone] of Object.entries(zones)) {
+                users[kind] = user(kind, orgA, permissions)
+                call("update#moqui.security.UserAccount", {userId: users[kind], timeZone})
+            }
+        })
+        const lastDay = "2031-12-31"
+        as(users.manager, F + "ensure#SalesPeriods", {organizationPartyId: orgA, year: "2031"})
+        const timePeriodId = system(
+            () =>
+                Array.from(
+                    ec.entity
+                        .find("mantle.party.time.TimePeriod")
+                        .condition({partyId: orgA, timePeriodTypeId: "SalesQuarter"})
+                        .list()
+                ).find(row => ec.l10n.format(row.thruDate, "yyyy-MM-dd", null, "UTC") === lastDay)?.timePeriodId
+        )
+        const created = as(users.behind, O + "create#Opportunity", {
+            organizationPartyId: orgA,
+            opportunityName: "Year end deal",
+            estimatedAmount: "77",
+            currencyUomId: "USD",
+            estimatedCloseDate: lastDay
+        })
+        const salesOpportunityId = created.salesOpportunityId
+        const read = username => as(username, O + "get#Opportunity", {salesOpportunityId}).opportunity
+        const inUserZone = (username, action) => {
+            login(username)
+            try {
+                return action()
+            } finally {
+                login("john.doe")
+            }
+        }
+        // the day as the user's list, record, forecast and report say it, each asked for the last day or its period
+        const seen = username => {
+            const forecast = forecastOf(username, {organizationPartyId: orgA, internalPartyId: orgA, timePeriodId})
+            const period = {organizationPartyId: orgA, closeFrom: lastDay, closeThru: lastDay}
+            const listed = as(username, O + "find#Opportunities", period)
+            const report = as(username, F + "get#PipelineAnalysis", period)
+            const closeOf = list => dealOf({dealList: list}, salesOpportunityId)?.closeText
+            return [
+                read(username).closeText,
+                closeOf(listed.opportunityList),
+                closeOf(forecast.dealList),
+                String(measureOf(forecast, "open")),
+                closeOf(report.dealList)
+            ].join(", ")
+        }
+        const saveAs = username => {
+            const deal = read(username)
+            return as(username, O + "update#Opportunity", {
+                salesOpportunityId,
+                expectedRevision: deal.revision,
+                nextStep: "Saved by " + username,
+                estimatedCloseDate: inUserZone(username, () => ec.l10n.format(deal.estimatedCloseDate, "yyyy-MM-dd"))
+            }).refused
+        }
+        const sees = () => [seen(users.behind), seen(users.ahead)]
+        const out = {created: created.refused, timePeriodId, first: sees()}
+        out.savedAhead = saveAs(users.ahead)
+        out.afterAhead = sees()
+        out.savedBehind = saveAs(users.behind)
+        out.afterBehind = sees()
+        // the day changed on purpose: the change alone is in the log, and a report as of before it has the day from there
+        out.moved = as(users.ahead, O + "update#Opportunity", {
+            salesOpportunityId,
+            expectedRevision: read(users.ahead).revision,
+            estimatedCloseDate: "2032-01-01"
+        }).refused
+        const log = system(() =>
+            Array.from(
+                ec.entity
+                    .find("moqui.entity.EntityAuditLog")
+                    .condition({pkPrimaryValue: salesOpportunityId, changedFieldName: "estimatedCloseDate"})
+                    .orderBy(["changedDate", "auditHistorySeqId"])
+                    .list()
+            )
+        )
+        out.log = log.map(row => (row.oldValueText || "") + ">" + row.newValueText).join(" ")
+        const asOfDate = new Date(Number(log[log.length - 1].changedDate) - 1)
+        const dayAt = (username, parameters) =>
+            dealOf(
+                as(username, F + "get#PipelineAnalysis", Object.assign({organizationPartyId: orgA}, parameters)),
+                salesOpportunityId
+            )?.closeText
+        out.asOf = [users.behind, users.ahead].map(username =>
+            dayAt(username, {asOfDate, closeFrom: lastDay, closeThru: lastDay})
+        )
+        // the log an import brings from Java has the day with its time
+        system(() =>
+            ec.entity.runSqlStatement(
+                "transactional",
+                "UPDATE entity_audit_log SET old_value_text = '2031-12-31 00:00:00.0' WHERE audit_history_seq_id = '" +
+                    log[log.length - 1].auditHistorySeqId +
+                    "'",
+                1
+            )
+        )
+        out.asOfImported = [users.behind, users.ahead].map(username => dayAt(username, {asOfDate}))
+        out.now = [users.behind, users.ahead].map(username => dayAt(username, {}))
+        // past its close is after the user's own day: at this time the day of the close is over for one of the two
+        const passed = username => {
+            as(username, O + "update#Opportunity", {
+                salesOpportunityId,
+                expectedRevision: read(username).revision,
+                estimatedCloseDate: "2031-06-14"
+            })
+            login(username)
+            ec.user.setEffectiveTime(Date.UTC(2031, 5, 14, 20))
+            try {
+                const {counters} = ec.service
+                    .sync()
+                    .name("mantle.sales.SalesWorkspaceServices.get#SalesHome")
+                    .parameters({organizationPartyId: orgA})
+                    .disableAuthz()
+                    .call()
+                return Array.from(counters).find(row => row.counterKey === "pastClose").parameters.closeThru
+            } finally {
+                ec.user.setEffectiveTime(null)
+                login("john.doe")
+            }
+        }
+        out.past = [passed(users.behind), passed(users.ahead)]
+        return out
+    },
+    then(r) {
+        const seen = "31 Dec 2031, 31 Dec 2031, 31 Dec 2031, 77, 31 Dec 2031"
+        r.created == ""
+        r.timePeriodId != null
+        r.first.join(" | ") == seen + " | " + seen
+        r.savedAhead == ""
+        r.afterAhead.join(" | ") == seen + " | " + seen
+        r.savedBehind == ""
+        r.afterBehind.join(" | ") == seen + " | " + seen
+        r.moved == ""
+        r.log == ">2031-12-31 2031-12-31>2032-01-01"
+        r.asOf.join(" | ") == "31 Dec 2031 | 31 Dec 2031"
+        r.asOfImported.join(" | ") == "31 Dec 2031 | 31 Dec 2031"
+        r.now.join(" | ") == "1 Jan 2032 | 1 Jan 2032"
+        // 20:00 UTC on June 14 is still the 14th in Los Angeles and already the 15th in Auckland
+        r.past.join(" ") == "2031-06-13 2031-06-14"
+    }
+})
+
 feature("a measure past its row limit is refused, never counted short", {
     when() {
         // one past the limit, written in one statement: the rows are the measure's input, not what the spec checks
