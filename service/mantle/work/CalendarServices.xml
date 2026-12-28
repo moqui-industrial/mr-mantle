@@ -1374,9 +1374,13 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.factory.getToolFactory('ICalendar') == null) { ec.message.addError('Calendar import is not available yet'); return }
             const files = ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js')
             // read here, once: a large file held twice does not fit a script's memory
-            const source = !fileText && !calendarFile && fileLocation ? ec.resource.getLocationReference(fileLocation) : null
-            if (!fileText && files.tooLarge(source ? source.getSize() : calendarFile?.size)) return
-            const text = fileText || (source ? source.getText() : calendarFile ? calendarFile.getString('UTF-8') : null)
+            // (by its stream: of the version a location names, and a byte that is not UTF-8 is read as an upload's is)
+            const stream = !fileText && !calendarFile && fileLocation ? ec.resource.getLocationReference(fileLocation)?.openStream() : null
+            let text = fileText
+            try {
+                if (!fileText && files.tooLarge(stream ? stream.size : calendarFile?.size)) return
+                text = fileText || (stream ? stream.getText('UTF-8') : calendarFile ? calendarFile.getString('UTF-8') : null)
+            } finally { stream?.close() }
             if (!text) { ec.message.addError('No calendar file to import'); return }
             if (files.tooLarge(text.length) || files.tooManyOf(text, 'VEVENT')) return
             const parsed = ec.factory.getTool('ICalendar').parse(text)
