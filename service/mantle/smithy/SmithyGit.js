@@ -125,7 +125,10 @@ kit => {
                 excludePusherApprovals: yes(rule.excludePusherApprovals),
                 requiredApprovals: Number(rule.requiredApprovals || 0),
                 requiredStatusContexts: Array.from(rule.requiredStatusContexts || []),
-                allowedMergeMethods: Array.from(rule.allowedMergeMethods || []).map(method => MERGE_METHODS[method] || method)
+                allowedMergeMethods: Array.from(rule.allowedMergeMethods || []).map(method => MERGE_METHODS[method] || method),
+                protectedPaths: Array.from(rule.protectedPaths || []),
+                // a group of the server's an operator set on the rule approves them, not a Maintainer; which one is not told (§5.4)
+                pathApproversChosen: !!rule.pathApproverGroupId
             }))
         }
     }
@@ -157,13 +160,22 @@ kit => {
                 allowedMergeMethods: methodIds.join(",") || null,
                 // public roles are not user groups (§5.4): Smithy sets none, and a push group an operator set on a
                 // rule stays through an edit (the framework's service writes the field whatever is passed)
-                pushUserGroupId: rule?.pushUserGroupId || null
+                pushUserGroupId: rule?.pushUserGroupId || null,
+                // not named, a rule keeps its protected files; empty, they are taken out. The group that approves them is
+                // never named here, so one an operator set stays
+                ...(p.protectedPaths == null ? {} : {protectedPaths: words(p.protectedPaths).join(",")})
             })
             if (problem != null) invalid(problem.slice(0, 200))
             maintainerAudit(p, "storeBranchRule", text(p.refPattern).trim())
             // where the agreement is required a rule that asks for a merge request asks for its status too (§9.4)
             kit.agreement.keepRules(p.repositoryId)
-            return {branchRuleId: out.branchRuleId}
+            const kept = one("moqui.resource.GitBranchRule", {branchRuleId: out.branchRuleId})
+            return {
+                branchRuleId: out.branchRuleId,
+                ...(kept?.protectedPaths && kept.requireMergeRequest !== "Y"
+                    ? {warning: "The protected files wait for an approval in merge requests only: a push to the branch still changes them."}
+                    : {})
+            }
         }
         // with an id an edit of that rule of this repository; without one a create, which needs operationId
         if (p.branchRuleId) return store(ruleOf(p, p.branchRuleId))

@@ -560,7 +560,7 @@ feature("group pages count only visible requests and bind the cursor to the acto
     }
 })
 
-feature("a draft and a missing required check do not merge; a text the gate refuses outright leaves the merge request closed and hidden", {
+feature("a draft, a missing required check and an unapproved protected file do not merge; a text the gate refuses outright leaves the merge request closed and hidden", {
     when() {
         const merge = number => op("SMQ_MAINT", "mergeMergeRequest", {mergeRequestNum: number, expectedRevision: revision(number)})
         const drafted = open("SMQ_DEV", "third", {draft: true})
@@ -570,6 +570,25 @@ feature("a draft and a missing required check do not merge; a text the gate refu
             requiredStatusContexts: "ci/build"
         })
         const unchecked = merge(drafted.mergeRequestNum)
+        // its file protected: the group an operator set approves it, and is not told; with none a Maintainer does, not a Developer
+        const rule = fields => lib.set("moqui.resource.GitBranchRule", {branchRuleId: lib.row("moqui.resource.GitBranchRule", {repositoryId: ids.repositoryId}).branchRuleId}, fields)
+        const approve = username =>
+            op(username, "submitReview", {
+                mergeRequestNum: drafted.mergeRequestNum,
+                decision: "approve",
+                operationId: "smq-lock-" + username,
+                expectedHeadCommitId: request(username, drafted.mergeRequestNum).mergeRequest.headCommitId
+            }).reviewerState
+        const waits = () => ({missing: request(null, drafted.mergeRequestNum).missingList, refused: merge(drafted.mergeRequestNum).message})
+        lib.role(SITE, {repositoryId: ids.repositoryId}, "SMQ_NEW", "SmrDeveloper")
+        rule({requiredStatusContexts: null, protectedPaths: "third*", pathApproverGroupId: "ADMIN"})
+        const locked = {approved: [approve("SMQ_NEW")]}
+        locked.group = waits()
+        rule({pathApproverGroupId: null})
+        locked.none = waits()
+        locked.approved.push(approve("SMQ_MAINT"))
+        locked.left = request(null, drafted.mergeRequestNum).missingList
+        locked.merged = merge(drafted.mergeRequestNum).state
         // an account that is silenced on the site opens one through the git host (as Projects would): its text is refused
         lib.account(SITE, "SMQ_SILENCED", {handle: "smqsilenced"})
         lib.role(SITE, {repositoryId: ids.repositoryId}, "SMQ_SILENCED", "SmrDeveloper")
@@ -584,15 +603,24 @@ feature("a draft and a missing required check do not merge; a text the gate refu
         return {
             asDraft,
             unchecked,
+            locked,
             made,
             row,
             smithy: lib.row("mantle.smithy.SmithyMergeRequest", {mergeRequestId: row.mergeRequestId}),
             owner: request("SMQ_OWNER", row.mergeRequestNum)
         }
     },
-    then({asDraft, unchecked, row, smithy, owner}) {
+    then({asDraft, unchecked, locked, row, smithy, owner}) {
         asDraft.kind == "Conflict"
         unchecked.reason == "checksRequired"
+        locked.approved == ["approved", "approved"]
+        locked.group.missing.includes("It changes protected files (third.txt): its newest commit needs the approval of somebody the site's operators chose")
+        locked.group.refused.includes("somebody the site's operators chose")
+        /ADMIN|dministrator/.test(JSON.stringify(locked)) == false
+        locked.none.missing.includes("It changes protected files (third.txt): its newest commit needs the approval of a Maintainer who is not its author")
+        locked.none.refused.includes("a Maintainer who is not its author")
+        locked.left == []
+        locked.merged == "merged"
         row.statusId == "GmrClosed"
         row.hiddenDate != null
         smithy == null

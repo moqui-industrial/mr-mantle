@@ -218,8 +218,21 @@ kit => {
             revision: Number(row.revision || 1)
         }
     }
-    const approvalsOf = mergeRequestId =>
-        Number(hosted(REVIEW + "get#MergeRequestApprovals", {mergeRequestId}).out.approvalCount || 0)
+    const approvalsIn = mergeRequestId => hosted(REVIEW + "get#MergeRequestApprovals", {mergeRequestId}).out
+    const approvalsOf = mergeRequestId => Number(approvalsIn(mergeRequestId).approvalCount || 0)
+    /* Which protected files wait for an approval, in Smithy's words: the host names the server's user group that gives it
+       where an operator set one on the rule, and a reader here is not told of those (§5.4). */
+    function protectedWords(found) {
+        const paths = Array.from(found.protectedPathList || [])
+        if (!paths.length) return "What it changes cannot be compared with the protected files of the target branch"
+        const named = paths.slice(0, 10).join(", ") + (paths.length > 10 ? " and " + (paths.length - 10) + " more" : "")
+        return (
+            "It changes protected files (" +
+            named +
+            "): its newest commit needs the approval of " +
+            (found.protectedPathGroupId ? "somebody the site's operators chose" : "a Maintainer who is not its author")
+        )
+    }
     function reviewerViews(siteId, reviewerList) {
         return Array.from(reviewerList || []).map(reviewer => {
             const profile = profileView(siteId, partyOfUser(reviewer.userId))
@@ -276,7 +289,9 @@ kit => {
             rules.requiredStatusContexts
         )
         // what keeps it from merging: the host's reasons, and Smithy's own
-        const missingList = Array.from(out.missingList || [])
+        const missingList = Array.from(out.missingList || []).map(reason =>
+            reason === out.protectedPathReason ? protectedWords(out) : reason
+        )
         if (view.required && view.state !== "signed") missingList.push("The contributor agreement is not signed")
         if (checks.ciFileChanged)
             missingList.push(
@@ -1271,13 +1286,15 @@ kit => {
         // a head that changes ci.xml wrote the jobs its required checks ran: a Maintainer merges it (DG5)
         if (rules.requiredStatusContexts.some(context => context.startsWith("ci/")) && kit.pipelines.ciFileChanged(r, mr))
             core.requireRole(r, "SmrMaintainer")
-        if (approvalsOf(mr.mergeRequestId) < rules.requiredApprovals)
+        const approvals = approvalsIn(mr.mergeRequestId)
+        if (Number(approvals.approvalCount || 0) < rules.requiredApprovals)
             invalid(
                 "The branch rules ask for " +
                     rules.requiredApprovals +
                     " approvals" +
                     (rules.excludePusherApprovals ? "; that of who pushed commits counts once another person approves them" : "")
             )
+        if (approvals.protectedPathRefusal) invalid(protectedWords(approvals))
         // the source branch goes only when the caller could delete it: a Developer of the source repository (a fork's
         // too), where its rules allow. That is decided here, by Smithy's roles: the git host deletes a fork's branch
         // only for a user with its own delete right there, which an account of a public site does not hold, so it is
@@ -1316,6 +1333,9 @@ kit => {
         if (problem != null) {
             if (codeOf(problem) === "GitProtectedBranch") denied("A branch rule does not allow that")
             if (codeOf(problem) === "GitArchived") archived()
+            // the host's text names the group; what is asked above did not see it (the target moved since)
+            if (codeOf(problem) === "GitProtectedPath")
+                invalid("It changes protected files whose approval is missing; reload and look at what it waits for")
             if (codeOf(problem) === "GitStaleRef")
                 fail("Conflict", "The source has new commits since you read it; reload and look at them")
             if (["agreementUnsigned", "squashFoldsSignature"].includes(codeOf(problem))) invalid(problem.slice(0, 400))

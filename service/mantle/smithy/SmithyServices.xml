@@ -296,7 +296,7 @@
         </actions>
     </service>
     <service verb="get" noun="BranchRules" authenticate="anonymous-all" allow-remote="false">
-        <description>A repository's branch rules, for a Maintainer: each with its pattern, what it allows and requires, the required status contexts and the allowed merge methods (merge, squash, fastForward, rebase).</description>
+        <description>A repository's branch rules, for a Maintainer: each with its pattern, what it allows and requires, the required status contexts, the allowed merge methods (merge, squash, fastForward, rebase), the protected files (protectedPaths) and whether the site's operators chose who approves a change of them (pathApproversChosen; else a Maintainer does).</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>
@@ -304,7 +304,7 @@
         </actions>
     </service>
     <service verb="store" noun="BranchRule" authenticate="anonymous-all" allow-remote="false">
-        <description>Make (no branchRuleId: idempotent by operationId) or change a branch rule, by a Maintainer; requiredStatusContexts and allowedMergeMethods are comma separated. Refused: an archived repository (repositoryArchived); a branchRuleId that is no rule of this repository (Not Found); a merge method that is none.</description>
+        <description>Make (no branchRuleId: idempotent by operationId) or change a branch rule, by a Maintainer; requiredStatusContexts, allowedMergeMethods and protectedPaths are comma separated. A merge request that changes a file protectedPaths names (* any run of characters) merges only with an approval of its newest commit by a Maintainer other than its author, or by the group an operator set on the rule, which stays through an edit; without protectedPaths an edit keeps them, and an empty one takes them out. Out: branchRuleId, and warning where the rule protects files and still lets a push change them. Refused: an archived repository (repositoryArchived); a branchRuleId that is no rule of this repository (Not Found); a merge method that is none.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>
