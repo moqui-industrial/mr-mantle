@@ -1821,3 +1821,67 @@ household. The end of somebody's work leaves such a one, in a household's audien
 `merge#Parties` moves the merged party's places in households, with their apps, permissions and what it was chosen to read. It refuses
 two parties with a place in the same one (`HOUSEHOLD_PLACE_CONFLICT`). A person whom a household owns is not available to a
 contact administrator of a business (`check#PartyMerge`, `merge#Parties`).
+
+## The day a deal is expected to close (December 2026)
+
+`SalesOpportunity.estimatedCloseDate` is a day now and was a time: midnight of that day where the user was. The table check never
+changes a column's type, so a database made before keeps the time. A deal of a user behind UTC that closes on the last day of a
+period is then missing from that period in the forecast and in Opportunities, and one of a user ahead of UTC shows the day before.
+Look whether it is so (Postgres and MySQL):
+
+```sql
+SELECT data_type FROM information_schema.columns
+ WHERE lower(table_name) = 'sales_opportunity' AND lower(column_name) = 'estimated_close_date';
+```
+
+`date` needs nothing. For `timestamp with time zone` (`datetime` in MySQL), stop the server, take a backup
+([Upgrading](https://github.com/moqui/mr-moqui/blob/master/docs/Run-Deploy.md#upgrading) in mr-moqui) and change the column before the
+new version starts: a deal that is saved by it meanwhile is a day in UTC already. Name the zone in which the deals were entered in
+place of `America/Chicago`. A plain change to a date takes the day in UTC, the wrong one for a zone ahead of it.
+
+PostgreSQL:
+
+```sql
+ALTER TABLE sales_opportunity ALTER COLUMN estimated_close_date TYPE DATE
+  USING (estimated_close_date AT TIME ZONE 'America/Chicago')::date;
+```
+
+Where users of several zones entered deals, take the day twelve hours later in UTC, which is the right one for each zone from eleven
+hours behind UTC to twelve ahead:
+
+```sql
+ALTER TABLE sales_opportunity ALTER COLUMN estimated_close_date TYPE DATE
+  USING ((estimated_close_date + INTERVAL '12 hours') AT TIME ZONE 'UTC')::date;
+```
+
+MySQL keeps the times in UTC (names as the database has them; run the first statement once only, as a second time would move the days
+again, and restore the backup if anything fails between the two). `CONVERT_TZ` answers null without the server's time zone tables
+(`mysql_tzinfo_to_sql`) and would empty the column, so look first that this gives `2026-12-31 00:00:00`:
+
+```sql
+SELECT CONVERT_TZ('2026-12-31 06:00:00', '+00:00', 'America/Chicago');
+```
+
+```sql
+UPDATE SALES_OPPORTUNITY SET ESTIMATED_CLOSE_DATE = DATE(CONVERT_TZ(ESTIMATED_CLOSE_DATE, '+00:00', 'America/Chicago'))
+ WHERE ESTIMATED_CLOSE_DATE IS NOT NULL;
+ALTER TABLE SALES_OPPORTUNITY MODIFY ESTIMATED_CLOSE_DATE DATE;
+```
+
+For several zones, `DATE(ESTIMATED_CLOSE_DATE + INTERVAL 12 HOUR)` in place of the `DATE(CONVERT_TZ(...))`.
+
+The audit log keeps the times of before, by which the pipeline report as of an earlier day may show such a deal's close a day early.
+
+## A page's review is approved where its change is shown (December 2026)
+
+A landing page's review (`MarketingPageReview`) and a wiki page's (`WikiPageReview`) are approved on the page, beside what the
+version changes, and no longer from a list of notifications (`NotificationTopic.approveAtLink`). The mark is seed data: until
+`moqui load types=seed` has run, the lists still offer Approve, and a landing page is approved there without its change being shown.
+A wiki page's review is refused there.
+
+With MR BOSS, the notice of a landing page's review opens the change by itself once this initial-data file is loaded too, which gives
+its changed rows their shipped values again. Without it the notice opens the page, which has the button See the change:
+
+```
+moqui load location=runtime/components/addon/mr-boss/data/BossSetupMarketingData.xml
+```
