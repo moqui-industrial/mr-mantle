@@ -579,6 +579,113 @@ feature("a merge of a person whose separation is still to come with one who has 
     }
 })
 
+feature("who is also in a household loses what the work gave them and keeps their account, and no step names the household", {
+    when() {
+        const now = ec.user.timestampMillis(ec.user.nowTimestamp)
+        const date = now + 5 * day
+        const home = organization("HOME", "Ending Spec Household")
+        call("create#mantle.party.PartyRole", {partyId: home, roleTypeId: "OrgHousehold"})
+        call("create#moqui.security.UserGroup", {userGroupId: prefix + "_HOME", description: "Ending Spec Home"})
+        const named = "mantle@household-account-groups"
+        setConf(named, [ec.factory.getConfValue(named), prefix + "_HOME"].filter(Boolean).join())
+        const joins = who => {
+            call("create#mantle.party.PartyRelationship", {
+                fromPartyId: who.partyId,
+                toPartyId: home,
+                relationshipTypeEnumId: "PrtMember",
+                toRoleTypeId: "OrgInternal",
+                fromDate: since
+            })
+            call("create#mantle.party.HouseholdMember", {
+                organizationPartyId: home,
+                partyId: who.partyId,
+                memberKindEnumId: "HmkMember",
+                fromDate: since
+            })
+            call("create#moqui.security.UserGroupMember", {
+                userGroupId: prefix + "_HOME",
+                userId: who.userId,
+                fromDate: since,
+                byHousehold: "Y"
+            })
+            return who
+        }
+        const groupsOf = (who, at = now) =>
+            rows("moqui.security.UserGroupMember", {userId: who.userId})
+                .filter(row => row.thruDate == null || ec.user.timestampMillis(row.thruDate) > at)
+                .map(row => row.userGroupId)
+                .filter(userGroupId => userGroupId.startsWith(prefix))
+                .map(userGroupId => userGroupId.replace(prefix + "_", ""))
+                .sort()
+                .join()
+        const stateOf = who => [isOpen(who), endOf(who) == null, groupsOf(who, date + day)].join()
+        const out = {}
+        // at once, and for a date; the mark keeps nothing in a group of the business
+        const atOnce = joins(leaver("HomeNow", now, "Y"))
+        call("create#moqui.security.UserGroupMember", {
+            userGroupId: prefix + "_KEYS",
+            userId: atOnce.userId,
+            fromDate: since,
+            byHousehold: "Y"
+        })
+        out.asked = as(state.operator.username, S + "request#AccessEnd", {employmentChangeId: atOnce.changeId}, true).error
+        const later = joins(leaver("HomeLater", date, "Y"))
+        endAccess(later.changeId)
+        // into the household once the end was set: by a separation and by a fixed term
+        const between = leaver("HomeBetween", date, "Y")
+        endAccess(between.changeId)
+        out.set = endOf(between) === date
+        const term = fixedTerm("HomeTerm", date)
+        runDueJob([term])
+        for (const who of [between, term]) joins(who)
+        const people = [atOnce, later, between, term]
+        out.closed = runDueJob(people, date).accountsClosed
+        out.now = operationsOf(atOnce).join()
+        out.states = people.map(stateOf)
+        out.keys = openAccount(atOnce, "HomeNow")
+        // taken out of the organization by its operator: things of no organization stay with them, and the household's are not listed
+        const removed = joins(person("HomeRemoved", [state.orgA], "eend.homeremoved"))
+        member(prefix + "_STAFF", removed.userId)
+        const removal = {userId: removed.userId, kind: "removeOrganization", organizationPartyId: state.orgA}
+        const thing = (resourceId, organizationPartyId) => ({
+            providerKey: "spec.things",
+            action: "transfer",
+            actionService: "mantle.work.CalendarServices.transfer#CalendarOwner",
+            resourceParameter: "calendarId",
+            resourceId,
+            organizationPartyId
+        })
+        out.preview = as(state.operator.username, S + "preview#Lifecycle", removal).memberships.map(row => row.userGroupId).join()
+        const participantSteps = [thing("THEIRS", null), thing("WORK", state.orgA), thing("HOME", home)]
+        const started = as(state.operator.username, S + "start#Lifecycle", {...removal, reason: "Left", participantSteps}, true)
+        out.removed = [started.reasonCode || started.error || "", stateOf(removed)].join("|")
+        const stepsOf = userLifecycleOperationId => rows("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId})
+        out.things = stepsOf(started.operationId)
+            .filter(step => step.stepKind === "transfer")
+            .map(step => step.resourceId + ":" + step.statusId)
+            .sort()
+            .join()
+        out.named = people
+            .concat(removed)
+            .flatMap(who => rows("mantle.party.UserLifecycleOperation", {userId: who.userId}))
+            .flatMap(row => stepsOf(row.userLifecycleOperationId))
+            .filter(step => /household/i.test([step.reason, step.title, step.resourceName].join())).length
+        return out
+    },
+    then(out) {
+        out.asked === ""
+        out.set === true
+        out.closed === 0
+        out.now === "Completed endRelationships:Done,revokeSessions:Done,endMemberships:Done,disableAccount:Skipped"
+        out.states.join(" ") === "true,true,HOME true,true,HOME true,true,HOME true,true,HOME"
+        out.keys === "enabled app ssh"
+        out.preview === prefix + "_STAFF"
+        out.removed === "|true,true,HOME"
+        out.things === "THEIRS:UlstSkipped,WORK:UlstWaiting"
+        out.named === 0
+    }
+})
+
 feature("the invitation of a person hired again takes the place of the earlier hire's", {
     when() {
         const earlier = invited("InvTwice")

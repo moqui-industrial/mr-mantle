@@ -16,14 +16,6 @@ const USERS = "org.moqui.impl.UserServices."
 // not ended, one that starts later too
 const lasting = row => (ms(row.thruDate) ?? Infinity) > ms(ec.user.nowTimestamp)
 
-// The groups an account may be in and still be helped: a household's audience group, which opens nothing of its own, and those the
-// application with households names (mantle@household-account-groups; none as Mantle ships).
-function isHouseholdGroup(userGroupId) {
-    const named = String(ec.factory.getConfValue("mantle@household-account-groups") || "")
-        .split(",")
-        .map(id => id.trim())
-    return named.includes(userGroupId) || rows("mantle.party.HouseholdProfile", {audienceUserGroupId: userGroupId}).length > 0
-}
 // What the person is to anybody beside households: an organization they are related to, one that owns their party, a site they
 // joined or signed in to
 function businessOf(partyId, userId) {
@@ -65,7 +57,7 @@ function helped(member) {
     // a child or a guest elsewhere is still helped: what those see there is what a household shows to children and guests
     if (rows("mantle.party.HouseholdMember", {partyId: member.partyId, memberKindEnumId: "HmkMember"}).some(lasting))
         refuse("an adult member of another household")
-    const group = rows("moqui.security.UserGroupMember", {userId}).find(row => lasting(row) && !isHouseholdGroup(row.userGroupId))
+    const group = rows("moqui.security.UserGroupMember", {userId}).find(row => lasting(row) && !households.isHouseholdGroup(row.userGroupId))
     if (group) refuse("the account is in the group " + group.userGroupId)
     const beyond = ec.user.heldBeyond(userId) || businessOf(member.partyId, userId)
     if (beyond) refuse("the account has access beside households: " + beyond)

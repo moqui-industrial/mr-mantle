@@ -1806,3 +1806,18 @@ components loads them once (a grant of these two files that was changed gets its
 moqui load location=runtime/components/addon/mr-marble/data/SimpleScreensSetupData.xml
 moqui load location=runtime/components/addon/mr-three/data/ThreeSetupInitialData.xml
 ```
+
+## The end of somebody's work leaves what their household gives (December 2026)
+
+A household is no employer. When the last work of a person ends, by a separation, a fixed term's end or a removal from the
+organization, their groups end as for anybody, also when they are in a household on the server. Their account stays open then, whatever
+`closeAccount` says, and what the household gave stays. No step or notice names the household. An operator's disable still closes
+the account. A server with no household answers as before.
+
+`UserGroupMember` has a new field, `byHousehold`, which the table check adds: Y for a membership that an account has by being in a
+household. The end of somebody's work leaves such a one, in a household's audience group and in the groups that
+`mantle@household-account-groups` names, and ends every other.
+
+`merge#Parties` moves the merged party's places in households, with their apps, permissions and what it was chosen to read. It refuses
+two parties with a place in the same one (`HOUSEHOLD_PLACE_CONFLICT`). A person whom a household owns is not available to a
+contact administrator of a business (`check#PartyMerge`, `merge#Parties`).
