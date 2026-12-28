@@ -17,7 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     AccountingPeriodClose spec's check that loses the close it is asked in (closetest/CloseTestServices.xml), and the
     BusinessEvents spec's owner of an event (eventtest/EventTestServices.xml), and the owners that the specs of a leaver's
     things ask in the app's place (leavertest/LeaverTestServices.xml), and a calculation of the PayrollAdjustments spec
-    (paytest/PayTestServices.xml), and a record with an audience of the Audience spec (entity/TestEntities.xml). -->
+    (paytest/PayTestServices.xml), and the today-sources of the HouseholdToday spec (todaytest/TodayTestServices.xml), and a record with an audience of the Audience spec (entity/TestEntities.xml). -->
 <moqui-conf xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-moqui-conf.xsd">
     <service-facade>
         <service-file location="component://mr-mantle/test/service/mantle/approvaltest/ApprovalTestServices.xml"/>
@@ -25,6 +25,7 @@ along with this software (see the LICENSE.md file). If not, see
         <service-file location="component://mr-mantle/test/service/mantle/eventtest/EventTestServices.xml"/>
         <service-file location="component://mr-mantle/test/service/mantle/leavertest/LeaverTestServices.xml"/>
         <service-file location="component://mr-mantle/test/service/mantle/paytest/PayTestServices.xml"/>
+        <service-file location="component://mr-mantle/test/service/mantle/todaytest/TodayTestServices.xml"/>
     </service-facade>
     <entity-facade>
         <load-entity location="component://mr-mantle/test/entity/TestEntities.xml"/>

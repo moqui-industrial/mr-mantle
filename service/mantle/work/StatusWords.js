@@ -18,4 +18,7 @@ const isHome = organizationPartyId => !!households.mode() || households.isHouseh
 const wordOf = (statusId, organizationPartyId) =>
     (isHome(organizationPartyId) && HOME_WORDS[statusId]) || statusText(statusId)
 const nameOf = (statusId, organizationPartyId) => ec.l10n.localize(wordOf(statusId, organizationPartyId))
-;({HOME_WORDS, isHome, wordOf, nameOf})
+// The same as a key, for a page that shows a state by an icon or a color; one of a flow of its own is to do until it is done
+const HOME_STATES = {"Working on it": "working", Waiting: "waiting", Done: "done", Skipped: "skipped"}
+const stateOf = statusId => HOME_STATES[HOME_WORDS[statusId]] || "toDo"
+;({HOME_WORDS, isHome, wordOf, nameOf, stateOf})

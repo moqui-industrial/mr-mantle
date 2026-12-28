@@ -1165,8 +1165,8 @@ along with this software (see the LICENSE.md file). If not, see
             task since: back to the status before it, whatever its flow says, with what the change wrote besides (WorkUndo.js: the
             resolution, the start and completion date, the percent, the next one of a repeating task when nobody touched it, a request that
             followed it). By who may change the task, as set#TaskStatus. NOTHING_TO_UNDO when the last change is another's, older or taken back
-            already, CHANGED_SINCE when somebody else changed the task, and NOT_UNDONE_HERE for work with services of its own: chores and
-            learning items, a production run's or a checklist's. Managed work is refused (MANAGED_WORK).</description>
+            already, CHANGED_SINCE when somebody else changed the task, and NOT_UNDONE_HERE for work with services of its own: a purpose
+            of the enumeration group EngTaskOwnService, a production run's or a checklist's. Managed work is refused (MANAGED_WORK).</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="oldStatusId"/>

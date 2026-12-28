@@ -6,7 +6,8 @@
 // authorization off: they cannot themselves depend on the find. CC0.
 const base = "component://mr-mantle/service/mantle/"
 const access = ec.resource.script(base + "Access.js")
-const {find} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {find, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const households = ec.resource.script(base + "party/Households.js")
 const WORK = "mantle.work.effort.WorkEffort"
 const PARTY = "mantle.work.effort.WorkEffortParty"
 const ISSUE = "mantle.smithy.SmithyIssue"
@@ -33,7 +34,7 @@ function allUsers() {
     const scope = ec.user.userId ? ec.resource.script(base + "work/ProjectScope.js").scope() : {all: true}
     const every = scope.all
     // of those marked in a household, its own people's alone
-    const {foreign, ids: homeIds} = ec.resource.script(base + "party/Households.js")
+    const {foreign, ids: homeIds} = households
     const homes = homeIds().filter(foreign)
     const orgIds = Array.from(scope.orgIds || [])
     return {
@@ -125,8 +126,7 @@ function filterMap(organizationIds) {
         if (others.length) found.push({workEffortId: others}, all({rootWorkEffortId: others}, itemsMap(info)))
     }
     if (partyId) {
-        const {here} = ec.resource.script(base + "party/Households.js")
-        const own = all(here(), any(
+        const own = all(households.here(), any(
             {ownerPartyId: partyId},
             mine(partyId),
             {
@@ -163,4 +163,67 @@ function timeEntryMap(organizationIds) {
     ]
     return partyId ? any(...found, all({timesheetId: null}, {workEffortId: null}, {partyId})) : any(...found)
 }
-;({filterMap, writeMap, timesheetMap, timeEntryMap, itemsMap, allUsers})
+
+// ----- Today (WorkEffortServices.xml get#UserTodayItems) -----
+// What the Today of a request has of a person's work. The page and the badge ask here, as the badge counts with authorization off, where
+// no filter keeps a household's work and a business's apart.
+//
+// The purposes of tasks that an app works by a service of its own and shows by its own today-source: the members of this enumeration
+// group, each put there by the app that brings the purpose. WorkUndo.js asks too.
+const OWN_SERVICE = "EngTaskOwnService"
+const ownServicePurposes = () =>
+    Array.from(find("moqui.basic.EnumGroupMember", {enumGroupEnumId: OWN_SERVICE}).useCache(true).list(), row => row.enumId)
+// As a condition of the find: the work of the organizations the request may know and of none, and no task of such a purpose
+function onToday() {
+    const purposes = ownServicePurposes()
+    const parts = [households.here(), purposes.length ? except("purposeEnumId", purposes) : {}]
+    return all(...parts.filter(part => Object.keys(part).length))
+}
+// The calendars that events are in, a map of the event's id to [{calendarId, ownerPartyId, onlySeen}]: an occurrence changed on its own is in
+// those of its series. onlySeen: put there to be seen by somebody who may not change the event, so it is not that calendar's.
+function calendarsOf(workEffortIds) {
+    const events = unique(workEffortIds)
+    if (!events.length) return new Map()
+    const series = new Map(
+        Array.from(find(WORK + "RecurrenceInstance").condition("workEffortId", "in", events).list(), row => [
+            row.workEffortId,
+            row.seriesWorkEffortId
+        ])
+    )
+    const links = Array.from(
+        find("mantle.work.calendar.CalendarWorkEffort")
+            .condition("workEffortId", "in", unique(events.concat(...series.values())))
+            .selectField("calendarId,workEffortId,viewOnly")
+            .list()
+    )
+    const owners = new Map()
+    if (links.length)
+        for (const {calendarId, ownerPartyId} of find("mantle.work.calendar.Calendar")
+            .condition("calendarId", "in", unique(links.map(row => row.calendarId)))
+            .selectField("calendarId,ownerPartyId")
+            .list())
+            owners.set(calendarId, ownerPartyId)
+    const isIn = id => link => link.workEffortId === id || link.workEffortId === series.get(id)
+    const entry = ({calendarId, viewOnly}) => ({calendarId, ownerPartyId: owners.get(calendarId) || null, onlySeen: viewOnly === "Y"})
+    return new Map(events.map(id => [id, links.filter(isIn(id)).map(entry)]))
+}
+// Most events have no organization, and the calendar says whose they are: one in a household's calendar is the household's, on its Today and on no
+// business's, and in HOME one in a business's calendar or another household's is not shown. One that is also in a calendar of the
+// request's own organization, or in one of the person's own, is theirs here as well. Of these events (rows) the ids of those that are not
+// shown; none on a server with no household.
+function eventsElsewhere(rows, partyId, calendars = null) {
+    const now = households.mode()
+    const open = Array.from(rows).filter(row => !row.organizationPartyId)
+    if (!open.length || (!now && !households.ids().length)) return []
+    const businesses = now ? [] : households.businessIds()
+    const isHere = ({ownerPartyId}) =>
+        ownerPartyId === partyId || (now ? !!ownerPartyId && ownerPartyId === now.householdPartyId : businesses.includes(ownerPartyId))
+    const isApart = ({ownerPartyId, onlySeen}) => !onlySeen && households.elsewhere(ownerPartyId)
+    const ids = open.map(row => row.workEffortId)
+    const found = calendars || calendarsOf(ids)
+    return ids.filter(id => {
+        const list = found.get(id) || []
+        return list.some(isApart) && !list.some(isHere)
+    })
+}
+;({filterMap, writeMap, timesheetMap, timeEntryMap, itemsMap, allUsers, onToday, ownServicePurposes, calendarsOf, eventsElsewhere})

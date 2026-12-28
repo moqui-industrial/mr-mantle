@@ -186,6 +186,29 @@ function movesOfUser(task) {
     const holds = holderOf(task)
     return movesFrom(statusFlowId, task.statusId).filter(({toStatusId}) => holds(moveRoles(statusFlowId, task.statusId, toStatusId)))
 }
+// The same of many tasks for a list, a map of each id to {statusFlowId, toStatusIds}: the flows of their projects are one find, and the moves
+// from a status are worked out once, but where the flow keeps moves for roles, which are of each task.
+function movesOfEach(tasks) {
+    const rows = Array.from(tasks)
+    const flows = new Map(rows.map(row => [row.workEffortId, row.statusFlowId]))
+    const above = Array.from(new Set(rows.map(row => row.rootWorkEffortId).filter(id => id && !flows.has(id))))
+    if (above.length)
+        for (const row of find(WORK).condition("workEffortId", "in", above).selectField("workEffortId,statusFlowId").list())
+            flows.set(row.workEffortId, row.statusFlowId)
+    const flowIn = ({statusFlowId, rootWorkEffortId, purposeEnumId}) =>
+        statusFlowId ||
+        (rootWorkEffortId && (typeFlow(rootWorkEffortId, purposeEnumId) || flows.get(rootWorkEffortId))) ||
+        "Default"
+    const moves = new Map()
+    return new Map(
+        rows.map(task => {
+            const statusFlowId = flowIn(task)
+            const key = keptMoves(statusFlowId).length ? task.workEffortId : statusFlowId + " " + task.statusId
+            if (!moves.has(key)) moves.set(key, movesOfUser({...task, statusFlowId}).map(move => move.toStatusId))
+            return [task.workEffortId, {statusFlowId, toStatusIds: moves.get(key)}]
+        })
+    )
+}
 const mayMove = (task, toStatusId) => movesOfUser(task).some(move => move.toStatusId === toStatusId)
 // Whether a move is of the item's flow and kept for no role: what a change with no person (a mirror's fetch) may make.
 function isOpenMove(task, toStatusId) {
@@ -346,5 +369,5 @@ function guard(original, row) {
 const isUnknownMove = (statusId, toStatusId) =>
     !cached(MOVE, {statusId, toStatusId}).some(move => !move.userPermissionId || access.holds(move.userPermissionId))
 
-;({flowOf, rolesOf, flowOfAll, statusesOf, isStop, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, isOpenMove, reason, refusal, refusalOf, moveRefusal, keepsFor, roleRefusal,
+;({flowOf, rolesOf, flowOfAll, statusesOf, isStop, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, movesOfEach, isOpenMove, reason, refusal, refusalOf, moveRefusal, keepsFor, roleRefusal,
     isUnknownMove, asked, guard})

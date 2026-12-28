@@ -294,8 +294,9 @@ along with this software (see the LICENSE.md file). If not, see
             is). Written over each user's own state, not on get#UserNoticeCounts, which counts declined events and
             completed tasks and reads messages by toPartyId only. counts:
             - today: the overdue and due today items of the user's Today (mantle.work.WorkEffortServices.get#UserTodayItems:
-              tasks, activities and events; the apps' today-sources are not counted), the Today badge
-            - overdue: the overdue ones of those
+              tasks, activities and events; the apps' today-sources are not counted), the Today badge. In a household's
+              request those of its Today from earlier and today, not what anyone can do
+            - overdue: the overdue ones of those, in a household those past their due date
             - notifications: the user's unviewed notifications of the Notifications inbox (topics whose inboxEnumId is
               not NinUpdates, and every topic with an approve service), the Notifications badge
             - approvals: the unviewed ones whose topic has an approve service, a part of notifications
@@ -365,7 +366,8 @@ along with this software (see the LICENSE.md file). If not, see
                 part('today', ['today', 'overdue'], () => {
                     const items = callService('mantle.work.WorkEffortServices.get#UserTodayItems', {userId: userId, countOnly: true})
                     if (items.failedSources?.length) throw new Error(items.failedSources.map((failure) => failure.message).join('; '))
-                    return {today: items.overdue.length + items.dueToday.length, overdue: items.overdue.length}
+                    // in a home only what is past its due date is late, not all that is from earlier
+                    return {today: items.overdue.length + items.dueToday.length, overdue: items.overdue.filter((item) => item.isLate !== false).length}
                 })
                 part('notifications', ['notifications', 'approvals', 'updates'], () => {
                     const out = callService('mantle.party.PartyServices.count#UserNotifications', {userId: userId})

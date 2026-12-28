@@ -1976,3 +1976,20 @@ answers that it is not available. Nothing changes for a business's tasks, or on 
 - `WorkItemChanged` tells nobody of a change of status of a household's work, and of its other changes those who follow it with changes on.
 - The words of a status for a person come from `mantle/work/StatusWords.js`: a home's (To do, Working on it, Waiting, Done, Skipped) in a household's request or for
   its record, and the description of the status otherwise.
+
+## Today of a household (December 2026)
+
+In a household's request `mantle.work.WorkEffortServices.get#UserTodayItems` answers the day of a home: its service description has the scope and the fields. A business's
+answer has the fields it had, and nothing changes on a server with no household. With one, for a business:
+
+- An event of no organization that is in a household's calendar is the household's. It is not on the business's Today or in its badge, also for who is on it, unless
+  it is in a calendar of the business or of the person's own too.
+- Tasks of the purposes in the enumeration group `EngTaskOwnService` are left out of Today everywhere, and `undo#TaskStatus` takes back none. The group is seed data and empty. If
+  your component works tasks of a purpose by its own service and shows them by its own today-source, add an `EnumGroupMember` for it.
+
+For code of your own:
+
+- A today-source is given `householdPartyId` in a household's request alone. Answer the household's items then, with `itemKey` (`<entity>:<id>`), `group` and `actions`. Your version
+  of a thing takes the place of Mantle's by its `itemKey`.
+- `mantle/work/WorkScope.js` has the condition of what is on Today (`onToday`, `eventsElsewhere`). Use it in a count of your own, as a count with authorization off has no filters.
+- Which calendars a person has turned off is read by `mantle/work/CalendarRail.js`, which was in `mr-boss/service/ironstone/commons`.

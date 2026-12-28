@@ -10,6 +10,8 @@ const {find, one, toMillis, unique} = ec.resource.script("component://framework/
 const {denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {WORK, DONE, itemOf} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {past, save} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRows.js")
+// Tasks worked by a service of their own, as chores, are taken back by it, with what they keep besides
+const {ownServicePurposes} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkScope.js")
 const AUDIT = "moqui.entity.EntityAuditLog"
 const REQUEST = "mantle.request.Request"
 const [PARTY, ASSOC, LABEL, INSTANCE] = ["Party", "Assoc", "CategoryAppl", "RecurrenceInstance"].map(name => WORK + name)
@@ -20,8 +22,6 @@ const WITHIN = 10 * 60000
 // A date that a change of status wrote is as old as the change, but for the time between the two writes
 const TOGETHER = 10000
 const REASON = "Taken back"
-// Chores and learning items are taken back by their own services, with what they keep besides
-const OWN_SERVICE = ["WepChore", "WepLearning"]
 
 const nothing = () => denied("NOTHING_TO_UNDO", ec.l10n.localize("There is nothing to take back"))
 // The rows of the log about an item, its people, links and labels, from a time on, newest first
@@ -124,7 +124,7 @@ function saveWithReason(row) {
 function undo(workEffortId) {
     // the item's row until the end, so that nobody changes it meanwhile
     const row = find(WORK, {workEffortId}).useCache(false).forUpdate(true).one()
-    if (OWN_SERVICE.includes(row.purposeEnumId) || !itemOf(workEffortId))
+    if (ownServicePurposes().includes(row.purposeEnumId) || !itemOf(workEffortId))
         denied("NOT_UNDONE_HERE", ec.l10n.localize("This is taken back where it was done"))
     const fromMillis = toMillis(ec.user.nowTimestamp) - WITHIN
     const log = logOf(workEffortId, fromMillis)

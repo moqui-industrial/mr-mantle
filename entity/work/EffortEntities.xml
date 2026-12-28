@@ -390,6 +390,11 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Deployment" enumId="WepDeployment" enumTypeId="WorkEffortPurpose"/>
 
             <moqui.basic.Enumeration description="Sub-contracting" enumId="WepSubcontracting" enumTypeId="WorkEffortPurpose"/>
+
+            <!-- the purposes of tasks that an app works by a service of its own and shows by its own today-source, each put here by the app
+                that brings it, as an EnumGroupMember: Today leaves their tasks to that source, and undo#TaskStatus takes none back
+                (service/mantle/work/WorkScope.js ownServicePurposes) -->
+            <moqui.basic.Enumeration description="Tasks worked by a service of their own" enumId="EngTaskOwnService" enumTypeId="EnumGroup"/>
             <moqui.basic.Enumeration description="Phone Call" enumId="WepPhoneCall" enumTypeId="WorkEffortPurpose"/>
             <moqui.basic.Enumeration description="Email" enumId="WepEmail" enumTypeId="WorkEffortPurpose"/>
 
