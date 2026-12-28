@@ -1822,6 +1822,24 @@ household. The end of somebody's work leaves such a one, in a household's audien
 two parties with a place in the same one (`HOUSEHOLD_PLACE_CONFLICT`). A person whom a household owns is not available to a
 contact administrator of a business (`check#PartyMerge`, `merge#Parties`).
 
+A permission in a household keeps whose account it was, in `OrganizationPermission.partyId`, which the table check adds empty. What a
+person has there is read by it, so a database that has a household already needs it filled. Without it a person's next account, or
+those of two parties that are merged, get what their bundle starts with: also what an organizer had taken from them, and not what one
+had given beside it. Run this once the new version has started, before an account is made or moved or parties are merged. It changes
+nothing when it is run again (Postgres):
+
+```sql
+UPDATE organization_permission p SET party_id = u.party_id
+  FROM user_account u WHERE u.user_id = p.user_id AND p.party_id IS NULL;
+```
+
+MySQL (names as the database has them):
+
+```sql
+UPDATE ORGANIZATION_PERMISSION p JOIN USER_ACCOUNT u ON u.USER_ID = p.USER_ID
+   SET p.PARTY_ID = u.PARTY_ID WHERE p.PARTY_ID IS NULL;
+```
+
 ## The day a deal is expected to close (December 2026)
 
 `SalesOpportunity.estimatedCloseDate` is a day now and was a time: midnight of that day where the user was. The table check never
