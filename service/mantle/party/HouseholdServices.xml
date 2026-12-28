@@ -104,7 +104,8 @@
         <description>A sign-in code for a child who forgot their password, answered this once and good for fifteen minutes: the child
             gives it with their username as the old password on the page that changes a password, and chooses a new one. For an
             organizer (HOUSEHOLD_ACCESS_MANAGE) with a recent sign-in, of the household that keeps the child's sign-in, and while the
-            account reaches nothing beside households: SIGN_IN_HELP_UNAVAILABLE for another, without saying why. The child is told who
+            account reaches nothing beside households and the child is an adult member of no other household:
+            SIGN_IN_HELP_UNAVAILABLE for another, without saying why. The child is told who
             made it once it is used (org.moqui.impl.UserServices issue#SignInCode).</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
@@ -119,7 +120,8 @@
     </service>
     <service verb="end" noun="SignInCode" allow-remote="false">
         <description>End a child's sign-in code before its time, by an organizer of the household that keeps the child's sign-in. It
-            ends by itself when it is used, when another is made, and when the child leaves or is a child no more.</description>
+            ends by itself when it is used, when another is made, when the child leaves or is a child no more here or in another
+            household, and when who made it is no organizer any more.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="householdMemberId" required="true"/>

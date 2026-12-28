@@ -1,8 +1,10 @@
 // Help for a child who forgot their password (mr-home plan/design-core-apps.md §4.4; HouseholdServices.xml): an organizer of the
 // household that keeps the child's sign-in (HouseholdMember.managesSignIn) has a sign-in code made and hands it over. The code and
 // its use are the framework's (org.moqui.impl.UserServices issue#SignInCode, impl/SignInCode.js); whom a household may help is
-// said here. A code opens the whole account, so it is refused for one that reaches anything beside households, and the organizer is
-// not told what that is: the server's log says it. CC0 plus patent grant.
+// said here. A code opens the whole account, so it is refused for one that reaches anything beside households, or whose person is an
+// adult in another household, and the organizer is not told what that is: the server's log says it. An open code ends with the
+// child's place, with its maker's right to make it, and when the child joins a household as a member (Household.js).
+// CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const {open, memberRow, requireIn} = ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
@@ -58,6 +60,11 @@ function helped(member) {
     const accounts = rows("moqui.security.UserAccount", {partyId: member.partyId}).filter(row => !closed(row))
     if (accounts.length !== 1) refuse(accounts.length + " open accounts")
     const {userId} = accounts[0]
+    // held until the code is made: joining a household as a member ends an open code, and holds the account for that
+    find("moqui.security.UserAccount", {userId}).forUpdate(true).one()
+    // a child or a guest elsewhere is still helped: what those see there is what a household shows to children and guests
+    if (rows("mantle.party.HouseholdMember", {partyId: member.partyId, memberKindEnumId: "HmkMember"}).some(lasting))
+        refuse("an adult member of another household")
     const group = rows("moqui.security.UserGroupMember", {userId}).find(row => lasting(row) && !isHouseholdGroup(row.userGroupId))
     if (group) refuse("the account is in the group " + group.userGroupId)
     const beyond = ec.user.heldBeyond(userId) || businessOf(member.partyId, userId)

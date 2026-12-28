@@ -76,7 +76,8 @@
     <!-- household-account-groups: the user groups, comma separated, that open an application for households and nothing else
         (IronStone HOME's). A household makes a sign-in code for a child only while the child's account is in no other group
         (party/HouseholdSignIn.js), so name none that gives access to a business. Empty, as it ships: an account in any group but a
-        household's own is refused one. The application with households sets it in its MoquiConf.xml. -->
+        household's own is refused one. The application with households sets it in its MoquiConf.xml, and turns the codes on there
+        (user-facade/password@sign-in-codes, false as the framework ships it). -->
     <mantle smithy-github-api="https://api.github.com" smithy-agreement-max-commits="" calendar-email-from=""
             content-root="dbresource://mantle/content" content-large-root="dbresource://mantle/content"
             shop-payment-calls="120" shop-payment-forms="10" shop-renewal-resumes="2"

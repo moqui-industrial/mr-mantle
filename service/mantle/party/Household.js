@@ -129,8 +129,18 @@ function grant(organizationPartyId, userId, userPermissionId, householdBundleId 
         grantedByUserId: ec.user.userId
     })
 }
-const endGrant = row =>
+function endGrant(row) {
     change(PERMISSION, {organizationPermissionId: row.organizationPermissionId, thruDate: now(), endedByUserId: ec.user.userId})
+    if (row.userPermissionId !== ACCESS) return
+    // who organizes no more helps no child sign in: the codes they made here end too
+    for (const child of current(MEMBER, {organizationPartyId: row.organizationPartyId, managesSignIn: "Y"}))
+        endSignInCodes(child.partyId, row.userId)
+}
+// The open sign-in codes of a person's accounts, or those that one user made (HouseholdSignIn.js)
+function endSignInCodes(partyId, issuedByUserId = null) {
+    for (const {userId} of accountsOf(partyId))
+        uncheckedCall("org.moqui.impl.UserServices.end#SignInCode", {userId, issuedByUserId})
+}
 const endApp = row => change(APP, {householdMemberAppId: row.householdMemberAppId, thruDate: now()})
 // of every account the person has
 const grantsOf = (organizationPartyId, partyId) =>
@@ -207,6 +217,8 @@ function join({organizationPartyId, partyId, memberKindEnumId, householdBundleId
         fromDate: now()
     })
     const member = one(MEMBER, {householdMemberId})
+    // the account of an adult in any household is nobody else's to open, whoever helped them as a child
+    if (memberKindEnumId === "HmkMember") endSignInCodes(partyId)
     start(member)
     return member
 }
@@ -282,8 +294,7 @@ function finish(member, endReason) {
 }
 // Who is no child of the household any more is not helped by it to sign in: with managesSignIn a code that is open ends
 function endSignInHelp(member) {
-    if (member.managesSignIn !== "Y") return
-    for (const {userId} of accountsOf(member.partyId)) uncheckedCall("org.moqui.impl.UserServices.end#SignInCode", {userId})
+    if (member.managesSignIn === "Y") endSignInCodes(member.partyId)
 }
 
 // change#MemberKind: a child to a member, a member to an organizer or back. The old row ends and a new one starts with its bundle;

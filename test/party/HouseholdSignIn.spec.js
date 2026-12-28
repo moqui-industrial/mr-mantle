@@ -1,8 +1,8 @@
 // Help for a child who forgot their password (mantle.party.HouseholdServices issue#SignInCode, service/mantle/party/
 // HouseholdSignIn.js; mr-home plan/design-core-apps.md §4.4): which organizer has a code made for whom, for which accounts, and what
 // ends one. The code itself is the framework's (ResetPassword). Bob Jones organizes Jones Household, which made the accounts of the
-// children Sam and Pat; Carol Jones is a member there who may add people. Sam is a child of Smith Household too, which Erin
-// organizes.
+// children Sam and Pat, and later of Lee; Carol Jones is a member there who may add people. Sam is a child of Smith Household too,
+// which Erin organizes.
 // Run: ./moq test mr-mantle --spec HouseholdSignIn
 const prefix = "HHSI"
 const HOME = prefix + "_HOME",
@@ -36,11 +36,18 @@ const codeFor = (name, child, home = HOME, minutes = 0) =>
     by(name, "issue#SignInCode", {householdMemberId: members[home][child]}, home, minutes)
 const codes = name => rows("moqui.security.UserResetPassword", {userId: id(name)}).length
 const UNAVAILABLE = "SIGN_IN_HELP_UNAVAILABLE"
-// Sam's code refused while he is or has something, which is then taken away
+// The answer to Bob for Sam while Sam is or has something, which is then taken away; "" for a code
 function whileHeld(entity, values) {
     const pk = system(() => make(entity, values))
     const {error} = codeFor("BOB", "SAM")
     system(() => call("delete#" + entity, {...values, ...pk}))
+    return error || ""
+}
+// The answer to Bob for a member while a row has other values, which are then put back
+function whileChanged(name, entity, values, back) {
+    system(() => call("update#" + entity, values))
+    const {error} = codeFor("BOB", name)
+    system(() => call("update#" + entity, back))
     return error || ""
 }
 
@@ -55,6 +62,11 @@ spec({
             make("mantle.public.PublicSite", {siteId: prefix + "_SITE", name: "Household sign-in site", statusId: "PsiDisabled"})
             make("moqui.security.UserGroup", {userGroupId: prefix + "_USERS", description: "Household sign-in users"})
             make("moqui.security.UserGroup", {userGroupId: prefix + "_STAFF", description: "Household sign-in staff"})
+            make("moqui.security.UserGroupPermission", {
+                userGroupId: prefix + "_STAFF",
+                userPermissionId: "ADMIN_PASSWORD",
+                fromDate: 0
+            })
             grant(prefix, prefix + "_USERS", ["MANTLE_USER_ORG"])
             for (const [name, memberKindEnumId] of [
                 ["_CHILD", "HmkChild"],
@@ -71,7 +83,7 @@ spec({
                     managesSignIn
                 }).householdMemberId
             }
-            for (const name of ["BOB", "CAROL", "SAM", "PAT", "ERIN"]) person(name, name === "ERIN" ? OTHER_HOME : HOME, [])
+            for (const name of ["BOB", "CAROL", "SAM", "PAT", "LEE", "ERIN"]) person(name, name === "ERIN" ? OTHER_HOME : HOME, [])
             joined(HOME, "BOB", "HmkMember")
             joined(HOME, "CAROL", "HmkMember")
             joined(HOME, "SAM", "HmkChild", true)
@@ -85,6 +97,7 @@ spec({
         })
         // as the application with households names its groups
         setConf(GROUPS, prefix + "_USERS")
+        setConf("user-facade/password@sign-in-codes", "true")
     }
 })
 
@@ -114,6 +127,13 @@ feature("nobody else has one made, and none is made for an adult or by another h
         codeFor("CAROL", "SAM").error.includes("PERMISSION_DENIED")
         by("CAROL", "end#SignInCode", {householdMemberId: members[HOME].SAM}).error.includes("PERMISSION_DENIED")
         codeFor("BOB", "CAROL").error.includes(UNAVAILABLE)
+        // nor for one whose row still says that the household helps them
+        whileChanged(
+            "CAROL",
+            "mantle.party.HouseholdMember",
+            {householdMemberId: members[HOME].CAROL, managesSignIn: "Y"},
+            {householdMemberId: members[HOME].CAROL, managesSignIn: "N"}
+        ).includes(UNAVAILABLE)
         codeFor("ERIN", "SAM", OTHER_HOME).error.includes(UNAVAILABLE)
         by("ERIN", "issue#SignInCode", {householdMemberId: members[HOME].SAM}, OTHER_HOME).error.includes("RECORD_UNAVAILABLE")
         codes("SAM") + codes("CAROL") == 0
@@ -131,6 +151,22 @@ feature("an account that reaches anything beside households gets no code, and th
                 userId: partyId,
                 fromDate: Date.now() + 86400000
             }),
+            // a group the application names, but with a permission that Bob does not hold
+            beyond: withConf(GROUPS, `${prefix}_USERS,${prefix}_STAFF`, () =>
+                whileHeld("moqui.security.UserGroupMember", {userGroupId: prefix + "_STAFF", userId: partyId, fromDate: 0})
+            ),
+            adult: whileHeld("mantle.party.HouseholdMember", {
+                organizationPartyId: OTHER_HOME,
+                partyId,
+                memberKindEnumId: "HmkMember",
+                fromDate: 0
+            }),
+            owner: whileChanged(
+                "SAM",
+                "mantle.party.Party",
+                {partyId, ownerPartyId: BUSINESS},
+                {partyId, ownerPartyId: HOME}
+            ),
             employer: whileHeld("mantle.party.PartyRelationship", {
                 fromPartyId: partyId,
                 toPartyId: BUSINESS,
@@ -138,14 +174,47 @@ feature("an account that reaches anything beside households gets no code, and th
                 toRoleTypeId: "OrgInternal",
                 fromDate: 0
             }),
-            site: whileHeld("mantle.public.PublicSiteParty", {siteId: prefix + "_SITE", partyId, statusId: "PspActive"})
+            site: whileHeld("mantle.public.PublicSiteParty", {siteId: prefix + "_SITE", partyId, statusId: "PspActive"}),
+            siteSession: whileHeld("moqui.security.public.DelegatedSession", {
+                delegatedSessionId: prefix + "_SESSION",
+                userId: partyId,
+                siteId: prefix + "_SITE",
+                tokenHash: prefix
+            })
         }
-        return {refused, after: codeFor("BOB", "SAM")}
+        // a guest elsewhere, as at their grandparents', is a child here all the same
+        const guest = whileHeld("mantle.party.HouseholdMember", {
+            organizationPartyId: OTHER_HOME,
+            partyId,
+            memberKindEnumId: "HmkGuest",
+            fromDate: 0
+        })
+        return {refused, guest, after: codeFor("BOB", "SAM")}
     },
-    then({refused, after}) {
+    then({refused, guest, after}) {
+        guest == ""
         Object.values(refused).every(error => error.includes(UNAVAILABLE))
         new Set(Object.values(refused)).size == 1
         after.signInCode.length == 19
+    }
+})
+
+feature("a code ends when who made it organizes the household no more, and another organizer's stays", {
+    when() {
+        system(() => allow("CAROL", HOME, "HOUSEHOLD_ACCESS_MANAGE"))
+        const made = [codeFor("CAROL", "PAT"), codeFor("BOB", "SAM")].map(out => out.signInCode?.length)
+        const taken = by("BOB", "store#MemberPermissions", {
+            householdMemberId: members[HOME].CAROL,
+            permissionList: [{userPermissionId: "HOUSEHOLD_ACCESS_MANAGE", on: false}]
+        })
+        return {made, taken}
+    },
+    then({made, taken}) {
+        made.join() == "19,19"
+        !taken.error
+        codes("PAT") == 0
+        codes("SAM") == 1
+        by("BOB", "end#SignInCode", {householdMemberId: members[HOME].SAM}).ended == true
     }
 })
 
@@ -189,5 +258,33 @@ feature("who is a child no more, or leaves, is not helped any more, and an open 
         codes("SAM") + codes("PAT") == 0
         rows("mantle.party.HouseholdMember", {organizationPartyId: HOME, managesSignIn: "Y"}).length == 0
         by("BOB", "issue#SignInCode", {householdMemberId: grown.householdMemberId}).error.includes(UNAVAILABLE)
+    }
+})
+
+feature("an open code ends when the child joins another household as a member, and no other is made", {
+    when() {
+        const join = (organizationPartyId, memberKindEnumId, bundle) =>
+            system(
+                () =>
+                    Household().join({
+                        organizationPartyId,
+                        partyId: id("LEE"),
+                        memberKindEnumId,
+                        householdBundleId: prefix + bundle,
+                        managesSignIn: memberKindEnumId === "HmkChild"
+                    }).householdMemberId
+            )
+        members[HOME].LEE = join(HOME, "HmkChild", "_CHILD")
+        const made = codeFor("BOB", "LEE")
+        const open = codes("LEE")
+        join(OTHER_HOME, "HmkMember", "_MEMBER")
+        return {made, open, left: codes("LEE"), again: codeFor("BOB", "LEE")}
+    },
+    then({made, open, left, again}) {
+        made.signInCode.length == 19
+        open == 1
+        left == 0
+        again.error.includes(UNAVAILABLE)
+        codes("LEE") == 0
     }
 })
