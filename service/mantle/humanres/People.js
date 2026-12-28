@@ -441,6 +441,18 @@ function organizationsFor(userScope, organizationPartyId) {
     return organizationPartyId ? [organizationPartyId] : userScope.organizationPartyIds
 }
 const employmentsOf = organizationPartyIds => employmentFind().condition("toPartyId", "in", organizationPartyIds)
+// The employments that began (joined) or ended (left) in the last 30 days to a time: Home's counts and the directory's filter.
+function changedCondition(change, asOf) {
+    const factory = ec.entity.conditionFactory
+    const field = change === "left" ? "thruDate" : "fromDate"
+    return factory.makeCondition(
+        [
+            factory.makeCondition(field, ">", stamp(asOf - recentDays * day)),
+            factory.makeCondition(field, "<=", stamp(asOf))
+        ],
+        "and"
+    )
+}
 // The current employments by the organizations with no live reporting line at their employer (linesOf), each {partyId,
 // organizationPartyId} once: a person managed at one employer and not at another is due at the other (F86).
 function withoutManager(organizationPartyIds, asOf) {
@@ -482,18 +494,12 @@ const homeCounts = {
     joins: {
         needs: "hrView",
         count: (organizationPartyIds, asOf) =>
-            employmentsOf(organizationPartyIds)
-                .condition("fromDate", ">", stamp(asOf - recentDays * day))
-                .condition("fromDate", "<=", stamp(asOf))
-                .count()
+            employmentsOf(organizationPartyIds).condition(changedCondition("joined", asOf)).count()
     },
     exits: {
         needs: "hrView",
         count: (organizationPartyIds, asOf) =>
-            employmentsOf(organizationPartyIds)
-                .condition("thruDate", ">", stamp(asOf - recentDays * day))
-                .condition("thruDate", "<=", stamp(asOf))
-                .count()
+            employmentsOf(organizationPartyIds).condition(changedCondition("left", asOf)).count()
     },
     // P8: the vacant seats in effect (P4's positions, a position reader's: HR, recruiting, payroll or the administrator), through
     // find#Positions' own scope; one that cannot be counted is left out
@@ -955,6 +961,7 @@ function run(op, p) {
     execute: run,
     // for the other People modules (Employees.js, Organization.js, Positions.js, PayrollSetup.js): the scope and its pieces, read once per call there
     scopeOf,
+    changedCondition,
     partyAccess,
     checkedAccess,
     keepsPerson,

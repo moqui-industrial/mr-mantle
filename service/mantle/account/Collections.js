@@ -30,10 +30,7 @@ const dayOf = (value, organizationPartyId) =>
     value == null || value === "" ? null : lib.entityLib.bookDay(null, value, organizationPartyId)
 // a calendar day (a date field or Date parameter), read as the day it names whatever the user's zone
 const dayText = value => (value == null || value === "" ? null : lib.policy.calendarDateText(value))
-const dayNumber = day => {
-    const [year, month, date] = String(day).split("-").map(Number)
-    return Date.UTC(year, month - 1, date) / 86400000
-}
+const {dayNumber} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // Ids given as a list, a comma-separated text or a list of such texts (a multiple drop-down's value).
 const idList = value =>
     [
@@ -174,7 +171,7 @@ function storePromise(p) {
             promise.customerPartyId !== scope.customerPartyId
         )
             denied("PROMISE_UNAVAILABLE", "The promise is not available")
-        if (p.cancel !== "Y") denied("PROMISE_FIXED", "A promise is cancelled and recorded again, not changed")
+        if (!p.cancel) denied("PROMISE_FIXED", "A promise is cancelled and recorded again, not changed")
         if (promise.statusId === "CprCancelled") return {collectionPromiseId: promise.collectionPromiseId}
         call("update#" + PROMISE, {collectionPromiseId: promise.collectionPromiseId, statusId: "CprCancelled"})
         return {collectionPromiseId: promise.collectionPromiseId}
@@ -519,7 +516,7 @@ function storeLevel(p) {
         lib.policy.audit(["thruDate"], changeReason)
         call("update#" + LEVEL, {dunningLevelId: current.dunningLevelId, thruDate: ec.user.nowTimestamp})
     }
-    if (p.ended === "Y") {
+    if (p.ended) {
         if (!current) denied("LEVEL_UNAVAILABLE", "Choose the level to end")
         end()
         return {dunningLevelId: current.dunningLevelId}

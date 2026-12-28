@@ -34,11 +34,10 @@ const MINUTE = 60000
 const LINK_PART = /^[A-Za-z0-9_-]{8,64}$/
 const ENDED_SECRET = "ended"
 
-const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, find} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const encode = value =>
     String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[ch])
-const find = entity => ec.entity.find(entity).disableAuthz()
 
 /** A service called as the caller (withAuthz) or as the system; its errors thrown with its reason code. */
 function call(name, parameters, withAuthz) {

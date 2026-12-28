@@ -46,8 +46,7 @@ const WORK = "mantle.work.effort.WorkEffort",
     OUTAGE = "mantle.work.effort.ResourceUnavailability",
     ALTERNATE = "mantle.work.production.WorkCenterAlternate",
     FACILITY = "mantle.facility.Facility",
-    LINE = "mantle.work.production.ProductionRunLine",
-    STATUS = "moqui.basic.StatusItem"
+    LINE = "mantle.work.production.ProductionRunLine"
 const openRunStatuses = ["WeApproved", "WeInProgress", "WeOnHold"]
 const movableStatuses = ["WeApproved", "WeOnHold"]
 const blockedEquipment = ["AstDeactivated", "AstOnHold", "AstDelivered"]
@@ -56,8 +55,7 @@ const operationLimit = 300
 const defaultDays = 14
 const {hourMs, dayMs, blank, wall} = time
 const str = value => (blank(value) ? null : String(value))
-const {yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
+const {yes, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // a work order's and an operation's status in Manufacturing's words (StatusLabels.js productionRun, productionOperation)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")

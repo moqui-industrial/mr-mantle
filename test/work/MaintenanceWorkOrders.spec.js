@@ -116,6 +116,12 @@ spec({
         state.tech = user("TECH", ["MAINTENANCE_ASSIGNED_VIEW", "MAINTENANCE_EXECUTE"], orgA)
         state.tech2 = user("TECH2", ["MAINTENANCE_ASSIGNED_VIEW", "MAINTENANCE_EXECUTE"], orgA)
         state.otherPlanner = user("OTHER", ["MAINTENANCE_VIEW", "MAINTENANCE_PLAN"], orgB)
+        // one who sees A's work as a member of it, and is neither its employee nor its agent
+        state.guest = user("GUEST", ["MAINTENANCE_ASSIGNED_VIEW", "MAINTENANCE_EXECUTE"], orgA)
+        ec.entity
+            .find("mantle.party.PartyRelationship")
+            .condition("fromPartyId", state.GUEST_PARTY)
+            .updateAll({relationshipTypeEnumId: "PrtMember"})
         // a team of A
         call("create#mantle.party.Party", {partyId: prefix + "_TEAM", partyTypeEnumId: "PtyOrganization", ownerPartyId: orgA})
         call("create#mantle.party.Organization", {partyId: prefix + "_TEAM", organizationName: "Work orders team"})
@@ -328,6 +334,172 @@ feature("Start is refused to an unassigned technician; assigned, they start it a
         read.totalHours == null
         read.assignmentList.some(row => row.partyId == state.TECH_PARTY && row.roleText == "Technician")
         read.assignmentList.some(row => row.partyId == prefix + "_TEAM" && row.roleText == "Team")
+    }
+})
+
+feature("A technician sees the work nobody has and takes it: for themself, once, and a team's only as its member", {
+    when() {
+        const ids = found => Array.from(found.workOrderList || []).map(row => row.workEffortId)
+        const list = (user, parameters = {}) => as(user, S + "find#MaintenanceWorkOrders", parameters)
+        const take = (user, workEffortId, more = {}) =>
+            as(user, S + "take#MaintenanceWorkOrder", Object.assign({workEffortId}, more))
+        const make = (name, more = {}) =>
+            as(
+                state.planner,
+                S + "create#MaintenanceWorkOrder",
+                Object.assign({assetId: prefix + "_FAN", workEffortName: name}, more)
+            ).workEffortId
+        const teams = make("Fan guard rattles", {teamPartyId: prefix + "_TEAM"})
+        const other = as(state.otherPlanner, S + "create#MaintenanceWorkOrder", {
+            assetId: prefix + "_OTHER_PUMP",
+            workEffortName: "Other pump hums"
+        }).workEffortId
+        // one who declined it leaves the survey without a technician: in Home's count as in the list the count opens
+        const {workEffortPartyId} = call("create#mantle.work.effort.WorkEffortParty", {
+            workEffortId: state.survey,
+            partyId: state.TECH2_PARTY,
+            roleTypeId: "Assignee",
+            fromDate: since,
+            statusId: "WeptDeclined"
+        })
+        const without = {
+            counted: as(state.planner, "mantle.work.MaintenanceReportServices.get#MaintenanceHome", {}).counters.unassignedCount,
+            listed: list(state.planner, {unassigned: "Y"})
+        }
+        call("delete#mantle.work.effort.WorkEffortParty", {workEffortPartyId})
+        const before = list(state.tech, {unassigned: "Y"})
+        const readBefore = as(state.tech, S + "get#MaintenanceWorkOrder", {workEffortId: state.room})
+        const startBefore = as(state.tech, S + "transition#MaintenanceWorkOrder", {workEffortId: state.room, action: "start"})
+        const stale = take(state.tech, state.room, {expectedRevision: revision(state.room) + 1})
+        const planner = take(state.planner, state.room)
+        const outsider = take(state.tech, other)
+        const guest = take(state.guest, state.room)
+        const notMember = [ids(before).includes(teams), take(state.tech, teams)]
+        const taken = take(state.tech, state.room, {expectedRevision: revision(state.room)})
+        const second = take(state.tech2, state.room)
+        const again = take(state.tech, state.room)
+        const mine = list(state.tech, {mine: "Y"})
+        const others = list(state.tech2)
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtMember",
+            fromPartyId: state.TECH2_PARTY,
+            toPartyId: prefix + "_TEAM",
+            toRoleTypeId: "OrgTeam",
+            fromDate: since
+        })
+        const member = [ids(list(state.tech2, {unassigned: "Y"})).includes(teams), take(state.tech2, teams).workEffortId]
+        // two take one at once: each keeps its transaction open a while, so the second comes while the first is not done
+        const wanted = make("Fan belt squeals")
+        const raced = parallel(
+            2,
+            (thread, {users, service, workEffortId}) => {
+                login(users[thread])
+                ec.artifactExecution.disableAuthz()
+                try {
+                    return ec.transaction.runRequireNew(null, "Work not taken", () => {
+                        call(service, {workEffortId})
+                        for (const until = Date.now() + 150; Date.now() < until; );
+                        return "taken"
+                    })
+                } catch (error) {
+                    return /[A-Z]+_[A-Z]+/.exec(String(error.message))?.[0]
+                } finally {
+                    ec.message.clearErrors()
+                }
+            },
+            {users: [state.tech, state.tech2], service: S + "take#MaintenanceWorkOrder", workEffortId: wanted},
+            {transaction: false, timeout: 30}
+        )
+        const closed = make("Fan switch sticks")
+        as(state.supervisor, S + "transition#MaintenanceWorkOrder", {
+            workEffortId: closed,
+            action: "cancel",
+            cancelReasonEnumId: "McrDuplicate"
+        })
+        const assignees = Array.from(
+            ec.entity
+                .find("mantle.work.effort.WorkEffortParty")
+                .condition({workEffortId: state.room, roleTypeId: "Assignee"})
+                .conditionDate("fromDate", "thruDate", null)
+                .disableAuthz()
+                .list()
+        ).map(row => row.partyId)
+        const read = {
+            beforeIds: ids(before),
+            canTake: Array.from(before.workOrderList).every(row => row.canTake),
+            mineIds: ids(mine),
+            minesTake: Array.from(mine.workOrderList).some(row => row.canTake),
+            otherIds: ids(others)
+        }
+        return {
+            read,
+            readBefore,
+            startBefore,
+            stale,
+            planner,
+            outsider,
+            notMember,
+            taken,
+            second,
+            again,
+            member,
+            teams,
+            closed,
+            assignees,
+            without: {
+                counted: without.counted,
+                ids: ids(without.listed),
+                allFree: Array.from(without.listed.workOrderList).every(row => row.unassigned)
+            },
+            guest,
+            raced: raced.sort(),
+            closedStatus: work(closed).statusId,
+            closedTake: take(state.tech, closed)
+        }
+    },
+    then({
+        read,
+        readBefore,
+        startBefore,
+        stale,
+        planner,
+        outsider,
+        notMember,
+        taken,
+        second,
+        again,
+        member,
+        teams,
+        assignees,
+        without,
+        guest,
+        raced,
+        closedStatus,
+        closedTake
+    }) {
+        without.ids.includes(state.survey) && without.ids.length == without.counted
+        without.allFree == true
+        guest == "ASSIGNEE_UNAVAILABLE"
+        raced == ["WORK_TAKEN", "taken"]
+        read.beforeIds.includes(state.room) && read.beforeIds.includes(state.survey)
+        read.canTake == true
+        // it is read as their own would be, and not worked on before it is theirs
+        readBefore.canTake == true && readBefore.assigned == false && readBefore.canLogTime == false
+        startBefore == "NOT_ASSIGNED"
+        stale == "RECORD_CHANGED"
+        planner == "PERMISSION_DENIED"
+        outsider == "RECORD_UNAVAILABLE"
+        notMember == [false, "NOT_ASSIGNED"]
+        taken.workEffortId == state.room && taken.revision == revision(state.room)
+        second == "WORK_TAKEN"
+        again == "WORK_YOURS"
+        assignees == [state.TECH_PARTY]
+        read.mineIds.includes(state.room)
+        read.minesTake == false
+        !read.otherIds.includes(state.room)
+        member == [true, teams]
+        closedStatus == "WeCancelled"
+        closedTake == "NOT_ASSIGNED"
     }
 })
 

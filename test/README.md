@@ -31,5 +31,7 @@ repository. Notes for this suite:
 - Most specs run with authorization off, so the organization filters hide nothing from the services they call. For a service
   that a person calls where another organization's records come in, run the call by `held` of `ServiceGrants.js`: as the user,
   under a grant of the service with the filters of their organizations.
+- `CoEditForms.js` is no spec of this suite: the specs of the applications check with it the forms of their screens that are filled in
+  together (`docs/logic/Entity-Watch.md` in the mr-moqui repository).
 - REST output is JSON written as Java's Jackson writes it, `"key" : value`, so the Groovy originals' expected text
   holds.

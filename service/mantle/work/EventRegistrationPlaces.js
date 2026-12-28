@@ -73,8 +73,13 @@ const stateColors = {
 const limits = {places: 10, name: 100, address: 254, reason: 255, find: 500, batch: 200}
 const MINUTE = 60000
 
-const {blank, textOrNull: text, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => Number(ms(ec.user.nowTimestamp))
+const {
+    blank,
+    textOrNull: text,
+    enumText,
+    statusText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const emailPattern =
     /^[^\s@<>()[\],;:"\\]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/
@@ -859,8 +864,8 @@ function findRegistrations(p) {
                 .condition(
                     cf.makeCondition(
                         [
-                            cf.makeCondition("firstName", "like", "%" + term + "%").ignoreCase(),
-                            cf.makeCondition("lastName", "like", "%" + term + "%").ignoreCase()
+                            cf.makeCondition("firstName", "contains", term).ignoreCase(),
+                            cf.makeCondition("lastName", "contains", term).ignoreCase()
                         ],
                         "or"
                     )
@@ -872,7 +877,7 @@ function findRegistrations(p) {
         const byAddress = Array.from(
             find("mantle.party.contact.PartyContactMechInfo")
                 .condition("contactMechTypeEnumId", "CmtEmailAddress")
-                .condition(cf.makeCondition("infoString", "like", "%" + term + "%").ignoreCase())
+                .condition(cf.makeCondition("infoString", "contains", term).ignoreCase())
                 .selectField("partyId")
                 .limit(500)
                 .list()

@@ -198,7 +198,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
 
             // the days, by the days of the user's time zone
-            const dayText = (millis) => ec.l10n.format(String(millis), 'yyyy-MM-dd')
+            const {dayKey: dayText} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayStart = (text) => toMillis(ec.l10n.parseTimestamp(text + ' 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS'))
             const addDays = (text, days) => { const d = new Date(text + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().substring(0, 10) }
             const workday = (text) => { const day = new Date(text + 'T12:00:00Z').getUTCDay(); return day !== 0 && day !== 6 }
@@ -697,14 +697,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10)
                 return ec.l10n.format(/^-?\d+$/.test(text) ? text : value, 'yyyy-MM-dd')
             }
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const today = ec.l10n.format(ec.user.nowTimestamp, 'yyyy-MM-dd')
             thruDay = dayOf(thruDate) || today
             fromDay = dayOf(fromDate) || dayText(dayNum(thruDay) - 83)
@@ -735,10 +728,11 @@ along with this software (see the LICENSE.md file). If not, see
             try {
                 // the projects (templates left out)
                 let projectFind = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetProject')
+                        .condition(ec.entity.conditionFactory.makeCondition('isTemplate', 'not-equals', 'Y', true))
                 if (scopeIds) projectFind = projectFind.condition('workEffortId', 'in', scopeIds)
                 const projects = {}
-                for (const row of projectFind.selectField('workEffortId').selectField('workEffortName').selectField('isTemplate').limit(5000).list())
-                    if (row.isTemplate !== 'Y') projects[row.workEffortId] = row.workEffortName || row.workEffortId
+                for (const row of projectFind.selectField('workEffortId').selectField('workEffortName').limit(5000).list())
+                    projects[row.workEffortId] = row.workEffortName || row.workEffortId
                 const projectIds = Object.keys(projects)
                 if (!projectIds.length) return
                 let itemFind = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetTask').condition('rootWorkEffortId', 'in', projectIds)
@@ -957,6 +951,7 @@ along with this software (see the LICENSE.md file). If not, see
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 let find = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetProject')
+                        .condition(ec.entity.conditionFactory.makeCondition('isTemplate', 'not-equals', 'Y', true))
                 if (!scope.allProjects) find = find.condition('workEffortId', 'in', visible)
                 const statuses = statusId ? String(statusId).split(',').map((one) => one.trim()).filter((one) => one) : []
                 if (statuses.length && !statuses.includes('all')) find = find.condition('statusId', 'in', statuses)
@@ -964,7 +959,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (parentWorkEffortId) find = find.condition(ec.entity.conditionFactory.makeCondition([
                     ec.entity.conditionFactory.makeCondition('parentWorkEffortId', 'equals', parentWorkEffortId),
                     ec.entity.conditionFactory.makeCondition('workEffortId', 'equals', parentWorkEffortId)], 'or'))
-                let projects = Array.from(find.orderBy('workEffortName').limit(2000).list()).filter((row) => row.isTemplate !== 'Y')
+                let projects = Array.from(find.orderBy('workEffortName').limit(2000).list())
                 if (!projects.length) return
                 let ids = projects.map((row) => row.workEffortId)
                 // the managers and clients
@@ -1135,9 +1130,10 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.message.addError(ec.resource.expand('Project ${rootWorkEffortId} is not available', '', {rootWorkEffortId})); return }
                 if (!vis.allProjects && !visible.length) return
                 let find = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetProject')
+                        .condition(cf.makeCondition('isTemplate', 'not-equals', 'Y', true))
                 if (rootWorkEffortId) find = find.condition('workEffortId', rootWorkEffortId)
                 else if (!vis.allProjects) find = find.condition('workEffortId', 'in', visible)
-                let projects = Array.from(find.limit(2000).list()).filter((row) => row.isTemplate !== 'Y')
+                let projects = Array.from(find.limit(2000).list())
                 if (!projects.length) return
                 let ids = projects.map((row) => row.workEffortId)
                 const parties = {}

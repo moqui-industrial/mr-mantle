@@ -89,8 +89,13 @@ const openStatuses = ["CsDraft", "CsAwaitingApproval", "CsApproved", "CsSchedule
 const privateLink =
     /(href|src|background)\s*=\s*["']?\s*(\/(qapps|apps|vapps|rest|tools|system|m)\/|[a-z]+:\/\/[^"'\s>]*\/(qapps|apps|vapps|rest)\/|(dbresource|component|file|content):)/i
 
-const {text, blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {
+    text,
+    blank,
+    statusText,
+    enumText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const listOf = value =>
     value == null || value === ""
         ? []
@@ -480,6 +485,50 @@ function sendRow(row, extra = {}) {
 }
 
 // ===== find#Sends =====
+// What waits of the sends (Home's cards, and the list's attention filter): those of the organizations sending now or scheduled
+// within a day, as a find; and the released ones with a failed or uncertain delivery, {row, failed, uncertain}, the most recent
+// hundred first.
+function dueSends(organizationPartyIds) {
+    const factory = ec.entity.conditionFactory
+    return find(SEND)
+        .condition("organizationPartyId", "in", organizationPartyIds.length ? organizationPartyIds : ["_NA_"])
+        .condition(dueCondition(factory))
+}
+const dueCondition = factory =>
+    factory.makeCondition(
+        [
+            factory.makeCondition("statusId", "equals", "CsSending"),
+            factory.makeCondition(
+                [
+                    factory.makeCondition("statusId", "equals", "CsScheduled"),
+                    factory.makeCondition("scheduledDate", "<=", new Date(ms(ec.user.nowTimestamp) + 24 * 60 * 60 * 1000))
+                ],
+                "and"
+            )
+        ],
+        "or"
+    )
+function troubledSends(organizationPartyIds) {
+    if (!organizationPartyIds.length) return []
+    const found = []
+    for (const row of Array.from(
+        find(SEND)
+            .condition("organizationPartyId", "in", organizationPartyIds)
+            .condition("statusId", "in", ["CsSending", "CsPaused", "CsSampleSent", "CsCompletedFailures"])
+            .orderBy("-releasedDate")
+            .limit(100)
+            .list()
+    )) {
+        const count = state =>
+            find("mantle.party.MessageDelivery", {sourceEnumId: "MdsrcCampaignSend", statusId: state})
+                .condition("eventKey", "like", "CampaignSend:" + row.campaignSendId + ":%")
+                .count()
+        const failed = count("MdsFailed"),
+            uncertain = count("MdsUncertain")
+        if (failed || uncertain) found.push({row, failed, uncertain})
+    }
+    return found
+}
 function findSends(p) {
     const userScope = readScope()
     const ids = marketingAccess.organizationIds(userScope)
@@ -489,7 +538,18 @@ function findSends(p) {
     const scoped = organizationPartyId ? [organizationPartyId] : ids
     if (!scoped.length) return lib.pageList([], p, "sendList")
     let query = find(SEND).condition("organizationPartyId", "in", scoped)
-    const statusId = text(p.statusId)
+    const attention = text(p.attention)
+    // what waits has states of its own: open is not asked for with it
+    const statusId = text(p.statusId) || (attention ? "all" : "")
+    if (attention === "due") query = query.condition(dueCondition(ec.entity.conditionFactory))
+    if (attention === "troubled")
+        query = query.condition(
+            "campaignSendId",
+            "in",
+            troubledSends(scoped)
+                .map(found => found.row.campaignSendId)
+                .concat("_NA_")
+        )
     if (!statusId || statusId === "open") query = query.condition("statusId", "in", openStatuses)
     else if (statusId !== "all") query = query.condition("statusId", statusId)
     // P11: a send step's content (an automation's, CsAutomation) is the automation's, never listed among the sends
@@ -501,10 +561,11 @@ function findSends(p) {
     if (!blank(p.rangeThru)) query = query.condition("scheduledDate", "less", p.rangeThru)
     if (!blank(p.text)) {
         const factory = ec.entity.conditionFactory
-        const like = "%" + text(p.text).replace(/[\\%_]/g, c => "\\" + c) + "%"
         query = query.condition(
             factory.makeCondition(
-                ["campaignSendId", "sendName", "subject"].map(field => factory.makeCondition(field, "like", like).ignoreCase()),
+                ["campaignSendId", "sendName", "subject"].map(field =>
+                    factory.makeCondition(field, "contains", text(p.text)).ignoreCase()
+                ),
                 "or"
             )
         )
@@ -1497,6 +1558,9 @@ const operations = {
         eligibleCountOf,
         approvedCampaignStatuses
     },
+    // what waits of the sends, for Home (MarketingWorkspace.js)
+    dueSends,
+    troubledSends,
     // P10: what a send's experiment (MarketingExperiments.js) shares
     forExperiments: {
         readScope,

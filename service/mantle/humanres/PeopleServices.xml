@@ -149,7 +149,8 @@ along with this software (see the LICENSE.md file). If not, see
             live report's and, with PEOPLE_SELF_SERVICE, the caller's own. Each row is the public work identity (name, preferred
             name, employer, job title, manager employed by that employer, work email (EmailWork, never EmailPrimary), phone and
             location, the state); an HR reader (PEOPLE_HR_VIEW) gets the id and dates of an employment by an employer in their
-            scope too, and with includeEnded the ended employments. Never a private contact, identification
+            scope too, with includeEnded the ended employments, and with change (joined or left) those that began or ended in the
+            30 days to asOfDate, as get#Home counts them. Never a private contact, identification
             or pay. Searched by term (name, preferred name or id) in the query ignoring case; filtered by employer (refused outside
             the scope, ORGANIZATION_DENIED) and manager; paged, or with pageNoLimit (an export) every row up to 2000. Refuses a
             caller the scope reaches no one for (PERMISSION_DENIED).</description>
@@ -158,6 +159,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="managerPartyId"/>
             <parameter name="includeEnded" type="Boolean"/>
+            <parameter name="change"/>
             <parameter name="asOfDate" type="Timestamp"/>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>

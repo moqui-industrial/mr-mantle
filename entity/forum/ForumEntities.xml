@@ -694,7 +694,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <!-- hemp: mr-mantle:data-statement/Moderation#d8khn -->
-  <entity entity-name="ForumMemberState" package="mantle.forum">
+  <entity entity-name="ForumMemberState" package="mantle.forum" watch="false">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
     <field name="trustLevelEnumId" type="id"/>

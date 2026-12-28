@@ -48,6 +48,15 @@ along with this software (see the LICENSE.md file). If not, see
             }
         ]]></script></actions>
     </eeca>
+    <!-- a work item new in a project, or moved to it from another: those who have the project's items open are told. The project it
+        left had its row open. -->
+    <eeca id="WorkEffortNewInProject" entity="mantle.work.effort.WorkEffort" on-create="true" on-update="true"
+            run-on-error="false" get-original-value="true">
+        <condition><expression>rootWorkEffortId != null &amp;&amp; rootWorkEffortId !== workEffortId
+            &amp;&amp; rootWorkEffortId !== originalValue?.rootWorkEffortId</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/record/RecordArrivals.js')
+            .cameTo('mantle.work.effort.WorkEffort', rootWorkEffortId)</script></actions>
+    </eeca>
     <eeca id="WorkEffortUpdateProject" entity="mantle.work.effort.WorkEffort"
             on-create="true" on-update="true" on-delete="true" get-entire-entity="true">
         <condition><expression>rootWorkEffortId != null &amp;&amp; workEffortTypeEnumId === 'WetTask'</expression></condition>

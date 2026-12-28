@@ -495,11 +495,14 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="transactionDate" type="Timestamp"/>
             <parameter name="usefulLifeYears" type="Integer"/>
-            <parameter name="yearsRemaining" type="Integer"/>
-            <parameter name="isLastYearPeriod" type="Boolean"/>
+            <parameter name="yearsRemaining" type="Integer"><description>Years to the expected end of life with the one the
+                transaction is in, 0 from the month of the end of life on</description></parameter>
+            <parameter name="isLastYearPeriod" type="Boolean"><description>The next month is in the next year, or after the end
+                of life</description></parameter>
             <parameter name="annualDepreciation" type="BigDecimal"/>
             <parameter name="monthlyDepreciation" type="BigDecimal"><description>Calculated yearDepreciation divided by 12;
-                never greater than net book value (acquireCost - salvageValue - depreciation)</description></parameter>
+                never greater than net book value (acquireCost - salvageValue - depreciation), and all of it in the last
+                month when only the rounding is left</description></parameter>
             <parameter name="netBookValue" type="BigDecimal"/>
             <parameter name="yearBeginNetBookValue" type="BigDecimal"/>
         </out-parameters>
@@ -516,50 +519,15 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!asset.expectedEndOfLife"><message error="true">Asset [${assetId}] has no Expected End of Life, not calculating depreciation</message></if>
             <check-errors/>
 
-            <!-- A Date field reaches a script as epoch millis text at UTC midnight (or as yyyy-mm-dd), so its years and days of
-                the year are taken in UTC. A Timestamp (acquiredDate, transactionDate) is taken as the book day of the organization
-                that owns the asset (EntityLib.bookDay), whoever asks and wherever the server runs, so the useful life years of an
-                asset acquired at 2020-01-01 UTC is 11 for an organization in a zone behind UTC and 10 elsewhere; plusMonths
-                clamps the day as Calendar.add does -->
-            <script><![CDATA[
-                const lib = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
-                const bookDay = (value) => dateOf(lib.bookDay(null, value, asset.ownerPartyId))
-                function dateOf(value) {
-                    const text = String(value)
-                    if (/^-?\d+$/.test(text)) {
-                        const at = new Date(Number(text))
-                        return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()))
-                    }
-                    const [y, m, d] = text.slice(0, 10).split('-').map(Number)
-                    return new Date(Date.UTC(y, m - 1, d))
-                }
-                function plusMonths(dt, n) {
-                    const first = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + n, 1))
-                    const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate()
-                    return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(dt.getUTCDate(), last)))
-                }
-                function dayOfYear(dt) { return Math.round((dt.getTime() - Date.UTC(dt.getUTCFullYear(), 0, 1)) / 86400000) + 1 }
-
-                const acquiredDt = bookDay(asset.acquiredDate)
-                const endOfLifeDt = dateOf(asset.expectedEndOfLife)
-                // use integer number of years, partial year depreciation is not common and should be needed (may cause issues)
-                usefulLifeYears = endOfLifeDt.getUTCFullYear() - acquiredDt.getUTCFullYear()
-
-                const txDt = bookDay(transactionDate)
-                yearsRemaining = endOfLifeDt.getUTCFullYear() - txDt.getUTCFullYear()
-                // if we are before the day in the year of end of life, add 1 year (we haven't gone to the next year for this asset)
-                let txBeforeDayOfYear = false
-                if (dayOfYear(txDt) < dayOfYear(endOfLifeDt) - 1) {
-                    yearsRemaining = yearsRemaining + 1
-                    txBeforeDayOfYear = true
-                }
-
-                // see if it is the last period for each depreciation year (based on Asset.expectedEndOfLife)
-                isLastYearPeriod = (txBeforeDayOfYear && dayOfYear(plusMonths(txDt, 1)) > dayOfYear(endOfLifeDt))
-            ]]></script>
+            <!-- the days are book days of the organization that owns the asset, whoever asks and wherever the server runs, so the useful
+                life years of an asset acquired at 2020-01-01 UTC is 11 for an organization in a zone behind UTC and 10 elsewhere -->
+            <set field="year" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/DepreciationYears.js').assetYear(asset, transactionDate)"/>
+            <set field="usefulLifeYears" from="year.usefulLifeYears"/>
+            <set field="yearsRemaining" from="year.yearsRemaining"/>
+            <set field="isLastYearPeriod" from="year.isLastYearPeriod"/>
 
             <set field="netBookValue" from="toDecimal(asset.acquireCost).subtract(asset.salvageValue ?? 0).subtract(asset.depreciation ?? 0)"/>
-            <set field="yearBeginNetBookValue" from="toDecimal(asset.acquireCost).subtract(asset.salvageValue ?? 0).subtract(asset.yearBeginDepreciation ?? 0)"/>
+            <set field="yearBeginNetBookValue" from="toDecimal(asset.acquireCost).subtract(asset.salvageValue ?? 0).subtract(year.yearBeginDepreciation ?? 0)"/>
 
             <if condition="netBookValue.isZero()">
                 <log level="trace" message="Asset [${assetId}], is fully depreciated (net book value is zero)"/>
@@ -605,10 +573,15 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="annualDepreciation != null &amp;&amp; !toDecimal(annualDepreciation).isZero()"><then>
                 <if condition="toDecimal(annualDepreciation).compare(yearBeginNetBookValue) &gt; 0">
                     <set field="annualDepreciation" from="yearBeginNetBookValue"/></if>
-                <set field="annualDepreciation" from="toDecimal(annualDepreciation).setScale(2, 'HALF_UP')"/>
+                <set field="annualDepreciation" from="ec.l10n.roundCurrency(annualDepreciation, year.depreciationUomId)"/>
 
-                <set field="monthlyDepreciation" from="annualDepreciation.divide(12).setScale(2, 'HALF_UP')"/>
+                <set field="monthlyDepreciation" from="ec.l10n.roundCurrency(annualDepreciation.divide(12), year.depreciationUomId)"/>
                 <if condition="monthlyDepreciation.compare(netBookValue) &gt; 0"><set field="monthlyDepreciation" from="netBookValue"/></if>
+                <!-- the last month takes what the rounding of the months before left, at most half a unit for each month and year, and
+                    nothing more, so months never posted are not caught up -->
+                <if condition="isLastYearPeriod &amp;&amp; (yearsRemaining === 1 || annualDepreciation.eq(yearBeginNetBookValue))
+                        &amp;&amp; netBookValue.subtract(monthlyDepreciation).compare(year.roundingLimit) &lt;= 0">
+                    <set field="monthlyDepreciation" from="netBookValue"/></if>
             </then><else>
                 <set field="annualDepreciation" from="0"/>
                 <set field="monthlyDepreciation" from="0"/>
@@ -741,7 +714,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
 
-            <!-- update Asset.depreciation and Asset.yearBeginDepreciation -->
+            <!-- update Asset.depreciation and Asset.yearBeginDepreciation (put right first when an earlier year did not move it) -->
+            <if condition="asset.acquiredDate &amp;&amp; asset.expectedEndOfLife">
+                <set field="asset.yearBeginDepreciation" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/DepreciationYears.js')
+                        .assetYear(asset, transactionDate).yearBeginDepreciation"/></if>
             <set field="asset.depreciation" from="toDecimal(asset.depreciation ?? 0).add(monthlyDepreciation)"/>
             <if condition="isLastYearPeriod">
                 <set field="asset.yearBeginDepreciation" from="toDecimal(asset.yearBeginDepreciation ?? 0).add(annualDepreciation)"/></if>

@@ -82,8 +82,7 @@ const ediExceptionStatuses = ["EdocRejected", "EdocConflict", "EdocException", "
 const appliedStatuses = ["SmsgConsumed", "SmsgConfirmed", "SmsgSent"]
 
 // ===== values =====
-const {text, enumText, statusText, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const unique = list => Array.from(new Set(list.filter(Boolean)))
+const {text, enumText, statusText, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const storeName = productStoreId => one(STORE, {productStoreId})?.storeName || productStoreId || ""
 const indicator = value => value === true || value === "true" || value === "Y"
 // An error as shown: its first line, cut, never a stack or a payload.

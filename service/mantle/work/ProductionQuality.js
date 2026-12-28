@@ -46,8 +46,7 @@ const stateRank = {failed: 0, pending: 1, required: 2, passed: 3}
 const stateText = {required: "Inspection required", pending: "Pending", failed: "Failed", passed: "Passed"}
 
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value ?? 0)
-const {blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, statusText, enumText, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value).trim())
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const production = () => ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")

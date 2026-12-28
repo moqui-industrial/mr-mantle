@@ -40,9 +40,8 @@ const policyCap = 500
 // the most requests and notices one list reads
 const ownCap = 200
 
-const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
-const nowMs = () => ms(ec.user.nowTimestamp)
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
 // People's kinds: the ApprovalKind rows whose hook is People's

@@ -40,10 +40,8 @@ const RECORD_TYPE = "SalesOrder"
 const POST_LIMIT = 30
 const LIST_CAP = 50
 
-const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, dayText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
-const nowMs = () => Number(ms(ec.user.nowTimestamp))
-const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy"))
 const dateText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy HH:mm"))
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const fail = (kind, message) => {
@@ -456,7 +454,7 @@ const excludedPurposes = ["OrpRecurringTemplate", "OrpSalesQuoteTemplate"]
 const cancellableStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
 const issuedInvoices = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").issuedStatuses
 const shownShipments = ["ShipPacked", "ShipShipped", "ShipDelivered"]
-const openCaseStatuses = ["ReqSubmitted", "ReqReviewed", "ReqWaitingCustomer", "ReqInProgress"]
+const {openStatuses: openCaseStatuses} = ec.resource.script("component://mr-mantle/service/mantle/request/CaseStatuses.js")
 const orderStateTexts = {
     OrderPlaced: "Received",
     OrderProcessing: "Received",
@@ -731,13 +729,12 @@ function findCustomerOrders(p) {
         .condition("placedDate", "is-not-null", null)
     const reference = text(String(p.reference ?? "").slice(0, 60))
     if (reference) {
-        const like = "%" + reference.replace(/[\\%_]/g, character => "\\" + character) + "%"
         const ecf = ec.entity.conditionFactory
         partFind.condition(
             ecf.makeCondition(
                 [
-                    ecf.makeCondition("orderId", "like", like).ignoreCase(),
-                    ecf.makeCondition("otherPartyOrderId", "like", like).ignoreCase()
+                    ecf.makeCondition("orderId", "contains", reference).ignoreCase(),
+                    ecf.makeCondition("otherPartyOrderId", "contains", reference).ignoreCase()
                 ],
                 "or"
             )

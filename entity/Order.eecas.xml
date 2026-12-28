@@ -59,6 +59,11 @@ along with this software (see the LICENSE.md file). If not, see
             entityValue.contentHash = file.getExists() &amp;&amp; file.isFile() ? ec.resource.digest(entityValue.contentLocation, 'sha256') : null
         </script></actions>
     </eeca>
+    <!-- a file new on an order: those who have the order's files open are told -->
+    <eeca id="OrderContentArrived" entity="mantle.order.OrderContent" on-create="true" run-on-error="false">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/record/RecordArrivals.js')
+            .cameTo('mantle.order.OrderHeader', orderId)</script></actions>
+    </eeca>
     <eeca id="OrderContentRevision" entity="mantle.order.OrderContent" on-create="true" on-update="true" on-delete="true" run-on-error="false">
         <actions><service-call name="mantle.order.OrderServices.increment#OrderRevision" disable-authz="true"
                 in-map="{orderId:orderId, revisionKind:(orderContentTypeEnumId === 'OctPurchaseOrderIssued' ? 'issued' : 'content')}"/></actions></eeca>

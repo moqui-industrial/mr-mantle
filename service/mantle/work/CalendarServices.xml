@@ -960,11 +960,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!logged) ec.logger.info('Calendar subscriptions are not fetched: the framework ICalendar tool is not available')
                 return
             }
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                const text = String(value)
-                return /^-?\d+$/.test(text) ? Number(text) : Date.parse(text)
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const nowMillis = toMillis(ec.user.nowTimestamp)
             let find = ec.entity.find('mantle.work.calendar.CalendarSubscription').condition('providerEnumId', 'CspIcsUrl')
             if (calendarId) find = find.condition('calendarId', calendarId)
@@ -1113,13 +1109,7 @@ along with this software (see the LICENSE.md file). If not, see
             const eventRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
             createdCount = 0; updatedCount = 0; removedCount = 0; failedCount = 0
             const cf = ec.entity.conditionFactory
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const text = String(value)
-                return /^-?\d+$/.test(text) ? Number(text) : Date.parse(text)
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayBefore = (text) => {
                 const [y, m, d] = String(text).substring(0, 10).split('-').map(Number)
                 return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().substring(0, 10)
@@ -1162,10 +1152,10 @@ along with this software (see the LICENSE.md file). If not, see
                     fields.allDayEnd = endDay && endDay > startDay ? endDay : null
                 } else {
                     const start = toMillis(event.start)
-                    if (start == null || Number.isNaN(start)) throw new Error('an event without its start')
+                    if (start == null) throw new Error('an event without its start')
                     fields.estimatedStartDate = new Date(start)
                     const end = toMillis(event.end)
-                    fields.estimatedCompletionDate = end == null || Number.isNaN(end) ? null : new Date(end)
+                    fields.estimatedCompletionDate = end == null ? null : new Date(end)
                 }
                 return fields
             }
@@ -1198,7 +1188,8 @@ along with this software (see the LICENSE.md file). If not, see
                     try {
                         const uid = String(split.uid || '')
                         const originalMs = toMillis(split.recurrenceId)
-                        const segment = segmentOf(uid, originalMs)
+                        // one whose instance is no time stays as it is, to be refused below
+                        const segment = originalMs == null ? null : segmentOf(uid, originalMs)
                         if (!segment || !segment.rrule || !tool) continue
                         const cutMs = originalMs + segment.deltaMs
                         const segmentStart = startOf(segment)
@@ -1237,7 +1228,7 @@ along with this software (see the LICENSE.md file). If not, see
                 return out.filter((event) => !used.has(event)).map((event) => {
                     if (event.recurrenceId == null) return event
                     const originalMs = toMillis(event.recurrenceId)
-                    const segment = segmentOf(String(event.uid || ''), originalMs)
+                    const segment = originalMs == null ? null : segmentOf(String(event.uid || ''), originalMs)
                     if (!segment) return event
                     return Object.assign({}, event, {uid: segment.uid, recurrenceId: originalMs + segment.deltaMs})
                 })
@@ -1286,7 +1277,7 @@ along with this software (see the LICENSE.md file). If not, see
                         if (!seriesId) throw new Error(`an instance of ${uid} without its series`)
                         if (keptIds.has(seriesId)) throw new Error(`event ${seriesId} is only shown in this calendar or kept by an application; it is changed by its organizer there`)
                         const recurrenceMillis = toMillis(event.recurrenceId)
-                        if (!Number.isFinite(recurrenceMillis)) throw new Error('an override without a valid recurrence date')
+                        if (recurrenceMillis == null) throw new Error('an override without a valid recurrence date')
                         const seriesAllDay = allDayOf(seriesId)
                         const keyMs = keys.storedKey(recurrenceMillis, seriesAllDay).getTime()
                         const key = `${seriesId}|${keyMs}`
@@ -1453,7 +1444,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script><![CDATA[
             const time = ec.resource.script('component://mr-mantle/service/mantle/work/BusinessTime.js')
-            const millis = (value) => value == null || value === '' ? null : Number(String(value.getTime ? value.getTime() : value))
+            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 const schedule = time.scheduleOf(context)

@@ -270,6 +270,8 @@ feature("a price of three decimals rounds each line to the cent; the totals, the
         dec(invoice.invoiceTotal).eq(dec(header.grandTotal))
         dec(print.noAdjustmentTotal).eq(dec("1.77"))
         dec(print.invoiceTotal).eq(dec("1.77"))
+        // the summary by item type too: two lines of 0.38, and 1.01
+        print.itemTypeSummaryMapList.map(row => row.itemTypeEnumId + " " + n(row.total)).sort() == ["ItemProduct 0.76", "ItemShipping 1.01"]
     },
 })
 
@@ -347,10 +349,15 @@ feature("invoices posted at two digits before lines rounded by currency keep the
             return { invoiceId, invoice: invoiceOf(invoiceId), trans, posted: rounding.postedTotal(invoiceId),
                     threeDigits: rounding.sumOf(Array.from(ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", invoiceId).list()), 3) }
         })
+        // an adjustment of such an invoice, 3 at 0.1255, is posted at its two digits too
+        call("mantle.account.InvoiceServices.adjust#Invoice", { invoiceId: made[0], description: "Charge", quantity: 3, amount: "0.1255" })
+        const charge = ec.entity.find("mantle.ledger.transaction.AcctgTrans").condition({ invoiceId: made[0], acctgTransTypeEnumId: "AttInvoiceAdjust" }).one()
+        const charged = { total: invoiceOf(made[0]).invoiceTotal, amounts: Array.from(ec.entity.find("mantle.ledger.transaction.AcctgTransEntry")
+                .condition("acctgTransId", charge.acctgTransId).list()).map(entry => entry.originalCurrencyAmount ?? entry.amount) }
         const review = call("mantle.ledger.CurrencyServices.find#PrecisionReviewRecords", { organizationPartyId: vendorPartyId })
-        return { converted: out[0], discounted: out[1], review }
+        return { converted: out[0], discounted: out[1], charged, review }
     },
-    then({ converted, discounted, review }) {
+    then({ converted, discounted, charged, review }) {
         converted.trans.amountUomId == "USD"
         converted.trans.originalCurrencyUomId == "KWD"
         dec(converted.threeDigits).eq(dec("1.612"))
@@ -359,8 +366,29 @@ feature("invoices posted at two digits before lines rounded by currency keep the
         dec(discounted.threeDigits).eq(dec("0.735"))
         dec(discounted.posted).eq(dec("0.73"))
         dec(discounted.invoice.invoiceTotal).eq(dec("0.73"))
+        dec(charged.total).eq(dec("1.99"))
+        charged.amounts.length == 2 && charged.amounts.every(amount => dec(amount).eq(dec("0.38")))
         review.currencyUomIds.includes("KWD") && !review.currencyUomIds.includes("USD")
         review.invoiceRows.some(row => row.invoiceId == converted.invoiceId && row.lineDigits == 2 && row.differs == false)
         review.invoiceRows.some(row => row.invoiceId == discounted.invoiceId && row.lineDigits == 2 && row.differs == false)
+    },
+})
+
+feature("the 50/50 split of an order's payment is halves in the order's currency, whatever decimals the amount is written with", {
+    when() {
+        const split = (currencyUomId, amount) => {
+            const { orderId, orderPartSeqId } = call("mantle.order.OrderServices.create#Order", { vendorPartyId, customerPartyId, facilityId, currencyUomId })
+            call("mantle.order.OrderServices.create#OrderPayments50Split", { orderId, orderPartSeqId, amount, fromPartyId: customerPartyId, toPartyId: vendorPartyId,
+                    paymentInstrumentEnumId: "PiCompanyCheck" })
+            return Array.from(ec.entity.find("mantle.account.payment.Payment").condition("orderId", orderId).orderBy("paymentId").list())
+                .map(payment => payment.amountUomId + " " + Number(String(payment.amount)))
+        }
+        return { usd: split("USD", 101), cent: split("USD", "0.05"), jpy: split("JPY", "101.00"), kwd: split("KWD", "1.01") }
+    },
+    then({ usd, cent, jpy, kwd }) {
+        usd == ["USD 50.5", "USD 50.5"]
+        cent == ["USD 0.03", "USD 0.02"]
+        jpy == ["JPY 51", "JPY 50"]
+        kwd == ["KWD 0.505", "KWD 0.505"]
     },
 })

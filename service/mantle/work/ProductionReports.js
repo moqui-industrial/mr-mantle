@@ -96,7 +96,7 @@ const dayMs = 24 * hourMs
 const notCalculable = "Not calculable"
 
 const zero = () => toDecimal(0)
-const {dec, blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {dec, blank, yes, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value).trim())
 const num = value => (value == null ? null : Number(dec(value).toNumber()))
 const round = (value, places = 2) => (value == null ? null : Math.round(value * 10 ** places) / 10 ** places)
@@ -105,7 +105,6 @@ const idList = value =>
     value == null
         ? []
         : (Array.isArray(value) ? value : String(value).split(",")).map(item => String(item).trim()).filter(Boolean)
-const unique = list => Array.from(new Set(list.filter(item => item != null && item !== "")))
 const byId = (list, field) => new Map(list.map(row => [row[field], row]))
 function rowsIn(entity, field, ids, conditions = {}) {
     const values = unique(ids)
@@ -1670,8 +1669,8 @@ function planningReport(p) {
 // ===== get#ProductionDashboard =====
 // The Kpis of a plant (or the user's organizations) over a period (this month to now by default), each read on its own:
 // value is a fraction or count, valueText its display ("Not calculable", "Unavailable" when its source failed, never zero
-// for a missing figure), and reportName and parameters the report it opens with the same filters: the period as the days
-// of the report's date-period field (<field>_from and <field>_thru, thru inclusive).
+// for a missing figure), and reportName and parameters the report it opens with the same filters (Capacity for utilization):
+// the period as the days of the report's date-period field (<field>_from and <field>_thru, thru inclusive).
 function dashboard(p) {
     requireView()
     const now = ec.user.nowTimestamp
@@ -1686,6 +1685,8 @@ function dashboard(p) {
     const days = field => ({[field + "_from"]: fromDay, [field + "_thru"]: thruDay})
     const kpis = []
     const kpi = (kpiId, title, reportName, parameters, read) => {
+        // whole: none of its figures was left out, its own or those of the report it is taken from
+        const unread = report.partitions.length
         const value = partition(report, title, read)
         kpis.push(
             Object.assign(
@@ -1693,6 +1694,7 @@ function dashboard(p) {
                     kpiId,
                     title,
                     reportName,
+                    complete: report.partitions.length === unread,
                     parameters: Object.fromEntries(
                         Object.entries(Object.assign({}, linkFilters, parameters)).filter(([, v]) => v != null)
                     )
@@ -1734,8 +1736,10 @@ function dashboard(p) {
                 .join(" · ")
         }
     })
-    // utilization as Capacity reads it (get#WorkCenterLoad): booked hours over available hours, not OEE
-    kpi("utilization", "Utilization", "OperationPerformanceReport", days("eventDate"), () => {
+    // utilization as Capacity reads it (get#WorkCenterLoad): booked hours over available hours, not OEE. It opens Capacity, which has
+    // them by work center for the same days and names its filters otherwise: no report has them
+    const capacityFilters = {organizationPartyId: null, facilityId: null, plantId: filters.facilityId, ...days("loadDate")}
+    kpi("utilization", "Utilization", "Capacity", capacityFilters, () => {
         const facility = report.facility
         const center = facility ? one(CENTER, {facilityId: facility.facilityId}) : null
         const load = planningLoad().execute("load", {
@@ -1801,7 +1805,10 @@ function dashboard(p) {
             }
         })
     else report.withheld.push("WIP value")
-    return finish(report, {kpis, completedCount: completedRuns ? completedRuns.length : null})
+    const answer = finish(report, {kpis, completedCount: completedRuns ? completedRuns.length : null})
+    // each says of when it is, for a reader who takes one of them by itself
+    for (const row of kpis) row.asOf = answer.asOf
+    return answer
 }
 
 const operations = {

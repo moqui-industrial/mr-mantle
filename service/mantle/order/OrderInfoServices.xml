@@ -1287,7 +1287,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="singleLot">
                     <iterate list="lotIdSetByItemSeqId" entry="lotIdSet" key="orderItemSeqId">
                         <if condition="lotIdSet != null &amp;&amp; lotIdSet.length &gt; 1"><script>approveWarnings.push(ec.resource.expand(
-                            'Item ${orderItemSeqId} has inventory in more than one lot: [${lotIdSet.join(', ')}]', null))</script></if>
+                            "Item ${orderItemSeqId} has inventory in more than one lot: [${lotIdSet.join(', ')}]", null))</script></if>
                     </iterate>
                 </if>
                 <if condition="newerInventory">

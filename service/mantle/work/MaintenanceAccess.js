@@ -15,6 +15,10 @@
 //   that is an internal organization, else its facility's (equipment in the organization's custody); a work order's root is
 //   the WorkEffort's rootWorkEffortId (or itself), and its service organization the root's organizationPartyId.
 // - Assignment is a current WorkEffortParty row of the caller's party on the root, or on the step or the root for a step.
+// - Work to take: an open work order with no technician is there to be taken by the technicians of its organization, and one
+//   given to a team by that team's members (freeWork). A technician with the assigned view reads it as their own, so that they
+//   know what they take, and may note it as any reader of a record may; the services that work on it ask for the assignment,
+//   which take#MaintenanceWorkOrder gives them.
 // - Refusals carry reason codes (EntityLib.js denied): a record that does not exist and one outside the scope alike
 //   RECORD_UNAVAILABLE, an organization outside it ORGANIZATION_DENIED, a missing permission PERMISSION_DENIED, an unassigned
 //   technician NOT_ASSIGNED.
@@ -185,6 +189,53 @@ function assignment(userScope, workEffortId) {
     return {root, step: root || (rootId !== workEffort.workEffortId && assignedTo([workEffort.workEffortId], userScope.partyId))}
 }
 
+// ===== work to take =====
+const openStatuses = ["WeInPlanning", "WeApproved", "WeInProgress", "WeOnHold"]
+// Of some work orders (all of the caller's organizations when none are given), those a technician may take, by id: open, of
+// their organizations, with no technician now, and, where a team has the work, of a team they are a member of now.
+// workEffortIds: the roots asked about, or null.
+const freeLimit = 2000
+function freeWork(userScope, workEffortIds = null) {
+    if (!userScope.capabilities.execute || !userScope.partyId || workEffortIds?.length === 0) return []
+    const orders = find("mantle.work.maintenance.MaintenanceWorkOrderDetail").condition("statusId", "in", openStatuses)
+    if (workEffortIds) orders.condition("workEffortId", "in", workEffortIds)
+    if (userScope.organizationPartyIds != null)
+        orders.condition("organizationPartyId", "in", Array.from(userScope.organizationPartyIds).concat(["_NA_"]))
+    const open = Array.from(orders.selectField("workEffortId").orderBy("workEffortId").limit(freeLimit).list()).map(
+        row => row.workEffortId
+    )
+    if (!open.length) return []
+    const now = ec.user.nowTimestamp
+    const parties = Array.from(
+        find("mantle.work.effort.WorkEffortParty")
+            .condition("workEffortId", "in", open)
+            .condition("roleTypeId", "in", ["Assignee", "OrgTeam"])
+            .conditionDate("fromDate", "thruDate", now)
+            .condition(ec.entity.conditionFactory.makeCondition("statusId", "not-in", ["WeptDeclined", "WeptUnassigned"], true))
+            .selectField("workEffortId,partyId,roleTypeId")
+            .list()
+    )
+    const taken = new Set(parties.filter(row => row.roleTypeId === "Assignee").map(row => row.workEffortId))
+    const teams = parties.filter(row => row.roleTypeId === "OrgTeam" && !taken.has(row.workEffortId))
+    const own = new Set(
+        teams.length
+            ? Array.from(
+                  find("mantle.party.PartyRelationship", {
+                      fromPartyId: userScope.partyId,
+                      relationshipTypeEnumId: "PrtMember",
+                      toRoleTypeId: "OrgTeam"
+                  })
+                      .condition("toPartyId", "in", ids(teams.map(row => row.partyId)))
+                      .conditionDate("fromDate", "thruDate", now)
+                      .selectField("toPartyId")
+                      .list()
+              ).map(row => row.toPartyId)
+            : []
+    )
+    const others = new Set(teams.filter(row => !own.has(row.partyId)).map(row => row.workEffortId))
+    return open.filter(workEffortId => !taken.has(workEffortId) && !others.has(workEffortId))
+}
+
 // ===== record checks =====
 // Each refuses a missing record and one outside the scope alike, and answers the record's organization.
 function requireFacility(userScope, facilityId) {
@@ -200,14 +251,19 @@ function requireAsset(userScope, assetId) {
     return {assetId, organizationPartyId}
 }
 // A work effort the caller may read: a root or step of their service organizations with MAINTENANCE_VIEW, or one assigned to
-// them with MAINTENANCE_ASSIGNED_VIEW (NOT_ASSIGNED when it is in scope but not theirs).
+// them with MAINTENANCE_ASSIGNED_VIEW or there for them to take (NOT_ASSIGNED when it is in scope but neither).
 function requireWork(userScope, workEffortId) {
     if (!userScope.capabilities.workRead) denied("PERMISSION_DENIED", "Maintenance work view is required")
     const organizationPartyId = rootOrganization(workEffortId)
     if (!covers(userScope, organizationPartyId)) unavailable("Work", workEffortId)
-    if (!userScope.capabilities.view && !assignment(userScope, workEffortId).step)
+    const rootWorkEffortId = rootOf(workEffortId).workEffortId
+    if (
+        !userScope.capabilities.view &&
+        !assignment(userScope, workEffortId).step &&
+        !freeWork(userScope, [rootWorkEffortId]).length
+    )
         denied("NOT_ASSIGNED", "Work " + workEffortId + " is not assigned to you")
-    return {workEffortId, rootWorkEffortId: rootOf(workEffortId).workEffortId, organizationPartyId}
+    return {workEffortId, rootWorkEffortId, organizationPartyId}
 }
 // Whether a work effort is managed maintenance work the caller may not reach outside Maintenance (impl-maintenance F69; the
 // record check of get#RecordLinkInfo and search#Universal, in every app): its root has a MaintenanceWorkOrder row and the caller
@@ -315,6 +371,7 @@ const workStatusLabels = () =>
     rootOf,
     rootOrganization,
     assignment,
+    freeWork,
     requireFacility,
     requireAsset,
     requireWork,

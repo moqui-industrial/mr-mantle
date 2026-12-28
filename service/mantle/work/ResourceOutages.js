@@ -62,9 +62,14 @@ const clockSlackMs = 5 * 60 * 1000
 const facilityDepth = 12
 const chainLimit = 50
 
-const {blank, textOrNull: text, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    textOrNull: text,
+    statusText,
+    enumText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const factory = () => ec.entity.conditionFactory
-const nowMs = () => ms(ec.user.nowTimestamp)
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 const ids = list => Array.from(new Set(list.filter(Boolean)))
 

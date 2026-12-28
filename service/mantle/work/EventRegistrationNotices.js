@@ -32,8 +32,7 @@ const SOURCE = "MdsrcEventRegistration"
 const TEMPLATE_KEY = "MANTLE_EVENT_REGISTRATION"
 const DAY = 86400000
 
-const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => Number(ms(ec.user.nowTimestamp))
+const {blank, textOrNull: text, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const esc = value =>
     String(value ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c])

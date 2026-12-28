@@ -13,13 +13,21 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
-    <!-- Shipment Notices. A shipment taken back from delivered to shipped (unship#Shipment's Un-deliver) sends no Shipped email,
-        and its delivery after that no Delivered email: the customer was told already (Big-Reviews1 E:C1-6) -->
+    <!-- Shipment Notices. A shipment taken back from delivered to shipped (unship#Shipment's Un-deliver) sends no Shipped email
+        or text, and its delivery after that no Delivered email: the customer was told already (Big-Reviews1 E:C1-6) -->
     <!-- hemp: mr-mantle:process/ShipShipment -->
     <seca id="ShipmentShippedSendEmail" service="update#mantle.shipment.Shipment" when="tx-commit">
         <condition><expression>statusChanged &amp;&amp; statusId === 'ShipShipped' &amp;&amp; oldStatusId !== 'ShipDelivered'</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
                 .callForShipment(shipmentId, 'mantle.shipment.ShipmentServices.send#ShipmentStoreEmail', {shipmentId:shipmentId, emailTypeEnumId:'PsetShipmentShipped'})</script></actions>
+    </seca>
+    <!-- apart from the email, which stops where there is no address or no store email. It is a text only for an organization with a
+        sending profile for them, once a shipment (Big-Reviews1 D-11) -->
+    <!-- hemp: mr-mantle:process/ShipShipment -->
+    <seca id="ShipmentShippedSendText" service="update#mantle.shipment.Shipment" when="tx-commit">
+        <condition><expression>statusChanged &amp;&amp; statusId === 'ShipShipped' &amp;&amp; oldStatusId !== 'ShipDelivered'</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                .callForShipment(shipmentId, 'mantle.shipment.ShipmentServices.send#ShipmentStoreText', {shipmentId:shipmentId})</script></actions>
     </seca>
     <seca id="ShipmentDeliveredSentEmail" service="update#mantle.shipment.Shipment" when="tx-commit">
         <condition><expression>statusChanged &amp;&amp; statusId === 'ShipDelivered' &amp;&amp;

@@ -939,14 +939,7 @@ along with this software (see the LICENSE.md file). If not, see
             const isDay = (text) => /^\d{4}-\d{2}-\d{2}$/.test(String(text))
             if (startDay != null && startDay !== '' && !isDay(startDay)) { ec.message.addError(L('The start is a day, yyyy-MM-dd')); return }
             if (dueDay != null && dueDay !== '' && !isDay(dueDay)) { ec.message.addError(L('The due date is a day, yyyy-MM-dd')); return }
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayOf = (value) => toMillis(value) == null ? null : ec.l10n.format(String(toMillis(value)), 'yyyy-MM-dd')
             const timeOf = (value) => toMillis(value) == null ? '00:00:00.000' : ec.l10n.format(String(toMillis(value)), 'HH:mm:ss.SSS')
             const stamp = (day, old) => day ? ec.l10n.parseTimestamp(day + ' ' + timeOf(old), 'yyyy-MM-dd HH:mm:ss.SSS') : null
@@ -1485,11 +1478,12 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The next item of a recurring task, when one is completed or cancelled (skipped; to stop instead, the rule is
             removed first, set#TaskRecurrence): a copy of it (type, name, description, project, parent, assignees and team,
             watchers, priority, labels, component, estimate and visibility; not its sprint, time, comments or files), In
-            Planning, due on the next date of its series' rule, counted from the series' due date (the date after this item's
-            due) or, with recurFromCompletion, from the day it was completed; a start keeps its distance before the due date.
-            The new item is linked from the series by WorkEffortRecurrenceInstance with its due date. Nothing is made past the rule's
-            end, for a task not in a series, or when the next one was made already. Run by the WorkEffort status rule
-            (Work.secas.xml) on Complete and Cancelled.</description>
+            Planning, due on the next date of its series' rule, counted from the series' due date (the first date after this item's
+            due whose day has not passed: a late one makes one item, not one for each date missed) or, with
+            recurFromCompletion, from the day it was completed; days are those of the rule's time zone, and a start keeps its
+            distance before the due date. The new item is linked from the series by WorkEffortRecurrenceInstance with its due
+            date. Nothing is made past the rule's end, for a task not in a series, or when a later one was made already. Run by
+            the WorkEffort status rule (WorkEffort.secas.xml) on Complete and Cancelled.</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <out-parameters><parameter name="newWorkEffortId"/></out-parameters>
         <actions>
@@ -1506,8 +1500,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (task == null || task.workEffortTypeEnumId !== 'WetTask' || !['WeComplete', 'WeCancelled'].includes(task.statusId)) return
             let seriesId = workEffortId
             let recurrence = ec.entity.find('mantle.work.effort.WorkEffortRecurrence').condition('workEffortId', workEffortId).disableAuthz().one()
+            const link = ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', workEffortId).disableAuthz().one()
             if (recurrence == null) {
-                const link = ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', workEffortId).disableAuthz().one()
                 if (!link) return
                 seriesId = link.seriesWorkEffortId
                 recurrence = ec.entity.find('mantle.work.effort.WorkEffortRecurrence').condition('workEffortId', seriesId).disableAuthz().one()
@@ -1519,13 +1513,14 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.service.sync().name('mantle.work.WorkEffortServices.check#WorkEffortOpen').parameters({workEffortId: seriesId}).call()
                 if (ec.message.hasError()) return
             }
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis, nowMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
+            const {dayIn, wallIn, dayStartIn, wallTimeIn, minuteMs} = ec.resource.script('component://mr-mantle/service/mantle/work/BusinessTime.js')
+            // this item's own date in the series (its due may have been moved since); the first item has none
+            const ownDate = link?.seriesWorkEffortId === seriesId ? toMillis(link.recurrenceDate) : null
+            // made already: a later item is there, on whatever day this one is completed again after a reopen
+            const later = ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('seriesWorkEffortId', seriesId)
+            if (ownDate != null) later.condition('recurrenceDate', 'greater-than', new Date(ownDate))
+            if (later.disableAuthz().count()) return
             const dueOf = (row) => toMillis(row.estimatedCompletionDate) ?? toMillis(row.estimatedStartDate)
             const thisDue = dueOf(task)
             const seriesDue = dueOf(series)
@@ -1538,10 +1533,9 @@ along with this software (see the LICENSE.md file). If not, see
             try {
                 if (recurrence.recurFromCompletion === 'Y') {
                     // from the day it was completed, at the due date's time of day; a COUNT counts the items made
-                    const doneMs = toMillis(task.actualCompletionDate) ?? toMillis(ec.user.nowTimestamp)
-                    const dayMs = 86400000
-                    // the day it was completed at the due date's time of day (UTC days)
-                    const startMs = doneMs - ((doneMs % dayMs) + dayMs) % dayMs + ((thisDue % dayMs) + dayMs) % dayMs
+                    const doneMs = toMillis(task.actualCompletionDate) ?? nowMillis()
+                    // both the day and the time are the rule's zone's: an evening west of UTC is not the next day
+                    const startMs = wallTimeIn(dayIn(doneMs, zone), wallIn(thisDue, zone).split(' ')[1], zone) + thisDue % minuteMs
                     const countMatch = /(^|;)COUNT=(\d+)/i.exec(recurrence.rrule)
                     const rule = String(recurrence.rrule).split(';').filter((part) => !/^COUNT=/i.test(part)).join(';')
                     if (countMatch) {
@@ -1549,19 +1543,19 @@ along with this software (see the LICENSE.md file). If not, see
                         if (made + 1 >= Number(countMatch[2])) return
                     }
                     const starts = Array.from(tool.expand(rule, startMs, zone, [], [], startMs + 1, startMs + 2 * yearMs) || []).map(toMillis)
-                    next = starts.find((ms) => ms != null && ms > startMs) ?? null
+                    // one done early may come to its own date again: the next is after it
+                    next = starts.find((ms) => ms != null && ms > Math.max(startMs, ownDate ?? startMs)) ?? null
                 } else {
-                    const starts = Array.from(tool.expand(String(recurrence.rrule), seriesDue, zone, [], [], thisDue + 1, thisDue + 2 * yearMs) || []).map(toMillis)
-                    next = starts.find((ms) => ms != null && ms > thisDue) ?? null
+                    // after this item's date, and not on a day that has passed; today's date stays, also when its time has passed
+                    const fromMs = Math.max(thisDue + 1, (ownDate ?? thisDue) + 1, dayStartIn(dayIn(nowMillis(), zone), zone))
+                    const starts = Array.from(tool.expand(String(recurrence.rrule), seriesDue, zone, [], [], fromMs, fromMs + 2 * yearMs) || []).map(toMillis)
+                    next = starts.find((ms) => ms != null && ms >= fromMs) ?? null
                 }
             } catch (err) {
                 ec.logger.error(`Recurring task ${workEffortId}: the rule ${recurrence.rrule} was not expanded: ${err && err.message ? err.message : err}`)
                 return
             }
             if (next == null) return
-            // made already (this item completed again after a reopen)
-            if (ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
-                    .condition({seriesWorkEffortId: seriesId, recurrenceDate: new Date(next)}).disableAuthz().count()) return
             const startMs = toMillis(task.estimatedStartDate)
             const dueMs = toMillis(task.estimatedCompletionDate)
             const fields = {workEffortName: task.workEffortName, description: task.description, rootWorkEffortId: task.rootWorkEffortId,

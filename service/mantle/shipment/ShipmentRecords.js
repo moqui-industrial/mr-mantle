@@ -54,7 +54,7 @@ function storeParty(p) {
     if (!existing) call("create#mantle.shipment.ShipmentParty", key)
     return {removed: false, alreadyAdded: !!existing}
 }
-// The statuses of a shipment not yet shipped, whose addresses may change (the owner's Q6, mr-moqui plans/Big-Reviews1.md 2.1)
+// The statuses of a shipment not yet shipped, whose addresses may change (the owner's Q6, mr-moqui plans/archive/Big-Reviews1.md 2.1)
 const UNSHIPPED = ["ShipInput", "ShipScheduled", "ShipPicked", "ShipPacked"]
 const segmentsOf = shipmentId => rows("mantle.shipment.ShipmentRouteSegment", {shipmentId})
 const facilityIdsOf = shipmentId =>

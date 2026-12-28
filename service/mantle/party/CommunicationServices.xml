@@ -682,13 +682,7 @@ along with this software (see the LICENSE.md file). If not, see
             const cf = ec.entity.conditionFactory
             const DELIVERY = ['MessageTo', 'MessageCc', 'MessageMailbox']
             let TYPES = ['Message', 'Comment']
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             threadList = []
             hasMore = false
             nextBeforeDate = null
@@ -730,8 +724,8 @@ along with this software (see the LICENSE.md file). If not, see
             const threadFilters = []
             let matchesNothing = false
             if (terms) {
-                const like = (field, text) => cf.makeCondition(field, 'like', `%${text}%`, false, true)
-                const notLike = (field, text) => cf.makeCondition(field, 'not-like', `%${text}%`, true, true)
+                const has = (field, text) => cf.makeCondition(field, 'contains', text, false, true)
+                const hasNot = (field, text) => cf.makeCondition(field, 'not-contains', text, true, true)
                 const idsIn = (field, ids) => ids.length ? cf.makeCondition(field, 'in', ids) : null
                 // the parties whose name (every part of the text in a first, last or organization name), user name or email
                 // address has the text; only ids, to match the messages the user sees
@@ -742,16 +736,16 @@ along with this software (see the LICENSE.md file). If not, see
                     const found = new Set()
                     const parts = key.split(/\s+/).filter((part) => part)
                     if (parts.length) {
-                        const nameCondition = cf.makeCondition(parts.map((part) => cf.makeCondition([like('firstName', part), like('lastName', part),
-                            like('organizationName', part)], 'or')), 'and')
+                        const nameCondition = cf.makeCondition(parts.map((part) => cf.makeCondition([has('firstName', part), has('lastName', part),
+                            has('organizationName', part)], 'or')), 'and')
                         for (const row of ec.entity.find('mantle.party.PartyDetail').condition(nameCondition).selectField('partyId').limit(500)
                                 .disableAuthz().list()) found.add(row.partyId)
                     }
-                    for (const row of ec.entity.find('moqui.security.UserAccount').condition(cf.makeCondition([like('username', key),
-                            like('emailAddress', key), like('userFullName', key)], 'or')).condition('partyId', 'not-equals', null)
+                    for (const row of ec.entity.find('moqui.security.UserAccount').condition(cf.makeCondition([has('username', key),
+                            has('emailAddress', key), has('userFullName', key)], 'or')).condition('partyId', 'not-equals', null)
                             .selectField('partyId').limit(500).disableAuthz().list()) found.add(row.partyId)
                     const mechIds = Array.from(ec.entity.find('mantle.party.contact.ContactMech').condition('contactMechTypeEnumId', 'CmtEmailAddress')
-                            .condition(like('infoString', key)).selectField('contactMechId').limit(500).disableAuthz().list()).map((row) => row.contactMechId)
+                            .condition(has('infoString', key)).selectField('contactMechId').limit(500).disableAuthz().list()).map((row) => row.contactMechId)
                     // not by an address an employee keeps private (PersonPrivacy.js)
                     if (mechIds.length) for (const row of ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js').shownContacts(
                             ec.entity.find('mantle.party.contact.PartyContactMech').condition('contactMechId', 'in', mechIds)
@@ -806,7 +800,7 @@ along with this software (see the LICENSE.md file). If not, see
                             else matchesNothing = true
                             break
                         }
-                        case 'subject': messageConditions.push(negate ? notLike('subject', value) : like('subject', value)); break
+                        case 'subject': messageConditions.push(negate ? hasNot('subject', value) : has('subject', value)); break
                         case 'before': case 'after': {
                             const day = dayOf(value)
                             if (day == null) { ec.message.addError(`${term.operator}:${value} needs a date, such as ${term.operator}:2026/10/19`); return }
@@ -855,10 +849,10 @@ along with this software (see the LICENSE.md file). If not, see
                 // no -word in either
                 for (const word of Array.from(terms.wordList || [])) {
                     const ids = partiesMatching(word)
-                    messageConditions.push(cf.makeCondition([like('subject', word), like('body', word)].concat(ids.length ? [cf.makeCondition('fromPartyId', 'in', ids)] : []), 'or'))
+                    messageConditions.push(cf.makeCondition([has('subject', word), has('body', word)].concat(ids.length ? [cf.makeCondition('fromPartyId', 'in', ids)] : []), 'or'))
                 }
-                for (const phrase of Array.from(terms.phraseList || [])) messageConditions.push(cf.makeCondition([like('subject', phrase), like('body', phrase)], 'or'))
-                for (const text of Array.from(terms.excludeList || [])) messageConditions.push(cf.makeCondition([notLike('subject', text), notLike('body', text)], 'and'))
+                for (const phrase of Array.from(terms.phraseList || [])) messageConditions.push(cf.makeCondition([has('subject', phrase), has('body', phrase)], 'or'))
+                for (const text of Array.from(terms.excludeList || [])) messageConditions.push(cf.makeCondition([hasNot('subject', text), hasNot('body', text)], 'and'))
             }
             if (!view) view = contactListId ? 'all' : 'received'
             if (!['received', 'sent', 'flagged', 'snoozed', 'archived', 'comments', 'all'].includes(view)) {
@@ -1479,13 +1473,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="termList" type="List"><description>The operators of searchText, each {operator, value, negate}</description></parameter>
         </out-parameters>
         <actions><script><![CDATA[
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             threadList = []
             hasMore = false
             nextCursor = null
@@ -2170,6 +2158,7 @@ along with this software (see the LICENSE.md file). If not, see
             With checkRecord (the default) the record must be one the user may see, or there is an error (the record is
             not found). With checkOnly the answer is recordVisible, true or false, and no error, so the caller's
             transaction is not marked rollback-only by a record the user may not see; notVisibleReason says why, for a log.
+            recordTypeKnown is false only for an entity with no RecordLinkType row at all: a disabled row is known, and refused.
 
             Only a registered record type is a record (SEC-BOS-87): a mantle.record.RecordLinkType row, which
             Mantle seeds for the types of its joins and rules below and an app for the records its screens host, each with its
@@ -2334,6 +2323,9 @@ along with this software (see the LICENSE.md file). If not, see
                 all its files, so each is asked for (recordFile): a party's kept slots and its Constitution (PartyContent.js), a
                 payment's check images (PaymentWorkflow.js treasury), an agreement's approved document, which shows its prices
                 (PurchaseAgreements.js)</description></parameter>
+            <parameter name="recordTypeKnown" type="Boolean"><description>Whether there is a RecordLinkType row of the entity,
+                disabled or not; false says that nothing here has a rule for such records, so a refusal of one is no word on
+                who may see it (org.moqui.chat.ChatServices.check#RecordVisible)</description></parameter>
             <parameter name="notVisibleReason"><description>With checkOnly, why recordVisible is false (for a log, not for the
                 user)</description></parameter>
         </out-parameters>
@@ -2367,6 +2359,7 @@ along with this software (see the LICENSE.md file). If not, see
             const GIT_REPOSITORY = 'moqui.resource.GitRepository'
             const TIMESHEET = 'mantle.work.time.Timesheet'
             recordVisible = null
+            recordTypeKnown = null
             notVisibleReason = null
             // a refusal: an error, or with checkOnly the answer false
             const refuse = (message) => {
@@ -2381,8 +2374,11 @@ along with this software (see the LICENSE.md file). If not, see
             recordTypeName = recordValue.getEntityNamePretty()
             // SEC-BOS-87: only a registered record type (mantle.record.RecordLinkType, the components' registrations)
             const registrations = {}
-            for (const row of ec.entity.find('mantle.record.RecordLinkType').useCache(true).disableAuthz().list())
+            recordTypeKnown = false
+            for (const row of ec.entity.find('mantle.record.RecordLinkType').useCache(true).disableAuthz().list()) {
+                if (row.recordEntityName === recordEntityName) recordTypeKnown = true
                 if (row.disabled !== 'Y') registrations[row.recordEntityName] = row
+            }
             const registeredTypes = new Set(Object.keys(registrations))
             if (!registeredTypes.has(recordEntityName)) { refuse(`The record type ${recordEntityName} is not a record type`); return }
             const keyNames = Object.keys(recordValue.getPrimaryKeys())
@@ -3887,13 +3883,7 @@ along with this software (see the LICENSE.md file). If not, see
             recordEntityName = info.recordEntityName
 
             const cf = ec.entity.conditionFactory
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const kindNames = {message: 'message', messages: 'message', note: 'note', notes: 'note', activity: 'activity',
                 activities: 'activity', change: 'change', changes: 'change', file: 'file', files: 'file', chat: 'chat', time: 'time',
                 commit: 'commit', commits: 'commit'}
@@ -5298,15 +5288,7 @@ along with this software (see the LICENSE.md file). If not, see
                     assignToPartyId: assignToPartyId || myPartyId, ownerPartyId: myPartyId}
                 if (allDayStart) Object.assign(fields, {allDayStart: allDayStart, allDayEnd: allDayEnd || null})
                 else {
-                    const toMillis = (value) => {
-                        if (value == null || value === '') return null
-                        if (typeof value === 'number') return value
-                        if (value instanceof Date) return value.getTime()
-                        const text = String(value)
-                        if (/^-?\d+$/.test(text)) return Number(text)
-                        const parsed = Date.parse(text)
-                        return Number.isNaN(parsed) ? null : parsed
-                    }
+                    const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
                     // with no start, the next whole hour
                     const startMs = toMillis(estimatedStartDate) ?? Math.floor(toMillis(ec.user.nowTimestamp) / 3600000) * 3600000 + 3600000
                     let endMs = toMillis(estimatedCompletionDate)

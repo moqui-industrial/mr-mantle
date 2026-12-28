@@ -24,10 +24,9 @@ const accountRoleTypes = ["Customer", "Prospect"]
 const managerRelationship = "PrtAccountManager"
 const memberRelationships = ["PrtEmployee", "PrtAgent", "PrtMember"]
 const L = text => ec.l10n.localize(text)
-const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const money = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
-const {statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {statusText, enumText, dayText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const factory = () => ec.entity.conditionFactory
 const now = () => ec.user.nowTimestamp
 // the revision a write names (§2 "Revisions and operations"; P4, F99): a row's lastUpdatedStamp in milliseconds, "0" for none

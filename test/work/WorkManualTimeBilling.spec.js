@@ -34,6 +34,8 @@ spec({
                         statusId: "InvoiceCancelled"
                     })
             }
+            // time in dinars left unbilled would leave Home's unbilled amount, in one currency only, without a total
+            ec.entity.find("mantle.work.time.TimeEntry").condition("workEffortId", "in", made.projects.filter(id => id.startsWith("TMBR"))).deleteAll()
             for (const workEffortId of made.projects) {
                 const project = one("mantle.work.effort.WorkEffort", {workEffortId})
                 if (project) {
@@ -426,5 +428,74 @@ feature("receivables staff of the project's organization bill its time without b
     then({offered, created}) {
         offered
         created.invoiceItemCreatedCount == 1
+    }
+})
+
+// Big-Reviews1 3.6: each entry is rounded to the currency's digits, then added, as the unbilled list and the time detail add them
+feature("#currencyUomId time in one line of an invoice (#grouping) comes to what the unbilled list and the time detail say", {
+    where: [
+        {currencyUomId: "USD", grouping: "all", rate: "33.33", each: "16.67", total: "50.01"},
+        {currencyUomId: "USD", grouping: "worker", rate: "33.33", each: "16.67", total: "50.01"},
+        {currencyUomId: "KWD", grouping: "all", rate: "3.3331", each: "1.667", total: "5.001"}
+    ],
+    when({currencyUomId, grouping, rate}) {
+        const projectId = "TMBR" + currencyUomId + (grouping === "worker" ? "W" : "A")
+        made.projects.push(projectId)
+        call("mantle.work.ProjectServices.create#Project", {workEffortId: projectId, workEffortName: "Rounded billing " + projectId})
+        call("update#mantle.work.effort.WorkEffort", {workEffortId: projectId, costUomId: currencyUomId})
+        for (const [partyId, roleTypeId] of [
+            ["ORG_ZIZI_SERVICES", "Vendor"],
+            ["TMB_CLIENT", "Customer"]
+        ])
+            call("create#mantle.work.effort.WorkEffortParty", {
+                workEffortId: projectId,
+                partyId,
+                roleTypeId,
+                fromDate: stamp("2026-10-01 00:00:00"),
+                statusId: "WeptAssigned"
+            })
+        const timesheetId = call("create#mantle.work.time.Timesheet", {
+            partyId: "ORG_ZIZI_JD",
+            statusId: "TmshApproved",
+            fromDate: stamp("2026-10-12 00:00:00"),
+            thruDate: stamp("2026-10-19 00:00:00")
+        }).timesheetId
+        for (const hour of ["09", "10", "11"])
+            call("create#mantle.work.time.TimeEntry", {
+                partyId: "ORG_ZIZI_JD",
+                vendorPartyId: "ORG_ZIZI_SERVICES",
+                workEffortId: projectId,
+                timesheetId,
+                fromDate: stamp("2026-10-13 " + hour + ":00:00"),
+                thruDate: stamp("2026-10-13 " + hour + ":30:00"),
+                hours: 0.5,
+                clientHourRate: rate,
+                rateTypeEnumId: "RatpStandard",
+                hasModifiedRates: "Y"
+            })
+        const unbilled = call("mantle.work.ProjectServices.get#UnbilledSummary", {workEffortId: projectId, withEntries: true}).projectList[0]
+        const {invoiceId} = call(INVOICE + ".create#ProjectInvoiceItems", {
+            workEffortId: projectId,
+            approvedOnly: true,
+            billableOnly: true,
+            includeExpenses: false,
+            entryGrouping: grouping,
+            currencyUomId
+        })
+        made.invoices.push(invoiceId)
+        return {
+            unbilled,
+            invoice: one("mantle.account.invoice.Invoice", {invoiceId}),
+            items: Array.from(ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", invoiceId).list()),
+            detail: call(INVOICE + ".get#InvoiceTimeDetail", {invoiceId})
+        }
+    },
+    then({unbilled, invoice, items, detail, currencyUomId, each, total}) {
+        unbilled.currencyUomId == currencyUomId && unbilled.entryList.every(entry => dec(entry.amount).eq(dec(each)))
+        dec(unbilled.readyAmount).eq(dec(total))
+        items.length == 1 && dec(items[0].amount).eq(dec(total))
+        dec(invoice.invoiceTotal).eq(dec(total))
+        detail.entryList.every(entry => dec(entry.amount).eq(dec(each)))
+        dec(detail.amount).eq(dec(total))
     }
 })

@@ -75,9 +75,12 @@ const periodLimitMs = 2 * 366 * 86400000
 const messageLimit = 10000
 
 // ===== values =====
-const {text, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
-const unique = list => Array.from(new Set(list.filter(Boolean)))
+const {
+    text,
+    enumText,
+    statusText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const revisionOf = row => ms(row.lastUpdatedStamp)
 const dateText = value => lib.dateText(value)
 function refuse(code, message, kind) {

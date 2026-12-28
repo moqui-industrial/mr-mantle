@@ -17,10 +17,7 @@ const OVERDUE_STATUSES = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "In
 const BATCH = 500
 // today in an organization's zone
 const today = organizationPartyId => policy.todayOf(organizationPartyId)
-const dayNumber = day => {
-    const [year, month, date] = String(day).split("-").map(Number)
-    return Date.UTC(year, month - 1, date) / 86400000
-}
+const {dayNumber} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // the day of a value: a day text as it is, else the timestamp's day in its organization's zone
 const dayOf = (value, organizationPartyId = null) =>
     value == null || value === ""
@@ -126,10 +123,12 @@ function overdueNow(invoices) {
 // their organization's today, or due later and overdue by an earlier portion of their due schedule, or with no
 // due date and overdue by their invoice day. Credits are never overdue (as dunning has it). The invoices due later are
 // only those with a portion before the day, read in SQL with the unpaid ones of the organizations (InvoiceDuePortionOpen),
-// at most INVOICE_LIMIT, and those with no due date at most INVOICE_LIMIT; past either, incomplete is true. openFind makes
+// at most INVOICE_LIMIT, and those with no due date at most INVOICE_LIMIT; past either, incomplete is true. ids are those due
+// later or with no due date that are overdue, for a list of what is not. openFind makes
 // a new find of the open invoices to look at (unpaid, of the organizations given); with more than one organization its
 // entity has organizationPartyId. options.direction (receivable or payable) and options.statuses (the issued ones by
-// default) narrow both reads.
+// default) narrow both reads. options.partyId is the counterparty that openFind is of, when it is of one: without it the
+// first read, and so its limit, is of every counterparty's instalments.
 function overdue(openFind, organizationPartyIds, options = {}) {
     const cf = ec.entity.conditionFactory
     const organizations = [...new Set([].concat(organizationPartyIds ?? []).filter(Boolean))]
@@ -162,6 +161,13 @@ function overdue(openFind, organizationPartyIds, options = {}) {
         .condition(later)
     if (organizations.length) portions = portions.condition("organizationPartyId", "in", organizations)
     if (options.direction) portions = portions.condition("direction", options.direction)
+    if (options.partyId)
+        portions = portions.condition(
+            cf.makeCondition(
+                ["fromPartyId", "toPartyId"].map(field => cf.makeCondition(field, "equals", options.partyId)),
+                "or"
+            )
+        )
     const scheduledIds = Array.from(
         portions
             .selectField("invoiceId")
@@ -195,6 +201,8 @@ function overdue(openFind, organizationPartyIds, options = {}) {
         ids.push(...Object.keys(overdueNow(batch)))
     }
     return {
+        // the invoices overdue though not by their due date
+        ids,
         condition: ids.length ? cf.makeCondition([byDueDate, cf.makeCondition("invoiceId", "in", ids)], "or") : byDueDate,
         incomplete
     }

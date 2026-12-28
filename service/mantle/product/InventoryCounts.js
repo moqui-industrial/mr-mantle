@@ -76,11 +76,15 @@ const scopeFields = [
 const factory = () => ec.entity.conditionFactory
 const cond = (field, operator, value) => factory().makeCondition(field, operator, value)
 const anyOf = conditions => factory().makeCondition(conditions, "or")
-const {blank, textOrNull: text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    textOrNull: text,
+    yes: truthy,
+    dec,
+    unique
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const decimal = value => (value == null || value === "" ? null : toDecimal(value))
-const dec = value => toDecimal(value ?? 0)
 const textOf = value => (value == null ? null : String(toDecimal(value).toNumber()))
-const unique = values => [...new Set(values.filter(value => value != null && value !== ""))]
 const now = () => ec.user.nowTimestamp
 const iso = value => new Date(ms(value)).toISOString()
 

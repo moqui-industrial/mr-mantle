@@ -540,11 +540,19 @@ feature("each report answers its scope, as-of time and units with the run's figu
         dashboard.error == ""
         dashboard.kpis.map(row => row.kpiId) == ["completed", "onTime", "oee", "utilization", "scrapRate"]
         dashboard.kpis.find(row => row.kpiId == "oee").valueText == "28.6%"
+        dashboard.kpis.every(row => row.complete == dashboard.complete && Number(row.asOf) == Number(dashboard.asOf))
         dashboard.kpis.find(row => row.kpiId == "oee").reportName == "OperationPerformanceReport"
         dashboard.kpis.find(row => row.kpiId == "oee").parameters.facilityId == plant
         // the report opens with the period as the days of its date-period field
         dashboard.kpis.find(row => row.kpiId == "oee").parameters.eventDate_from != null
         dashboard.kpis.find(row => row.kpiId == "completed").parameters.completedDate_thru != null
+        // the hours booked are Capacity's, for the plant and the days under the names of its filters
+        dashboard.kpis.find(row => row.kpiId == "utilization").reportName == "Capacity"
+        Object.keys(dashboard.kpis.find(row => row.kpiId == "utilization").parameters).sort() ==
+            ["loadDate_from", "loadDate_thru", "plantId"]
+        dashboard.kpis.find(row => row.kpiId == "utilization").parameters.plantId == plant
+        dashboard.kpis.find(row => row.kpiId == "utilization").parameters.loadDate_from ==
+            dashboard.kpis.find(row => row.kpiId == "oee").parameters.eventDate_from
         dashboard.withheldText.includes("WIP value")
         financeDashboard.kpis.some(row => row.kpiId == "wipValue")
     }

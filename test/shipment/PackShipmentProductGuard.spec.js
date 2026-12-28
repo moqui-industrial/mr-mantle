@@ -171,7 +171,7 @@ feature("pack#ShipmentItemSource refuses one without SHIPMENT_PACK and another o
 })
 
 // packing by scan (Shipment Detail's and Pack Shipment's scan) asks the same of its own caller: the pack services it calls
-// beneath it see a Mantle service under them and pass (plans/Big-Reviews1.md 1.4)
+// beneath it see a Mantle service under them and pass (plans/archive/Big-Reviews1.md 1.4)
 feature("pack#ShipmentProductScan refuses one without SHIPMENT_PACK and another organization's packer", {
     when() {
         const scan = {shipmentId: "PSG_SHIP", scanInput: "PSG_SERVICE", quantity: 1}
@@ -190,7 +190,7 @@ feature("pack#ShipmentProductScan refuses one without SHIPMENT_PACK and another 
 
 // making the kits whose components are issued (Shipment Detail's and Pack Shipment's Produce) packs them through
 // pack#ShipmentProduct beneath it and receives them, so it asks for itself: the shipment's pack check, and without a shipment
-// the receive permission, in the work effort's facility (plans/Big-Reviews1.md 1.4)
+// the receive permission, in the work effort's facility (plans/archive/Big-Reviews1.md 1.4)
 feature("produce#AvailableAssemblies refuses one without SHIPMENT_PACK and another organization's packer or receiver", {
     when() {
         const produce = (username, parameters) =>

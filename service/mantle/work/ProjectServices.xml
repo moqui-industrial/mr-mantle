@@ -1354,14 +1354,7 @@ along with this software (see the LICENSE.md file). If not, see
             planItemList = []
             const ids = workEffortIds == null ? [] : (typeof workEffortIds === 'string' ? workEffortIds.split(',') : Array.from(workEffortIds))
                     .map((id) => String(id).trim()).filter((id) => id)
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayOf = (value) => toMillis(value) == null ? null : ec.l10n.format(String(toMillis(value)), 'yyyy-MM-dd')
             const doneStatus = (statusId) => ['WeComplete', 'WeClosed'].includes(statusId)
             const rows = ids.length ? Array.from(ec.service.sync().name('mantle.work.ProjectServices.get#WorkItemTree').parameters({workEffortIds: ids,
@@ -1628,10 +1621,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- a personal contact only for its owner -->
                     <econdition field-name="privateOwnerUserId" from="ec.user.userId" or-null="true"/>
                     <econditions combine="or">
-                        <econdition field-name="firstName" operator="like" value="${term}%" ignore-case="true" ignore="!term"/>
-                        <econdition field-name="lastName" operator="like" value="${term}%" ignore-case="true" ignore="!term"/>
-                        <econdition field-name="organizationName" operator="like" value="${term}%" ignore-case="true" ignore="!term"/>
-                        <econdition field-name="pseudoId" operator="like" value="${term}%" ignore-case="true" ignore="!term"/>
+                        <econdition field-name="firstName" operator="begins" from="term" ignore-case="true" ignore="!term"/>
+                        <econdition field-name="lastName" operator="begins" from="term" ignore-case="true" ignore="!term"/>
+                        <econdition field-name="organizationName" operator="begins" from="term" ignore-case="true" ignore="!term"/>
+                        <econdition field-name="pseudoId" operator="begins" from="term" ignore-case="true" ignore="!term"/>
                     </econditions>
                     <order-by field-name="^firstName,^lastName,^organizationName"/>
                 </entity-find>
@@ -1811,7 +1804,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('workEffortTypeEnumId', 'WetRelease').condition('workEffortName', name).disableAuthz().count() > 0) {
                 ec.message.addError(ec.resource.expand('The project has a release ${name} already', '', {name})); return
             }
-            const millis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
+            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             if (estimatedStartDate != null && estimatedCompletionDate != null && millis(estimatedCompletionDate) < millis(estimatedStartDate)) {
                 ec.message.addError(ec.l10n.localize('The due date is not before the start')); return
             }
@@ -1935,10 +1928,10 @@ along with this software (see the LICENSE.md file). If not, see
             const clear = (clearFields == null || clearFields === '' ? [] : typeof clearFields === 'string' ? clearFields.split(',') : Array.from(clearFields))
                     .map((name) => String(name).trim())
             for (const name of clear) if (['description', 'estimatedStartDate', 'estimatedCompletionDate'].includes(name)) fields[name] = null
-            const millis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
+            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const start = millis('estimatedStartDate' in fields ? fields.estimatedStartDate : plan.estimatedStartDate)
             const end = millis('estimatedCompletionDate' in fields ? fields.estimatedCompletionDate : plan.estimatedCompletionDate)
-            if (start != null && end != null && !Number.isNaN(start) && !Number.isNaN(end) && end < start) { ec.message.addError(ec.l10n.localize('The due date is not before the start')); return }
+            if (start != null && end != null && end < start) { ec.message.addError(ec.l10n.localize('The due date is not before the start')); return }
             if (statusId && statusId !== plan.statusId) {
                 // a gated milestone is reached only while its approval holds (approve#MilestoneApproval; R14: checked at the action)
                 if (plan.workEffortTypeEnumId === 'WetMilestone' && ['WeComplete', 'WeClosed'].includes(statusId) && !['WeComplete', 'WeClosed'].includes(plan.statusId)
@@ -2035,7 +2028,7 @@ along with this software (see the LICENSE.md file). If not, see
             const workAccess = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
             if (release == null || release.workEffortTypeEnumId !== 'WetRelease' || !workAccess.seenWork([workEffortId]).size) { ec.message.addError(ec.resource.expand('Release ${workEffortId} not found', '', {workEffortId})); return }
             const L = (text) => ec.l10n.localize(text)
-            const toMillis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayOf = (value) => toMillis(value) == null ? '' : ec.l10n.format(String(toMillis(value)), 'yyyy-MM-dd')
             // text in markdown: no html, no emphasis or links by accident
             const md = (text) => String(text == null ? '' : text).replace(/[\\`*_\[\]<>]/g, (ch) => '\\' + ch).replace(/\s+/g, ' ').trim()
@@ -2224,7 +2217,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (ec.message.hasError()) return
             }
             const body = String(notesText).replace(/\r\n/g, '\n').trim()
-            const toMillis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const released = ['WeComplete', 'WeClosed'].includes(release.statusId)
             const when = released ? (release.actualCompletionDate || ec.user.nowTimestamp) : release.estimatedCompletionDate
             const dateText = toMillis(when) == null ? '' : ec.l10n.format(String(toMillis(when)), 'yyyy-MM-dd')
@@ -2604,15 +2597,7 @@ along with this software (see the LICENSE.md file). If not, see
             while (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', rootWorkEffortId + '-SP-' + sprintNumber).disableAuthz().count() > 0) sprintNumber++
             workEffortId = rootWorkEffortId + '-SP-' + sprintNumber
             workEffortName = ec.resource.expand('Sprint ${sprintNumber}', '', {sprintNumber})
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
-            const dayText = (millis) => ec.l10n.format(String(millis), 'yyyy-MM-dd')
+            const {toMillis, dayKey: dayText} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayMillis = (text) => toMillis(ec.l10n.parseTimestamp(text + ' 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS'))
             const addDays = (text, days) => { const d = new Date(text + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().substring(0, 10) }
             const weekday = (text) => new Date(text + 'T12:00:00Z').getUTCDay()
@@ -2658,7 +2643,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (project == null || project.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(ec.resource.expand('Project ${rootWorkEffortId} not found', '', {rootWorkEffortId})); return }
             const defaults = ec.service.sync().name('mantle.work.ProjectServices.get#SprintDefaults').parameters({rootWorkEffortId: rootWorkEffortId}).call() || {}
             const day = (text) => ec.l10n.parseTimestamp(text + ' 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS')
-            const millis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
+            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const start = estimatedStartDate || day(defaults.startDay)
             const end = estimatedCompletionDate || day(defaults.endDay)
             if (start != null && end != null && millis(end) < millis(start)) { ec.message.addError(ec.l10n.localize('A sprint ends after it starts')); return }
@@ -2695,10 +2680,10 @@ along with this software (see the LICENSE.md file). If not, see
             if (description != null) fields.description = String(description)
             if (estimatedStartDate != null) fields.estimatedStartDate = estimatedStartDate
             if (estimatedCompletionDate != null) fields.estimatedCompletionDate = estimatedCompletionDate
-            const millis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
+            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const start = millis(fields.estimatedStartDate ?? sprint.estimatedStartDate)
             const end = millis(fields.estimatedCompletionDate ?? sprint.estimatedCompletionDate)
-            if (start != null && end != null && !Number.isNaN(start) && !Number.isNaN(end) && end < start) { ec.message.addError(ec.l10n.localize('A sprint ends after it starts')); return }
+            if (start != null && end != null && end < start) { ec.message.addError(ec.l10n.localize('A sprint ends after it starts')); return }
             if (capacity != null) {
                 const text = String(capacity).trim()
                 const number = text === '' ? null : Number(text)
@@ -3154,10 +3139,10 @@ along with this software (see the LICENSE.md file). If not, see
             const templateIds = Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetProject')
                     .condition('isTemplate', 'Y').selectField('workEffortId').list()).map((row) => row.workEffortId)
             const nowMillis = Number(String(ec.user.nowTimestamp))
-            const today = ec.user.getPeriodRange('day', '0')
+            const today = ec.user.getPeriodRange('day', '0', ec.user.nowTimestamp)
             const todayStart = today ? Number(String(today[0])) : nowMillis
             // the last seven calendar days in the user's zone: from the start of the day six days ago, through now
-            const recentDay = ec.user.getPeriodRange('day', '-6')
+            const recentDay = ec.user.getPeriodRange('day', '-6', ec.user.nowTimestamp)
             const recentStart = recentDay ? Number(String(recentDay[0])) : todayStart - 6 * 86400000
             const open = ['WeComplete', 'WeClosed', 'WeCancelled']
 
@@ -3218,7 +3203,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (managed != null && !managed.length) return []
                     let find = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetProject').condition('statusId', 'not-in', open)
                     if (managed != null) find = find.condition('workEffortId', 'in', managed)
-                    return Array.from(find.limit(1000).list()).filter((row) => row.isTemplate !== 'Y')
+                    return Array.from(find.condition(cf.makeCondition('isTemplate', 'not-equals', 'Y', true)).limit(1000).list())
                 }
                 part('projectsAtRisk', () => {
                     for (const project of projects()) {
@@ -3237,10 +3222,12 @@ along with this software (see the LICENSE.md file). If not, see
                 })
                 part('milestonesSoon', () => {
                     const ids = projects().map((project) => project.workEffortId)
+                    // fourteen calendar days in the user's zone, whose clock may change among them
+                    const soonEnd = ec.user.getPeriodRange('day', '13', ec.user.nowTimestamp)[1]
                     counts.milestonesSoon = !ids.length ? 0 : ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetMilestone')
                             .condition('rootWorkEffortId', 'in', ids).condition(cf.makeCondition('statusId', 'not-in', open, true))
                             .condition('estimatedCompletionDate', 'greater-equals', new Date(todayStart))
-                            .condition('estimatedCompletionDate', 'less-than', new Date(todayStart + 14 * 86400000)).count()
+                            .condition('estimatedCompletionDate', 'less-than', soonEnd).count()
                 })
                 // impl-projects.md P7: the requested allocations, for those who decide them (null for a manager who does not)
                 part('allocationRequests', () => {
@@ -3408,12 +3395,15 @@ along with this software (see the LICENSE.md file). If not, see
                         row.milestoneDueAmount = row.milestoneDueAmount.add(share.amount)
                         if (!row.currencyUomId) row.currencyUomId = share.currencyUomId
                     }
+                    // the row's currency, to which its amounts round: a share's, else its first rate's, else the project's or its vendor's
+                    const rateAmountOf = (entry) => entry.clientHourRate == null ? rateOf(entry.rateAmountId) : null
+                    if (!row.currencyUomId) row.currencyUomId = (byProject[projectId] || []).map(rateAmountOf).find((rate) => rate?.rateCurrencyUomId)?.rateCurrencyUomId
+                        || project.costUomId || currencyOfOrg(parties.vendor) || 'USD'
                     for (const entry of byProject[projectId] || []) {
                         const hours = toDecimal(entry.hours ?? 0)
-                        const rateAmount = entry.clientHourRate == null ? rateOf(entry.rateAmountId) : null
+                        const rateAmount = rateAmountOf(entry)
                         const rate = entry.clientHourRate != null ? toDecimal(entry.clientHourRate) : (rateAmount?.rateAmount != null ? toDecimal(rateAmount.rateAmount) : null)
-                        if (rateAmount?.rateCurrencyUomId && !row.currencyUomId) row.currencyUomId = rateAmount.rateCurrencyUomId
-                        const amount = rate == null ? null : hours.multiply(rate).setScale(2, 'HALF_UP')
+                        const amount = rate == null ? null : ec.l10n.roundCurrency(hours.multiply(rate), row.currencyUomId)
                         const status = entry.timesheetId ? (sheetStatus[entry.timesheetId] || 'TmshInProcess') : 'TmshInProcess'
                         // time that names another vendor is not the project's to invoice (create#TimeEntryInvoiceItems)
                         const otherVendor = !!entry.vendorPartyId && !!parties.vendor && entry.vendorPartyId !== parties.vendor
@@ -3436,7 +3426,6 @@ along with this software (see the LICENSE.md file). If not, see
                             thruDate: entry.thruDate == null ? null : Number(String(entry.thruDate)), hours: hours, rate: rate, amount: amount, ready: ready,
                             sheetStatusId: status, comments: entry.comments || '', missingRate: rate == null})
                     }
-                    if (!row.currencyUomId) row.currencyUomId = project.costUomId || currencyOfOrg(parties.vendor) || 'USD'
                     // the project's invoices: the latest client invoice, its drafts, and its expenses not billed through
                     for (const inv of ec.entity.find('mantle.account.invoice.WorkEffortInvoiceBook').condition('workEffortId', projectId).condition('organizationPartyId', parties.vendor)
                             .condition('statusId', 'not-equals', 'InvoiceCancelled').orderBy('-invoiceDate').list()) {
@@ -4075,7 +4064,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const walk = (parentId, level) => {
                     for (const item of (children[parentId] || []).slice().sort(order)) {
                         const hours = hoursOf(item)
-                        const amount = rate != null ? hours.multiply(rate).setScale(2, 'HALF_UP') : null
+                        const amount = rate != null ? ec.l10n.roundCurrency(hours.multiply(rate), uom) : null
                         lines.push({workEffortId: item.workEffortId, workEffortName: item.workEffortName || item.workEffortId, level: level, hours: hours,
                             hoursText: fmtHours(hours), amount: amount, amountText: money(amount)})
                         if (level < levels) walk(item.workEffortId, level + 1)
@@ -4083,7 +4072,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 walk('', 1)
                 const totalHours = (children[''] || []).reduce((total, item) => total.add(hoursOf(item)), toDecimal(0))
-                const totalAmount = rate != null ? totalHours.multiply(rate).setScale(2, 'HALF_UP') : null
+                const totalAmount = rate != null ? ec.l10n.roundCurrency(totalHours.multiply(rate), uom) : null
                 const milestones = Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', workEffortId).condition('workEffortTypeEnumId', 'WetMilestone')
                         .condition('statusId', 'not-equals', 'WeCancelled').orderBy('estimatedCompletionDate').list()).map((row) => ({workEffortId: row.workEffortId,
                     workEffortName: row.workEffortName || row.workEffortId, dueText: row.estimatedCompletionDate != null ? ec.l10n.format(row.estimatedCompletionDate, 'MMM d, yyyy') : ''}))
@@ -4092,7 +4081,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const item = ec.entity.find('mantle.order.OrderItem').condition({orderId: link.orderId, orderItemSeqId: link.orderItemSeqId}).one()
                     if (!item) continue
                     const header = ec.entity.find('mantle.order.OrderHeader').condition('orderId', link.orderId).one()
-                    const total = toDecimal(item.quantity ?? 1).multiply(toDecimal(item.unitAmount ?? 0)).setScale(2, 'HALF_UP')
+                    const total = ec.service.sync().name('mantle.order.OrderServices.get#OrderItemTotal').parameters({orderItem: item, currencyUomId: header?.currencyUomId || uom}).call().itemTotal
                     orderLines.push({orderId: link.orderId, orderItemSeqId: link.orderItemSeqId, description: item.itemDescription || link.orderId,
                         quantityText: ec.l10n.format(item.quantity ?? 1, '#,##0.##'), total: total, totalText: ec.l10n.formatCurrency(total, header?.currencyUomId || uom)})
                 }
@@ -4302,7 +4291,8 @@ along with this software (see the LICENSE.md file). If not, see
             each OrderItemWorkEffort of a milestone (one milestone by workEffortId, a project's by rootWorkEffortId, an order's by orderId)
             with invoicePercent or invoiceAmount: the milestone (name, status, reached date, gate required and approved), the order line
             (orderId, orderItemSeqId, description, its total, currency, the order's status), the share (percent, amount: the fixed amount,
-            else the percent of the line's total, rounded to the cent), billed (invoiceId, invoiceItemSeqId, invoice status: a
+            else the percent of the line's total, rounded to the digits of the order's currency; of a billed share, what its invoice line
+            comes to), billed (invoiceId, invoiceItemSeqId, invoice status: a
             WorkEffortBilling not cancelled with the line's OrderItemBilling) and due (reached, its gate approved when required, not
             billed). lineList: the order lines linked to the project or the milestones (orderId, orderItemSeqId, description, total,
             sharedPercent, sharedAmount, billedAmount). For those who manage money (ADMIN, TIME_ENTRY_RATE) and see the project; else an
@@ -4342,13 +4332,15 @@ along with this software (see the LICENSE.md file). If not, see
                 const itemOf = (link) => { const key = link.orderId + ' ' + link.orderItemSeqId; return key in items ? items[key]
                     : (items[key] = ec.entity.find('mantle.order.OrderItem').condition({orderId: link.orderId, orderItemSeqId: link.orderItemSeqId}).one()) }
                 const headerOf = (id) => id in headers ? headers[id] : (headers[id] = ec.entity.find('mantle.order.OrderHeader').condition('orderId', id).one())
-                const lineTotal = (item) => toDecimal(item.quantity ?? 1).multiply(toDecimal(item.unitAmount ?? 0)).setScale(2, 'HALF_UP')
+                // the line's total as the order counts it
+                const lineTotal = (item, currencyUomId) => ec.service.sync().name('mantle.order.OrderServices.get#OrderItemTotal')
+                    .parameters({orderItem: item, currencyUomId}).call().itemTotal
                 const statusText = (id) => id ? (ec.entity.find('moqui.basic.StatusItem').condition('statusId', id).useCache(true).one()?.description || id) : ''
                 const lines = {}
                 const lineEntry = (link, item, header) => {
                     const key = link.orderId + ' ' + link.orderItemSeqId
                     return lines[key] || (lines[key] = {orderId: link.orderId, orderItemSeqId: link.orderItemSeqId, description: item.itemDescription || '',
-                        total: lineTotal(item), currencyUomId: header?.currencyUomId || 'USD', orderStatusId: header?.statusId || null, orderStatusText: statusText(header?.statusId),
+                        total: lineTotal(item, header?.currencyUomId || 'USD'), currencyUomId: header?.currencyUomId || 'USD', orderStatusId: header?.statusId || null, orderStatusText: statusText(header?.statusId),
                         sharedPercent: toDecimal(0), sharedAmount: toDecimal(0), billedAmount: toDecimal(0), projectIds: [], shareCount: 0})
                 }
                 for (const link of links) {
@@ -4363,8 +4355,8 @@ along with this software (see the LICENSE.md file). If not, see
                     if (!line.projectIds.includes(projectId)) line.projectIds.push(projectId)
                     if (effort.workEffortTypeEnumId !== 'WetMilestone' || (link.invoicePercent == null && link.invoiceAmount == null)) continue
                     const total = line.total
-                    const amount = link.invoiceAmount != null ? toDecimal(link.invoiceAmount).setScale(2, 'HALF_UP')
-                        : total.multiply(toDecimal(link.invoicePercent)).divide(toDecimal(100)).setScale(2, 'HALF_UP')
+                    const share = link.invoiceAmount != null ? toDecimal(link.invoiceAmount) : total.multiply(toDecimal(link.invoicePercent)).divide(toDecimal(100))
+                    let amount = ec.l10n.roundCurrency(share, line.currencyUomId)
                     const percent = link.invoicePercent != null ? toDecimal(link.invoicePercent) : (total.isZero() ? toDecimal(0) : amount.multiply(toDecimal(100)).divide(total).setScale(2, 'HALF_UP'))
                     // billed: a WorkEffortBilling of the milestone not cancelled whose invoice item bills this line
                     let billed = null
@@ -4376,6 +4368,12 @@ along with this software (see the LICENSE.md file). If not, see
                         const invoice = ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', web.invoiceId).one()
                         if (!invoice || invoice.statusId === 'InvoiceCancelled') continue
                         billed = {invoiceId: web.invoiceId, invoiceItemSeqId: web.invoiceItemSeqId, statusId: invoice.statusId, statusText: statusText(invoice.statusId)}
+                        // what its invoice line comes to: the order line's total may have changed since, or been counted otherwise when it was billed
+                        const billedItem = ec.entity.find('mantle.account.invoice.InvoiceItem').condition({invoiceId: web.invoiceId, invoiceItemSeqId: web.invoiceItemSeqId}).one()
+                        if (billedItem?.amount != null) {
+                            const rounding = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
+                            amount = rounding.lineTotal(billedItem, rounding.lineDigits(web.invoiceId, invoice.currencyUomId))
+                        }
                         break
                     }
                     const settings = {}
@@ -4453,10 +4451,12 @@ along with this software (see the LICENSE.md file). If not, see
                 if (hasPercent === hasAmount) { ec.message.addError(L('Give the share as a percent or as an amount')); return }
                 if (hasPercent && (toDecimal(invoicePercent).compare(0) <= 0 || toDecimal(invoicePercent).compare(100) > 0)) { ec.message.addError(L('A percent is over 0 and at most 100')); return }
                 if (hasAmount && toDecimal(invoiceAmount).compare(0) <= 0) { ec.message.addError(L('An amount is over 0')); return }
-                const total = toDecimal(item.quantity ?? 1).multiply(toDecimal(item.unitAmount ?? 0)).setScale(2, 'HALF_UP')
-                const amount = hasAmount ? toDecimal(invoiceAmount).setScale(2, 'HALF_UP') : total.multiply(toDecimal(invoicePercent)).divide(toDecimal(100)).setScale(2, 'HALF_UP')
+                // the line's total and the share as get#MilestoneBilling counts them
+                const currencyUomId = line?.currencyUomId || ec.entity.find('mantle.order.OrderHeader').condition('orderId', orderId).one()?.currencyUomId || 'USD'
+                const total = ec.service.sync().name('mantle.order.OrderServices.get#OrderItemTotal').parameters({orderItem: item, currencyUomId}).call().itemTotal
+                const amount = ec.l10n.roundCurrency(hasAmount ? toDecimal(invoiceAmount) : total.multiply(toDecimal(invoicePercent)).divide(toDecimal(100)), currencyUomId)
                 const others = (line ? toDecimal(line.sharedAmount) : toDecimal(0)).subtract(mine ? toDecimal(mine.amount) : toDecimal(0))
-                if (others.add(amount).compare(total) > 0) { ec.message.addError(ec.resource.expand('The shares of the line pass its total (${total})', '', {total: ec.l10n.formatCurrency(total, line?.currencyUomId || 'USD')})); return }
+                if (others.add(amount).compare(total) > 0) { ec.message.addError(ec.resource.expand('The shares of the line pass its total (${total})', '', {total: ec.l10n.formatCurrency(total, currencyUomId)})); return }
                 const fields = {orderId: orderId, orderItemSeqId: orderItemSeqId, workEffortId: workEffortId, invoicePercent: hasPercent ? toDecimal(invoicePercent) : null,
                     invoiceAmount: hasAmount ? toDecimal(invoiceAmount) : null}
                 ec.service.sync().name(current ? 'update#mantle.order.OrderItemWorkEffort' : 'create#mantle.order.OrderItemWorkEffort').parameters(fields).call()

@@ -46,8 +46,7 @@ const moneyStatuses = ["PmntAuthorized", "PmntDelivered", "PmntConfirmed"]
 const placedStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderCompleted", "OrderHold"]
 
 // ===== values =====
-const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {text, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const firstLine = message =>
     String(message || "")
         .split("\n")[0]

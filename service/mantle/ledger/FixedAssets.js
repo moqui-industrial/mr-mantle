@@ -471,7 +471,8 @@ function checkNotDepreciatedAfter(assetId, day) {
         denied("DEPRECIATED_AFTER", "Depreciation is posted for " + later.fromDay + " on; date the change in that period or after")
 }
 // Refused while a fiscal month of the organization from the asset's in-service day through the month before the disposal
-// has no depreciation and the asset is not fully depreciated: depreciate those months first.
+// has no depreciation and the asset is not fully depreciated: depreciate those months first. A month that posts nothing (after the
+// end of life, by the sum of the years' digits) is not one of them: the disposal takes the rest.
 function checkDepreciationDue(asset, org, day) {
     if (!asset.depreciationTypeEnumId || !asset.acquiredDate) return
     const depreciable = decimal(asset.acquireCost).subtract(decimal(asset.salvageValue))
@@ -483,12 +484,26 @@ function checkDepreciationDue(asset, org, day) {
             .condition("thruDate", "less", day)
             .list()
     ).filter(m => lib.calendarDateText(m.thruDate) < day)
-    const missing = months.filter(m => !one(DEPRECIATION, {assetId: asset.assetId, timePeriodId: m.timePeriodId}))
+    const missing = months.filter(
+        m => !one(DEPRECIATION, {assetId: asset.assetId, timePeriodId: m.timePeriodId}) && !postsNothing(asset, org, m)
+    )
     if (missing.length)
         denied(
             "DEPRECIATION_DUE",
             "Depreciate " + missing.map(m => m.periodName || m.timePeriodId).join(", ") + " before disposing of the asset"
         )
+}
+// Whether the asset has no depreciation to post in the month. One that cannot be calculated has.
+function postsNothing(asset, org, month) {
+    try {
+        const out = lib.probe("mantle.ledger.AssetAutoPostServices.calculate#FixedAssetDepreciation", {
+            assetId: asset.assetId,
+            transactionDate: stamp(lib.calendarDateText(month.thruDate), org)
+        })
+        return out.monthlyDepreciation != null && decimal(out.monthlyDepreciation).isZero()
+    } catch (error) {
+        return false
+    }
 }
 function bookedAsset(p, need = "glPost") {
     const scoped = assetScope(p.assetId, need, true)

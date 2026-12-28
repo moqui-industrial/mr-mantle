@@ -31,6 +31,7 @@ const suppressions = ec.resource.script("component://mr-mantle/service/mantle/pa
 const segments = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingSegments.js")
 const {find, one, oneWith, denied} = lib
 const {rowsIn} = segments
+const {consentCountsFor} = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSms.js")
 
 const LIST = "mantle.marketing.contact.ContactList"
 const CLP = "mantle.marketing.contact.ContactListParty"
@@ -101,12 +102,12 @@ function phoneOf(contactMechId) {
 }
 // The consent state of a purpose for an address in an organization, from a party's rows newest first: withdrawn when its latest
 // global row or its latest row of the organization withdraws; granted when not withdrawn and the organization's row (else the global
-// one) grants.
+// one) grants. A withdrawal of texts counts whatever its number, as when the text is sent (MessageSms.js).
 function purposeState(consents, purposeEnumId, contactMechId, organizationPartyId) {
     const applies = row =>
         !row.contactListId &&
         row.purposeEnumId === purposeEnumId &&
-        (!row.contactMechId || row.contactMechId === contactMechId) &&
+        consentCountsFor(row, contactMechId) &&
         (!row.organizationPartyId || row.organizationPartyId === organizationPartyId)
     const relevant = consents.filter(applies)
     const global = relevant.find(row => !row.organizationPartyId) || null
@@ -165,14 +166,15 @@ function classifyPeople(o) {
         consents.get(row.partyId).push(row)
     }
     for (const list of consents.values()) list.sort(newestFirst)
-    // each party's destination: the membership's address when it is still theirs, else the primary, else the first
+    // each party's destination: the membership's address when it is still theirs, else the primary (a mobile phone before the primary
+    // one, as texts and a consent recorded with no number go to it), else the first
     const preferred = mechType === "CmtTelecomNumber" ? ["PhoneMobile", "PhonePrimary"] : ["EmailPrimary"]
     const people = partyIds.map(partyId => {
         const membership = memberships.get(partyId) || null
         const infos = addresses.get(partyId) || []
         const info =
             infos.find(row => membership?.preferredContactMechId && row.contactMechId === membership.preferredContactMechId) ||
-            infos.find(row => preferred.includes(row.contactMechPurposeId)) ||
+            preferred.map(purposeId => infos.find(row => row.contactMechPurposeId === purposeId)).find(Boolean) ||
             infos[0] ||
             null
         let address = null,
@@ -212,9 +214,7 @@ function classifyPeople(o) {
             continue
         }
         const listRow = person.consents.find(
-            row =>
-                row.contactListId === topic.contactListId &&
-                (!row.contactMechId || row.contactMechId === person.info.contactMechId)
+            row => row.contactListId === topic.contactListId && consentCountsFor(row, person.info.contactMechId)
         )
         const purpose = purposeState(person.consents, purposeEnumId, person.info.contactMechId, org)
         const status = person.membership?.statusId || null

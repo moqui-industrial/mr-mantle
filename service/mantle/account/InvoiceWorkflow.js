@@ -1087,7 +1087,7 @@ function receivableQuery(p, overdue = null) {
         query = query.condition(
             cf.makeCondition(
                 ["invoiceId", "description", "referenceNumber"].map(field =>
-                    cf.makeCondition(field, "like", "%" + p.text + "%").ignoreCase()
+                    cf.makeCondition(field, "contains", p.text).ignoreCase()
                 ),
                 "or"
             )

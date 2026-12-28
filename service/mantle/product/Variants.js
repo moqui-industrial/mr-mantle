@@ -3,10 +3,12 @@
 const P = "mantle.product.",
     F = P + "feature.",
     PS = P + "ProductServices."
-const find = (n, p) => ec.entity.find(n).condition(p || {})
-const one = (n, p) => find(n, p).one()
-const rows = (n, p) => Array.from(find(n, p).orderByKey().list())
-const map = r => (r.getMap ? r.getMap() : Object.assign({}, r))
+const {
+    checkedFind: find,
+    checkedOne: one,
+    checkedRows: rows,
+    map
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const effective = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").active
 const call = (n, p) => {
     const out =

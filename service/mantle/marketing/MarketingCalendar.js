@@ -343,6 +343,8 @@ const calendarSources = [
                 const event = instance.workEffort || {}
                 const seriesId = instance.seriesWorkEffortId || instance.workEffortId
                 const instanceStart = instance.recurring ? ms(instance.recurrenceStart) : null
+                // the start its offer of registration is known by (EventRegistrationOffer.occurrenceStart)
+                const occurrenceMillis = instanceStart ?? ms(event.estimatedStartDate)
                 const fields = {
                     kind: "event",
                     key: "event|" + instance.workEffortId + "|" + (instanceStart ?? "") + "|" + ms(instance.start),
@@ -357,6 +359,7 @@ const calendarSources = [
                     seriesWorkEffortId: seriesId,
                     recurring: !!instance.recurring,
                     instanceStart: instanceStart == null ? null : instance.allDay ? dayOf(instanceStart) : wallOf(instanceStart),
+                    occurrenceMillis,
                     location: event.location || null,
                     revision: 0,
                     lastModified: ms(event.lastUpdatedStamp)
@@ -735,8 +738,9 @@ function upcomingRows(context, key, days) {
     const nowMs = ms(ec.user.nowTimestamp)
     const today = dayOf(nowMs)
     const kindText = {event: L("Event"), publication: L("Publication")}
-    return source
-        .run(context, rangeOf(today, addDays(today, days)))
+    const items = source.run(context, rangeOf(today, addDays(today, days)))
+    const seatsOf = key === "events" ? registrationSeats(context, items) : () => ({})
+    return items
         .map(item => ({item, at: item.allDay ? startOfDay(item.startDay) : item.startMillis}))
         .filter(({item, at}) => (item.allDay ? item.startDay >= today : at >= nowMs))
         .map(({item, at}) => ({
@@ -746,8 +750,31 @@ function upcomingRows(context, key, days) {
             state: item.stateText || "",
             recordId: item.recordId,
             recordParameter: item.recordParameter,
-            route: item.route
+            route: item.route,
+            ...seatsOf(item)
         }))
+}
+// The registrations of the events' published offers, by event and occurrence: {registeredCount, capacity}, the places taken (held,
+// pending or confirmed, as Registrations against capacity counts them) and the offer's seats; both null for an occurrence that no
+// offer of the context's organizations is published for.
+function registrationSeats(context, items) {
+    const eventIds = Array.from(new Set(items.map(item => item.recordId)))
+    const offers = eventIds.length
+        ? Array.from(
+              find("mantle.work.registration.EventRegistrationOffer")
+                  .condition("workEffortId", "in", eventIds)
+                  .condition("organizationPartyId", "in", context.organizationPartyIds)
+                  .condition("statusId", "EroPublished")
+                  .list()
+          )
+        : []
+    const registrations = ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
+    return item => {
+        const offer = offers.find(row => row.workEffortId === item.recordId && ms(row.occurrenceStart) === item.occurrenceMillis)
+        return offer
+            ? {registeredCount: registrations.seatsTaken(offer.eventRegistrationOfferId), capacity: Number(offer.totalSeats || 0)}
+            : {registeredCount: null, capacity: null}
+    }
 }
 
 const operations = {calendarItems, checkCalendarEvent, campaignCalendar, today}

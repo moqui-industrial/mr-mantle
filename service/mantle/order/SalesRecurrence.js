@@ -375,12 +375,11 @@ function findRecurringSalesOrders(p) {
     if (text(p.agreementId)) query = query.condition("recurAgreementId", text(p.agreementId))
     if (text(p.text)) {
         const cf = ec.entity.conditionFactory
-        const like = "%" + text(p.text).replace(/[\\%_]/g, character => "\\" + character) + "%"
         query = query.condition(
             cf.makeCondition(
-                cf.makeCondition("orderId", "like", like).ignoreCase(),
+                cf.makeCondition("orderId", "contains", text(p.text)).ignoreCase(),
                 "or",
-                cf.makeCondition("orderName", "like", like).ignoreCase()
+                cf.makeCondition("orderName", "contains", text(p.text)).ignoreCase()
             )
         )
     }
@@ -859,12 +858,11 @@ function recurrenceSourceOptions(term, selected) {
         .orderBy("-orderId")
         .limit(200)
     if (text(term)) {
-        const like = "%" + text(term).replace(/[\\%_]/g, character => "\\" + character) + "%"
         query = query.condition(
             cf.makeCondition(
-                cf.makeCondition("orderId", "like", like).ignoreCase(),
+                cf.makeCondition("orderId", "contains", text(term)).ignoreCase(),
                 "or",
-                cf.makeCondition("orderName", "like", like).ignoreCase()
+                cf.makeCondition("orderName", "contains", text(term)).ignoreCase()
             )
         )
     }

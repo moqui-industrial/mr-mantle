@@ -104,8 +104,9 @@ function maintenanceWork() {
     const tests = []
     if (user.organizationPartyIds != null) tests.push({organizationPartyId: user.organizationPartyIds})
     if (!caps.view) {
-        const assigned = assignedWork(user.partyId)
-        tests.push(any({workEffortId: assigned}, {rootWorkEffortId: assigned}))
+        // a technician's: what is assigned to them, and what has no technician and is theirs to take
+        const own = assignedWork(user.partyId).concat(ec.resource.script(base + "work/MaintenanceAccess.js").freeWork(user))
+        tests.push(any({workEffortId: own}, {rootWorkEffortId: own}))
     }
     return tests.length ? any({workEffortId: null}, all(...tests)) : {}
 }

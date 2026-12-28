@@ -761,15 +761,15 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.ReconciliationServices.check#BankAccess" out-map="access"
                     in-map="{organizationPartyId:organizationPartyId}"/>
             <set field="canReconcile" from="access.canReconcile"/>
-            <set field="searchLike" from="'%' + String(text || '').trim().slice(0, 200) + '%'"/>
+            <set field="searchText" from="String(text || '').trim().slice(0, 200)"/>
             <entity-find entity-name="mantle.account.method.PaymentMethod" list="methodList" disable-authz="true"
                     offset="pageIndex * pageSize" limit="pageSize">
                 <econdition field-name="ownerPartyId" from="organizationPartyId"/>
                 <econdition field-name="paymentMethodTypeEnumId" operator="in" from="['PmtBankAccount', 'PmtOther']"/>
                 <date-filter/>
                 <econditions combine="or">
-                    <econdition field-name="paymentMethodId" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="description" operator="like" from="searchLike" ignore-case="true"/>
+                    <econdition field-name="paymentMethodId" operator="contains" from="searchText" ignore-case="true"/>
+                    <econdition field-name="description" operator="contains" from="searchText" ignore-case="true"/>
                 </econditions>
                 <order-by field-name="description,paymentMethodId"/>
             </entity-find>
@@ -778,8 +778,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="paymentMethodTypeEnumId" operator="in" from="['PmtBankAccount', 'PmtOther']"/>
                 <date-filter/>
                 <econditions combine="or">
-                    <econdition field-name="paymentMethodId" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="description" operator="like" from="searchLike" ignore-case="true"/>
+                    <econdition field-name="paymentMethodId" operator="contains" from="searchText" ignore-case="true"/>
+                    <econdition field-name="description" operator="contains" from="searchText" ignore-case="true"/>
                 </econditions>
             </entity-find-count>
             <set field="masks" value="component://mr-mantle/service/mantle/account/PaymentWorkflow.js"/>
@@ -1493,7 +1493,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="amountThru" type="BigDecimal"/>
             <parameter name="partyId"/>
             <parameter name="autoApply" default-value="N"/>
-            <parameter name="ended" default-value="N"/>
+            <parameter name="ended" type="Boolean"/>
             <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>
@@ -1507,7 +1507,7 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true"/>
                 <if condition="rule == null || rule.organizationPartyId !== organizationPartyId">
                     <return error="true" message="RULE_UNAVAILABLE: The bank rule is not available"/></if>
-                <if condition="ended === 'Y'">
+                <if condition="ended">
                     <service-call name="update#mantle.account.method.BankMatchRule" disable-authz="true"
                             in-map="{bankMatchRuleId:bankMatchRuleId, thruDate:ec.user.nowTimestamp,
                                 thruDate_changeReason:changeReason || null}"/>

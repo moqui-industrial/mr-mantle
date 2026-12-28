@@ -39,7 +39,6 @@ const WORK = "mantle.work.effort.WorkEffort",
     ASSET = "mantle.product.asset.Asset",
     PRODUCT = "mantle.product.Product",
     FACILITY = "mantle.facility.Facility",
-    STATUS = "moqui.basic.StatusItem",
     AUDIT = "moqui.entity.EntityAuditLog"
 const openStatuses = ["WeInPlanning", "WeApproved", "WeInProgress", "WeOnHold"]
 const stockTypes = ["AstTpInventory", "AstTpSupplies"]
@@ -66,18 +65,17 @@ const blockedReasons = [
     "OPERATION_UNREPORTED"
 ]
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value ?? 0)
-const {blank, yes, likeText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, yes, dec, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value))
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const when = value => lib.dateText(value)
 const production = () => ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
 const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
 const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
+const productionMaterials = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionMaterials.js")
 const quantities = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuantities.js")
 // impl-manufacturing P8: the run's quality gates
 const productionQuality = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuality.js")
-const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
 // a work order's and an operation's status in Manufacturing's words (StatusLabels.js: Draft, Released, Running; Ready, Paused, Done)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
@@ -529,7 +527,7 @@ function apply(run, action, p, key, gate) {
         for (const short of gate.shortages || [])
             call("update#" + LINE, {productionRunLineId: short.productionRunLineId, stagedShortQuantity: short.short})
         // the shortage notice to the planners (impl-manufacturing P5b)
-        ec.resource.script("component://mr-mantle/service/mantle/work/ProductionMaterials.js").notifyShortage(run, gate.shortages)
+        productionMaterials().notifyShortage(run, gate.shortages)
         clearStagedRequests(run)
         notifySupervisors("ProductionRelease", run, {
             organizationPartyId: run.organizationPartyId,
@@ -957,12 +955,12 @@ function findOrders(p) {
         p.statusId === "all" ? null : !blank(p.statusId) ? String(p.statusId).split(",").filter(Boolean) : openStatuses
     if (statuses) query = query.condition("statusId", "in", statuses)
     if (!blank(p.text)) {
-        const pattern = likeText(String(p.text).trim())
+        const typed = String(p.text).trim()
         query = query.condition(
             factory.makeCondition(
                 [
-                    factory.makeCondition("workEffortId", "like", pattern).ignoreCase(),
-                    factory.makeCondition("workEffortName", "like", pattern).ignoreCase()
+                    factory.makeCondition("workEffortId", "contains", typed).ignoreCase(),
+                    factory.makeCondition("workEffortName", "contains", typed).ignoreCase()
                 ],
                 "or"
             )
@@ -974,6 +972,11 @@ function findOrders(p) {
     if (!blank(p.productId)) narrow(idsWhere(LINE, {productId: p.productId, lineRoleEnumId: "PrlrOutput"}))
     if (!blank(p.demandOrderId)) query = query.condition("demandOrderId", p.demandOrderId)
     if (!blank(p.assigneePartyId)) narrow(runIdsOfParty(p.assigneePartyId))
+    // short of material: the rows of get#ProductionShortages at the facility, which looks at the earliest due ones
+    if (yes(p.short))
+        narrow(
+            Array.from(productionMaterials().execute("shortages", {facilityId: p.facilityId}).shortRows, row => row.workEffortId)
+        )
     if (yes(p.mine)) narrow(ec.user.userAccount?.partyId ? runIdsOfParty(ec.user.userAccount.partyId) : [])
     if (yes(p.late))
         query = query.condition("statusId", "in", openStatuses).condition("estimatedCompletionDate", "less-than", now)

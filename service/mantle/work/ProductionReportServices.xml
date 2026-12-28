@@ -588,8 +588,9 @@ along with this software (see the LICENSE.md file). If not, see
             over the period (this month to now by default): completed work orders, on-time completion, OEE with its
             factors, utilization (booked over available hours), the scrap rate and, with ACCOUNTING_VIEW only, the WIP
             value; each with value, valueText (Not calculable or Unavailable where its figures are missing or its source
-            failed, never zero), detail, and the report and parameters it opens with the same filters (the period as the
-            days of the report's date-period field, field_from and field_thru, thru inclusive). Requires
+            failed, never zero), detail, and the report and parameters it opens with the same filters (Capacity for
+            utilization, whose plant is plantId; the period as the days of the report's date-period field, field_from
+            and field_thru, thru inclusive). Requires
             PRODUCTION_VIEW (PERMISSION_DENIED); refuses an organization or facility outside the user's scope
             (RECORD_UNAVAILABLE) and a period of more than a year or ending before it starts (PERIOD_TOO_LONG,
             PERIOD_INVALID). Answers its scope, as-of time, units, currencies and the partitions it could not read
@@ -610,8 +611,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="complete" type="Boolean"/>
             <parameter name="financialRead" type="Boolean"/>
             <parameter name="withheldText"/>
-            <parameter name="kpis" type="List"><description>kpiId, title, value, valueText, detail, currencyUomId, reportName
-                and parameters</description></parameter>
+            <parameter name="kpis" type="List"><description>kpiId, title, value, valueText, detail, currencyUomId, asOf, complete
+                (false when some of its figures could not be read), reportName and parameters</description></parameter>
             <parameter name="completedCount" type="Integer"/>
         </out-parameters>
         <actions>

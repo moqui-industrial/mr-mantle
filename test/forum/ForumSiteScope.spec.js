@@ -1,5 +1,5 @@
-// What the forum finds by a whole key stays in its site and its member's scope (plans/Big-Reviews1.md 1.3, G:B1-2 of
-// plans/big-reviews1/Access.md; ForumCore.js one): a member's erasure on one site ends only that site's category
+// What the forum finds by a whole key stays in its site and its member's scope (plans/archive/Big-Reviews1.md 1.3, G:B1-2 of
+// plans/archive/big-reviews1/Access.md; ForumCore.js one): a member's erasure on one site ends only that site's category
 // memberships, and the site's personal data export lists only its categories; another member's draft is Not Found by
 // its id, to read and to discard. Spec-local sites, categories and accounts, through the PASS authority as a page's call
 // arrives; the operations run by the dispatcher under a spec-local storage. Regression suite: these are rules.

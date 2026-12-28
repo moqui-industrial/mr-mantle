@@ -45,9 +45,14 @@ const minuteMs = 60000
 // message types that answer no one: a note, an automatic message, a status update, an internal message
 const notResponses = ["Comment", "AutoEmail", "StatusUpdate", "Message"]
 
-const {blank, textOrNull: text, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    textOrNull: text,
+    enumText,
+    statusText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yn = (value, fallback = "N") => (value === true || value === "Y" || value === "true" ? "Y" : blank(value) ? fallback : "N")
-const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const msOf = value => (value == null || value === "" ? null : Number(ms(value)))
 const factory = () => ec.entity.conditionFactory

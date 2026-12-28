@@ -25,7 +25,7 @@
 // hemp: mr-mantle:process/DeliverMessage
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
-const {find, one, call, uncheckedCall, ms} = lib
+const {find, one, call, uncheckedCall} = lib
 const D = "mantle.party.MessageDelivery"
 const ATTEMPT = "mantle.party.MessageDeliveryAttempt"
 const RECEIPT = "mantle.party.MessageDeliveryReceipt"
@@ -33,8 +33,7 @@ const REPORT = "mantle.party.MessageDeliveryReport"
 const MESSAGE = "moqui.basic.email.EmailMessage"
 const ranks = {MdrDelivered: 1, MdrSoftBounce: 2, MdrHardBounce: 3, MdrComplaint: 4}
 const limits = {tries: 5, batch: 200, days: 30}
-const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {text, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // The delivery id and random key of a VERP address bounces+(id).(key)@ any domain, or null.
 function verpKey(address) {

@@ -50,9 +50,8 @@ const closedStatuses = ["ReqCompleted", "ReqCancelled"]
 const channelTexts = {ScEmail: "Mail", ScChat: "Chat", ScPhone: "Phone", ScWeb: "Web"}
 const repairLimit = 200
 
-const {blank, textOrNull: text, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, yes: flag, dayText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
-const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const moneyText = (value, currencyUomId) =>
     value == null || !currencyUomId
         ? ""

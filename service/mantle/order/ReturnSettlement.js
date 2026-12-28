@@ -21,7 +21,7 @@ const receivableStatuses = ["ReturnApproved", "ReturnShipped", "ReturnReceived"]
 const customerResponseIds = ["RrspCredit", "RrspRefund", "RrspReplace"]
 const responseNames = {RrspCredit: "Credit", RrspRefund: "Refund", RrspReplace: "Replace", RrspManual: "Manual response"}
 const doneRefundStatuses = ["PmntDelivered", "PmntConfirmed", "PmntCancelled", "PmntVoid", "PmntDeclined"]
-const dec = value => toDecimal(value ?? 0)
+const {dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const zero = () => toDecimal(0)
 const min = (a, b) => (a.compare(b) <= 0 ? a : b)
 const positive = value => (value.compare(0) > 0 ? value : zero())
