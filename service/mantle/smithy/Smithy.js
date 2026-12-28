@@ -1004,9 +1004,8 @@ const visibilityId = (code, fallback) =>
 function writer(siteId) {
     const partyId = requireUser()
     const access = core.siteAccess(siteId, core.actor())
-    if (!access.operator && !core.confirmedNow())
-        fail("Unauthorized", "addressUnconfirmed: Confirm your email address to continue")
-    if (access.suspended) fail("Unauthorized", "accessDenied: Your account is suspended on this site")
+    const refusal = core.writeRefusal(access)
+    if (refusal) fail("Unauthorized", refusal)
     return {partyId, access}
 }
 /* The site's PublicSite row locked, so a group path, a handle and a repository's path are not taken at the same time.

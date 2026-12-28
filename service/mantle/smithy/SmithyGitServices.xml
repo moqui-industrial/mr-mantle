@@ -79,7 +79,9 @@
             mergeRequest.comment, resolveReviewThread for mergeRequest.resolveThread...), since Smithy's own
             operations keep its roles, confirmed address, gate and conversation; a read is allowed, and so is
             commitStatus.create (an outside CI's status: the framework needs the push right and refuses the contexts
-            Smithy reserves, agreement/ and ci/). Any other repository is allowed, with no application.</description>
+            Smithy reserves, agreement/ and ci/). deployment.approver, asked of the current user, whom the framework
+            counts as an approver of a deployment, is allowed as every write of Smithy is: with a confirmed address and
+            no suspension on the site, else a message that says which. Any other repository is allowed, with no application.</description>
         <implements service="org.moqui.git.GitServices.check#GitRestWrite"/>
         <actions>
             <script><![CDATA[

@@ -586,9 +586,9 @@ kit => {
             nextCursor
         }
     }
-    /* Whether the caller may make a move at all: a confirmed account that is not suspended, in a repository that is not
+    /* Whether the caller may make a move at all: an account that may write on the site (writer), in a repository that is not
        archived; and one that needs a role. */
-    const mayMove = r => !!me() && core.confirmedNow() && !r.access.suspended && !r.git?.archivedDate
+    const mayMove = r => !!me() && !core.writeRefusal(r.access) && !r.git?.archivedDate
     const canWrite = (r, rank) => mayMove(r) && r.rank >= rank
     methods.getPipelineRun = p => {
         const r = viewed(p)
@@ -996,7 +996,8 @@ kit => {
        engine's own answer, the rule it holds a decision and the opener of a lease to. Never who asked for it; with no
        approver group a Maintainer with a confirmed address (check#GitRepositoryAuthz's delete right); where an operator set
        one, on the environment or on the managed instances it deploys to, its members as they are now, those of the
-       environment's who view the repository. No one when the engine does not answer. */
+       environment's who view the repository; and of either only those whose writes Smithy takes, which the engine asks
+       (SmithyHosting.js restWrite). No one when the engine does not answer. */
     function decidersOf(deployment, userIds) {
         const asked = Array.from(new Set(userIds.filter(Boolean)))
         if (!asked.length) return []
@@ -1007,16 +1008,26 @@ kit => {
         }
         return Array.from(out.userIds || [])
     }
-    const callerDecides = deployment => decidersOf(deployment, [ec.user.userId]).length > 0
-    /* The approver groups an operator set for the deployments to an environment (its own, and its managed instances'), for
-       whether there are any and whether the caller is in them. No operation names one. */
-    function approverGroupsOf(environmentId) {
+    /* Whether the caller decides a deployment, on a page and for a move: one the engine names, and, where the environment has
+       no approver group of its own, the operator of the site, an Owner on its pages (design §5.2, row 5), who did not ask
+       for it and is in the group of its managed instances when they have one. The engine knows no operator, so one who is
+       no Maintainer by a role decides here and not by a lease. */
+    function callerDecides(r, deployment) {
+        if (decidersOf(deployment, [ec.user.userId]).length) return true
+        if (!r.access.operator || mine(deployment)) return false
+        const {own, instances} = groupsOf(deployment.environmentId)
+        return !own && inGroups([instances].filter(Boolean))
+    }
+    /* The approver groups an operator set for the deployments to an environment, its own and its managed instances'; and as
+       a list, for whether there are any and whether the caller is in them. No operation names one. */
+    function groupsOf(environmentId) {
         const env = environmentId ? system("moqui.resource.GitCiEnvironment").condition("gitCiEnvironmentId", environmentId).one() : null
         const instances = env?.instanceEnvironmentId
             ? system("moqui.server.instance.InstanceEnvironment").condition("environmentId", env.instanceEnvironmentId).one()
             : null
-        return [env?.approverUserGroupId, instances?.approverUserGroupId].filter(Boolean)
+        return {own: env?.approverUserGroupId || null, instances: instances?.approverUserGroupId || null}
     }
+    const approverGroupsOf = environmentId => Object.values(groupsOf(environmentId)).filter(Boolean)
     const inGroups = groups => groups.every(group => ec.user.isInGroup(group))
     const OPERATORS_CHOSE = "accessDenied: The site's operators chose who approves the deployments to this environment"
     /* Taking away the approval of an environment's deployments, or the environment, where an operator chose who approves
@@ -1264,11 +1275,11 @@ kit => {
         if (!me()) fail("AuthenticationRequired", "Sign in to continue")
         if (r.rank >= RANK.SmrDeveloper) {
             const found = deploymentOf(r, p)
-            return {...found, decides: callerDecides(found.deployment)}
+            return {...found, decides: callerDecides(r, found.deployment)}
         }
         const {out, problem} = asCaller("get#GitDeployment", {deploymentId: text(p.deploymentId) || "_NONE_"})
         const deployment = problem == null && out.deployment?.repositoryId === r.repo.repositoryId ? out.deployment : null
-        if (!deployment || !callerDecides(deployment)) core.requireRole(r, "SmrDeveloper")
+        if (!deployment || !callerDecides(r, deployment)) core.requireRole(r, "SmrDeveloper")
         return {...out, decides: true}
     }
     /* A deployment's lease (plans/archive/Vault-Instances.md §4.6 of mr-moqui): its environment's vault holds the target's token,
@@ -1337,7 +1348,7 @@ kit => {
         })
         if (problem != null) missing()
         const list = Array.from(out.deploymentList || []).filter(
-            d => approverGroupsOf(d.environmentId).length > 0 && callerDecides(d)
+            d => approverGroupsOf(d.environmentId).length > 0 && callerDecides(r, d)
         )
         if (!list.length || (text(p.state) && p.state !== "waiting-approval")) core.requireRole(r, "SmrDeveloper")
         return {
@@ -1381,8 +1392,10 @@ kit => {
             deployment: {...deploymentView(r, deployment), approversChosen: chosen},
             lease: leaseView(r, leaseOf(deployment), decides, chosen),
             // as decideDeploy and cancelDeploy hold them: who the engine says decides it decides one waiting for approval,
-            // never the requester; a Developer cancels their own, a Maintainer any, before its deploy step begins
+            // never the requester; a Developer cancels their own, a Maintainer any, before its deploy step begins. decides:
+            // the caller is who decides it, whatever state it is in
             capabilities: {
+                decides,
                 canDecide: deployment.statusCode === "waiting-approval" && decides && mayMove(r),
                 canCancel: cancellable(deployment) && (canWrite(r, RANK.SmrMaintainer) || (own && canWrite(r, RANK.SmrDeveloper)))
             }
@@ -1450,7 +1463,7 @@ kit => {
         writer(p.siteId)
         const {deployment, decides} = deploymentRead(r, p)
         if (r.git.archivedDate) archived()
-        // who decides is the engine's answer, asked here since deployMove calls it as the application
+        // who decides is asked here, since deployMove calls the engine as the application
         if (!decides) {
             if (mine(deployment)) fail("Unauthorized", "accessDenied: Who asked for a deployment does not decide it")
             if (approverGroupsOf(deployment.environmentId).length) fail("Unauthorized", OPERATORS_CHOSE)
