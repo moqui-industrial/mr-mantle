@@ -276,16 +276,28 @@ function enterHousehold(organizationPartyId) {
 }
 // body() in a household of the user, as a list over all their households or a provider asks it, and the request as it was after,
 // an error too. null when they are not in it.
-function inHousehold(organizationPartyId, body) {
+const inHousehold = (organizationPartyId, body) => apart(() => (enterHousehold(organizationPartyId) ? body() : null))
+// body() as a business's request, out of a household's, and the request as it was after: where a page of HOME asks what a record of the
+// person's work is to them in their business. A business's request goes on as it is.
+function inBusiness(body) {
+    if (!households.mode()) return body()
+    return apart(() => {
+        ec.user.context.remove(households.KEY)
+        organizations()
+        return body()
+    })
+}
+// body(), and the names the filters read by put back after it
+function apart(body) {
     const context = ec.user.context
     // a name that was not set is taken out again: "no filters yet" is another answer than none
     const kept = FILTER_NAMES.map(name => [name, name in context, context[name]])
     try {
-        return enterHousehold(organizationPartyId) ? body() : null
+        return body()
     } finally {
         for (const [name, was, value] of kept)
             if (was) context[name] = value
             else context.remove(name)
     }
 }
-;({household, holds, hasIn, heldIn, managesSettings, projectClient, enterHousehold, inHousehold, scope, isEvery, changesShared, handsOver, organizations, ownPartyApart, systemAdmin, serverAdmin, scopedHolders, has, managesMoney, workMoney, workFields, heldBy, reach, areaAdmin, areaAdminFor})
+;({household, holds, hasIn, heldIn, managesSettings, projectClient, enterHousehold, inHousehold, inBusiness, scope, isEvery, changesShared, handsOver, organizations, ownPartyApart, systemAdmin, serverAdmin, scopedHolders, has, managesMoney, workMoney, workFields, heldBy, reach, areaAdmin, areaAdminFor})

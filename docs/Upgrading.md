@@ -1943,3 +1943,15 @@ none, or on a server with one suite. For code of your own:
 - `count#UserNotifications` leaves out the topics found only in another suite's shell, as `get#UserNotifications` of the framework does.
 - On a page of a suite `sri.getShellData()` and `sri.getShellProviders(kind)` have that suite's apps and those of none. A screen that lets a user choose among all of
   their apps asks `sri.getShellProviders(kind, true)`.
+
+## Links by app (December 2026)
+
+A record of a household opens in a page of the household's suite, by the framework's `moqui.maps.MapRoute` rows with `routeApp` `home`
+(mr-home seeds them: `moqui load types=seed`). `mantle.record.RecordRouteServices.get#RecordRoute` says where, for the person and the household in use, and
+`open#Record` where a stored link of a household's record leads. Neither says whether a record is there. A business's links are as they were. For code of your own:
+
+- The addresses of Commons' and Comms' pages in BOSS's services are in `mr-boss/service/ironstone/shared/AppPaths.js`. A service that a household's app calls too takes them
+  from there: `path` for a page to go to now, which may be null, and `stored` for the link of a mail or a notice.
+- `ironstone.commons.PaletteServices.get#RecordLink`, and the `url` that BOSS's services answer, may be null in a household's request. Show the name as plain text.
+- `ironstone.shared.ChatterServices.check#RecordUrl` needs `recordEntityName` and `recordId`.
+- `Access.js` has `inBusiness(body)`, the other way of `inHousehold`.
