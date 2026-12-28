@@ -6,6 +6,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const {closed} = ec.resource.script("component://framework/service/org/moqui/impl/AccountMail.js")
 const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {find, one, rows, active, uncheckedCall, denied} = lib
 
@@ -32,13 +33,14 @@ const current = (entity, conditions) =>
     Array.from(find(entity, conditions).conditionDate("fromDate", "thruDate", now()).useCache(false).orderByKey().list())
 const missing = () => denied("RECORD_UNAVAILABLE", "That is not available")
 const accountsOf = partyId => rows(ACCOUNT, {partyId})
-const mayAct = account => !!account && account.disabled !== "Y" && (lib.ms(account.terminateDate) ?? Infinity) > lib.ms(now())
+// not closed: a lock after failed sign-ins ends by itself, ends no session, and takes nothing from whose account it is
+const mayAct = account => !closed(account)
 // the one they sign in with: a closed one only where there is no other
 function accountOf(partyId) {
     const accounts = accountsOf(partyId)
     return accounts.find(mayAct) || accounts[0] || null
 }
-// The accounts of a household's current people, but for guests, who organize it: hold its access permission and may sign in
+// The accounts of a household's current people, but for guests, who organize it: hold its access permission, not closed
 function organizers(organizationPartyId) {
     const accounts = households
         .peopleOf(organizationPartyId)

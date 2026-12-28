@@ -412,6 +412,14 @@ feature("an account made after a person's first one was closed has what the pers
             members.HANK = joined("LANE", "HANK", "HmkMember", "_MEMBER")
         })
         const errors = [store("GAIL", "HOUSEHOLD_LINK_SHARE", false), store("GAIL", "HOUSEHOLD_MEMBER_MANAGE", true)]
+        // locked for a time after failed sign-ins, the only organizer is one still
+        const organizing = disabledDateTime =>
+            system(() => {
+                call("update#moqui.security.UserAccount", {userId: id("GAIL"), disabled: "Y", disabledDateTime})
+                return Array.from(Household().organizers(homes.LANE)).join()
+            })
+        const locked = organizing(Date.now())
+        const closed = organizing(null)
         system(() => {
             for (const name of ["GAIL", "HANK"]) {
                 call("update#moqui.security.UserAccount", {userId: id(name), disabled: "Y"})
@@ -420,10 +428,11 @@ feature("an account made after a person's first one was closed has what the pers
         })
         const found = {organizer: held("GAIL2", "LANE"), member: held("HANK2", "LANE")}
         errors.push(store("GAIL2", "HOUSEHOLD_LINK_SHARE", true))
-        return {...found, errors, given: held("HANK2", "LANE")}
+        return {...found, errors, locked, closed, given: held("HANK2", "LANE")}
     },
-    then({organizer, member, errors, given}) {
+    then({organizer, member, errors, locked, closed, given}) {
         errors.join("") == ""
+        locked == id("GAIL") && closed == ""
         organizer == "ACCESS_MANAGE,LINK_SHARE,MEMBER_MANAGE,VIEW"
         member == "MEMBER_MANAGE,VIEW"
         given == "LINK_SHARE,MEMBER_MANAGE,VIEW"
