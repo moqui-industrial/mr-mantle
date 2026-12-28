@@ -14,11 +14,12 @@
 // left out of it (WorkItems.js openable), and a change with nothing left to show is no part of the history.
 //
 // Not inert: what the user may see is asked for each call.
-const {find, one, unique, toMillis, blank, enumText, statusText} = ec.resource.script(
+const {find, one, unique, toMillis, blank, enumText} = ec.resource.script(
     "component://framework/service/org/moqui/ScriptLib.js"
 )
 const {WORK, itemOf, openable} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {dateText} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {nameOf: statusName, isHome} = ec.resource.script("component://mr-mantle/service/mantle/work/StatusWords.js")
 const {LEAD} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkComponents.js")
 const customs = ec.resource.script("component://mr-mantle/service/mantle/work/WorkCustomFields.js")
 const AUDIT = "moqui.entity.EntityAuditLog"
@@ -370,7 +371,7 @@ function reader(visible) {
         value(kind, value) {
             if (value == null || value === "") return null
             if (kind === "enum") return L(enumText(value))
-            if (kind === "status") return L(statusText(value))
+            if (kind === "status") return statusName(value)
             if (kind === "date") return dateText(Date.parse(String(value)))
             if (kind === "number") return ec.l10n.format(toDecimal(value), "#,##0.##")
             if (kind === "party") return this.party(value)
@@ -394,6 +395,8 @@ function fieldChange(field, items, read) {
         custom ? customs.textOf(custom, value) || null : read.value(kind, value)
     )
     if (oldText == null && newText == null) return null
+    // two statuses that a home has one word for
+    if (kind === "status" && oldText === newText && isHome()) return null
     return {
         fieldName: field,
         label: L(label),

@@ -12,7 +12,7 @@
 // over) are no write of the user: it writes them in settled too. So is a write with no user.
 //
 // What decides is read past the user's filters, as in WorkRules.js. Not inert: who the user is counts at each call.
-const {find, one, blank, toMillis, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {find, one, blank, toMillis} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {denied, mantleInStack} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {WORK, DONE, itemOf, ownAccess, nameOf} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {flowOf, rolesOf, firstStatus} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRules.js")
@@ -152,14 +152,14 @@ const labelOf = field => {
     const custom = customField(field)
     return custom ? L(custom.maySee ? custom.label : "A field that you may not see") : L(FIELDS[field]?.[0] || field)
 }
-const statusName = statusId => ec.l10n.localize(statusText(statusId))
-const readOnlyText = (field, statusId) =>
-    L("${label} cannot be changed in status ${status}", {label: labelOf(field), status: statusName(statusId)})
-const requiredText = (field, statusId) =>
-    L("${label} is required in status ${status}", {label: labelOf(field), status: statusName(statusId)})
+const {nameOf: statusName} = ec.resource.script("component://mr-mantle/service/mantle/work/StatusWords.js")
+const readOnlyText = (field, statusId, organizationPartyId) =>
+    L("${label} cannot be changed in status ${status}", {label: labelOf(field), status: statusName(statusId, organizationPartyId)})
+const requiredText = (field, statusId, organizationPartyId) =>
+    L("${label} is required in status ${status}", {label: labelOf(field), status: statusName(statusId, organizationPartyId)})
 // The rules that hold for the user of a task in its status, each in a sentence: for a form that has no marks of its own.
 const textsOf = task =>
-    Object.entries(rulesAt(task)).map(([field, rule]) => (rule === READ_ONLY ? readOnlyText : requiredText)(field, task.statusId))
+    Object.entries(rulesAt(task)).map(([field, rule]) => (rule === READ_ONLY ? readOnlyText : requiredText)(field, task.statusId, task.organizationPartyId))
 /* What the rules have against a user's save of a task: {field, ruleEnumId, text} each; none within settled. task is its row, or for a new
  * one a map with no workEffortId. changes are the new values of the fields that the save changes, by their names, project and flow (their
  * ids) among them. now has the values as they are, where the caller has read them or works them out, and saved names the fields that a
@@ -204,12 +204,12 @@ function problems(task, changes, {now = {}, saved = []} = {}, holds = null) {
         if (!(has(field) || (ends(field) && !isEmpty(field, valueNow(field))))) continue
         // one that the status it goes to requires is filled with the move
         if (goes && wanted[field] === REQUIRED && isEmpty(field, valueNow(field))) continue
-        found.push({field, ruleEnumId: READ_ONLY, text: readOnlyText(field, before.statusId)})
+        found.push({field, ruleEnumId: READ_ONLY, text: readOnlyText(field, before.statusId, task.organizationPartyId)})
     }
     for (const field of arrives ? Object.keys(wanted) : new Set([...Object.keys(changes), ...saved])) {
         if (wanted[field] !== REQUIRED || ends(field) || found.some(problem => problem.field === field)) continue
         if (isEmpty(field, has(field) ? changes[field] : valueNow(field)))
-            found.push({field, ruleEnumId: REQUIRED, text: requiredText(field, after.statusId)})
+            found.push({field, ruleEnumId: REQUIRED, text: requiredText(field, after.statusId, task.organizationPartyId)})
     }
     return found
 }
