@@ -171,7 +171,7 @@ feature("a person comes in with what their bundle has, and a guest is nobody's s
             members.BOB = joined("JONES", "BOB", "HmkMember", "_ORGANIZER")
             members.CAROL = joined("JONES", "CAROL", "HmkMember", "_MEMBER")
             members.DAN = joined("JONES", "DAN", "HmkGuest", "_GUEST")
-            joined("SMITH", "ERIN", "HmkMember", "_ORGANIZER")
+            members.ERIN = joined("SMITH", "ERIN", "HmkMember", "_ORGANIZER")
         })
         const sam = as("BOB", "add#Member", {
             organizationPartyId: homes.JONES,
@@ -250,6 +250,27 @@ feature("who looks after the money is named once by an organizer, and after that
         switchOne("CAROL", "CAROL", prefix + "_MONEY", false) == ""
         switchOne("BOB", "BOB", prefix + "_MONEY", true, true).includes("PERMISSION_DENIED")
         switchOne("BOB", "CAROL", prefix + "_MONEY", true, true) == ""
+    }
+})
+
+feature("the only adult of a household takes the money up again", {
+    when() {
+        const money = on =>
+            as(
+                "ERIN",
+                "store#MemberPermissions",
+                {
+                    organizationPartyId: homes.SMITH,
+                    householdMemberId: members.ERIN,
+                    permissionList: [{userPermissionId: prefix + "_MONEY", on}]
+                },
+                true
+            ).error || ""
+        return {answers: [money(true), money(false), money(true)]}
+    },
+    then({answers}) {
+        answers.join("") == ""
+        open(rows("mantle.party.OrganizationPermission", {userId: id("ERIN"), userPermissionId: prefix + "_MONEY"})).length == 1
     }
 })
 

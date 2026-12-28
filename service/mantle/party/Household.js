@@ -89,8 +89,8 @@ function choices(kind, field, bundle) {
 const mayHave = ({starts, optional, extras}, id) => starts.includes(id) || optional.includes(id) || extras.includes(id)
 const sealed = () => new Set(Array.from(UserSecurityChecks.sealedPermissions() || []))
 // Whether the user may give a permission in the household: one they hold; to themself also one their own bundle starts with; or one
-// of an extra bundle (the money) that nobody holds, whose holder an organizer names. Themself only as the first there ever was: an
-// organizer does not get to the money by ending who looks after it.
+// of an extra bundle (the money) that nobody holds, whose holder an organizer names. Themself only as the first there ever was, or as
+// the household's only adult: with another adult there, an organizer does not get to the money by ending who looks after it.
 function mayGive(organizationPartyId, userPermissionId, self) {
     if (access.hasIn(userPermissionId, organizationPartyId)) return true
     const mine = households.membershipOf(organizationPartyId, me())
@@ -98,7 +98,10 @@ function mayGive(organizationPartyId, userPermissionId, self) {
     if (self && own.starts.includes(userPermissionId)) return true
     if (!own.extras.includes(userPermissionId)) return false
     const granted = {organizationPartyId, userPermissionId}
-    return self ? !rows(PERMISSION, granted).length : !current(PERMISSION, granted).length
+    if (current(PERMISSION, granted).length) return false
+    if (!self || !rows(PERMISSION, granted).length) return true
+    const adults = current(MEMBER, {organizationPartyId, memberKindEnumId: "HmkMember"})
+    return adults.length === 1 && adults[0].partyId === me()
 }
 function requireGive(organizationPartyId, userPermissionIds, self = false) {
     if (userPermissionIds.some(id => !mayGive(organizationPartyId, id, self)))
