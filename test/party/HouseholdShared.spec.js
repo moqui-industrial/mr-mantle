@@ -200,6 +200,26 @@ feature("the household's own address is its organizers' to change and to place o
     }
 })
 
+feature("an address given with nothing in it is removed, and with none there it asks for one", {
+    when() {
+        const empty = {address1: "", city: "", postalCode: ""}
+        const street = () => by("BOB", "get#Household").household.address?.address1 || null
+        const removed = by("BOB", "update#Household", empty).error || ""
+        const after = street()
+        const again = by("BOB", "update#Household", empty).error || ""
+        // what does not name the address leaves it
+        by("BOB", "update#Household", {address1: "14 Elm Street", city: "Provo", countryGeoId: "USA"})
+        by("BOB", "update#Household", {locale: "en_US"})
+        return {removed, after, again, stays: street()}
+    },
+    then({removed, after, again, stays}) {
+        removed == ""
+        after == null
+        again.includes("ADDRESS_REQUIRED")
+        stays == "14 Elm Street"
+    }
+})
+
 feature("the others see a birthday and an address of mail when the person lets them", {
     when() {
         system(() => call("update#mantle.party.Person", {partyId: id("CAROL"), birthDate: "1985-04-09"}))
@@ -221,6 +241,48 @@ feature("the others see a birthday and an address of mail when the person lets t
         own.emailAddress == "carol.jones@example.com"
         Object.keys(after).join() == "birthday"
         after.birthday == "04-09"
+    }
+})
+
+// What Mantle's own services answer of Carol's contacts to somebody in the household's request
+function contactsOf(name) {
+    const contact = "mantle.party.ContactServices."
+    return as(name, HOME, () => {
+        const partyId = id("CAROL")
+        const one = call(contact + "get#PartyContactInfo", {partyId, emailContactMechPurposeId: "EmailPrimary", telecomContactMechPurposeId: "PhoneHome"})
+        const all = call(contact + "get#PartyContactInfoList", {partyId, getAll: true})
+        const found = emailAddress => Array.from(call("mantle.party.PartyServices.find#Party", {emailAddress}).partyIdList || [])
+        return {
+            email: one.emailAddress || null,
+            homePhone: one.telecomNumber?.contactNumber || null,
+            emails: Array.from(all.emailAddressList || []).length,
+            phones: Array.from(all.telecomNumberList || []).length,
+            isFound: found("carol.jones@example").includes(partyId),
+            year: ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js").contactPrivacy([partyId]).birthDates([partyId]).size
+        }
+    })
+}
+feature("Mantle's contact services answer the others no more of a person than the person lets them see in the household", {
+    when() {
+        as("CAROL", HOME, () =>
+            call("mantle.party.ContactServices.store#PartyContactInfo", {
+                partyId: id("CAROL"),
+                areaCode: "801",
+                contactNumber: "555-0142",
+                telecomContactMechPurposeId: "PhoneHome"
+            })
+        )
+        const before = contactsOf("BOB")
+        const own = contactsOf("CAROL")
+        by("CAROL", "store#MemberSharing", {showsContact: "Y"})
+        return {before, own, after: contactsOf("BOB")}
+    },
+    then({before, own, after}) {
+        JSON.stringify(before) == JSON.stringify({email: null, homePhone: null, emails: 0, phones: 0, isFound: false, year: 0})
+        JSON.stringify(own) ==
+            JSON.stringify({email: "carol.jones@example.com", homePhone: "555-0142", emails: 1, phones: 1, isFound: true, year: 1})
+        // the address of mail and the first number: a number at home is not that, and the year is never told
+        JSON.stringify(after) == JSON.stringify({email: "carol.jones@example.com", homePhone: null, emails: 1, phones: 0, isFound: true, year: 0})
     }
 })
 

@@ -101,6 +101,15 @@ function choices(kind, field, bundle) {
     }
 }
 const mayHave = ({starts, optional, extras}, id) => starts.includes(id) || optional.includes(id) || extras.includes(id)
+// Whether a person of a bundle may have an app, or a permission: what an organizer added stays with a change of kind only then
+function allows(householdBundleId) {
+    const bundle = bundleOf(householdBundleId)
+    const [apps, permissions] = [choices("App", "appKey", bundle), choices("Permission", "userPermissionId", bundle)]
+    return {app: appKey => mayHave(apps, appKey), permission: userPermissionId => mayHave(permissions, userPermissionId)}
+}
+// The permissions whose giving asks for a recent sign-in: an organizer's, and those of the extra bundles (the money)
+const asksWho = (householdBundleId, userPermissionId) =>
+    userPermissionId === ACCESS || choices("Permission", "userPermissionId", bundleOf(householdBundleId)).extras.includes(userPermissionId)
 const sealed = () => new Set(Array.from(UserSecurityChecks.sealedPermissions() || []))
 // Who gives something: the user, or as an invitation is accepted who invited, whose rights then are read from the records
 const user = () => ({userId: ec.user.userId, partyId: me()})
@@ -155,9 +164,8 @@ function confirmUser() {
     if (out?.recent !== true) throw lib.errorsError()
 }
 // Making an organizer, or one who looks after the money, does
-function confirmGive(bundle, userPermissionIds) {
-    const {extras} = choices("Permission", "userPermissionId", bundle)
-    if (userPermissionIds.some(id => id === ACCESS || extras.includes(id))) confirmUser()
+function confirmGive({householdBundleId}, userPermissionIds) {
+    if (userPermissionIds.some(id => asksWho(householdBundleId, id))) confirmUser()
 }
 
 // ===== writing =====
@@ -844,6 +852,8 @@ function getMember(p) {
     startingBundle,
     startsWith,
     comesWith,
+    allows,
+    asksWho,
     requireAdds,
     requireGive,
     mayPlace,

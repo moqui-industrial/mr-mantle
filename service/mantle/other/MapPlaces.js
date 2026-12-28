@@ -52,7 +52,7 @@ const PROVENANCE = "mantle.party.contact.GeoPointProvenance"
 const GEO_POINT = "moqui.basic.GeoPoint"
 const DATA_SOURCE = "MANTLE_MAP_CHOICE"
 // a home address, named with the other private contacts in party/PersonPrivacy.js
-const {privatePurposes} = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
+const {privatePurposes, contactPrivacy} = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
 const PRIVATE_PURPOSES = [privatePurposes.homeAddress]
 // a person's address another user reads: the public work identity's (as People's Employees.js workPurposes)
 const PERSON_BUSINESS_PURPOSES = ["PostalWork"]
@@ -263,6 +263,8 @@ function purposeAccess(who, found, partyId, purposeId, hr = true) {
     if (PRIVATE_PURPOSES.includes(purposeId))
         return found.person && hr && hrReader(who, partyId) ? {read: true, write: false} : NO_ACCESS
     if (found.person && !PERSON_BUSINESS_PURPOSES.includes(purposeId)) return NO_ACCESS
+    // somebody of the household in use shares no address there
+    if (found.person && households.mode() && contactPrivacy([partyId], who.userId).hides(partyId, purposeId)) return NO_ACCESS
     return {read: true, write: !!found.write}
 }
 function partyLabel(partyId) {

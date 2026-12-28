@@ -198,7 +198,7 @@
     </service>
     <service verb="update" noun="Household" allow-remote="false">
         <description>Change the name, language, time zone, units and address of the household; what is not given stays, and the address is
-            changed as a whole. The time zone is also the organization's setting OrganizationTimeZone. Needs HOUSEHOLD_SETTINGS_MANAGE
+            changed as a whole: given with every field empty it ends. The time zone is also the organization's setting OrganizationTimeZone. Needs HOUSEHOLD_SETTINGS_MANAGE
             there, or to run the server while nobody was in it yet.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>

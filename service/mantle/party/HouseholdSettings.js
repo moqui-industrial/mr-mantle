@@ -58,8 +58,15 @@ function writeSettings(organizationPartyId, p) {
     asSystem(() => uncheckedCall("mantle.party.PartyServices.store#PartySetting", setting))
     ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js").forget()
 }
+// The address as given, whole; one given with nothing in it ends the one there is
 function writeAddress(partyId, p) {
     const address = Object.fromEntries(ADDRESS.map(name => [name, text(p[name]) || null]))
+    const there = ADDRESS.some(name => address[name]) ? null : contactOf(partyId, "PostalPrimary")
+    if (there) {
+        const {contactMechId, contactMechPurposeId} = there
+        asSystem(() => uncheckedCall("mantle.party.ContactServices.delete#PartyContactMech", {partyId, contactMechId, contactMechPurposeId}))
+        return
+    }
     if (!address.address1 && !address.city) denied("ADDRESS_REQUIRED", "Give the street and the city")
     if (JSON.stringify(address) === JSON.stringify(addressOf(partyId))) return
     const contact = {partyId, ...address, postalContactMechPurposeId: "PostalPrimary", replaceByPurpose: true}
@@ -75,7 +82,7 @@ function updateHousehold(p) {
         uncheckedCall("update#mantle.party.Organization", {partyId: organizationPartyId, organizationName})
     }
     writeSettings(organizationPartyId, p)
-    if (ADDRESS.some(name => text(p[name]))) writeAddress(organizationPartyId, p)
+    if (ADDRESS.some(name => p[name] !== undefined && p[name] !== null)) writeAddress(organizationPartyId, p)
     return {}
 }
 // Who organizes it, or who runs the server while nobody was ever in it (Household.js open)
@@ -135,7 +142,8 @@ function getHousehold(p) {
 
 // ===== what others see of a person =====
 // The birthday, as a month and a day and never the year, and the first email address and phone number. The others of the household read
-// what the person lets them; the person reads all of it, with what they let.
+// what the person lets them; the person reads all of it, with what they let. Mantle's contact services answer the others no more than
+// this (PersonPrivacy.js peopleAtHome).
 function aboutOf(member, isSelf) {
     const {partyId} = member
     const showsBirthday = member.showsBirthday === "Y"

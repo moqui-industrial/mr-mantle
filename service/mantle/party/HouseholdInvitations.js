@@ -97,6 +97,15 @@ function stillGiven(row) {
     return household.mayPlace(row.organizationPartyId, row.memberKindEnumId, permissionIds(givesNow(row, place)), giver)
 }
 const isOpen = row => !!row && stateOf(row) === "waiting" && stillGiven(row)
+// What there is of an invitation for a person who is there without a sign-in, for their page: {state: waiting, confirming or expired,
+// works: whether its link does as it is}, or null where there is none, or one that is over, so that they are invited anew
+function openFor(organizationPartyId, partyId) {
+    const found = rows(INVITATION, {organizationPartyId, partyId})
+        .map(row => ({row, state: stateOf(row)}))
+        .filter(({state}) => ["waiting", "confirming", "expired"].includes(state))
+    const last = found.find(({state}) => state !== "expired") || found[0]
+    return last ? {state: last.state, works: last.state === "confirming" || isOpen(last.row)} : null
+}
 
 // ===== who may see and change an invitation =====
 // Nobody was in the household yet, and the user runs the server
@@ -248,8 +257,9 @@ function newInvitation(p) {
         message: text(p.message).slice(0, 1000) || null
     }
     requireGiving(values, place)
-    // one that is over and cannot be sent again gives way to the new one
-    for (const row of theirs) if (stateOf(row) === "ended") change(INVITATION, endFields(row, ec.user.userId))
+    // one that is over and cannot be sent again gives way to the new one, and so does one of the same person that ran out
+    const givesWay = row => stateOf(row) === "ended" || (place && row.partyId === place.partyId)
+    for (const row of theirs) if (givesWay(row)) change(INVITATION, endFields(row, ec.user.userId))
     const {householdInvitationId} = make(INVITATION, {
         ...values,
         statusId: "HinvWaiting",
@@ -573,5 +583,6 @@ function endOfAccount({userId, emailAddress, invitations, endedByUserId}) {
     checkToken,
     getSummary,
     acceptInvitation,
-    endOfAccount
+    endOfAccount,
+    openFor
 })

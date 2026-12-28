@@ -1924,3 +1924,11 @@ has an organizer already gets them from Household, Settings, Set up what is miss
 The own record of a household, its address and its place on a map are changed by who has `HOUSEHOLD_SETTINGS_MANAGE` in it.
 `ADMIN_SETTINGS_MANAGE` counts for a business's record, as before, and no longer for a household's. A household's time zone is
 kept in the setting `OrganizationTimeZone` too.
+
+In a request of a household its people read no more of each other's contacts than each lets the others see there
+(`party/PersonPrivacy.js`): the contact services, the party search and the duplicates check leave out the rest, and birth date and
+gender always. The party document (`MantleParty`) has no contact of a person whom a household owns. On a database that has a household
+already, index the parties again as [above](#an-employees-private-contacts-leave-the-party-index-december-2026).
+
+`get#UserCalendars` says of a calendar whether an organization owns it that the request is not of (`isElsewhere`). BOSS's calendar has a
+household's off until its person turns it on there.
