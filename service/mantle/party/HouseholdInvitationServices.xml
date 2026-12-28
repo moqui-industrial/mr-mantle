@@ -14,7 +14,8 @@
             caller may give each permission of it, and signed in, or said who they are, in the last minutes. With an emailAddress, on a server that sends
             mail, the link is mailed once this commits (mailSent); else linkPending: reveal#Link shows it. It works once, for seven
             days, for a child one. One who has an open invitation is refused (ALREADY_INVITED), and one who has a sign-in
-            (HAS_ACCOUNT). A retry with the same operationKey answers the invitation it made (retried).</description>
+            (HAS_ACCOUNT). An earlier one that is over (resend#Invitation) ends. A retry with the same operationKey answers the
+            invitation it made (retried).</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="householdMemberId"/>
@@ -39,8 +40,8 @@
     </service>
     <service verb="find" noun="Invitations" allow-remote="false" read-only="true">
         <description>The household's invitations that the caller may change, newest first: name, kind, bundle, state (waiting, expired,
-            confirming; with includeEnded also accepted and ended), works (whether its link may still be accepted), who invited, when it was sent and ends, and how its mail
-            went. confirmationList: the children whose sign-in this household keeps and whom another household invited, for its
+            confirming; with includeEnded also accepted and ended, as one that is over is, see resend#Invitation), works (whether its
+            link may still be accepted), who invited, when it was sent and ends, and how its mail went. confirmationList: the children whose sign-in this household keeps and whom another household invited, for its
             organizer (confirm#Invitation). Never a token.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
@@ -68,7 +69,9 @@
     </service>
     <service verb="resend" noun="Invitation" allow-remote="false">
         <description>A new link for an invitation that waits or ran out, for its whole time again: mailed, or linkPending, as by
-            invite#Person, which asks the same. The link before works no more, and the caller is who invites now.</description>
+            invite#Person, which asks the same. The link before works no more, and the caller is who invites now. Refused for one that is
+            over (INVITATION_OVER): accepted, ended, or for a person who has left the household, has another kind or bundle there now, or has an
+            account since.</description>
         <in-parameters>
             <parameter name="householdInvitationId" required="true"/>
             <parameter name="baseUrl"/>

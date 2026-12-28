@@ -78,7 +78,8 @@
     <service verb="change" noun="MemberKind" allow-remote="false">
         <description>A child to a member, a member to an organizer or back, by the starting bundle: the row ends and a new one starts,
             the old bundle's apps and permissions end and the new one's start, and what an organizer added stays where the new bundle
-            allows it. Who is a child no more is not helped to sign in any more. Needs HOUSEHOLD_ACCESS_MANAGE; the last organizer is
+            allows it. Who is a child no more is not helped to sign in any more. An open invitation of the person is
+            over, as it said what they were before. Needs HOUSEHOLD_ACCESS_MANAGE; the last organizer is
             kept.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>

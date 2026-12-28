@@ -83,6 +83,18 @@ const joined = (home, name, kind, bundle, managesSignIn = false) =>
         householdBundleId: id(bundle),
         managesSignIn
     }).householdMemberId
+// What an action answers in a transaction that is rolled back
+function rolledBack(action) {
+    login("john.doe")
+    const was = ec.artifactExecution.disableAuthz()
+    const began = ec.transaction.begin(null)
+    try {
+        return action()
+    } finally {
+        ec.transaction.rollback(began, "Household invitation spec", null)
+        if (!was) ec.artifactExecution.enableAuthz()
+    }
+}
 // Invites as a user and shows the link: {householdInvitationId, token}
 function invited(name, home, values) {
     const made = as(name, "invite#Person", {organizationPartyId: homes[home], ...values})
@@ -365,13 +377,25 @@ feature("a child whose sign-in another household keeps is in the new one once an
                 confirm("CAROL", "JONES", householdInvitationId, true),
                 confirm("ERIN", "SMITH", householdInvitationId, true)
             ],
+            // who invited may add nobody there any more
+            late: (() => {
+                const {organizationPermissionId} = held("SMITH", id("ERIN")).find(
+                    row => row.userPermissionId === "HOUSEHOLD_MEMBER_MANAGE"
+                )
+                const until = thruDate =>
+                    system(() => change("mantle.party.OrganizationPermission", {organizationPermissionId, thruDate}))
+                until(Date.now() - 1000)
+                const error = confirm("BOB", "JONES", householdInvitationId, true)
+                until(null)
+                return [error, membersOf("SMITH", id("SAM")).length].join()
+            })(),
             agreed: confirm("BOB", "JONES", householdInvitationId, true),
             after: membersOf("SMITH", id("SAM")),
             keeps: membersOf("JONES", id("SAM"))[0].managesSignIn,
             row: invitation(householdInvitationId)
         }
     },
-    then({no, afterNo, mode, accepted, before, seen, asked, notAsked, refused, agreed, after, keeps, row}) {
+    then({no, afterNo, mode, accepted, before, seen, asked, notAsked, refused, late, agreed, after, keeps, row}) {
         no == "" && afterNo == "spent"
         mode.signedInMode == "keeper" && mode.confirmingName == "JONES Household"
         accepted.step == "confirming" && before == 0
@@ -379,6 +403,7 @@ feature("a child whose sign-in another household keeps is in the new one once an
         asked.length == 1 && asked[0].name == "SAM Jones" && asked[0].householdName == "SMITH Household"
         notAsked == 0
         refused[0].includes("PERMISSION_DENIED") && refused[1].includes("RECORD_UNAVAILABLE")
+        late.includes("INVITATION_OVER") && late.endsWith(",0")
         agreed == ""
         after.length == 1 && after[0].managesSignIn == "N" && keeps == "Y"
         row.statusId == "HinvAccepted" && row.confirmedByUserId == id("BOB")
@@ -390,20 +415,12 @@ feature("what an invitation gives is asked of who invited again, as it is accept
         const {token} = invited("BOB", "JONES", newPerson("Olga", "Member", "ORGANIZER"))
         const member = membersOf("JONES", id("BOB"))[0]
         const access = held("JONES", id("BOB")).find(row => row.userPermissionId === "HOUSEHOLD_ACCESS_MANAGE")
-        // each in a transaction of its own that is rolled back
-        const after = (entity, values, create) => {
-            login("john.doe")
-            const was = ec.artifactExecution.disableAuthz()
-            const began = ec.transaction.begin(null)
-            try {
+        const after = (entity, values, create) =>
+            rolledBack(() => {
                 if (create) make(entity, values)
                 else change(entity, values)
                 return [summary(token).step, withAccount(token, "OLGA").reasonCode].join()
-            } finally {
-                ec.transaction.rollback(began, "Household invitation spec", null)
-                if (!was) ec.artifactExecution.enableAuthz()
-            }
-        }
+            })
         const thruDate = Date.now() - 1000
         return {
             before: summary(token).isOrganizer,
@@ -421,12 +438,69 @@ feature("what an invitation gives is asked of who invited again, as it is accept
                     true
                 )
             ],
+            // a lock after failed sign-ins ends by itself, and takes nothing from who they invited
+            locked: rolledBack(() => {
+                change("moqui.security.UserAccount", {userId: id("BOB"), disabled: "Y", disabledDateTime: Date.now()})
+                return [summary(token).step, withAccount(token, "OLGA").step].join()
+            }),
             still: summary(token).step
         }
     },
-    then({before, changes, still}) {
-        before == true && still == "invitation"
+    then({before, changes, locked, still}) {
+        before == true && still == "invitation" && locked == "invitation,done"
         changes.join(" ") == Array(5).fill("spent,INVITATION_SPENT").join(" ")
+    }
+})
+
+feature("an invitation is for the place as it was: when that changes it is over, and they are invited again", {
+    when() {
+        const jones = {organizationPartyId: homes.JONES}
+        const emailAddress = "hhi_uma@example.com"
+        const uma = as("BOB", "mantle.party.HouseholdServices.add#Member", {...jones, ...newPerson("Uma", "Guest", "GUEST")})
+        const invite = (name, values) => as(name, "invite#Person", {...jones, ...values})
+        const listed = more =>
+            Array.from(as("BOB", "find#Invitations", {...jones, ...more}).invitationList)
+                .filter(row => row.name === "Uma Jones")
+                .map(row => row.state)
+                .join()
+        const first = invited("CAROL", "JONES", {householdMemberId: uma.householdMemberId, emailAddress})
+        const before = [summary(first.token).step, listed()].join()
+        const {householdMemberId} = as("BOB", "mantle.party.HouseholdServices.change#MemberKind", {
+            ...jones,
+            householdMemberId: uma.householdMemberId,
+            memberKindEnumId: "HmkChild",
+            householdBundleId: id("CHILD")
+        })
+        const {householdInvitationId} = first
+        const over = {
+            steps: [summary(first.token).step, withAccount(first.token, "UMA").reasonCode].join(),
+            sent: ["reveal#Link", "resend#Invitation"].map(name => as("CAROL", name, {householdInvitationId}).error || ""),
+            lists: [listed(), listed({includeEnded: true})]
+        }
+        const second = invited("BOB", "JONES", {householdMemberId, emailAddress})
+        const told = summary(second.token)
+        const others = invite("CAROL", {...newPerson("Uma", "Guest", "GUEST"), emailAddress}).error || ""
+        as("BOB", "mantle.party.HouseholdServices.end#Member", {...jones, householdMemberId, endReason: "Moved"})
+        const third = invited("BOB", "JONES", {...newPerson("Uma", "Guest", "GUEST"), emailAddress})
+        return {
+            before,
+            over,
+            firstEnded: invitation(householdInvitationId).statusId,
+            days: (Number(second.expireDate) - Date.now()) / 86400000,
+            told: told.memberKindEnumId,
+            others,
+            secondEnded: invitation(second.householdInvitationId).statusId,
+            third: summary(third.token).step
+        }
+    },
+    then({before, over, firstEnded, days, told, others, secondEnded, third}) {
+        before == "invitation,waiting"
+        over.steps == "spent,INVITATION_SPENT"
+        over.sent.every(error => error.includes("INVITATION_OVER"))
+        over.lists.join("/") == "/ended"
+        firstEnded == "HinvRevoked" && days < 1.1 && told == "HmkChild"
+        others.includes("Somebody else in the household")
+        secondEnded == "HinvRevoked" && third == "invitation"
     }
 })
 

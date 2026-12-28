@@ -6,8 +6,9 @@
 // Its holder reads who invites them, where, as what and with which apps and permissions, and accepts with the account they are signed
 // in with, or makes one: the invitation is the leave to make that one account. Whether the inviter may still give all of it is
 // asked again then, from the records. A link that was used, ended, ran out, was replaced or never was reads the same, and so does one
-// whose inviter may not give it any more. Nothing here says, to who is not signed in or to who invited, that a person has an
-// account on this server.
+// whose inviter may not give it any more. One for a person who is there is for the place they had as it was made: when they left,
+// are of another kind or bundle now, or have an account since, it is over, and they are invited again. Nothing here says, to who is
+// not signed in or to who invited, that a person has an account on this server.
 //
 // The sign-in of a child is kept by one household. Its organizer agrees before the child is in another one: until then the
 // invitation is HinvConfirming.
@@ -59,8 +60,6 @@ const invitedName = row => fullName(row) || nameOf(row.partyId)
 // ===== what an invitation is and gives =====
 const states = {HinvWaiting: "waiting", HinvConfirming: "confirming", HinvAccepted: "accepted", HinvRevoked: "ended"}
 const OPEN = ["HinvWaiting", "HinvConfirming"]
-const stateOf = row =>
-    OPEN.includes(row.statusId) && (ms(row.expireDate) ?? 0) <= nowMs() ? "expired" : states[row.statusId]
 // The place of who is there without a sign-in, or null: they left, or have an account since
 function placeOf(row) {
     if (!row.partyId) return null
@@ -74,17 +73,26 @@ function householdInUse(organizationPartyId) {
     const profile = households.isHousehold(organizationPartyId) ? one(PROFILE, {organizationPartyId}) : null
     return !!profile && !profile.closedDate
 }
-function bundleFits(row) {
+// Whether what it was made for is there still, so that it can be accepted or sent again: the bundle, and of a person who is there the
+// place with that kind and bundle. Its holder, and an organizer of another household who agrees, were told of those.
+function stands(row, place = placeOf(row)) {
     const bundle = one("mantle.party.HouseholdBundle", {householdBundleId: row.householdBundleId})
-    return !!bundle && bundle.isExtra !== "Y" && bundle.memberKindEnumId === row.memberKindEnumId
+    if (!bundle || bundle.isExtra === "Y" || bundle.memberKindEnumId !== row.memberKindEnumId) return false
+    if (!row.partyId) return true
+    return place?.memberKindEnumId === row.memberKindEnumId && place.householdBundleId === row.householdBundleId
 }
-// Whether what it gives may be given now, whoever asks: the household is in use, and who invited can sign in and may still give each
-// part of it, an organizer's rights and the money above all.
+const ranOut = row => (ms(row.expireDate) ?? 0) <= nowMs()
+function stateOf(row) {
+    if (!OPEN.includes(row.statusId)) return states[row.statusId]
+    if (!stands(row)) return "ended"
+    return ranOut(row) ? "expired" : states[row.statusId]
+}
+// Whether what it gives may be given now, whoever asks: the household is in use, and who invited has their account and may still give
+// each part of it, an organizer's rights and the money above all.
 function stillGiven(row) {
     const inviter = row.inviterUserId ? find(ACCOUNT, {userId: row.inviterUserId}).useCache(false).one() : null
-    if (!householdInUse(row.organizationPartyId) || !bundleFits(row) || !household.mayAct(inviter)) return false
     const place = placeOf(row)
-    if (row.partyId && !place) return false
+    if (!householdInUse(row.organizationPartyId) || !stands(row, place) || !household.mayAct(inviter)) return false
     const giver = {userId: inviter.userId, partyId: inviter.partyId}
     return household.mayPlace(row.organizationPartyId, row.memberKindEnumId, permissionIds(givesNow(row, place)), giver)
 }
@@ -222,10 +230,13 @@ function newInvitation(p) {
     if (!place && !firstName) denied("NAME_REQUIRED", "Give their name")
     const emailAddress = text(p.emailAddress) || null
     if (emailAddress && !isAddress(emailAddress)) denied("ADDRESS_INVALID", "Give one email address")
-    const waiting = rows(INVITATION, {organizationPartyId, statusId: "HinvWaiting"}).filter(row => stateOf(row) === "waiting")
     const same = (a, b) => !!a && text(a).toLowerCase() === text(b).toLowerCase()
-    if (waiting.some(row => (place && row.partyId === place.partyId) || same(row.emailAddress, emailAddress)))
-        denied("ALREADY_INVITED", "They have an invitation already: send that one again")
+    const theirs = rows(INVITATION, {organizationPartyId, statusId: "HinvWaiting"}).filter(
+        row => (place && row.partyId === place.partyId) || same(row.emailAddress, emailAddress)
+    )
+    const waiting = theirs.filter(row => stateOf(row) === "waiting")
+    if (waiting.some(mayManage)) denied("ALREADY_INVITED", "They have an invitation already: send that one again")
+    if (waiting.length) denied("ALREADY_INVITED", "Somebody else in the household has invited them already")
     const values = {
         organizationPartyId,
         partyId: place?.partyId || null,
@@ -237,6 +248,8 @@ function newInvitation(p) {
         message: text(p.message).slice(0, 1000) || null
     }
     requireGiving(values, place)
+    // one that is over and cannot be sent again gives way to the new one
+    for (const row of theirs) if (stateOf(row) === "ended") change(INVITATION, endFields(row, ec.user.userId))
     const {householdInvitationId} = make(INVITATION, {
         ...values,
         statusId: "HinvWaiting",
@@ -250,7 +263,7 @@ function newInvitation(p) {
 function forLink(p) {
     const row = forChange(p.householdInvitationId)
     const place = placeOf(row)
-    if (row.statusId !== "HinvWaiting" || (row.partyId && !place) || !bundleFits(row))
+    if (row.statusId !== "HinvWaiting" || !stands(row, place))
         denied("INVITATION_OVER", "This invitation is over: invite them again")
     requireGiving(row, place)
     return row
@@ -312,8 +325,9 @@ function findInvitations(p) {
             .list()
     )
         .filter(mayManage)
-        .map(row => {
-            const state = stateOf(row)
+        .map(row => ({row, state: stateOf(row)}))
+        .filter(({state}) => state !== "ended" || truthy(p.includeEnded))
+        .map(({row, state}) => {
             return {
                 ...lib.pick(row, ["householdInvitationId", "partyId", "memberKindEnumId", "householdBundleId", "emailAddress"]),
                 name: invitedName(row),
@@ -499,7 +513,7 @@ function confirmInvitation(p) {
     household.requireIn(ACCESS, organizationPartyId)
     const row = find(INVITATION, {householdInvitationId}).forUpdate(true).one()
     const partyId = partyOf(row)
-    if (stateOf(row) !== "confirming" || household.keeperOf(partyId) !== organizationPartyId) missing()
+    if (row.statusId !== "HinvConfirming" || ranOut(row) || household.keeperOf(partyId) !== organizationPartyId) missing()
     if (!truthy(p.agree)) {
         change(INVITATION, endFields(row, ec.user.userId))
         return {}
