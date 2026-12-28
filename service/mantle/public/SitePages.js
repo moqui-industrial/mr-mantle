@@ -620,7 +620,8 @@ function getSitePageHistory(p) {
 // page space), a page's binding fields (on a published or scheduled page a publication: COMMERCE_PUBLISH and
 // expectedRevision, the publicationRevision advanced, and on a published one the site's generation), or a
 // new version of its text (pageText, versionNote; with baseVersionName a page saved since by someone else is answered
-// conflict, not overwritten). Saving text never changes the live page: publish#SitePage does. COMMERCE_THEME_EDIT; a landing page
+// conflict, not overwritten). Saving text never changes the live page: publish#SitePage does. A landing page's review that waits on
+// an earlier version ends (MarketingApprovals.js textSaved). COMMERCE_THEME_EDIT; a landing page
 // of a Marketing mount (P14: a new one with app marketing) MARKETING_CONTENT_EDIT and the mount's organization.
 function storeSitePage(p) {
     if (!p.sitePageId) return createSitePage(appScope(text(p.app) || "shop", "edit"), p)
@@ -788,6 +789,12 @@ function savePageText(page, found, p) {
             historyUserId: userId
         })
     )
+    if (found.mount.appCode === "marketing")
+        asSystem(() =>
+            ec.resource
+                .script("component://mr-mantle/service/mantle/marketing/MarketingApprovals.js")
+                .textSaved(page.publicSitePageId)
+        )
     return {conflict: false, versionName: written.versionName || null, currentVersionName: written.versionName || current}
 }
 
