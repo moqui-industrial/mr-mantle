@@ -1492,7 +1492,8 @@ along with this software (see the LICENSE.md file). If not, see
                 const told = new Set()
                 // an instance's start is by the clock of who moved it, and the one a split begins with is of another series now
                 const noticeUrl = eventUrl ? String(eventUrl).replace(/([?&])instanceStart=[^&#]*&?/, '$1').replace(/[?&](?=#|$)/, '')
-                        .replace('workEffortId=' + encodeURIComponent(workEffortId), 'workEffortId=' + encodeURIComponent(targetWorkEffortId)) : null
+                        .replace(/([?&](?:workEffortId|id)=)([^&#]*)/g, (whole, name, id) => id === encodeURIComponent(workEffortId)
+                            ? name + encodeURIComponent(targetWorkEffortId) : whole) : null
                 for (const id of [targetWorkEffortId, splitSeriesId].filter((id) => id)) {
                     ec.message.pushErrors()
                     try {

@@ -268,7 +268,7 @@ feature("update#EventOccurrence: this occurrence, the same one again, this and f
         const start = sixWeeks()
         setTime(9.01)
         const thisOne = as("Tara", () => call(`${EV}.update#EventOccurrence`, { workEffortId: we.weekly, instanceStart: "2027-06-14 15:00", scope: "this",
-                start: "2027-06-14 16:00", end: "2027-06-14 16:30", notify: "Y", eventUrl: "/apps/EventDetail" }))
+                start: "2027-06-14 16:00", end: "2027-06-14 16:30", notify: "Y", eventUrl: "/apps/Home/openRecord?recordEntityName=mantle.work.effort.WorkEffort&id=" + we.weekly }))
         const again = as("Tara", () => call(`${EV}.update#EventOccurrence`, { workEffortId: we.weekly, instanceStart: "2027-06-14 15:00", scope: "this",
                 workEffortName: "Weekly sync (late)" }))
         we.override = thisOne.targetWorkEffortId
@@ -287,10 +287,11 @@ feature("update#EventOccurrence: this occurrence, the same one again, this and f
             overrideRoom: ec.entity.find("mantle.work.effort.WorkEffortFacility").condition("workEffortId", we.override).condition("facilityId", "CC_ROOM").one(),
             overrideCalendar: ec.entity.find("mantle.work.calendar.CalendarWorkEffort").condition("workEffortId", we.override).count(),
             oldRule: recurrenceOf(we.weekly).rrule, newRule: recurrenceOf(we.next).rrule, nextRow: workEffort(we.next),
-            nextUmar: rowOf(we.next, party.Umar), umarNotices: notices(user.Umar, "EventInvitation").length }
+            nextUmar: rowOf(we.next, party.Umar), umarNotices: notices(user.Umar, "EventInvitation").length,
+            umarLinks: notices(user.Umar, "EventInvitation").map((notice) => notice.linkText) }
     },
     then({ umarBefore, start, thisOne, again, link, afterThis, following, afterFollowing, all, overrideRow, overrideUmar, overrideRoom, overrideCalendar,
-            oldRule, newRule, nextRow, nextUmar, umarNotices }) {
+            oldRule, newRule, nextRow, nextUmar, umarNotices, umarLinks }) {
         start.map((entry) => entry[1]) == ["2027-06-07T15:00:00", "2027-06-14T15:00:00", "2027-06-21T15:00:00", "2027-06-28T15:00:00",
             "2027-07-05T15:00:00", "2027-07-12T15:00:00"]
         // this: an instance of its own, keyed by the rule's start, with the series' people, room and calendar
@@ -324,6 +325,8 @@ feature("update#EventOccurrence: this occurrence, the same one again, this and f
         workEffort(we.next).workEffortName == "Weekly sync (new)"
         all.bookingList == []
         umarNotices == umarBefore + 2
+        // the link of the notice, which has the record, is of the instance moved
+        umarLinks.includes("/apps/Home/openRecord?recordEntityName=mantle.work.effort.WorkEffort&id=" + thisOne.targetWorkEffortId) == true
     },
 })
 
