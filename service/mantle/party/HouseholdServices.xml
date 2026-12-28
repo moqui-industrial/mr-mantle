@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A household, its people and what each may do there (mr-home plan/design-core-apps.md §3.5, §4, §12.3); the bodies are Household.js.
+    None is remote: an application with households calls them from its screens. Each checks the signed-in person's own scoped
+    permission in the household named (Access.js hasIn), so its answer never depends on the page, and answers a household or a
+    member that is not theirs to know as one that does not exist (RECORD_UNAVAILABLE). A refusal is an error "CODE: message". -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+
+    <service verb="enter" noun="Household" allow-remote="false" read-only="true">
+        <description>Put the rest of this request in a household the signed-in person is in now, read past the cache, or with no
+            organizationPartyId in none, and fill the organization filters by it (Access.js enterHousehold). It never changes the
+            organization they chose for the businesses.</description>
+        <in-parameters><parameter name="organizationPartyId"/></in-parameters>
+        <out-parameters>
+            <parameter name="entered" type="Boolean"/>
+            <parameter name="memberKindEnumId"/>
+        </out-parameters>
+        <actions><script>
+            entered = ec.resource.script('component://mr-mantle/service/mantle/Access.js').enterHousehold(organizationPartyId || null)
+            memberKindEnumId = entered ? ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').mode().memberKind : null
+        </script></actions>
+    </service>
+    <service verb="create" noun="Household" allow-remote="false">
+        <description>A new household, by who runs the server: its organization, which owns itself, and its profile. With organizeSelf
+            they are its first organizer, by a starting bundle that has HOUSEHOLD_ACCESS_MANAGE; else an invitation brings the first.</description>
+        <in-parameters>
+            <parameter name="householdName" required="true"/>
+            <parameter name="organizeSelf" type="Boolean" default="false"/>
+            <parameter name="householdBundleId"/>
+            <parameter name="timeZone"/>
+            <parameter name="locale"/>
+            <parameter name="unitSystemEnumId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="householdMemberId"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').createHousehold(context))</script></actions>
+    </service>
+    <service verb="find" noun="Members" allow-remote="false" read-only="true">
+        <description>The household's people now, by name: kind, whether they organize it, have an account, and are the caller. Needs
+            HOUSEHOLD_VIEW there.</description>
+        <in-parameters><parameter name="organizationPartyId" required="true"/></in-parameters>
+        <out-parameters><parameter name="memberList" type="List"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').findMembers(context))</script></actions>
+    </service>
+    <service verb="get" noun="Member" allow-remote="false" read-only="true">
+        <description>One person of the household, the caller with no householdMemberId. For themself and an organizer also the apps and
+            permissions they have or may have: [{appKey or userPermissionId, on, fromBundle}].</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdMemberId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="member" type="Map"/>
+            <parameter name="appList" type="List"/>
+            <parameter name="permissionList" type="List"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').getMember(context))</script></actions>
+    </service>
+    <service verb="add" noun="Member" allow-remote="false">
+        <description>A new person in the household, with no sign-in yet and with what the starting bundle of their kind has. The
+            household owns the person. Needs HOUSEHOLD_MEMBER_MANAGE, or for a guest HOUSEHOLD_GUEST_INVITE, and each permission of the
+            bundle as store#MemberPermissions does. A person the server has already comes in by an invitation they accept.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="firstName" required="true"/>
+            <parameter name="lastName"/>
+            <parameter name="memberKindEnumId" required="true"/>
+            <parameter name="householdBundleId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="householdMemberId"/>
+            <parameter name="partyId"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').addMember(context))</script></actions>
+    </service>
+    <service verb="change" noun="MemberKind" allow-remote="false">
+        <description>A child to a member, a member to an organizer or back, by the starting bundle: the row ends and a new one starts,
+            the old bundle's apps and permissions end and the new one's start, and what an organizer added stays where the new bundle
+            allows it. Needs HOUSEHOLD_ACCESS_MANAGE; the last organizer is kept.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdMemberId" required="true"/>
+            <parameter name="memberKindEnumId"/>
+            <parameter name="householdBundleId" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="householdMemberId"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').changeKind(context))</script></actions>
+    </service>
+    <service verb="end" noun="Member" allow-remote="false">
+        <description>End a person's place in the household now: the member row, the relationship, their apps and permissions there. A
+            person leaves by themself, but for a child; ending another needs HOUSEHOLD_MEMBER_MANAGE and a reason they are shown, and
+            another organizer HOUSEHOLD_ACCESS_MANAGE. The last organizer is kept.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdMemberId" required="true"/>
+            <parameter name="endReason"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').endMember(context)</script></actions>
+    </service>
+    <service verb="store" noun="MemberPermissions" allow-remote="false">
+        <description>Give or take single permissions of a person in the household: permissionList [{userPermissionId, on}]. Needs
+            HOUSEHOLD_ACCESS_MANAGE. Only one their kind may have and the caller may give: held by the caller, or started with by the
+            caller's own bundle, or of an extra bundle (who looks after the money) while nobody holds it. Never a sealed one. One's
+            own is given up, or put back to what one started with. Making an organizer or a holder of an extra one asks for a
+            recent sign-in.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdMemberId" required="true"/>
+            <parameter name="permissionList" type="List" required="true"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').storePermissions(context)</script></actions>
+    </service>
+    <service verb="store" noun="MemberApps" allow-remote="false">
+        <description>Turn apps on or off for a person in the household: appList [{appKey, on}]. Needs HOUSEHOLD_ACCESS_MANAGE, and an app
+            their kind may have. The application keeps the groups that open its roots in step (mr-home).</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdMemberId" required="true"/>
+            <parameter name="appList" type="List" required="true"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').storeApps(context)</script></actions>
+    </service>
+</services>
