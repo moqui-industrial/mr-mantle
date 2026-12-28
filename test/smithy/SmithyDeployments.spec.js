@@ -179,6 +179,15 @@ feature("an environment is a Maintainer's: its token is an item of a vault the M
         const withGroup = lib.service("SDP_MAINT", "mantle.smithy.SmithyPipelineServices.store#Environment", {
             input: {siteId: SITE, repositoryId: ids.repositoryId, environmentId: stored.environmentId, approverGroupId: "ADMIN"}
         })
+        // one an operator set in the server's own tools stays through a save, and is named to no one here
+        const environmentRow = {gitCiEnvironmentId: stored.environmentId}
+        lib.set("moqui.resource.GitCiEnvironment", environmentRow, {approverUserGroupId: "ADMIN"})
+        op("SDP_MAINT", "storeCiEnvironment", {environmentId: stored.environmentId, dataTypes: input.dataTypes})
+        const operatorsGroup = {
+            kept: lib.row("moqui.resource.GitCiEnvironment", environmentRow).approverUserGroupId,
+            told: JSON.stringify(op("SDP_MAINT", "findCiEnvironments")).includes("ADMIN")
+        }
+        lib.set("moqui.resource.GitCiEnvironment", environmentRow, {approverUserGroupId: null})
         const receipt = lib.row("moqui.service.OperationReceipt", {
             receiptKind: "forum",
             callerKey: "sdp-env-1",
@@ -210,6 +219,7 @@ feature("an environment is a Maintainer's: its token is an item of a vault the M
             withUser,
             targetWithUser,
             groupRefused: withGroup.refused === true && withGroup.message.includes("approverGroupId"),
+            operatorsGroup,
             receiptText: receipt ? JSON.stringify(receipt.getMap()) : "",
             receiptFound: !!receipt,
             listed,
@@ -223,6 +233,7 @@ feature("an environment is a Maintainer's: its token is an item of a vault the M
         withUser,
         targetWithUser,
         groupRefused,
+        operatorsGroup,
         receiptText,
         receiptFound,
         listed,
@@ -258,6 +269,7 @@ feature("an environment is a Maintainer's: its token is an item of a vault the M
         targetWithUser.kind == "Unprocessable"
         targetWithUser.message.includes("targetUrl")
         groupRefused == true
+        operatorsGroup == {kept: "ADMIN", told: false}
         !("approverGroupId" in listed.environmentList[0])
         receiptFound == true
         !receiptText.includes(TOKEN)

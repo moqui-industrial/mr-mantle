@@ -1088,11 +1088,12 @@ kit => {
         // refuses the field). The engine's store#CiEnvironment clears what a change would hand to a wider audience: the
         // values of the environment's secrets when allowedRefs widens or approvalRequired goes from Y to N (SEC-GIT-91);
         // it says so as its cleared, which the save returns for Smithy's notice. Smithy has no approver groups: an
-        // approval is any Maintainer's but the requester's, so approverGroupId is always cleared
+        // approval is any Maintainer's but the requester's. A save names none, so one an operator set in the server's own
+        // tools stays, and no operation tells of it
         if (given(p.approverGroupId) && p.approverGroupId !== "")
             invalid("approverGroupId: Smithy has no approver groups; a Maintainer other than the requester approves")
         const cleared = value => (value === "" ? null : text(value).trim())
-        const deployFields = {approverGroupId: null}
+        const deployFields = {}
         for (const field of ["targetUrl", "cloneUrl", "requiredPipeline"]) if (given(p[field])) deployFields[field] = cleared(p[field])
         // the data types the target loads of the component's data files, signed in each attestation: names separated
         // by commas or spaces; empty for the target's defaults
