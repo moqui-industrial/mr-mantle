@@ -20,7 +20,7 @@
 // delete# and undelete# for a party, mr-moqui plans/archive/Big-Reviews1.md 2.1) on their own party and their own personal contact;
 // another user's party only by the account administrator or a contact admin (ADMIN_IDENTITY_MANAGE or CONTACT_ADMIN, the
 // owner's call; and not an account holding access the user lacks); any other party they read (PARTY_UNAVAILABLE): an internal organization or a unit under one by its settings
-// manager who works in it (ADMIN_SETTINGS_MANAGE, as BOSS's check#ContactAccess and MapPlaces.partyAccess), a shared party
+// manager who works in it (ADMIN_SETTINGS_MANAGE, a household's by HOUSEHOLD_SETTINGS_MANAGE there, as BOSS's check#ContactAccess and MapPlaces.partyAccess), a shared party
 // (no owner) by CONTACT_ADMIN alone, anything else by CONTACT_ADMIN, the permission of one of its role kinds above, or
 // Sales' account editor for a contact of an account of their scope (as check#ContactAccess's isSalesEditor). The name,
 // details (PartyDetails.js) and contact information of a shared customer or supplier that is nothing else (tradeOnly) are also
@@ -92,12 +92,26 @@ function roleKind(roleTypeId) {
 }
 const internal = partyId => !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 
+// Whether the party is one the request's household decides (party/Households.js), and how: in a household's request its own records and
+// people are read and no others but the user's; in a business's a household's are nobody's to read by rank. Null: the rules below.
+function byHousehold(party) {
+    const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+    if (party.partyId === ec.user.userAccount?.partyId) return null
+    if (party.privateOwnerUserId) return null
+    const mode = households.mode()
+    if (!mode) return [party.partyId, party.ownerPartyId].some(households.foreign) ? false : null
+    const householdPartyId = households.inside(mode) ? mode.householdPartyId : null
+    if (!householdPartyId) return false
+    return [party.partyId, party.ownerPartyId].includes(householdPartyId) || households.peopleOf(householdPartyId).includes(party.partyId)
+}
 // The party, when the user reads it; else PARTY_UNAVAILABLE.
 function readable(partyId) {
     const unavailable = () => denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " not found")
     const party = blank(partyId) ? null : one("mantle.party.Party", {partyId: String(partyId)})
     if (!party) unavailable()
-    if (access.systemAdmin && access.systemAdmin()) return party
+    const homes = byHousehold(party)
+    if (homes === false) unavailable()
+    if (homes || (access.systemAdmin && access.systemAdmin())) return party
     if (party.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId) unavailable()
     // a person who is only an applicant is their recruiters' alone
     if (!ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js").withoutApplicants([party]).length) unavailable()
@@ -163,7 +177,7 @@ function requirePartyEdit(partyId, correction = false) {
     if (!party) denied("PARTY_UNAVAILABLE", "Party " + (id || "") + " not found")
     if (id === ec.user.userAccount?.partyId) return party
     if (party.privateOwnerUserId && party.privateOwnerUserId === ec.user.userId) return party
-    if (access.systemAdmin && access.systemAdmin()) return party
+    if (byHousehold(party) !== false && access.systemAdmin && access.systemAdmin()) return party
     readable(id)
     const accounts = rows("moqui.security.UserAccount", {partyId: id}).filter(row => row.userId !== ec.user.userId)
     if (accounts.length) {
@@ -177,7 +191,7 @@ function requirePartyEdit(partyId, correction = false) {
     }
     const organizations = internalAbove(id)
     if (organizations.length) {
-        if (!access.has("ADMIN_SETTINGS_MANAGE")) refused(id, "ADMIN_SETTINGS_MANAGE: it is an internal organization's")
+        if (!access.managesSettings(id)) refused(id, "ADMIN_SETTINGS_MANAGE: it is an internal organization's")
         if (!worksIn([id, ...organizations])) refused(id, "work in its organization")
         return party
     }

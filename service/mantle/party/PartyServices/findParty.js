@@ -155,7 +155,7 @@ if (anyText) {
 // any role; a personal contact has none, so the user's own still come unless personalContacts leaves them out
 if (hasRole === true || hasRole === "true" || hasRole === "Y") {
     // the role of an applicant alone puts a person in the directory of who recruits, not of others (withoutApplicants below)
-    const withRole = ec.user.hasPermission("PEOPLE_RECRUIT_VIEW")
+    const withRole = ec.resource.script("component://mr-mantle/service/mantle/Access.js").holds("PEOPLE_RECRUIT_VIEW")
         ? cf.makeCondition("anyRoleTypeId", "is-not-null", null)
         : cf.makeCondition("anyRoleTypeId", "not-equals", "Applicant")
     if (userId && personalContacts !== "exclude") {

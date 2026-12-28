@@ -294,7 +294,8 @@
             (REVISION_STALE), a store page space without restrictUpdate (SPACE_NOT_RESTRICTED) and values out of shape
             (VALUE_INVALID, SCHEME_REFUSED). COMMERCE_THEME_EDIT and the site's store. A landing page of a site's marketing mount
             (IronStone Marketing P14; a new one with app marketing) MARKETING_CONTENT_EDIT and the mount's organization, its text a page
-            of the organization's page space, no template or policy role (TEMPLATE_UNKNOWN, ROLE_RESERVED); a page's app is its
+            of the organization's page space, no template or policy role (TEMPLATE_UNKNOWN, ROLE_RESERVED), and a new version of it
+            ends the review that waits on an earlier one, to be asked for again; a page's app is its
             mount's, so a Commerce designer cannot edit a landing page nor a Marketing author a store's.</description>
         <in-parameters>
             <parameter name="sitePageId"/>

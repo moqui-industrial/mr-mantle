@@ -297,13 +297,21 @@ function writerScope(communicationEventId, recordEntityName, recordId, more = []
     const rootOrg = root && !external(root) ? root.noteWriterOrganizationPartyId : null
     setWriter(communicationEventId, rootOrg || writerOrganization(recordEntityName, recordId, more))
 }
-function setWriter(communicationEventId, noteWriterOrganizationPartyId) {
+// A comment on a household's work is that household's (party/Households.js here), a guest's too, whose organizations are none
+function householdScope(communicationEventId, workEffortId) {
+    const work = find("mantle.work.effort.WorkEffort", {workEffortId}).selectField("organizationPartyId").one()
+    if (!ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").isHousehold(work?.organizationPartyId)) return
+    const note = find(EVENT, {communicationEventId}).forNoKeyUpdate(true).one()
+    if (note?.communicationEventTypeId !== "Comment" || note.noteWriterOrganizationPartyId) return
+    setWriter(communicationEventId, work.organizationPartyId, uncheckedCall)
+}
+function setWriter(communicationEventId, noteWriterOrganizationPartyId, write = call) {
     if (!noteWriterOrganizationPartyId) return
     const vars = ec.context.sharedMap,
         previous = vars[SCOPE]
     vars[SCOPE] = communicationEventId
     try {
-        call("update#" + EVENT, {communicationEventId, noteWriterOrganizationPartyId})
+        write("update#" + EVENT, {communicationEventId, noteWriterOrganizationPartyId})
     } finally {
         vars[SCOPE] = previous
     }
@@ -396,6 +404,7 @@ function guard(row, original) {
     external,
     orderScope,
     writerScope,
+    householdScope,
     writerReadable,
     writerReader,
     guard

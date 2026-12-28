@@ -558,6 +558,7 @@ function entries(workEffortId, before, limit, withTime) {
     savesOf,
     madeIn,
     changesOf,
+    wordsOf,
     workIds,
     reader,
     ofWorkFields,

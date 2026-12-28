@@ -61,10 +61,12 @@ spec({
         login("john.doe")
     },
     cleanupSpec() {
-        // ended, so that no project of the specs after this one is offered them
+        // ended, so that no project of the specs after this one is offered them, and no item has these fields
         ec.artifactExecution.disableAuthz()
         try {
             ec.entity.find("mantle.work.effort.WorkFlow").condition("statusFlowId", "in", ["WFR_FLOW", "WFR_TWO"]).updateAll({ thruDate: 1000 })
+            for (const field of ec.entity.find("moqui.entity.CustomField").condition("customFieldId", "in", ["WFR_SEVERITY", "WFR_SIZE", "WFR_AREAS"]).list())
+                call("update#moqui.entity.CustomField", { customFieldId: field.customFieldId, lastUpdatedStamp: field.lastUpdatedStamp, thruDate: 1000 })
         } finally { ec.artifactExecution.enableAuthz() }
     },
 })

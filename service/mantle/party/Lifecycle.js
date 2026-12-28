@@ -185,8 +185,26 @@ function relationshipsTo(partyId, organizationPartyId, at) {
 }
 // one that begins at the date or later: a separation of that date is not of it
 const beginsFrom = (row, at) => (ms(row.fromDate) ?? -Infinity) >= at
+// Those that an operation lists and ends: not what the account has by being in a household, which only the household ends. The mark
+// (byHousehold) counts in a household's groups alone, so on a business's it keeps nothing
 function currentMemberships(userId, at) {
-    return rows(MEMBER, {userId}).filter(row => (ms(row.thruDate) ?? Infinity) > Math.max(at, ms(row.fromDate) ?? at))
+    return rows(MEMBER, {userId}).filter(
+        row =>
+            (ms(row.thruDate) ?? Infinity) > Math.max(at, ms(row.fromDate) ?? at) &&
+            !(row.byHousehold === "Y" && households().isHouseholdGroup(row.userGroupId))
+    )
+}
+// ----- a person who is also in a household of this server (Households.js) -----
+// A household is no employer: it keeps nobody's groups of a business, and no operation, step or notice names it. The end of the
+// person's work ends what they had by it, as for anybody. Their account is theirs at home too, so it is not closed, its
+// schedules run on, and what belongs to the household or to no organization stays with them. An operator's disable still closes it.
+const households = () => ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const isHousehold = partyId => households().isHousehold(partyId)
+const atHome = partyId => households().membershipsOf(partyId).length > 0
+const keptOpen = {
+    statusId: "UlstSkipped",
+    reasonCode: "USED_BESIDE",
+    reason: "The account is also used for something other than this work: it stays open, without what the work gave it"
 }
 // a membership's period as a step keeps it (membershipEndsJson), with shortened on one the step itself ended
 const periodOf = row => ({
@@ -248,7 +266,7 @@ function plan(p) {
         result.relationships = account.partyId ? relationshipsTo(account.partyId, organizationPartyId, at) : []
         if (!result.relationships.length)
             refuse("NOT_A_MEMBER", userName(account.userId) + " does not work for " + partyName(organizationPartyId))
-        result.leavesOrganizations = found.owners.filter(id => id !== organizationPartyId)
+        result.leavesOrganizations = found.owners.filter(id => id !== organizationPartyId && !isHousehold(id))
         result.endsMemberships = !result.leavesOrganizations.length
         if (result.endsMemberships) {
             const held = frameworkIdentity().heldBeyond(account.userId)
@@ -330,7 +348,11 @@ function previewLifecycle(p) {
         if (planned.endsMemberships) {
             consequences.push("It works for no other organization: its " + memberships.length + " group membership(s) end" + when)
             if (!planned.future) consequences.push("Signed out everywhere, so the ended access applies at once")
-            consequences.push("Owned shared resources wait for a new owner; registered schedules pause" + when)
+            consequences.push(
+                atHome(account.partyId)
+                    ? keptOpen.reason + ". What belongs to an organization waits for a new owner"
+                    : "Owned shared resources wait for a new owner; registered schedules pause" + when
+            )
         } else
             consequences.push(
                 "It still works for " +
@@ -746,14 +768,21 @@ function startLifecycle(p) {
         )
     }
     // the participants' steps the app supplies: a disable, or a removal that leaves no organization (the identity leaves the staff)
-    const participantSteps = kind === "disable" || planned.endsMemberships ? Array.from(p.participantSteps || []) : []
+    // what a household owns is nobody's to hand on here
+    const participantSteps =
+        kind === "disable" || planned.endsMemberships
+            ? Array.from(p.participantSteps || []).filter(given => !isHousehold(text(given?.organizationPartyId)))
+            : []
+    const staysHome = kind === "removeOrganization" && atHome(account.partyId)
     // what waits in an earlier operation of the person, as a separation's, waits in this one from now on, never in both
     const waitingBefore = participantSteps.length ? openResourceSteps(record) : new Map()
     for (const given of participantSteps) {
         const action = text(given?.action)
         const fields = participantFields(given)
         let outcome = participantProblem(operationId, action, fields)
-        if (!outcome && action === "pause")
+        if (!outcome && staysHome && (action === "pause" || !text(given.organizationPartyId)))
+            outcome = {...keptOpen, reason: "Not of " + partyName(planned.organizationPartyId) + ": it stays with them"}
+        else if (!outcome && action === "pause")
             // the person works on until the date, and so do their schedules
             outcome = planned.future
                 ? {statusId: "UlstScheduled", attemptCount: 0, reason: "On " + timeText(planned.effective)}
@@ -982,7 +1011,9 @@ function retryLifecycleStep(p) {
         const stays = ends ? staysOpen(operation) : null
         outcome = stays
             ? {statusId: "UlstSkipped", reasonCode: "WORKS_AGAIN", reason: stays}
-            : runIdentityStep(operation, step.stepKind, reasonText, step.membershipEndsJson)
+            : ends && closingKinds.includes(step.stepKind) && atHome(operation.partyId)
+              ? keptOpen
+              : runIdentityStep(operation, step.stepKind, reasonText, step.membershipEndsJson)
     } else if (step.stepKind === "pause") {
         outcome = runPause(operation, step, reasonText)
     } else if (step.stepKind === "lookup") {
@@ -1698,7 +1729,7 @@ function requestProvisioning(p) {
     ec.logger.info("Provisioning " + operationId + " of " + partyName(partyId) + " (" + statusId + ") for a People hire")
     return {applied: true, reasonCode: null, reason: null, operationId, statusId, retried: false}
 }
-// The internal organizations the person works for at the date other than the one, by any membership relationship.
+// The internal organizations the person works for at the date other than the one, by any membership relationship; no household.
 function otherOrganizations(partyId, organizationPartyId, at) {
     const ids = rows(RELATIONSHIP, {fromPartyId: partyId})
         .filter(
@@ -1708,7 +1739,9 @@ function otherOrganizations(partyId, organizationPartyId, at) {
                 (ms(row.thruDate) ?? Infinity) > at
         )
         .map(row => row.toPartyId)
-    return Array.from(new Set(ids)).filter(id => !!one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"}))
+    return Array.from(new Set(ids)).filter(
+        id => !!one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"}) && !isHousehold(id)
+    )
 }
 // The internal organizations a separated person works for from the separation's date on: another one, or the employer that has
 // them back, as an employee or in any relationship that begins on the date or later (a contractor's). A separation ends their
@@ -1774,6 +1807,7 @@ function endAccess(change, account, {operationKey, first, runNow, held, reason, 
     const at = ms(change.effectiveDate) ?? nowMs()
     const future = at > nowMs()
     const closes = change.closeAccount === "Y"
+    const home = atHome(account.partyId)
     const reasonText = reason.slice(0, 255) || "Separated"
     const operation = recordWrite(() =>
         newOperation({
@@ -1846,8 +1880,8 @@ function endAccess(change, account, {operationKey, first, runNow, held, reason, 
     } else {
         // now: the access revoked first, so it stays revoked whatever follows; for a later date the account's end date
         const kindsInOrder = future
-            ? (closes ? ["endDate"] : []).concat("endMemberships")
-            : closes
+            ? (closes && !home ? ["endDate"] : []).concat("endMemberships")
+            : closes && !home
               ? ["revokeAccess", "disableAccount", "endMemberships"]
               : ["revokeSessions", "endMemberships"]
         // ending the sessions now needs the operator's sign-in in the last five minutes (require#RecentAuth in
@@ -1876,7 +1910,8 @@ function endAccess(change, account, {operationKey, first, runNow, held, reason, 
                       : stepOutcome(operation, stepKind, accessNow, reasonText)
             )
         }
-        // done on the date (closeDueAccounts)
+        if (closes && home && !future) record("disableAccount", keptOpen)
+        // done on the date (closeDueAccounts), when the account is asked about again
         if (future && closes)
             for (const stepKind of ["revokeAccess", "disableAccount"])
                 record(stepKind, {statusId: "UlstScheduled", attemptCount: 0, reason: "On " + timeText(at)})
@@ -2080,7 +2115,9 @@ function scheduleTermEnd(employment, fields) {
         ? "Fixed term ended " + day + ", and the account is open until an identity operator closes it"
         : heldFromAll(fields.userId)
           ? "Fixed term ends " + day + ", and the account then waits for someone who may close it, unless they are hired on"
-          : "Fixed term ends " + day + ", and the account closes unless they are hired on"
+          : atHome(fields.partyId)
+            ? "Fixed term ends " + day + ", and the account then stays open without what this work gave it, unless they are hired on"
+            : "Fixed term ends " + day + ", and the account closes unless they are hired on"
     tellOperators(operation, fields.organizationPartyId, {kind: late ? "accessEnd" : "termEnd", actionText: noticeText}, late)
     if (!told) tellHrEditors(operation, employment.partyRelationshipId, noticeText)
     ec.logger.info(
@@ -2265,7 +2302,10 @@ function runPausesOf(operationId, only) {
     if (!operation || (ms(operation.effectiveDate) ?? 0) > nowMs()) return
     if (only.size && !rows(RELATIONSHIP, {fromPartyId: operation.partyId}).some(row => only.has(row.partyRelationshipId))) return
     const account = one(ACCOUNT, {userId: operation.userId})
-    const stays = operation.isGlobal === "Y" ? account && !closedAt(account, null) && "The account is open" : staysOpen(operation)
+    const stays =
+        operation.isGlobal === "Y"
+            ? account && !closedAt(account, null) && "The account is open"
+            : staysOpen(operation) || (atHome(operation.partyId) ? keptOpen.reason : null)
     // every pause runs before the first of these rows is written: each has a transaction of its own
     const outcomes = rows(STEP, {userLifecycleOperationId: operationId, stepKind: "pause"})
         .filter(step => duePause(operation, step))
@@ -2374,6 +2414,8 @@ function closeDueAccount(operation) {
     }
     const worksAgain = {statusId: "UlstSkipped", reasonCode: "WORKS_AGAIN", reason: stays}
     if (stays && dated && giveBackEndDate(operation, endDate, stays)) settle(endDate, worksAgain, false)
+    const home = !stays && atHome(operation.partyId)
+    if (home && dated && giveBackEndDate(operation, endDate, keptOpen.reason)) settle(endDate, keptOpen, false)
     const works = worksFor(operation)
     const lost = stays ? groupsLost(operation, steps) : ""
     const tell = (kind, actionText) => {
@@ -2400,7 +2442,7 @@ function closeDueAccount(operation) {
     else if (!decided) answer = waiting()
     else if (dated && !closedNow && endsAt != null && endsAt === nextSeparation(operation, "endDate")?.at)
         answer = {statusId: "UlstSkipped", reason: "Closes " + timeText(endsAt) + " with the next separation"}
-    else if (dated && !closedNow)
+    else if (dated && !closedNow && !home)
         answer = waiting("The account was restored, or its end date moved, since: run this step to close it, or leave it open")
     const held = !answer && isTermEnd(operation) ? heldFromAll(operation.userId) : null
     if (held)
@@ -2423,7 +2465,8 @@ function closeDueAccount(operation) {
     let closed = false
     let changed = false
     for (const step of due) {
-        let outcome = answer
+        const open = home && account && !closedNow && closingKinds.includes(step.stepKind)
+        let outcome = open ? keptOpen : answer
         if (!outcome)
             try {
                 const path = deferred || step.statusId === "UlstFailed" ? pathRefusal(operation, step.stepKind) : null
@@ -2444,13 +2487,16 @@ function closeDueAccount(operation) {
         if (!answer && outcome.statusId === "UlstFailed" && tries >= MOST_TRIES)
             outcome = waiting(("Failed " + tries + " times, and is not tried again by itself: " + outcome.reason).slice(0, 1000))
         changed = changed || outcome.statusId !== step.statusId
-        settle(step, outcome, !answer)
+        settle(step, outcome, !answer && !open)
     }
     // what still waited for an operator, or failed, waits no more for a person who works on
     if (stays)
         for (const step of steps)
             if (["UlstWaiting", "UlstFailed"].includes(step.statusId) && closingKinds.concat("endMemberships").includes(step.stepKind))
                 settle(step, worksAgain, false)
+    if (home && !closedNow)
+        for (const step of steps)
+            if (isOpen(step) && closingKinds.includes(step.stepKind)) settle(step, keptOpen, false)
     refreshStatus(operationId)
     if (changed) notifyOperators(operationId, "accessEnd", true)
     return closed
@@ -2638,12 +2684,15 @@ function lookUp(operation) {
     const {participantSteps, unanswered, answered, otherOrganizationIds} = back ? notAsked : askOwners(operation)
     const units = ec.resource.script("component://mr-mantle/service/mantle/humanres/UnitEmployers.js")
     const employerOf = partyId => (partyId ? units.employerOf(partyId, Math.max(date, nowMs())) || partyId : null)
-    const isInternal = partyId => !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+    const isInternal = partyId =>
+        !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"}) && !isHousehold(partyId)
+    const home = atHome(operation.partyId)
     // why a thing does not wait for a new owner, null for one that does
     function staysText(owner) {
         if (owner === org) return null
         if (alone) return "No longer of " + partyName(org)
         if (works.length) return worksText
+        if (isHousehold(owner) || (home && !owner)) return "Not of " + partyName(org) + ": it stays with them"
         return owner && isInternal(owner) ? "Of another organization, whose own operator hands it on" : null
     }
     const wanted = new Map()

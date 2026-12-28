@@ -291,7 +291,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             resourceList = []
             if (!ec.user.userId) { ec.message.addError('Sign in to see owned calendars'); return }
-            if (userId !== ec.user.userId && !ec.user.hasPermission('CALENDAR_OWNER_CHANGE')) {
+            if (userId !== ec.user.userId && !ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('CALENDAR_OWNER_CHANGE')) {
                 ec.message.addError('CALENDAR_OWNER_CHANGE is required for another user\'s calendars'); return }
             const {isOrganization, looksAfterOwn} = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js')
             const owners = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarOwners.js')
@@ -346,7 +346,7 @@ along with this software (see the LICENSE.md file). If not, see
             transferred = false
             const me = ec.user.userId
             if (!me) { ec.message.addError('Sign in to change a calendar\'s owner'); return }
-            if (fromUserId !== me && !ec.user.hasPermission('CALENDAR_OWNER_CHANGE')) {
+            if (fromUserId !== me && !ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('CALENDAR_OWNER_CHANGE')) {
                 ec.message.addError('CALENDAR_OWNER_CHANGE is required to change another user\'s calendar'); return }
             const cf = ec.entity.conditionFactory
             const account = (userId) => ec.entity.find('moqui.security.UserAccount').condition('userId', userId).disableAuthz().one()
@@ -549,7 +549,9 @@ along with this software (see the LICENSE.md file). If not, see
             The current user's calendars for the calendar rail: group mine (owned by the user's party; the default first),
             subscription (the user's subscriptions, with the feed's last fetch and status) and shared (shared with the user,
             the user's groups, party or organizations), each with its color, kind, the user's permission and, for a calendar
-            the user manages, its share count and whether it has a publish link that opens it. The default calendar is made first when the
+            the user manages, its share count and whether it has a publish link that opens it. isElsewhere says of one that
+            an organization owns which the request is not of (Households.js elsewhere): a household's in a business's request,
+            a business's in HOME. The default calendar is made first when the
             user has none (ensureDefault).
         </description>
         <in-parameters><parameter name="ensureDefault" type="Boolean" default="true"/></in-parameters>
@@ -585,12 +587,16 @@ along with this software (see the LICENSE.md file). If not, see
                     .parameters({calendarIdList: sharedIds}).call() : {permissionMap: {}}
             if (ec.message.hasError()) return
             const links = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js')
+            const households = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')
+            const {partyName} = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
             const ownerNames = new Map()
             const ownerName = (id) => {
                 if (!id) return null
                 if (!ownerNames.has(id)) {
                     const detail = ec.entity.find('mantle.party.PartyDetail').condition('partyId', id).one()
-                    ownerNames.set(id, detail ? (detail.organizationName || [detail.firstName, detail.lastName].filter((part) => part).join(' ') || id) : id)
+                    // one the filters keep from the request shares its calendar under its name all the same
+                    ownerNames.set(id, detail ? (detail.organizationName || [detail.firstName, detail.lastName].filter((part) => part).join(' ') || id)
+                        : households.elsewhere(id) ? partyName(id, {stored: true}) || id : id)
                 }
                 return ownerNames.get(id)
             }
@@ -598,7 +604,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const entry = {calendarId: row.calendarId, calendarName: row.calendarName, description: row.description ?? null,
                     color: row.color ?? null, calendarKindEnumId: row.calendarKindEnumId, timeZone: row.timeZone ?? null,
                     isDefault: row.isDefault === 'Y', ownerPartyId: row.ownerPartyId ?? null, ownerName: ownerName(row.ownerPartyId),
-                    permissionEnumId: permission, isOwner: isOwner, group: group, shareCount: 0, hasPublishLink: false, subscription: null}
+                    isElsewhere: households.elsewhere(row.ownerPartyId), permissionEnumId: permission, isOwner: isOwner, group: group, shareCount: 0, hasPublishLink: false, subscription: null}
                 if (permission === 'CalpManage') {
                     const shares = Array.from(ec.entity.find('mantle.work.calendar.CalendarShare').condition('calendarId', row.calendarId)
                             .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list())
@@ -1357,6 +1363,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="calendarId" required="true"/>
             <parameter name="calendarFile" type="FileItem"/>
+            <parameter name="fileLocation"><description>A resource location of the file. It is read with no check of who may read it: the
+                caller made that check, and never takes it from a request</description></parameter>
             <parameter name="fileText" allow-html="any"><description>The file's text, parsed by the framework tool, never shown as HTML; real vCard and ICS files hold &lt; (Apple labels, HTML descriptions)</description></parameter>
         </in-parameters>
         <out-parameters>
@@ -1371,8 +1379,14 @@ along with this software (see the LICENSE.md file). If not, see
             if (access.calendar.calendarKindEnumId === 'CalkSubscription') { ec.message.addError('The events of a subscription calendar come from its feed'); return }
             if (ec.factory.getToolFactory('ICalendar') == null) { ec.message.addError('Calendar import is not available yet'); return }
             const files = ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js')
-            if (!fileText && files.tooLarge(calendarFile?.size)) return
-            const text = fileText || (calendarFile ? calendarFile.getString('UTF-8') : null)
+            // read here, once: a large file held twice does not fit a script's memory
+            // (by its stream: of the version a location names, and a byte that is not UTF-8 is read as an upload's is)
+            const stream = !fileText && !calendarFile && fileLocation ? ec.resource.getLocationReference(fileLocation)?.openStream() : null
+            let text = fileText
+            try {
+                if (!fileText && files.tooLarge(stream ? stream.size : calendarFile?.size)) return
+                text = fileText || (stream ? stream.getText('UTF-8') : calendarFile ? calendarFile.getString('UTF-8') : null)
+            } finally { stream?.close() }
             if (!text) { ec.message.addError('No calendar file to import'); return }
             if (files.tooLarge(text.length) || files.tooManyOf(text, 'VEVENT')) return
             const parsed = ec.factory.getTool('ICalendar').parse(text)

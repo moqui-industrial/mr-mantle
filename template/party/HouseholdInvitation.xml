@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- The mail of an invitation to a household (EmailTemplate MANTLE_HOME_INVITATION): who invites whom to which household, their
+    note, how long the link works, and the link (invitationUrl, /h/<token>). mantle.party.HouseholdInvitationServices
+    build#InvitationMessage passes the body parameters, and no EmailMessage keeps it. What the invitation gives is on the page. -->
+<screen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-xml-screen.xsd"
+        require-authentication="false" default-menu-include="false">
+    <widgets>
+        <render-mode><text type="html"><![CDATA[<html><body>]]></text></render-mode>
+        <container><label text="${inviterName} invites ${invitedName} to ${householdName}." type="p"/></container>
+        <container><label text="${message}" type="p" condition="message"/></container>
+        <container><link url="${invitationUrl}" url-type="plain" text="Look at the invitation"/></container>
+        <container><label text="Or open this address: ${invitationUrl}" type="p"/></container>
+        <container><label text="${lastsDays === 1 ? 'The link works once, for one day.' : `The link works once, for ${lastsDays} days.`}" type="p"/></container>
+        <container><label text="If you did not expect this, do nothing." type="p"/></container>
+        <render-mode><text type="html"><![CDATA[</body></html>]]></text></render-mode>
+    </widgets>
+</screen>

@@ -153,7 +153,7 @@
         </in-parameters>
         <out-parameters><parameter name="statusId"/></out-parameters>
         <actions>
-            <if condition="!ec.user.hasPermission('MESSAGE_DELIVERY_REVIEW')"><return error="true" message="PERMISSION_DENIED: Reviewing deliveries needs MESSAGE_DELIVERY_REVIEW"/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('MESSAGE_DELIVERY_REVIEW')"><return error="true" message="PERMISSION_DENIED: Reviewing deliveries needs MESSAGE_DELIVERY_REVIEW"/></if>
             <set field="statusId" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('resolveDelivery', context).statusId"/>
         </actions>
     </service>
@@ -193,7 +193,7 @@
             who does not read the mail queue: ADMIN_OPERATION_VIEW or _MANAGE, ADMIN_CONNECTION_VIEW or _MANAGE.</description>
         <implements service="org.moqui.admin.OperationServices.find#MailOutcomeOwners"/>
         <actions>
-            <if condition="!['ADMIN_OPERATION_VIEW', 'ADMIN_OPERATION_MANAGE', 'ADMIN_CONNECTION_VIEW', 'ADMIN_CONNECTION_MANAGE'].some(permission => ec.user.hasPermission(permission))">
+            <if condition="!['ADMIN_OPERATION_VIEW', 'ADMIN_OPERATION_MANAGE', 'ADMIN_CONNECTION_VIEW', 'ADMIN_CONNECTION_MANAGE'].some(permission => ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds(permission))">
                 <return error="true" message="PERMISSION_DENIED: Asking who owns a mail message needs ADMIN_OPERATION_VIEW"/></if>
             <set field="ownerList" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('mailOutcomeOwners', context).ownerList"/>
         </actions>

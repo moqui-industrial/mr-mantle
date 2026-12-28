@@ -62,11 +62,27 @@ feature(
                 uploads[key] = attempt(name, {...more, [field]: file}).error
                 texts[key] = attempt(name.replace("upload#", "import#"), {...more, fileText: large}).error
             }
+            // a file the server keeps, by its location
+            const kept = ec.resource.getLocationReference("dbresource://mr-mantle-test/ImportLimits/large.ics")
+            // an earlier, small version of it, with a byte that is not UTF-8
+            kept.putBytes(Uint8Array.from("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:import-limits@example.org\r\nDTSTART:20260105T100000Z\r\nSUMMARY:Caf\xe9\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+                character => character.charCodeAt(0)))
+            const latin = attempt(imports.calendar[0], {calendarId, fileLocation: kept.location})
+            const small = kept.location + "#" + kept.getCurrentVersion().versionName
+            kept.putText(large)
+            const stored = attempt(imports.calendar[0], {calendarId, fileLocation: kept.location}).error
+            const earlier = attempt(imports.calendar[0], {calendarId, fileLocation: small})
+            const earlierText = attempt(contacts + "read#ContactFileText", {fileLocation: small})
+            kept.delete()
             const contact = fileText => attempt(contacts + "parse#ContactFile", {fileText, sampleSize: 1})
             const event = "BEGIN:VEVENT\r\nEND:VEVENT\r\n"
             return {
                 // before its bytes are read, which the shared reader of an upload does
             read: attempt(contacts + "read#ContactFileText", {contactFile: file}).error,
+            stored,
+            latin,
+            earlier,
+            earlierText,
             uploads: Object.entries(uploads).filter(([, error]) => !error.includes(SIZE)),
                 texts: Object.entries(texts).filter(([, error]) => !error.includes(SIZE)),
                 rows: [
@@ -92,8 +108,12 @@ feature(
                 blank: contact(lines("First Name", "Ann", 1) + "\n".repeat(30000)).error
             }
         },
-        then({read, uploads, texts, rows, columns, mostColumns, most, blank}) {
+        then({read, stored, latin, earlier, earlierText, uploads, texts, rows, columns, mostColumns, most, blank}) {
         read.includes(SIZE)
+            stored.includes(SIZE)
+            latin.error == "" && latin.out.createdCount == 1
+            earlier.error == "" && earlier.out.updatedCount == 1
+            earlierText.error == "" && earlierText.out.text.includes("SUMMARY:Caf")
             uploads == []
             texts == []
             rows == []

@@ -1086,9 +1086,7 @@ function readiness(p) {
     if (text(p.organizationPartyId))
         organizationPartyIds = [salesAccess.requireOrganization(userScope, text(p.organizationPartyId))]
     else {
-        const internal = Array.from(
-            find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list()
-        ).map(row => row.partyId)
+        const internal = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").businessIds()
         const scoped =
             userScope.organizationPartyIds == null ? internal : userScope.organizationPartyIds.filter(id => internal.includes(id))
         organizationPartyIds = scoped.filter(organizationPartyId => {

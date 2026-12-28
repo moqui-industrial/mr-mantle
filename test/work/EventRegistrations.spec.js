@@ -1519,7 +1519,8 @@ feature("a typed address attaches no reservation or attendee to the directory pa
             ec.message.popErrors()
             login("john.doe")
         }
-        return {known, guest, own, typed: reservationOf(typed.reference), completed, typedPlaces, mine: reservationOf(mine.registration.reference)}
+        return {known, guest, own, typed: reservationOf(typed.reference), completed, typedPlaces, mine: reservationOf(mine.registration.reference),
+            capabilities: rows("mantle.party.ExternalAccessCapability", {recordType: "EventRegistration", recordId: typed.reference})}
     },
     then(r) {
         r.completed.registration.state == "confirmed"
@@ -1529,7 +1530,8 @@ feature("a typed address attaches no reservation or attendee to the directory pa
         r.typedPlaces[0].attendeePartyId == r.typed.buyerPartyId
         r.typedPlaces[1].attendeePartyId != r.guest && r.typedPlaces[1].attendeePartyId != r.typed.buyerPartyId
         emailOf(r.typedPlaces[1].attendeePartyId) == "guest.known@mkrg.example.test"
-        rows("mantle.party.ExternalAccessCapability", {recordId: r.typed.eventReservationId}).every(cap => cap.partyId == r.typed.buyerPartyId)
+        r.capabilities.length > 0
+        r.capabilities.every(cap => cap.partyId == r.typed.buyerPartyId)
         r.mine.buyerPartyId == r.own
     }
 })

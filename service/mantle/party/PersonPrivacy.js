@@ -12,6 +12,11 @@
 // follows the user, never whether authorization is on: a service under a user's page often runs with it off. A call with no user
 // is limited like any other reader's, unless its authorization is off (a job, a scan, a feed: nothing is left out of its work).
 //
+// In a household's request (Households.js) its people are limited for each other, employed or not (mr-home plan/design-core-apps.md §4.2):
+// of somebody else who is or was in it, birth date and gender are left out, and every contact but, of who shares them there
+// (HouseholdMember.showsContact), the primary email address and the first phone number. HouseholdServices.get#Member says the birthday
+// that a person shares, without its year.
+//
 // contactPrivacy(partyIds, forUserId) reads a list of parties in a few queries and answers
 //   limits(partyId)               whether the person's private fields are left out for the caller
 //   hides(partyId, purposeId)     whether a contact of that purpose is left out for the caller
@@ -31,7 +36,7 @@
 // caller is not shown, and shownMatches(partyId, matches) does it for the duplicates check (both described below).
 // hemp: mr-mantle:data-statement/ContactInformation#d3kpv
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find} = lib
+const {find, active} = lib
 const {unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // read only when a list has somebody the rule may limit
 const people = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
@@ -41,6 +46,8 @@ const privatePurposes = {homePhone: "PhoneHome", mobilePhone: "PhoneMobile", hom
 const privateFields = ["birthDate", "gender"]
 // left out only while the person has a current work email
 const personalEmail = "EmailPrimary"
+const households = () => ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const MEMBER = "mantle.party.HouseholdMember"
 const workEmail = "EmailWork"
 
 const hiddenPurposes = Object.values(privatePurposes)
@@ -79,15 +86,49 @@ const showAll = () => {
     if (ec.user.userId) ec.user.context[shownAllKey] = ec.user.userId
 }
 
+const ownPartyOf = userId =>
+    userId === ec.user.userId
+        ? ec.user.userAccount?.partyId
+        : userId && find("moqui.security.UserAccount", {userId}).selectField("partyId").one()?.partyId
+
+// The others who are or were in the household in use, of the parties or all of them (null), each with the purposes of the contacts they
+// share there now (as HouseholdSettings.js aboutOf shows them): a Map by partyId, empty in every other request.
+function peopleAtHome(partyIds, forUserId) {
+    const householdPartyId = households().mode()?.householdPartyId
+    if (!householdPartyId) return new Map()
+    const ownPartyId = ownPartyOf(forUserId || ec.user.userId)
+    const inHousehold = query => query.condition("organizationPartyId", householdPartyId).useCache(false)
+    const places = partyIds
+        ? inChunks(unique(Array.from(partyIds).map(id => String(id ?? ""))).filter(Boolean), ids =>
+              inHousehold(find(MEMBER).condition("partyId", "in", ids))
+          )
+        : Array.from(inHousehold(find(MEMBER)).list())
+    const others = places.filter(row => row.partyId !== ownPartyId)
+    const shown = new Map(others.map(row => [row.partyId, new Set()]))
+    const sharing = others.filter(row => active(row) && row.showsContact === "Y").map(row => row.partyId)
+    if (!sharing.length) return shown
+    const withPrimary = new Set(
+        inChunks(sharing, ids =>
+            find("mantle.party.contact.PartyContactMech")
+                .condition("partyId", "in", ids)
+                .condition("contactMechPurposeId", "PhonePrimary")
+                .conditionDate("fromDate", "thruDate", null)
+                .selectField("partyId")
+        ).map(row => row.partyId)
+    )
+    for (const id of sharing) shown.set(id, new Set([personalEmail, withPrimary.has(id) ? "PhonePrimary" : "PhoneMobile"]))
+    return shown
+}
+const everyPurpose = () =>
+    Array.from(find("mantle.party.contact.ContactMechPurpose").useCache(true).list()).map(row => row.contactMechPurposeId)
+
 // The ids of the parties that are limited persons for the caller.
 function limitedPersons(partyIds, forUserId) {
     const userId = forUserId || ec.user.userId || null
     if (!userId && ec.artifactExecution.authzDisabled()) return new Set()
     const current = !!userId && userId === ec.user.userId
     if (current && ec.user.context[shownAllKey] === userId) return new Set()
-    const ownPartyId = current
-        ? ec.user.userAccount?.partyId
-        : userId && find("moqui.security.UserAccount", {userId}).selectField("partyId").one()?.partyId
+    const ownPartyId = ownPartyOf(userId)
     const asked = unique(Array.from(partyIds || []).map(id => String(id ?? ""))).filter(id => id && id !== ownPartyId)
     const employed = employmentsOf(asked)
     const limited = new Set(employed.map(row => row.fromPartyId))
@@ -110,11 +151,14 @@ function limitedPersons(partyIds, forUserId) {
     return limited
 }
 
-const contactPrivacy = (partyIds, forUserId) => privacyOf(limitedPersons(partyIds, forUserId))
-function privacyOf(limited) {
+const contactPrivacy = (partyIds, forUserId) => privacyOf(limitedPersons(partyIds, forUserId), peopleAtHome(partyIds || [], forUserId))
+function privacyOf(limited, atHome = new Map()) {
+    const limits = partyId => atHome.has(partyId) || limited.has(partyId)
     // the limited persons with a current work email, read when a primary one is asked about
     let reachedAtWork = null
     const hides = (partyId, purposeId) => {
+        // what they chose in the household, whoever employs them
+        if (atHome.has(partyId)) return !atHome.get(partyId).has(purposeId)
         if (!limited.has(partyId)) return false
         if (hiddenPurposes.includes(purposeId)) return true
         if (purposeId !== personalEmail) return false
@@ -131,12 +175,13 @@ function privacyOf(limited) {
         return reachedAtWork.has(partyId)
     }
     return {
-        limits: partyId => limited.has(partyId),
+        limits,
         hides,
-        leftOut: partyId => hiddenPurposes.concat([personalEmail]).filter(purposeId => hides(partyId, purposeId)),
+        leftOut: partyId =>
+            (atHome.has(partyId) ? everyPurpose() : hiddenPurposes.concat([personalEmail])).filter(purposeId => hides(partyId, purposeId)),
         shown: rows => Array.from(rows || []).filter(row => !hides(row.partyId, row.contactMechPurposeId)),
         birthDates: partyIds => {
-            const ids = unique(Array.from(partyIds || [])).filter(id => id && !limited.has(id))
+            const ids = unique(Array.from(partyIds || [])).filter(id => id && !limits(id))
             return new Map(
                 inChunks(ids, some =>
                     find("mantle.party.Person")
@@ -148,7 +193,7 @@ function privacyOf(limited) {
             )
         },
         leftOutMechs: partyId => {
-            if (!limited.has(partyId)) return new Set()
+            if (!limits(partyId)) return new Set()
             const rows = Array.from(
                 find("mantle.party.contact.PartyContactMech", {partyId})
                     .selectField("contactMechId")
@@ -171,9 +216,17 @@ const shownContacts = (rows, forUserId) => {
         : list
 }
 
+// Whether a household owns the party, of somebody who is or was in one: the copy that all share has none of their contacts, as what they share
+// is for one household and changes
+function isOfHousehold(partyId) {
+    if (!households().ids().length) return false
+    const ownerPartyId = find("mantle.party.Party", {partyId}).selectField("ownerPartyId").one()?.ownerPartyId
+    return households().isHousehold(ownerPartyId) && find(MEMBER, {partyId}).limit(1).list().length > 0
+}
 // Read for one party at a time as the index is built, so it asks for the employment only where a row may be left out.
 function openContacts(partyId, rows) {
     const list = Array.from(rows || [])
+    if (list.length && isOfHousehold(partyId)) return []
     const has = purposeId => list.some(row => row.contactMechPurposeId === purposeId)
     if (!hiddenPurposes.some(has) && !(has(personalEmail) && has(workEmail))) return list
     const privacy = privacyOf(new Set(employmentsOf([partyId]).map(row => row.fromPartyId)))
@@ -196,16 +249,43 @@ function withoutLimitedPeople(partyField = "partyId") {
         .selectField("fromPartyId")
         .distinct(true)
         .list()
-    const conditions = noneOf(partyField, Array.from(limitedPersons(Array.from(employees).map(row => row.fromPartyId))))
+    const limited = limitedPersons(Array.from(employees).map(row => row.fromPartyId))
+    const conditions = noneOf(partyField, unique(Array.from(limited).concat(Array.from(peopleAtHome(null).keys()))))
     return conditions.length ? ec.entity.conditionFactory.makeCondition(conditions, "and") : null
 }
 
 // The conditions a find over a view of parties and their contact rows adds beside its own contact criteria, so a person is not
 // found by a contact the caller is not shown, and its count stays exact: none when nobody is. matching(find) adds the same
 // criteria to a find over EmployeeContactMech (its aliases: the address, phone and emailAddress fields), which finds the people
-// to ask about; purposeField is the view's alias of the purpose of the matched contact row.
+// to ask about; purposeField is the view's alias of the purpose of the matched contact row. The people of the household in use are asked
+// about by HouseholdContactMech, which has the same aliases.
 function searchLimits(matching, purposeField, partyField = "partyId") {
     if (!ec.user.userId && ec.artifactExecution.authzDisabled()) return []
+    return employeeLimits(matching, purposeField, partyField).concat(homeLimits(matching, purposeField, partyField))
+}
+function homeLimits(matching, purposeField, partyField) {
+    const organizationPartyId = households().mode()?.householdPartyId
+    if (!organizationPartyId) return []
+    const matched = Array.from(
+        matching(
+            find("mantle.party.contact.HouseholdContactMech")
+                .condition("organizationPartyId", organizationPartyId)
+                .selectField("partyId")
+                .selectField("contactMechPurposeId")
+                .distinct(true)
+        ).list()
+    )
+    if (!matched.length) return []
+    const privacy = contactPrivacy(matched.map(row => row.partyId))
+    const cf = ec.entity.conditionFactory
+    return unique(matched.filter(row => privacy.hides(row.partyId, row.contactMechPurposeId)).map(row => row.partyId)).map(partyId =>
+        cf.makeCondition(
+            [cf.makeCondition(partyField, "not-equals", partyId), cf.makeCondition(purposeField, "not-in", privacy.leftOut(partyId))],
+            "or"
+        )
+    )
+}
+function employeeLimits(matching, purposeField, partyField) {
     const candidates = Array.from(
         matching(
             find("mantle.party.contact.EmployeeContactMech")

@@ -6,6 +6,7 @@
 // filters do not reach.
 ({
     entities: {
+        "a spec's own, with the filter set the spec makes": ["mantle.test.AudienceRecord"],
         "the same for every organization": [
             "ironstone.admin.LifecycleParticipant", "ironstone.insights.AttentionProvider", "ironstone.insights.DatasetClass",
             "ironstone.insights.FlowTarget", "ironstone.insights.MetricRegistration", "ironstone.insights.ReportCatalogEntry",
@@ -23,6 +24,7 @@
             "mantle.ledger.account.GlAccountGroup", "mantle.ledger.account.GlAccountGroupMember",
             "mantle.marketing.tracking.MarketingReportWatermark", "mantle.other.tax.TaxAuthority",
             "mantle.other.tax.TaxAuthorityCategory", "mantle.other.tax.TaxGatewayConfig", "mantle.party.FormPurpose",
+            "mantle.party.HouseholdBundle", "mantle.party.HouseholdBundleApp", "mantle.party.HouseholdBundlePermission",
             "mantle.party.PartyClassification", "mantle.party.PartySettingType", "mantle.party.PartySettingTypeRole",
             "mantle.party.RoleGroupMember", "mantle.party.RoleType", "mantle.party.communication.CommunicationEventType",
             "mantle.party.contact.ContactMechPurpose", "mantle.party.contact.ContactProjection",
@@ -42,6 +44,9 @@
         ],
         "it is what is usual of a count, which only an administrator reads and the count's own service is asked before it is used": [
             "ironstone.three.WorldSourceNormal"
+        ],
+        "it says where a chat room meets in the village, and its readers are asked for: who may join that room's call": [
+            "ironstone.three.WorldRoom"
         ],
         "no page or service of a person finds it": [
             "mantle.request.support.ServiceAssignmentCursor",

@@ -63,7 +63,6 @@ const {
 } = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? "")
 const openAt = lib.active
-const validToken = token => /^[A-Za-z0-9_-]{8,128}$/.test(String(token ?? ""))
 const sameAddress = (a, b) => !!text(a) && text(a).toLowerCase() === text(b).toLowerCase()
 // a framework or Mantle service with authorization as it is, its error thrown
 function callService(name, parameters) {
@@ -395,33 +394,12 @@ const endOfEmployments = (partyRelationshipIds = []) =>
     })
 
 // ===== tokens and mail =====
-function newToken() {
-    // 43 characters of [A-Za-z0-9_-] (the token route's form), 256 bits
-    return ec.user.randomString(43)
-}
-function byToken(token) {
-    if (!validToken(token)) return null
-    return one(INVITATION, {tokenHash: ec.user.singleUseCodeHash(String(token))})
-}
-// The template's mail server can send: it has an SMTP host (Admin's first setup check reads the same).
-function canSendMail() {
-    const template = one("moqui.basic.email.EmailTemplate", {emailTemplateId: TEMPLATE})
-    const server = template?.emailServerId ? one("moqui.basic.email.EmailServer", {emailServerId: template.emailServerId}) : null
-    return !!text(server?.smtpHost)
-}
-// The site an invitation's link goes to: the one given, the mail template's or its server's, else the webapp's own: a link to
-// pass on by hand is a whole address too.
-function siteRoot(baseUrl) {
-    let root = text(baseUrl)
-    if (!root) {
-        const template = one("moqui.basic.email.EmailTemplate", {emailTemplateId: TEMPLATE})
-        if (template?.webHostName) root = "https://" + template.webHostName
-        else if (template?.emailServerId)
-            root = text(one("moqui.basic.email.EmailServer", {emailServerId: template.emailServerId})?.webBaseUrl)
-    }
-    if (!root && ec.web) root = text(ec.web.getWebappRootUrl(true, null))
-    return root.replace(/\/+$/, "")
-}
+const {newToken, hashOf, validToken, currentSession, ...tokens} = ec.resource.script(
+    "component://mr-mantle/service/mantle/party/InvitationTokens.js"
+)
+const byToken = token => tokens.byToken(INVITATION, token)
+const canSendMail = () => tokens.canSendMail(TEMPLATE)
+const siteRoot = baseUrl => tokens.siteRoot(TEMPLATE, baseUrl)
 const acceptUrl = (token, baseUrl) => siteRoot(baseUrl) + "/i/" + token
 // The invitation's mail through the outbound ledger (plans/archive/Data-Model-Review.md M7, 12 #41): one delivery a send (its event key the
 // invitation and its send number), queued in the issuing transaction and attempted once it commits; the ledger tries it again and
@@ -461,7 +439,7 @@ function buildMessage(p) {
     if (Number(row.sendCount || 0) !== Number(queued.sendCount))
         return {suppress: "A later send of the invitation replaced this one"}
     const token = newToken()
-    update(INVITATION, {userInvitationId: row.userInvitationId, tokenHash: ec.user.singleUseCodeHash(token)})
+    update(INVITATION, {userInvitationId: row.userInvitationId, tokenHash: hashOf(token)})
     return {
         toAddress: row.emailAddress,
         storeMessage: false,
@@ -496,7 +474,7 @@ function issue(row, p) {
     const mail = canSendMail()
     const fields = {
         userInvitationId: row.userInvitationId,
-        tokenHash: ec.user.singleUseCodeHash(token),
+        tokenHash: hashOf(token),
         expireDate: iso(now + days * DAY),
         sentDate: iso(now),
         sendCount: Number(row.sendCount || 0) + 1,
@@ -556,7 +534,7 @@ function inviteUser(p) {
             message: text(p.message).slice(0, 2000) || null,
             statusId: "UinvPending",
             // a placeholder, replaced at once by issue()
-            tokenHash: ec.user.singleUseCodeHash(newToken()),
+            tokenHash: hashOf(newToken()),
             inviterUserId: ec.user.userId,
             sendCount: 0,
             operationKey
@@ -960,7 +938,7 @@ function revealInvitationLink(p) {
     const token = newToken()
     update(INVITATION, {
         userInvitationId: row.userInvitationId,
-        tokenHash: ec.user.singleUseCodeHash(token),
+        tokenHash: hashOf(token),
         linkShownDate: ec.user.nowTimestamp
     })
     ec.logger.info("Invitation " + row.userInvitationId + " link shown to " + ec.user.username)
@@ -971,13 +949,6 @@ function revealInvitationLink(p) {
 // The session that accepted: the one the acceptance ran in (its visit, or its own key where the server keeps no visits), or
 // the account itself signed in. Only it sees the factor step and its key (impl-admin F-P5-9), so a forwarded or later-read
 // email does not give out the account's authenticator key.
-function currentSession() {
-    try {
-        return ec.user.sessionKey || null
-    } catch (error) {
-        return null
-    }
-}
 function acceptingSession(row) {
     if (ec.user.userId && ec.user.userId === row.userId) return true
     return !!row.acceptVisitId && currentSession() === row.acceptVisitId

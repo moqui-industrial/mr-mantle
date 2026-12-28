@@ -1786,3 +1786,174 @@ whom it concerns, look for a person with a current `PrtEmployee`, `PrtAgent` or 
 dismissed by its team alone. A service manager or an administrator who is not on the team no longer has Accept and Dismiss for it in
 BOSS's Channel routing, and sees there only that it waits and for which team. Look that each restricted queue has someone on its team who
 can sign in and holds `SUPPORT_CASE_EDIT`. `heldRequests` of `request/Channels.js` takes the ids of the queues, not of organizations.
+
+## An administrator's REST calls keep private records private (December 2026)
+
+The grant of the Mantle REST API to `ADMIN` (`MANTLE_API_ADMIN`) now has the filter set `MANTLE_PRIVATE_CONTACT`, as the
+administrators of the IronStone apps have. A call no longer finds another user's personal contacts, the private notes of work items,
+the confidential HR cases and tax or government numbers its user has no part in or right to, and a request that has neither an
+organization nor a type which the user's areas take in. Give such a request its `organizationPartyId` when an integration makes it.
+The set also keeps the records of households out (`service/mantle/party/Households.js`). A grant of your own with an organization
+filter set needs this set beside it.
+
+These are seed data, which a seed load brings to an existing database. The grant itself is seed data now too (it was initial
+data): a seed load gives `ADMIN` the REST API again on a server that had taken it away or narrowed it. Take it away once more after
+the load. Two rows are initial data, which it leaves out: the set on the
+simple warehouse screens' grant of mr-marble (`SimpleHhWh_ADMIN`), and on the village's bundle of mr-three. A server with those
+components loads them once (a grant of these two files that was changed gets its shipped values again):
+
+```
+moqui load location=runtime/components/addon/mr-marble/data/SimpleScreensSetupData.xml
+moqui load location=runtime/components/addon/mr-three/data/ThreeSetupInitialData.xml
+```
+
+## The end of somebody's work leaves what their household gives (December 2026)
+
+A household is no employer. When the last work of a person ends, by a separation, a fixed term's end or a removal from the
+organization, their groups end as for anybody, also when they are in a household on the server. Their account stays open then, whatever
+`closeAccount` says, and what the household gave stays. No step or notice names the household. An operator's disable still closes
+the account. A server with no household answers as before.
+
+`UserGroupMember` has a new field, `byHousehold`, which the table check adds: Y for a membership that an account has by being in a
+household. The end of somebody's work leaves such a one, in a household's audience group and in the groups that
+`mantle@household-account-groups` names, and ends every other.
+
+`merge#Parties` moves the merged party's places in households, with their apps, permissions and what it was chosen to read. It refuses
+two parties with a place in the same one (`HOUSEHOLD_PLACE_CONFLICT`). A person whom a household owns is not available to a
+contact administrator of a business (`check#PartyMerge`, `merge#Parties`).
+
+A permission in a household keeps whose account it was, in `OrganizationPermission.partyId`, which the table check adds empty. What a
+person has there is read by it, so a database that has a household already needs it filled. Without it a person's next account, or
+those of two parties that are merged, get what their bundle starts with: also what an organizer had taken from them, and not what one
+had given beside it. Run this once the new version has started, before an account is made or moved or parties are merged. It changes
+nothing when it is run again (Postgres):
+
+```sql
+UPDATE organization_permission p SET party_id = u.party_id
+  FROM user_account u WHERE u.user_id = p.user_id AND p.party_id IS NULL;
+```
+
+MySQL (names as the database has them):
+
+```sql
+UPDATE ORGANIZATION_PERMISSION p JOIN USER_ACCOUNT u ON u.USER_ID = p.USER_ID
+   SET p.PARTY_ID = u.PARTY_ID WHERE p.PARTY_ID IS NULL;
+```
+
+## The day a deal is expected to close (December 2026)
+
+`SalesOpportunity.estimatedCloseDate` is a day now and was a time: midnight of that day where the user was. The table check never
+changes a column's type, so a database made before keeps the time. A deal of a user behind UTC that closes on the last day of a
+period is then missing from that period in the forecast and in Opportunities, and one of a user ahead of UTC shows the day before.
+Look whether it is so (Postgres and MySQL):
+
+```sql
+SELECT data_type FROM information_schema.columns
+ WHERE lower(table_name) = 'sales_opportunity' AND lower(column_name) = 'estimated_close_date';
+```
+
+`date` needs nothing. For `timestamp with time zone` (`datetime` in MySQL), stop the server, take a backup
+([Upgrading](https://github.com/moqui/mr-moqui/blob/master/docs/Run-Deploy.md#upgrading) in mr-moqui) and change the column before the
+new version starts: a deal that is saved by it meanwhile is a day in UTC already. Name the zone in which the deals were entered in
+place of `America/Chicago`. A plain change to a date takes the day in UTC, the wrong one for a zone ahead of it.
+
+PostgreSQL:
+
+```sql
+ALTER TABLE sales_opportunity ALTER COLUMN estimated_close_date TYPE DATE
+  USING (estimated_close_date AT TIME ZONE 'America/Chicago')::date;
+```
+
+Where users of several zones entered deals, take the day twelve hours later in UTC, which is the right one for each zone from eleven
+hours behind UTC to twelve ahead:
+
+```sql
+ALTER TABLE sales_opportunity ALTER COLUMN estimated_close_date TYPE DATE
+  USING ((estimated_close_date + INTERVAL '12 hours') AT TIME ZONE 'UTC')::date;
+```
+
+MySQL keeps the times in UTC (names as the database has them; run the first statement once only, as a second time would move the days
+again, and restore the backup if anything fails between the two). `CONVERT_TZ` answers null without the server's time zone tables
+(`mysql_tzinfo_to_sql`) and would empty the column, so look first that this gives `2026-12-31 00:00:00`:
+
+```sql
+SELECT CONVERT_TZ('2026-12-31 06:00:00', '+00:00', 'America/Chicago');
+```
+
+```sql
+UPDATE SALES_OPPORTUNITY SET ESTIMATED_CLOSE_DATE = DATE(CONVERT_TZ(ESTIMATED_CLOSE_DATE, '+00:00', 'America/Chicago'))
+ WHERE ESTIMATED_CLOSE_DATE IS NOT NULL;
+ALTER TABLE SALES_OPPORTUNITY MODIFY ESTIMATED_CLOSE_DATE DATE;
+```
+
+For several zones, `DATE(ESTIMATED_CLOSE_DATE + INTERVAL 12 HOUR)` in place of the `DATE(CONVERT_TZ(...))`.
+
+The audit log keeps the times of before, by which the pipeline report as of an earlier day may show such a deal's close a day early.
+
+## A page's review is approved where its change is shown (December 2026)
+
+A landing page's review (`MarketingPageReview`) and a wiki page's (`WikiPageReview`) are approved on the page, beside what the
+version changes, and no longer from a list of notifications (`NotificationTopic.approveAtLink`). The mark is seed data: until
+`moqui load types=seed` has run, the lists still offer Approve, and a landing page is approved there without its change being shown.
+A wiki page's review is refused there.
+
+With MR BOSS, the notice of a landing page's review opens the change by itself once this initial-data file is loaded too, which gives
+its changed rows their shipped values again. Without it the notice opens the page, which has the button See the change:
+
+```
+moqui load location=runtime/components/addon/mr-boss/data/BossSetupMarketingData.xml
+```
+
+## Invitations to a household (December 2026)
+
+`HouseholdInvitation` and `HouseholdInvitationShare` are new, and the table check makes their tables. Their statuses, mail source, mail
+template (`MANTLE_HOME_INVITATION`) and row filters are seed data: load it (`moqui load types=seed`) before a household invites
+somebody. The filters of `MANTLE_PRIVATE_CONTACT` now also keep the outbound mail of a household (`MessageDelivery`) out of a business's lists.
+The mail goes by the server's system mail server; without one an invitation is handed over as a link.
+
+## What a household shares, and its settings (December 2026)
+
+`HouseholdMember` has four new fields, which the table check adds: `signInOfferedDate` and `signInOfferedByUserId` (the help for a child to
+sign in, offered to their other household), `showsBirthday` and `showsContact`. The notification topics `HouseholdJoined` and
+`HouseholdInvitation` are seed data: load it (`moqui load types=seed`), or nobody is told that somebody joined or that an answer is waited for.
+
+A household has a drive, a calendar, a contact book, a chat room and a space for pages, made as its first organizer comes in. One that
+has an organizer already gets them from Household, Settings, Set up what is missing (mr-home), or by
+`mantle.party.HouseholdServices.make#SharedThings` as an organizer. From then on they follow who is in the household.
+
+The own record of a household, its address and its place on a map are changed by who has `HOUSEHOLD_SETTINGS_MANAGE` in it.
+`ADMIN_SETTINGS_MANAGE` counts for a business's record, as before, and no longer for a household's. A household's time zone is
+kept in the setting `OrganizationTimeZone` too.
+
+In a request of a household its people read no more of each other's contacts than each lets the others see there
+(`party/PersonPrivacy.js`): the contact services, the party search and the duplicates check leave out the rest, and birth date and
+gender always. The party document (`MantleParty`) has no contact of a person whom a household owns. On a database that has a household
+already, index the parties again as [above](#an-employees-private-contacts-leave-the-party-index-december-2026).
+
+`get#UserCalendars` says of a calendar whether an organization owns it that the request is not of (`isElsewhere`). BOSS's calendar has a
+household's off until its person turns it on there.
+
+## Suites of apps (December 2026)
+
+An app root says which suite it is of (`<shell-providers suite="...">`, mr-moqui `docs/ui/Qvt-Client.md`, "Suites"); BOSS's say `business`. Nothing changes for apps that say
+none, or on a server with one suite. For code of your own:
+
+- What a shell provider, a nested render or a screen run as an agent's tool sets in `ec.user.context` ends with it. Code that relied on finding it afterwards sets it itself.
+- Whom `chat-target` and `call-target` refuse is `refusedUserIdList` of `org.moqui.ui.ShellServices.call#Providers`. Adding up `results` refuses too many where there are two suites.
+- `count#UserNotifications` leaves out the topics found only in another suite's shell, as `get#UserNotifications` of the framework does.
+- On a page of a suite `sri.getShellData()` and `sri.getShellProviders(kind)` have that suite's apps and those of none. A screen that lets a user choose among all of
+  their apps asks `sri.getShellProviders(kind, true)`.
+
+## Links by app (December 2026)
+
+A record of a household opens in a page of the household's suite, by the framework's `moqui.maps.MapRoute` rows with `routeApp` `home`
+(mr-home seeds them: `moqui load types=seed`). `mantle.record.RecordRouteServices.get#RecordRoute` says where, for the person and the household in use, and
+`open#Record` where a stored link of a household's record leads. Neither says whether a record is there. A business's links are as they were. For code of your own:
+
+- The addresses of Commons' and Comms' pages in BOSS's services are in `mr-boss/service/ironstone/shared/AppPaths.js`. A service that a household's app calls too takes them
+  from there: `path` for a page to go to now, which may be null, and `stored` for the link of a mail or a notice.
+- A notice of a record that people of a household get too is sent with `noticeLinks` of `mantle/record/RecordRoutes.js`: the business's link and HOME's, of which
+  each recipient gets the first they may open (`link` of `ec.makeNotificationMessage()` takes an array).
+- `ironstone.commons.PaletteServices.get#RecordLink`, and the `url` that BOSS's services answer, may be null in a household's request. Show the name as plain text.
+- `ironstone.shared.ChatterServices.check#RecordUrl` needs `recordEntityName` and `recordId`.
+- `Access.js` has `inBusiness(body)`, the other way of `inHousehold`.

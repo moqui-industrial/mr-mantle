@@ -804,8 +804,8 @@ function recordPosts(campaignSendId, campaignSendPreparationId, assembled) {
 
 // ===== a landing page's optional review (impl-marketing §4 Nov 14, P15) =====
 // The page kind of Marketing's approvals (MarketingApprovals.js targetKinds.page): a landing page of a Marketing mount, its
-// organization the mount's, its revision the count of its text's saved versions (WikiPageHistory), so a save after a request makes
-// the request stale; its author whoever saved the current version. A review publishes nothing: publish#SitePage stays the content
+// organization the mount's, its revision the count of its text's saved versions (WikiPageHistory), so a save after a request
+// ends the request (MarketingApprovals.js textSaved); its author whoever saved the current version. A review publishes nothing: publish#SitePage stays the content
 // grant's act with or without one.
 const HISTORY = "moqui.resource.wiki.WikiPageHistory"
 const pageHistory = row =>

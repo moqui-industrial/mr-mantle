@@ -1,0 +1,341 @@
+// The shared things of a household (mr-home plan/design-core-apps.md §4.6, §4.7; HouseholdServices.xml): its drive, calendar, contact
+// book, room and space for pages, the ids of which its profile has. They are made as the first organizer comes in, each in a transaction
+// of its own, so that one that fails is named, keeps none of the others, and is made when an organizer asks again.
+//
+// The people of the household reach the drive, the calendar and the book by its audience group. What a group cannot say has a row of
+// each account: who organizes the household manages the things, who may edit its contacts edits the book, and the space and
+// the room know accounts alone. These rows follow the household: settle brings them in step after each change of its people or of
+// what they may do, in the transaction of the change, and leave ends an account's as it goes. Only the coming into the room waits
+// for the commit, so that the chat keeps nobody out of a household. Called by Household.js, which has the profile locked and has
+// checked the caller's right; the rows are then the system's work, under no filter of the page that asked. CC0 plus patent grant.
+const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const {find, one, rows, uncheckedCall} = lib
+const household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
+
+const PROFILE = "mantle.party.HouseholdProfile"
+const PERMISSION = "mantle.party.OrganizationPermission"
+const [ACCESS, CONTACTS] = ["HOUSEHOLD_ACCESS_MANAGE", "HOUSEHOLD_CONTACTS_EDIT"]
+const DRIVE = "moqui.resource.ResourceDrive"
+const SHARE = "moqui.resource.ResourceShare"
+const SPACE_USER = "moqui.resource.wiki.WikiSpaceUser"
+const ROOM_MEMBER = "moqui.chat.ChatRoomMember"
+const now = () => ec.user.nowTimestamp
+const current = (entity, conditions) =>
+    Array.from(find(entity, conditions).conditionDate("fromDate", "thruDate", now()).useCache(false).list())
+const change = (entity, values) => uncheckedCall("update#" + entity, values)
+const make = (entity, values) => uncheckedCall("create#" + entity, values)
+
+// The things that are shared by rows: the row's entity and key, what the group has, what an account has that edits or manages
+const DRIVE_MEMBERS = {
+    field: "driveId",
+    entity: "moqui.resource.ResourceDriveMember",
+    key: "resourceDriveMemberId",
+    group: "RdpEdit",
+    manage: "RdpManage"
+}
+const CALENDAR_SHARES = {
+    field: "calendarId",
+    entity: "mantle.work.calendar.CalendarShare",
+    key: "calendarShareId",
+    group: "CalpEdit",
+    manage: "CalpManage"
+}
+const BOOK_SHARES = {
+    field: "contactBookId",
+    entity: "mantle.party.contact.ContactBookShare",
+    key: "contactBookShareId",
+    group: "CbpView",
+    edit: "CbpEdit",
+    manage: "CbpManage"
+}
+const SHARED = [DRIVE_MEMBERS, CALENDAR_SHARES, BOOK_SHARES]
+const endShare = ({entity, key}, row) => change(entity, {[key]: row[key], thruDate: now()})
+
+// ===== making them =====
+// Each for the user, who organizes the household: by = {userId, says}, whose names for them are in the user's language. The first rows
+// of whoever organizes come with settle.
+const shareWithGroup = ({entity, field, group}, id, {audienceUserGroupId}) =>
+    make(entity, {[field]: id, userGroupId: audienceUserGroupId, permissionEnumId: group, fromDate: now()})
+// An id of the space that is free: it takes eight characters, and says nothing of the household
+function spaceId() {
+    for (;;) {
+        const id = "H" + ec.user.randomString(7).replace(/\W/g, "x")
+        if (!one("moqui.resource.wiki.WikiSpace", {wikiSpaceId: id})) return id
+    }
+}
+const THINGS = [
+    {
+        thing: "drive",
+        field: "driveId",
+        label: "Household files",
+        make: ({audienceUserGroupId}, {userId, says}) =>
+            uncheckedCall("org.moqui.resource.FileServices.create#Drive", {
+                driveName: says("Household files"),
+                ownerUserId: userId,
+                memberList: [{userGroupId: audienceUserGroupId, permissionEnumId: DRIVE_MEMBERS.group}]
+            }).driveId
+    },
+    {
+        thing: "calendar",
+        field: "calendarId",
+        label: "Household calendar",
+        make(profile, {says}) {
+            const {calendarId} = make("mantle.work.calendar.Calendar", {
+                calendarName: says("Household"),
+                calendarKindEnumId: "CalkShared",
+                ownerPartyId: profile.organizationPartyId,
+                timeZone: profile.timeZone,
+                color: "#43a047",
+                isDefault: "N",
+                createdDate: now()
+            })
+            shareWithGroup(CALENDAR_SHARES, calendarId, profile)
+            return calendarId
+        }
+    },
+    {
+        thing: "contactBook",
+        field: "contactBookId",
+        label: "Household contacts",
+        make(profile, {says}) {
+            const {contactBookId} = make("mantle.party.contact.ContactBook", {
+                contactBookName: says("Household contacts"),
+                visibilityEnumId: "CbvShared",
+                organizationPartyId: profile.organizationPartyId,
+                isDefault: "N",
+                createdDate: now()
+            })
+            shareWithGroup(BOOK_SHARES, contactBookId, profile)
+            return contactBookId
+        }
+    },
+    {
+        thing: "chatRoom",
+        field: "chatRoomId",
+        label: "Household chat room",
+        make: (profile, {userId, says}) =>
+            uncheckedCall("org.moqui.chat.ChatServices.make#KeptRoom", {roomName: says("Household"), createdByUserId: userId}).chatRoomId
+    },
+    {
+        thing: "wikiSpace",
+        field: "wikiSpaceId",
+        label: "Household pages",
+        make: (profile, {says}) =>
+            uncheckedCall("org.moqui.resource.WikiServices.create#WikiSpace", {
+                wikiSpaceId: spaceId(),
+                description: says("Household pages"),
+                restrictView: "Y",
+                restrictUpdate: "Y"
+            }).wikiSpaceId
+    }
+]
+const stateOf = profile => THINGS.map(({thing, field, label}) => ({thing, label: ec.l10n.localize(label), ready: !!profile[field]}))
+const hasAny = profile => !!profile && THINGS.some(({field}) => profile[field])
+
+// The things that are missing are made: which of them were not
+function makeMissing(organizationPartyId, by) {
+    const failed = []
+    const locked = () => find(PROFILE, {organizationPartyId}).forUpdate(true).one()
+    for (const {thing, field, label, make: made} of THINGS) {
+        ec.message.pushErrors()
+        try {
+            ec.transaction.runRequireNew(null, "Error making the " + label + " of a household", () => {
+                const profile = locked()
+                if (!profile || profile.closedDate || profile[field]) return
+                change(PROFILE, {organizationPartyId, [field]: made(profile, by)})
+                if (ec.message.hasError()) throw lib.errorsError()
+            })
+        } catch (error) {
+            failed.push(thing)
+            ec.logger.error("The " + label + " of household " + organizationPartyId + " was not made: " + (error?.message || error))
+        } finally {
+            ec.message.clearErrors()
+            ec.message.popErrors()
+        }
+    }
+    ec.transaction.runRequireNew(null, "Error opening a household's things to its people", () => {
+        const profile = locked()
+        if (!profile.setUpDate && THINGS.every(({field}) => profile[field])) change(PROFILE, {organizationPartyId, setUpDate: now()})
+        settle(organizationPartyId)
+    })
+    return failed
+}
+const asSystem = body => ec.artifactExecution.runAsSystem(body)
+// The names of the things in the user's language, read before the system does the work
+function namesOf(userId) {
+    const names = Object.fromEntries(["Household", ...THINGS.map(({label}) => label)].map(name => [name, ec.l10n.localize(name)]))
+    return {userId, says: name => names[name]}
+}
+// start#SharedThings, once the first organizer is in, for them
+function start({organizationPartyId, userId}) {
+    const by = namesOf(userId)
+    asSystem(() => void makeMissing(organizationPartyId, by))
+}
+// make#SharedThings: an organizer has what is missing made, {thingList: [{thing, label, ready, failed}], isComplete}
+function makeThings(p) {
+    const {open, requireIn} = household()
+    // the right is asked in a transaction that holds nothing the steps wait for
+    const id = ec.transaction.runRequireNew(null, "Error reading a household", () => {
+        const {organizationPartyId} = open(p.organizationPartyId)
+        requireIn(ACCESS, organizationPartyId)
+        return organizationPartyId
+    })
+    const by = namesOf(ec.user.userId)
+    let failed = []
+    asSystem(() => {
+        failed = makeMissing(id, by)
+    })
+    const thingList = stateOf(one(PROFILE, {organizationPartyId: id})).map(row => ({...row, failed: failed.includes(row.thing)}))
+    return {thingList, isComplete: thingList.every(row => row.ready)}
+}
+
+// ===== in step with the household's people =====
+// The accounts of its members and children: {userId, manages, editsContacts}
+function people(organizationPartyId) {
+    const accounts = households.peopleOf(organizationPartyId).flatMap(partyId => rows("moqui.security.UserAccount", {partyId}))
+    const held = current(PERMISSION, {organizationPartyId})
+    const holds = (userId, id) => held.some(row => row.userId === userId && row.userPermissionId === id)
+    return accounts.map(({userId}) => ({userId, manages: holds(userId, ACCESS), editsContacts: holds(userId, CONTACTS)}))
+}
+function settleShares(kind, id, persons, isOwner = () => false) {
+    const {entity, field, key} = kind
+    const held = current(entity, {[field]: id})
+    for (const {userId, manages, editsContacts} of persons) {
+        const wanted = isOwner(userId) ? null : manages ? kind.manage : editsContacts ? kind.edit || null : null
+        const [row, ...others] = held.filter(share => share.userId === userId)
+        for (const other of others) endShare(kind, other)
+        if (row && !wanted) endShare(kind, row)
+        else if (row && row.permissionEnumId !== wanted) change(entity, {[key]: row[key], permissionEnumId: wanted, thruDate: null})
+        else if (!row && wanted) make(entity, {[field]: id, userId, permissionEnumId: wanted, fromDate: now()})
+    }
+}
+// The drive has one owner, who organizes the household: else the first who does, while there is one
+function settleOwner(driveId, organizationPartyId) {
+    const {ownerUserId} = one(DRIVE, {driveId})
+    const organizing = household().organizers(organizationPartyId)
+    if (!organizing.length || organizing.includes(ownerUserId)) return ownerUserId
+    change(DRIVE, {driveId, ownerUserId: organizing[0]})
+    return organizing[0]
+}
+function settleSpace(wikiSpaceId, persons) {
+    const held = rows(SPACE_USER, {wikiSpaceId})
+    for (const {userId, manages} of persons) {
+        const row = held.find(member => member.userId === userId)
+        const allowAdmin = manages ? "Y" : "N"
+        if (!row) make(SPACE_USER, {wikiSpaceId, userId, allowView: "Y", allowUpdate: "Y", allowAdmin, receiveNotifications: "N"})
+        else if (row.allowAdmin !== allowAdmin || row.allowView !== "Y") change(SPACE_USER, {wikiSpaceId, userId, allowView: "Y", allowAdmin})
+    }
+}
+const inRoom = (chatRoomId, userId, roleEnumId = null) =>
+    uncheckedCall("org.moqui.chat.ChatServices.keep#RoomMember", {chatRoomId, userId, roleEnumId})
+// Who organizes the household owns its room. A moderator that the members made stays one.
+function settleRoom(organizationPartyId, chatRoomId, persons) {
+    const held = rows(ROOM_MEMBER, {chatRoomId})
+    let isMissing = false
+    for (const {userId, manages} of persons) {
+        const row = held.find(member => member.userId === userId)
+        if (!row || row.leftDate) isMissing = isMissing || !row || row.removedByUserId === userId
+        else if (manages !== (row.roleEnumId === "CmrOwner")) inRoom(chatRoomId, userId, manages ? "CmrOwner" : "CmrMember")
+    }
+    if (isMissing)
+        ec.service.special().name("mantle.party.HouseholdServices.join#HouseholdRoom").parameters({organizationPartyId}).runOnCommit()
+}
+// join#HouseholdRoom, after the commit: whoever is in the household and not in its room yet, each on their own
+function joinRoom({organizationPartyId}) {
+    const {chatRoomId} = one(PROFILE, {organizationPartyId}) || {}
+    if (!chatRoomId) return
+    const held = rows(ROOM_MEMBER, {chatRoomId})
+    for (const {userId, manages} of people(organizationPartyId)) {
+        if (held.some(row => row.userId === userId && !row.leftDate)) continue
+        try {
+            ec.transaction.runRequireNew(null, "Error bringing somebody into a household's room", () =>
+                inRoom(chatRoomId, userId, manages ? "CmrOwner" : "CmrMember")
+            )
+        } catch (error) {
+            ec.message.clearErrors()
+            ec.logger.error("User " + userId + " is not in the room of household " + organizationPartyId + ": " + (error?.message || error))
+        }
+    }
+}
+// Every account of its people has on each thing what it is to have now
+function settle(organizationPartyId) {
+    const profile = one(PROFILE, {organizationPartyId})
+    if (!hasAny(profile)) return
+    const persons = people(organizationPartyId)
+    const {driveId, calendarId, contactBookId, wikiSpaceId, chatRoomId} = profile
+    if (driveId) {
+        const ownerUserId = settleOwner(driveId, organizationPartyId)
+        settleShares(DRIVE_MEMBERS, driveId, persons, userId => userId === ownerUserId)
+    }
+    if (calendarId) settleShares(CALENDAR_SHARES, calendarId, persons)
+    if (contactBookId) settleShares(BOOK_SHARES, contactBookId, persons)
+    if (wikiSpaceId) settleSpace(wikiSpaceId, persons)
+    if (chatRoomId) settleRoom(organizationPartyId, chatRoomId, persons)
+}
+// These accounts are no member's or child's any more: nothing of the household's things is theirs, nor do the links they made on its drive open it
+function leave(organizationPartyId, userIds) {
+    const profile = one(PROFILE, {organizationPartyId})
+    if (!hasAny(profile)) return
+    const {driveId, wikiSpaceId, chatRoomId} = profile
+    if (driveId) settleOwner(driveId, organizationPartyId)
+    for (const userId of userIds) {
+        for (const kind of SHARED)
+            if (profile[kind.field]) for (const row of current(kind.entity, {[kind.field]: profile[kind.field], userId})) endShare(kind, row)
+        if (driveId) for (const share of rows(SHARE, {driveId, createdByUserId: userId, revokedDate: null})) revoke(share)
+        if (wikiSpaceId && one(SPACE_USER, {wikiSpaceId, userId})) uncheckedCall("delete#" + SPACE_USER, {wikiSpaceId, userId})
+        if (chatRoomId) inRoom(chatRoomId, userId)
+    }
+}
+const revoke = ({resourceShareId}) => change(SHARE, {resourceShareId, revokedDate: now()})
+
+// ===== what somebody shared with the household =====
+// Who leaves shares their own things with it no more: the drives, files, calendars and contact books that are open to its group or to the
+// household by them. What they shared with one person stays, and so does what is the household's.
+function endSharedBy(organizationPartyId, partyId, userIds) {
+    const profile = one(PROFILE, {organizationPartyId})
+    const userGroupId = profile?.audienceUserGroupId
+    if (!userGroupId) return
+    const isOurs = row => row.userGroupId === userGroupId || row.partyId === organizationPartyId
+    for (const userId of userIds) {
+        for (const {driveId} of rows(DRIVE, {ownerUserId: userId}))
+            if (driveId !== profile.driveId) for (const row of current(DRIVE_MEMBERS.entity, {driveId, userGroupId})) endShare(DRIVE_MEMBERS, row)
+        for (const share of rows(SHARE, {createdByUserId: userId, revokedDate: null})) if (isOurs(share)) revoke(share)
+        for (const {contactBookId} of current(BOOK_SHARES.entity, {userId, permissionEnumId: BOOK_SHARES.manage})) {
+            const isTheirs = !one("mantle.party.contact.ContactBook", {contactBookId})?.organizationPartyId
+            if (isTheirs) for (const row of current(BOOK_SHARES.entity, {contactBookId, userGroupId})) endShare(BOOK_SHARES, row)
+        }
+        // each share on its own, once the leaving is committed (LocationShares.js)
+        ec.service.special().name("org.moqui.maps.LocationServices.end#GroupShares").parameters({userGroupId, userId}).registerOnCommit()
+    }
+    for (const {calendarId} of rows("mantle.work.calendar.Calendar", {ownerPartyId: partyId}))
+        for (const row of current(CALENDAR_SHARES.entity, {calendarId})) if (isOurs(row)) endShare(CALENDAR_SHARES, row)
+}
+
+// follow#HouseholdPeople, which Household.js calls as something changes: the household as it is now, after the accounts of leaverUserIds left
+// and, of who left the household itself (leaverPartyId), what they shared with it
+function follow({organizationPartyId, leaverUserIds, leaverPartyId}) {
+    const gone = Array.from(leaverUserIds || [])
+    asSystem(() => {
+        if (gone.length) leave(organizationPartyId, gone)
+        if (leaverPartyId) endSharedBy(organizationPartyId, leaverPartyId, gone)
+        if (!gone.length) settle(organizationPartyId)
+    })
+}
+const FOLLOW = "mantle.party.HouseholdServices.follow#HouseholdPeople"
+// Whether there is anything to follow, asked before the service is
+const concerns = organizationPartyId => hasAny(one(PROFILE, {organizationPartyId}))
+
+;({
+    stateOf,
+    start,
+    makeThings,
+    follow,
+    joinRoom: ({organizationPartyId}) => asSystem(() => joinRoom({organizationPartyId})),
+    // for Household.js
+    settle: organizationPartyId => void (concerns(organizationPartyId) && uncheckedCall(FOLLOW, {organizationPartyId})),
+    leave: (organizationPartyId, leaverUserIds) =>
+        void (concerns(organizationPartyId) && leaverUserIds.length && uncheckedCall(FOLLOW, {organizationPartyId, leaverUserIds})),
+    endSharedBy: (organizationPartyId, leaverPartyId, leaverUserIds) =>
+        uncheckedCall(FOLLOW, {organizationPartyId, leaverPartyId, leaverUserIds})
+})

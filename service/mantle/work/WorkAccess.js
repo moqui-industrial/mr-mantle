@@ -332,9 +332,9 @@ function orgsOf(partyId) {
 const projects = ec.resource.script("component://mr-mantle/service/mantle/work/ProjectScope.js")
 /* one who manages projects: false for no such user, true for one of every organization, else their organizations (a list) */
 function managedOrganizations() {
-    if (ec.user.hasPermission("PROJECT_CLIENT")) return false
+    if (entityLib.access.projectClient()) return false
     const user = projects.scope()
-    return user.all || ((user.admin || ec.user.hasPermission("PROJECT_MANAGE")) && user.orgIds)
+    return user.all || ((user.admin || entityLib.access.holds("PROJECT_MANAGE")) && user.orgIds)
 }
 const managesProjects = () => !!managedOrganizations()
 /* the projects rule for a work item of no project, by its organization (get#TaskAccess's rule): one who manages projects, when it
@@ -577,7 +577,7 @@ function requireProjectUpdate(p) {
 function requireProjectCreate(p) {
     if (systemCall()) return true
     const user = projects.scope()
-    if (ec.user.hasPermission("PROJECT_CLIENT") || !(user.admin || ec.user.hasPermission("PROJECT_MANAGE")))
+    if (entityLib.access.projectClient() || !(user.admin || entityLib.access.holds("PROJECT_MANAGE")))
         return refused("PERMISSION_DENIED: A project is made by one who manages projects")
     if (p.workEffortTypeEnumId && p.workEffortTypeEnumId !== "WetProject")
         return refused("PERMISSION_DENIED: A work effort of another kind is made by the services of its kind")
@@ -637,7 +637,7 @@ const taskSeen = workEffortId =>
 function projectSeen(project) {
     const {workEffortId, organizationPartyId} = project
     if (quiet("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId, need: "none"}).canView) return true
-    if (project.isTemplate !== "Y" || !ec.user.userId || ec.user.hasPermission("PROJECT_CLIENT")) return false
+    if (project.isTemplate !== "Y" || !ec.user.userId || entityLib.access.projectClient()) return false
     const {orgIds} = projects.scope()
     if (!organizationPartyId || orgIds.includes(organizationPartyId)) return true
     const parties = ec.entity.find("mantle.work.effort.WorkEffortParty").condition("workEffortId", workEffortId)
@@ -648,7 +648,7 @@ function projectSeen(project) {
  * parent, when given, work the user may work in (requireWork); true when it may be made. Mantle's own callers pass, as above. */
 function requireRunCreate(p) {
     if (systemCall()) return true
-    if (!ec.user.hasPermission("PRODUCTION_PLAN")) entityLib.denied("PERMISSION_DENIED", "PRODUCTION_PLAN is required")
+    if (!entityLib.access.holds("PRODUCTION_PLAN")) entityLib.denied("PERMISSION_DENIED", "PRODUCTION_PLAN is required")
     const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
     const userScope = facilityScope.scope()
     for (const facilityId of [p.facilityId, p.originFacilityId].filter(Boolean))

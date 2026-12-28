@@ -875,7 +875,8 @@ function articleFromCase(p) {
               .split(/\n{2,}/)
               .map(part => "<p>" + escape(part).replace(/\n/g, "<br>") + "</p>")
               .join("\n")
-        : "# " + pageName + "\n\n" + bodyOut.text + "\n"
+        : // a customer's words are among them: no raw HTML that runs, also in a space that allows any
+          StringUtilities.cleanMarkdown("# " + pageName + "\n\n" + bodyOut.text + "\n")
     const written = call("org.moqui.resource.WikiServices.update#WikiPage", {
         wikiSpaceId,
         parentPath,

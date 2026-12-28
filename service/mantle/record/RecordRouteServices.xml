@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Where a record opens in an application, by the registered routes (the framework's moqui.maps.MapRoute); the bodies are RecordRoutes.js, which has the
+    keys and the rules (mr-home plan/design-core-apps.md §6.1). None is remote. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="get" noun="RecordRoute" allow-remote="false" read-only="true">
+        <description>The first page of a record in an app that the signed-in person may open. In a household's request the app is home. With no
+            page there is no url, and the record's name is then shown as plain text. A record the person may not see has the same answer
+            as one that is not there: nothing at all.</description>
+        <in-parameters>
+            <parameter name="recordEntityName" required="true"/>
+            <parameter name="recordId" required="true"/>
+            <parameter name="routeApp"><description>The app of the rows to use (MapRoute.routeApp). By default the one the request is of, and none
+                in a business's request.</description></parameter>
+            <parameter name="parameters" type="Map"><description>Further parameters of the page, such as an event's
+                instanceStart.</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="url"/>
+            <parameter name="icon"/>
+            <parameter name="title"><description>The name of the page, never the record's.</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/record/RecordRoutes.js').recordRoute(context))</script></actions>
+    </service>
+    <service verb="open" noun="Record" allow-remote="false" read-only="true">
+        <description>Where a stored link to a record leads the signed-in person now. A household's record opens in that household, which is entered
+            for the check, whatever the request is of. In a household's request a record of no household opens there too. There is no url
+            for any other record, for one they may not see, nor where they are not in the household, as for a record that is not there:
+            the caller goes on to an app of its own.</description>
+        <in-parameters>
+            <parameter name="recordEntityName" required="true"/>
+            <parameter name="recordId" required="true"/>
+            <parameter name="parameters" type="Map"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="url"/>
+            <parameter name="householdPartyId"><description>The household of the record where the person is in it and sees the record: then
+                no other app has it, also where there is no url.</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/record/RecordRoutes.js').openRecord(context))</script></actions>
+    </service>
+</services>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- An account given to a person who is in a household already, or moved to another person: their permissions there and their seat in
+    the household's audience group follow it (service/mantle/party/Household.js accountChanged), whoever makes it: an invitation, an
+    administrator, an import. In the transaction of the write. On a server with no household it reads and changes nothing more. -->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <eeca id="HouseholdAccountPerson" entity="moqui.security.UserAccount" on-create="true" on-update="true"
+            run-on-error="true" get-original-value="true">
+        <condition><expression>entityValue.isFieldGiven('partyId') &amp;&amp;
+            (entityValue.partyId || null) !== (originalValue?.partyId || null)</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').accountChanged({
+            userId: entityValue.userId, partyId: entityValue.partyId || null, formerPartyId: originalValue?.partyId || null})</script></actions>
+    </eeca>
+    <!-- a seat in a household's audience group is had by being in the household: one ended by hand is taken again -->
+    <eeca id="HouseholdSeatEnded" entity="moqui.security.UserGroupMember" on-update="true" on-delete="true"
+            run-on-error="true" get-original-value="true">
+        <condition><expression>originalValue?.byHousehold === 'Y'</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').seatChanged({
+            userGroupId: originalValue.userGroupId, userId: originalValue.userId})</script></actions>
+    </eeca>
+</eecas>

@@ -182,7 +182,9 @@ feature("nothing for a user of no organization, everything for a system administ
     then({none, admin, otherUser, expression}) {
         none.bool.none.length == 1
         none.field == null
-        admin.match_all != null
+        // every business's: the filter leaves out the households there are (another spec's), and with none is no filter
+        admin.match_all != null || (admin.field.negate && admin.field.values.every(partyId => ec.resource
+            .script("component://mr-mantle/service/mantle/party/Households.js").isHousehold(partyId)))
         otherUser.includes("signed-in user only")
         expression.includes("is not a field name")
     }

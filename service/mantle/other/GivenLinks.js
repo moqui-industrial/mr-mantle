@@ -10,6 +10,8 @@ const sets = {
     issuedAccess: [
         {entity: "mantle.party.UserInvitation", fields: "userInvitationId,expireDate", conditions: {statusId: "UinvPending"},
             live: before("expireDate"), set: () => ({statusId: "UinvRevoked", revokedDate: ec.user.nowTimestamp, revokedByUserId: ec.user.userId})},
+        {entity: "mantle.party.HouseholdInvitation", fields: "householdInvitationId,expireDate", conditions: {statusId: "HinvWaiting"},
+            live: before("expireDate"), set: () => ({statusId: "HinvRevoked", revokedDate: ec.user.nowTimestamp, revokedByUserId: ec.user.userId})},
         {entity: "mantle.public.PublicSiteInvitation", fields: "publicSiteInvitationId,expireDate",
             conditions: {redeemedDate: null, revokedDate: null}, live: before("expireDate"), set: now("revokedDate")}
     ],
