@@ -31,6 +31,18 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('getSupplierHome', input)"/>
         </actions>
     </service>
+    <service verb="get" noun="PortalCounts" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
+        <description>How many documents of get#SupplierHome wait for an answer, for the input's siteId: counts {quotes, orders} (to
+            quote, to acknowledge), or null for who is no supplier's contact there. Numbers alone, by the same filter as the
+            list. A site not published is NotFound and nobody signed in AuthenticationRequired. No PASS operation: for the server's
+            own callers (mr-three's counters).</description>
+        <in-parameters><parameter name="input" type="Map"/></in-parameters>
+        <out-parameters><parameter name="result" type="Map"/></out-parameters>
+        <actions>
+            <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/order/SupplierPortal.js')
+                .execute('portalCounts', input)"/>
+        </actions>
+    </service>
     <service verb="get" noun="QuoteInvitation" authenticate="anonymous-all" allow-remote="false">
         <description>A quote order for its QuoteResponse link (token) or a signed-in contact of its supplier (orderId): the published
             request's revision, response date, specification text and currency, the quote's lines with the
