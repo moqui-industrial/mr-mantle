@@ -242,8 +242,9 @@
   </service>
   <service verb="get" noun="AccountSite" authenticate="anonymous-all" allow-remote="false">
     <description>The name and account pages of the site whose customer an account's user is, for the notices the framework
-      sends them (user-facade/account-notices@site-service, set in MoquiConf.xml); nothing for one who signs in to this
-      server's own applications.</description>
+      sends them and the account menu of its pages (user-facade/account-notices@site-service, set in MoquiConf.xml); nothing
+      for one who signs in to this server's own applications, as whoever is in a user group does, but in one with the
+      permission SITE_CUSTOMER.</description>
     <in-parameters>
       <parameter name="userId" required="true"/>
     </in-parameters>
