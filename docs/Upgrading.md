@@ -4,6 +4,16 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## The task and event documents carry their organization and calendars: reindex them (December 2026)
+
+The `MantleTask` and `MantleEvent` data documents (`data/15-seed-initial/InventoryAndWorkDocuments.xml`) have a new field,
+`organizationPartyId`, and `MantleEvent` also the calendars that an event is in, by which a search in HOME finds the tasks and events
+of a household. The changed shape makes the first start after the upgrade drop and recreate the stores of these two documents empty,
+on the default Postgres search as on OpenSearch (`search store shape changed` or `search index shape changed ... must be
+reindexed` in the log), and until they are indexed again no search finds a task or an event, at work either. After the first start, index both
+once, as an administrator from Tools › Data › Documents › Index (feed `MantleSearch`), or by
+`org.moqui.search.SearchServices.index#DataFeedDocuments` with `dataFeedId` `MantleSearch` and each `dataDocumentId`. A new database needs nothing.
+
 ## Depreciation years, and the last month of an asset (December 2026)
 
 Some fixed assets post other amounts from the next month on. Months already posted stay as they are. A depreciation year now

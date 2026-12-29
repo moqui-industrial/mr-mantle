@@ -196,6 +196,8 @@
         <fields fieldSeqId="15" fieldPath="resolutionEnumId"/>
         <fields fieldSeqId="16" fieldPath="resolution:description" fieldNameAlias="resolution"/>
         <fields fieldSeqId="17" fieldPath="ownerPartyId"/>
+        <!-- whose work it is: a search of HOME finds that of the household in use and of none -->
+        <fields fieldSeqId="18" fieldPath="organizationPartyId"/>
 
         <fields fieldSeqId="20" fieldPath="parties:partyId"/>
         <fields fieldSeqId="21" fieldPath="parties:role:description" fieldNameAlias="role"/>
@@ -245,6 +247,7 @@
         <fields fieldSeqId="15" fieldPath="resolutionEnumId"/>
         <fields fieldSeqId="16" fieldPath="resolution:description" fieldNameAlias="resolution"/>
         <fields fieldSeqId="17" fieldPath="ownerPartyId"/>
+        <fields fieldSeqId="18" fieldPath="organizationPartyId"/>
 
         <fields fieldSeqId="20" fieldPath="parties:partyId"/>
         <fields fieldSeqId="21" fieldPath="parties:role:description" fieldNameAlias="role"/>
@@ -262,6 +265,10 @@
         <fields fieldSeqId="40" fieldPath="facility:pseudoId" fieldNameAlias="facilityPseudoId"/>
         <fields fieldSeqId="41" fieldPath="facility:facilityName" fieldNameAlias="facilityName"/>
         <fields fieldSeqId="42" fieldPath="facility:ownerPartyId" fieldNameAlias="facilityOwnerPartyId"/>
+
+        <!-- the calendars it is in, by which an event of no organization is a household's or a business's (WorkScope.js) -->
+        <fields fieldSeqId="50" fieldPath="calendars:calendarId"/>
+        <fields fieldSeqId="51" fieldPath="calendars:calendar:ownerPartyId" fieldNameAlias="calendarOwnerPartyId"/>
 
         <conditions conditionSeqId="01" fieldNameAlias="workEffortTypeEnumId" fieldValue="WetEvent"/>
         <links linkSeqId="01" linkSet="boss" label="Event" urlType="plain"

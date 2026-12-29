@@ -147,4 +147,11 @@ function checkShare({driveId, path, isLink, sharedWithUserId, sharedWithUserGrou
     if (Object.values(whom).some(Boolean)) shares.mayShareWith(whom, householdOf(driveId))
 }
 
-;({shared, householdOf, limitAccess, limitShares, checkCreate, checkShare, checkMember})
+// Of files that a search found (rows with a driveId) those that the request finds: at work none of a household's drive, which its people open in Files
+function found(rows) {
+    if (households.mode() || !households.ids().length) return rows
+    const homes = new Set(Array.from(find(PROFILE).selectField("driveId").disableAuthz().list(), row => row.driveId))
+    return rows.filter(row => !homes.has(row.driveId))
+}
+
+;({shared, householdOf, found, limitAccess, limitShares, checkCreate, checkShare, checkMember})

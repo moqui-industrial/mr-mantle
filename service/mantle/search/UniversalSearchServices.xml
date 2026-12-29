@@ -19,6 +19,11 @@ along with this software (see the LICENSE.md file). If not, see
             One search over the authorized Mantle documents of the mantle index: parties, products, facilities, orders, invoices,
             shipments, assets, communications, and wiki pages.
 
+            In a request of HOME (party/Households.js) what is found is said by HomeSearch.js and not by organizations: the people of the
+            household by their names alone, the contacts it shares, its tasks, the events of its calendar, its pages, and the
+            person's own of each; for a guest their own and what names them. A business's request finds nothing of a
+            household, nor its pages or an event in its calendar for who has a part in them.
+
             The document types are those whose primary entity the user may view. When the user has an organization
             filter (MANTLE_USER_ORG or MANTLE_ACTIVE_ORG, whichever of the filter sets on a party find names, MANTLE_USER_ORG
             first, as get#RecordLinkInfo) each type is limited to records of its organizations, by the type's organization
@@ -86,6 +91,9 @@ along with this software (see the LICENSE.md file). If not, see
             const searchScope = ec.resource.script('component://mr-mantle/service/mantle/search/SearchScope.js')
             const scopes = searchScope.scopes
             const orgIds = searchScope.organizationLimit()
+            // what a request of HOME finds in place of those scopes, and what a business's leaves out (HomeSearch.js)
+            const homeSearch = ec.resource.script('component://mr-mantle/service/mantle/search/HomeSearch.js')
+            const isHome = homeSearch.isHome()
             // the amounts the user is not shown: not found by, and not in a result
             const amounts = searchScope.amountScope()
 
@@ -105,6 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
             const documents = {}
             for (const documentId of ec.search.documentTypes({indexName: 'mantle'})) {
                 if (requested && !requested.includes(documentId)) continue
+                if (isHome && !homeSearch.TYPES.includes(documentId)) continue
                 if (['MantlePayment','MantleGlAccount','MantleAcctgTrans'].includes(documentId)) {
                     const finance = ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')
                     const caps = finance.capabilities()
@@ -123,7 +132,8 @@ along with this software (see the LICENSE.md file). If not, see
                         .useCache(true).one()
                 if (document == null || !ec.artifactExecution.isPermitted(document.primaryEntityName, 'AT_ENTITY', 'view')) continue
                 const scope = searchScope.scopeOf(documentId)
-                const limit = orgIds != null && scope != null ? scopeClauses(documentId, scope) : null
+                const limit = isHome ? homeSearch.clauses(documentId, (name, clause) => searchScope.currentRowClause(scope, name, clause))
+                        : orgIds != null && scope != null ? scopeClauses(documentId, scope) : null
                 if (limit != null && limit.length === 0) continue
                 let trustedLimit = limit
                 if (['MantleInvoice','MantlePayment','MantleGlAccount','MantleAcctgTrans'].includes(documentId) && ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').capabilities().read) {
@@ -140,7 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
             const wikiClauses = []
             if (documents.MantleWikiPage) {
                 const scope = ec.service.sync().name('org.moqui.resource.WikiServices.get#WikiViewScope').call() || {}
-                const spaceIds = Array.from(scope.viewSpaceIdList || [])
+                const spaceIds = homeSearch.spaces(scope.viewSpaceIdList)
                 const hiddenPageIds = Array.from(scope.hiddenPageIdList || [])
                 if (spaceIds.length === 0) delete documents.MantleWikiPage
                 wikiClauses.push({field: {name: 'wikiSpaceId', op: 'in', values: spaceIds}})
@@ -182,11 +192,13 @@ along with this software (see the LICENSE.md file). If not, see
                 return {bool: {all: all}}
             })
             const filterClauses = [{bool: {any: typeClauses}}]
+            // in a request of HOME what the caller asks finds a person of the household by their name alone
+            const held = (asked) => isHome ? homeSearch.byName(asked, searchScope.withhold) : asked
             // the caller's field filters narrow too; they do not score
             for (const [name, value] of Object.entries(filters || {})) {
                 if (value == null || value === '') continue
-                filterClauses.push(amounts.withhold(Array.isArray(value) ? {field: {name: name, op: 'in', values: value}}
-                        : {field: {name: name, op: 'eq', value: value}}))
+                filterClauses.push(held(amounts.withhold(Array.isArray(value) ? {field: {name: name, op: 'in', values: value}}
+                        : {field: {name: name, op: 'eq', value: value}})))
             }
             const filter = {bool: {all: filterClauses}}
 
@@ -196,7 +208,7 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.addError(`${what} is not available: the search backend does not have the ${capability} capability`)
                 return false
             }
-            let lexicalQuery = query.trim() ? amounts.withhold(ec.search.parseQuery(elasticQueryAutoWildcard(query, false))) : 'match_all'
+            let lexicalQuery = query.trim() ? held(amounts.withhold(ec.search.parseQuery(elasticQueryAutoWildcard(query, false)))) : 'match_all'
             if (types.includes('MantleParty') && query.trim() && mode !== 'autocomplete' && !near) {
                 const matched = ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').notesMatched(query)
                 const ids = matched.partyIds
@@ -209,8 +221,8 @@ along with this software (see the LICENSE.md file). If not, see
             const request = {documentType: types, filter: filter, offset: offset, limit: limit}
             if (near && near.terms) {
                 if (!needs('proximity', 'A near search')) return
-                lexicalQuery = amounts.withhold({near: {terms: Array.isArray(near.terms) ? near.terms.join(' ') : String(near.terms),
-                        distance: near.distance || 0}})
+                lexicalQuery = held(amounts.withhold({near: {terms: Array.isArray(near.terms) ? near.terms.join(' ') : String(near.terms),
+                        distance: near.distance || 0}}))
             }
             if (mode === 'autocomplete') {
                 if (!needs('autocomplete', 'Autocomplete')) return
@@ -220,6 +232,7 @@ along with this software (see the LICENSE.md file). If not, see
                 request.query = lexicalQuery
                 request.retrieval = mode
                 request.text = query
+                if (isHome) request.filter = {bool: {all: [filter, homeSearch.personsBy(lexicalQuery)]}}
             } else {
                 request.query = lexicalQuery
             }
@@ -241,16 +254,18 @@ along with this software (see the LICENSE.md file). If not, see
             let financeDropped = false
             const invoiceMemo = {}
             const hiddenEvents = searchScope.hiddenEventsOf(Array.from(page.hits).filter(hit => hit.documentId === 'MantleCommunicationEvent').map(hit => hit.id))
-            for (const hit of page.hits) {
+            const read = Array.from(page.hits).map((hit) => {
                 const document = documents[hit.documentId]
-                const body = amounts.shown(hit.documentId, hit.id, hit.body || {})
+                const shown = amounts.shown(hit.documentId, hit.id, hit.body || {})
+                const body = isHome ? homeSearch.shown(hit.documentId, shown) : shown
                 // the entity database decides: a record now gone or outside the user's filters is not returned
-                const keys = ec.entity.makeValue(document.primaryEntityName).getPrimaryKeys()
-                const keyNames = Object.keys(keys)
+                const keyNames = Object.keys(ec.entity.makeValue(document.primaryEntityName).getPrimaryKeys())
                 const key = {}
                 const idParts = String(hit.id).split('::')
                 keyNames.forEach((name, index) => { key[name] = body[name] != null ? body[name] : idParts[index] })
-                const current = ec.entity.find(document.primaryEntityName).condition(key).one()
+                return {hit, document, body, keyNames, key, documentId: hit.documentId, current: ec.entity.find(document.primaryEntityName).condition(key).one()}
+            })
+            for (const {hit, document, body, keyNames, key, current} of homeSearch.kept(read)) {
                 if (current == null) continue
                 // the record's own rules inside the user's organizations (SearchScope.js hitHidden, shared with Marble's search; SEC-DAT-98):
                 // IronStone People P21's confidential case and a message filed on one (kept out of the index, PeopleCases.js
