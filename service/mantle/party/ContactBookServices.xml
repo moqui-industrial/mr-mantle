@@ -492,7 +492,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="remove" noun="ContactBookParties">
         <description>Needs edit permission. Ends (thruDate now) the parties' current membership of the book and removes them
             from its groups. An explicit membership ID or former key selects only that period. A scheduled period
-            can be cancelled without removing the current member from its groups.</description>
+            can be cancelled without removing the current member from its groups. In a household's request a contact that it shares stays
+            in its book until it is deleted.</description>
         <in-parameters>
             <parameter name="contactBookId" required="true"/>
             <parameter name="partyIdList" type="List"><parameter name="partyId"/></parameter>
@@ -510,6 +511,12 @@ along with this software (see the LICENSE.md file). If not, see
             const textList = (value) => value == null ? [] : (typeof value === 'string' ? value.split(',') : Array.from(value))
                     .map((item) => String(item).trim()).filter((item) => item)
             const partyIds = Array.from(new Set(textList(partyIdList).concat(textList(partyId))))
+            const home = ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdContacts.js')
+            if (home.isHome()) {
+                const selected = contactBookPartyId ? ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookPartyId', contactBookPartyId).one()?.partyId : null
+                if (partyIds.concat(selected || []).some((id) => home.staysInBook(contactBookId, id))) {
+                    ec.message.addError(ec.l10n.localize('A contact that the household shares stays in its book: delete it instead')); return }
+            }
             const result = ec.resource.script('component://mr-mantle/service/mantle/party/BookMemberships.js')
                     .remove(contactBookId, partyIds, contactBookPartyId, fromDate)
             removedCount = result.count
@@ -1122,7 +1129,7 @@ along with this software (see the LICENSE.md file). If not, see
             Makes one of the current user's personal contacts a directory party: with targetPartyId it is merged into that
             directory party (mantle.party.DuplicateServices.merge#Parties, which moves its book memberships and the rest),
             else its privateOwnerUserId is cleared, with roleTypeId added when given. A household has no directory: there one's own contact is
-            merged into one that the household shares, or shared by a copy (HouseholdContacts.js share).
+            shared by a copy (HouseholdContacts.js share), and stays its owner's.
         </description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
@@ -1137,7 +1144,7 @@ along with this software (see the LICENSE.md file). If not, see
             merged = false
             const userId = ec.user.userId
             const home = ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdContacts.js')
-            if (home.isHome() && !(targetPartyId && home.kindOf(targetPartyId) === 'household' && home.mayEdit())) {
+            if (home.isHome()) {
                 ec.message.addError(ec.l10n.localize('This contact is not available')); return }
             const party = ec.entity.find('mantle.party.Party').condition('partyId', partyId).one()
             if (party == null || !userId || party.privateOwnerUserId !== userId) { ec.message.addError(`Personal contact ${partyId} not found`); return }

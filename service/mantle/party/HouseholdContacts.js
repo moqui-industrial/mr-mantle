@@ -1,7 +1,8 @@
 // The contacts of HOME (mr-home plan/design-core-apps.md §6.3): the household's people, who are its members and no contact book; the contacts it shares,
-// parties that it owns, in its one book (HouseholdProfile.contactBookId), changed by who may (HOUSEHOLD_CONTACTS_EDIT there); and the person's own, which
-// nobody else sees. Every other party that the household owns, a business's directory and another household's people are not contacts there. What one
-// person of the household reads of another's phone, email and birthday is PersonPrivacy.js's. A business's request asks none of this. CC0 plus patent grant.
+// which are all parties that it owns but its people, a contact's company too, changed by who may (HOUSEHOLD_CONTACTS_EDIT there) and kept in its one book
+// (HouseholdProfile.contactBookId), which they leave as they are deleted; and the person's own, which nobody else sees. A business's directory and another
+// household's people are not contacts there. What one person of the household reads of another's phone, email and birthday is PersonPrivacy.js's. A
+// business's request asks none of this. CC0 plus patent grant.
 const {find, one, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const access = () => ec.resource.script("component://mr-mantle/service/mantle/Access.js")
@@ -48,6 +49,15 @@ const kindOf = partyId => {
 }
 // Whether the person may change it: their own contacts, and with the right those of the household. A member's page is theirs, on About you
 const mayChange = kind => kind === "mine" || (kind === "household" && mayEdit())
+// Whether what is written about a party, sent to it and kept with it (its notes, messages, history and files) is on its pages: of one's own contact, of one
+// that the household shares and of the household itself. Of its people, oneself too, it is of wherever they work, and is read there
+const keepsRecords = partyId =>
+    !isHome() || ["mine", "household"].includes(kindOf(partyId)) || (!!partyId && partyId === household())
+// Whether a party may leave a book: a contact that the household shares is in its book until it is deleted
+const staysInBook = (contactBookId, partyId) => isHome() && contactBookId === bookId() && kindOf(partyId) === "household"
+// Which contacts a new one may be the same as (match#Contact): of one that is to be the person's own, their own; else what the household has. Null in a
+// business's request
+const matching = asPersonal => (!isHome() ? null : asPersonal ? ["mine"] : ["household", "person"])
 // Whether a kind of relationship says what somebody is to somebody else, a label that gives nobody anything
 const labels = relationshipTypeEnumId => households.HOME_RELATIONSHIPS.includes(relationshipTypeEnumId)
 // The people of the household, its guests last: [partyId]
@@ -92,17 +102,19 @@ function refOf(partyId) {
 }
 // A new contact that the household shares, from store#ContactParty's map, in its book and in the person's own: its partyId, or null with an error
 function create(contact) {
-    if (!mayEdit()) return error("You may not change the household's contacts"), null
+    if (!mayEdit()) return (error("You may not change the household's contacts"), null)
     const {partyId} = call(BOOKS + "store#ContactParty", {contact})
     if (ec.message.hasError()) return null
     call(BOOKS + "add#ContactBookParties", {contactBookId: bookId(), partyIdList: [partyId]})
     return ec.message.hasError() ? null : partyId
 }
 // A copy of one's own contact for the household, with its names, birthday, phones, emails, websites and addresses, and nothing written about it: the
-// contact itself stays its owner's alone. Its partyId, or null with an error
+// contact itself stays its owner's alone. One that the household has already is the answer, and no second is made. Its partyId with a message, or null with
+// an error
 function share(partyId) {
     const party = partyId ? one("mantle.party.PartyDetail", {partyId}) : null
     if (!isHome() || !party || kindsOf([party]).get(partyId) !== "mine" || party.disabled === "Y") return error("This contact is not available"), null
+    if (!mayEdit()) return (error("You may not change the household's contacts"), null)
     const current = entity =>
         Array.from(find(entity, {partyId}).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).orderBy("fromDate").list()).map(row => row.getMap())
     const infos = current("mantle.party.contact.PartyContactMechInfo")
@@ -111,7 +123,7 @@ function share(partyId) {
         party.partyTypeEnumId === "PtyOrganization" ? party : call("mantle.party.ContactImportServices.get#ContactOrganization", {partyId})
     const names = ["partyTypeEnumId", "firstName", "middleName", "lastName", "personalTitle", "suffix", "nickname"]
     const {birthDate} = one("mantle.party.Person", {partyId}) || {}
-    return create({
+    const contact = {
         ...Object.fromEntries(names.map(name => [name, party[name] ?? null])),
         birthDate: birthDate == null ? null : new Date(Number(String(birthDate))).toISOString().substring(0, 10),
         organizationName,
@@ -120,6 +132,31 @@ function share(partyId) {
         websites: ofType("CmtWebAddress").map(row => ({webAddress: row.infoString, contactMechPurposeId: row.contactMechPurposeId})),
         phones: current("mantle.party.contact.PartyContactMechTelecomNumber"),
         addresses: current("mantle.party.contact.PartyContactMechPostalAddress")
-    })
+    }
+    const {matchedPartyId} = call("mantle.party.ContactImportServices.match#Contact", {contact, homeKinds: ["household"]})
+    const sharedPartyId = matchedPartyId || create(contact)
+    if (!sharedPartyId || ec.message.hasError()) return null
+    if (matchedPartyId) ec.message.addMessage(L("The household has this contact already"), "info")
+    else ec.message.addMessage(L("A copy is with the household's contacts"), "success")
+    return sharedPartyId
 }
-;({isHome, household, bookId, mayEdit, kindsOf, kindOf, mayChange, labels, people, placeTexts, books, scopes, refOf, create, share})
+;({
+    isHome,
+    household,
+    bookId,
+    mayEdit,
+    kindsOf,
+    kindOf,
+    mayChange,
+    keepsRecords,
+    staysInBook,
+    matching,
+    labels,
+    people,
+    placeTexts,
+    books,
+    scopes,
+    refOf,
+    create,
+    share
+})

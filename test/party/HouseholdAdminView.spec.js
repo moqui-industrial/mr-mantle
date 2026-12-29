@@ -60,6 +60,17 @@ const comments = () =>
         .map(row => row.communicationEventId.substring(prefix.length + 3))
         .sort()
         .join()
+const friends = () =>
+    Array.from(
+        ec.entity
+            .find("mantle.party.PartyRelationship")
+            .condition({relationshipTypeEnumId: "PrtFriend"})
+            .condition("fromPartyId", "in", [id("R_HOME"), id("R_BUS")])
+            .list()
+    )
+        .map(row => row.relationshipName)
+        .sort()
+        .join()
 const reads = name => {
     try {
         return !!ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").readable(id("R_" + name))
@@ -150,6 +161,16 @@ spec({
                         organizationPartyId
                     })
             }
+            // who a contact of the household and one of a business are to a member of the household and to somebody shared by all
+            for (const name of ["HOME", "BUS"])
+                for (const toPartyId of [id("CAROL"), id("R_NONE")])
+                    make("mantle.party.PartyRelationship", {
+                        relationshipTypeEnumId: "PrtFriend",
+                        fromPartyId: id("R_" + name),
+                        toPartyId,
+                        relationshipName: name,
+                        fromDate: 0
+                    })
         })
     },
     cleanup() {
@@ -163,6 +184,7 @@ feature("an administrator held to no organization finds every business's records
             found: foundAll(),
             relationships: of("mantle.party.PartyRelationship", {toPartyId: HOME}),
             working: of("mantle.party.PartyRelationship", {toPartyId: BUSINESS}),
+            friends: friends(),
             profiles: of("mantle.party.HouseholdMember", {organizationPartyId: HOME}),
             organizations: [HOME, BUSINESS].map(organizationPartyId =>
                 of("mantle.party.InternalOrganization", {organizationPartyId})
@@ -173,10 +195,11 @@ feature("an administrator held to no organization finds every business's records
             reads: Object.keys(owners).map(reads)
         }))
     },
-    then({found, relationships, working, profiles, organizations, visible, lists, comments, reads}) {
+    then({found, relationships, working, friends, profiles, organizations, visible, lists, comments, reads}) {
         same(found, ["BUS,NONE", "BUS,NONE", "BUS,NONE", "BUS"])
         relationships === 0
         working === 1
+        friends === "BUS"
         profiles === 0
         same(organizations, [0, 1])
         same(visible, [false, true, true])
@@ -193,6 +216,7 @@ feature("a member finds the household's records in it, and their own party in a 
                 found: foundAll().map(names => names.split(",").includes("HOME") && !names.split(",").includes("BUS")),
                 visible: visible("HOME"),
                 comments: comments(),
+                friends: friends(),
                 reads: Object.keys(owners).map(reads)
             })),
             business: as("CAROL", undefined, () => ({
@@ -205,6 +229,7 @@ feature("a member finds the household's records in it, and their own party in a 
         home.found.every(Boolean)
         home.visible
         home.comments.split(",").includes("HOME")
+        home.friends === "HOME"
         same(home.reads, [true, false, false])
         business.own === 1
         !business.found

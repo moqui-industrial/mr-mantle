@@ -18,6 +18,9 @@ const {denied, access, personCall} = lib
 const notes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
 const readers = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContentReaders.js")
 
+// in a household's request nothing kept with a person of it is read or added (HouseholdContacts.js keepsRecords)
+const home = () => ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdContacts.js")
+
 const UPLOADS = ["PcntInternal", "PcntUserDefined"]
 const OWN = ["PcntPrimaryImage", "PcntFaceImage", "PcntBio"]
 const SLOTS = [...OWN, "PcntLogoImage", "PcntVendorShipping", "PcntInvoiceMessageFrom", "PcntInvoiceMessageTo"]
@@ -52,6 +55,7 @@ function requireSlot(partyId, typeId) {
 }
 // Refuses an attachment to a party the person does not read.
 function requireUpload(partyId) {
+    if (personCall() && !home().keepsRecords(partyId)) denied("PARTY_UNAVAILABLE", "This contact is not available")
     if (personCall() && !isOwn(partyId)) notes.readable(partyId)
 }
 // Refuses a change of an attachment (its RecordContent row) of another user without the right to change the party.
@@ -73,6 +77,7 @@ function mayRead(row) {
 // found by its id, whichever party holds it: a merged party's stays in the folder it was saved in. An attachment's folder is
 // named the same way by an id of its own, so a slot counts only when its file is in this folder, or it names none.
 function inFolder(partyId, name) {
+    if (!home().keepsRecords(partyId)) return false
     if (/^constitution$/i.test(name)) return mayRead({partyId, partyContentTypeEnumId: CONSTITUTION})
     const partyContentId = /^content_(.+)$/i.exec(name)?.[1]
     if (!partyContentId) return true

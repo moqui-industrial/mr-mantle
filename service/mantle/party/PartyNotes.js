@@ -326,11 +326,18 @@ function checkedLevel(contactMechId, foundEnumId) {
     const stored = text(one("mantle.party.contact.ContactMech", {contactMechId})?.trustLevelEnumId)
     return setLevels.includes(stored) ? stored : foundEnumId
 }
+// The party, when the user reads it and what is written about it: in a household's request nobody's of it (HouseholdContacts.js keepsRecords)
+function notable(partyId) {
+    const party = readable(partyId)
+    if (!ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdContacts.js").keepsRecords(party.partyId))
+        denied("PARTY_UNAVAILABLE", "This contact is not available")
+    return party
+}
 // The customer panel of an order or shipment can be open without a right to the party itself.
 function visibleNotes(partyId) {
     if (!partyId || !ec.entity.find(PARTY).condition("partyId", partyId).one()) return []
     try {
-        readable(partyId)
+        notable(partyId)
     } catch (error) {
         if (lib.reasonCode(error) === "PARTY_UNAVAILABLE") return []
         throw error
@@ -339,16 +346,16 @@ function visibleNotes(partyId) {
         .map(event => ({...notes.legacy(event), partyId, canEdit: notes.author(event) || access.has("RECORD_NOTE_ADMIN")}))
 }
 function createNote(p) {
-    readable(p.partyId)
+    notable(p.partyId)
     return {communicationEventId: notes.create(PARTY, p.partyId, {body: p.noteText})}
 }
 function updateNote(p) {
-    readable(p.partyId)
+    notable(p.partyId)
     notes.update(PARTY, p.partyId, p.communicationEventId, {body: p.noteText})
     return {}
 }
 function deleteNote(p) {
-    readable(p.partyId)
+    notable(p.partyId)
     notes.remove(PARTY, p.partyId, p.communicationEventId)
     return {}
 }

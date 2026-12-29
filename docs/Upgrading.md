@@ -2013,7 +2013,11 @@ grants. The table check adds `RecordLinkScreen.forHouseholds`. Nothing changes f
   (`limitRelationship` of `party/Households.js`). A view of your own with `PartyRelationship` in it needs aliases for `fromPartyId`, `toPartyId` and `relationshipTypeEnumId`, or its
   find is refused; `OrganizationRules.spec.js` names the views that lack one.
 - **Contacts.** `party/HouseholdContacts.js` says what a contact is to who asks: their own (`mine`), one the household shares (`household`), or somebody of the household. A shared one is a party
-  that the household owns, in its contact book, and is changed, merged and deleted by `HOUSEHOLD_CONTACTS_EDIT`; `CONTACT_ADMIN` counts for nothing there. `share` puts a copy of one's own among them.
+  that the household owns, in its contact book until it is deleted, and is changed, merged and deleted by `HOUSEHOLD_CONTACTS_EDIT`; `CONTACT_ADMIN` counts for nothing there. `share` puts a copy of one's own among them,
+  or answers the one that is there; one's own is not merged into a shared one.
+- **What is kept with a contact.** Notes, messages, history and files are on the page of the household's contacts and of one's own, and on nobody's page who is of the household (`keepsRecords`). Pass `withRecords` to
+  `get#RecordLinkInfo` where your code reads or writes what is kept with a record. Of messages each person has those they take part in, of whatever type. `get#FullCalendarData` leaves out an event that is there only
+  by somebody else's calendar and that the user may not open; a business has it as Busy.
 - **Pages.** A request of a household knows the household's space and the person's own notes, whatever other space they may read at work (`party/HouseholdPages.js`, by service ECAs on the framework's
   `get#WikiPageAccess` and `get#WikiViewScope`, so for every service that asks them). Reviews, publishing and spaces of one's own are refused there.
 - **Tasks.** `HouseholdTasks.js` has whom a task may be given to (`choices`) and who sees it in words (`seenByText`). A refusal in a household's request names a task and has no id: take the words of

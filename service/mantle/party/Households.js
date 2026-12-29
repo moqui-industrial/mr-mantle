@@ -149,12 +149,29 @@ function limitParty() {
 }
 
 // Relationships: those with the household itself, as limit has them, and in its request those that say who somebody is to somebody else
-// (HouseholdContacts.js), where both are parties found there: what two people of it are to each other at work is not told
+// (HouseholdContacts.js), where both are parties found there: what two people of it are to each other at work is not told. A business's
+// request has none of that kind, but one's own, where either is a party that a household owns
 const HOME_RELATIONSHIPS = ["PrtContact", "PrtFriend", "PrtSpouse", "PrtChild"]
 function limitRelationship() {
     const now = mode()
-    if (!now) return limit("toPartyId")
     const own = ec.user.context.filterOwnPartyId || ec.user.userAccount?.partyId || []
+    if (!now) {
+        const households = ids()
+        if (!households.length) return {}
+        const others = field => ({
+            _exists: "mantle.party.Party",
+            _on: {[field]: "partyId"},
+            _not: true,
+            _where: {ownerPartyId: households}
+        })
+        const kinds = either(
+            {relationshipTypeEnumId: null},
+            {relationshipTypeEnumId: HOME_RELATIONSHIPS, _comp: "not-in"},
+            {fromPartyId: own},
+            {_list: [others("fromPartyId"), others("toPartyId")]}
+        )
+        return {_list: [limit("toPartyId"), kinds]}
+    }
     const owned = either({privateOwnerUserId: ec.user.userId}, ...(inside(now) ? [{ownerPartyId: now.householdPartyId}] : []))
     const known = field => either({[field]: own}, {_exists: "mantle.party.Party", _on: {[field]: "partyId"}, _where: owned})
     return either(limit("toPartyId"), {relationshipTypeEnumId: HOME_RELATIONSHIPS, _list: [known("fromPartyId"), known("toPartyId")]})

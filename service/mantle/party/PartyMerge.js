@@ -11,7 +11,8 @@
 // - for an account of their organization, a Sales manager or administrator: SALES_ACCOUNT_EDIT with SALES_TEAM_MANAGE or
 //   SALES_CONFIGURE, both parties a Sales account or a contact of one in their sales scope, owned by the same organization of it
 //   (SalesAccess.js mergesFor; the user's call, impl-sales §4). No new permission;
-// - in a household's request who may change both contacts, one's own and those it shares (HouseholdContacts.js), and nobody else;
+// - in a household's request who may change both contacts, two of one's own or two that it shares (HouseholdContacts.js), and nobody
+//   else: one's own has notes and messages that are nobody else's, and is shared by a copy without them (share there);
 // - HR of every employer that the merged person has or had, and payroll of every employer that pays the merged party what it holds back
 //   from pay (humanres/PeopleMerge.js admits), of two parties they may read. For anyone but the system such a merge is theirs alone,
 //   however else one is admitted (requireRights, PEOPLE_RIGHTS). A mere contact is merged into an employee by a contact
@@ -85,13 +86,19 @@ function salesParty(userScope, partyId) {
 function admits(to, from, options = {}) {
     if (!ec.user.userId || (!options.asUser && ec.artifactExecution.authzDisabled())) return {by: "system"}
     const userId = ec.user.userId
-    // in a household's request one's own contacts and those it shares, by who may change both, and nobody of the household
+    // in a household's request two of one's own contacts or two that it shares, by who may change them, and nobody of the household
     const home = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdContacts.js")
     if (home.isHome()) {
         const kinds = home.kindsOf([to, from])
         const labels = households().HOME_RELATIONSHIPS
         const may = ({partyId}) => home.mayChange(kinds.get(partyId)) && personalOnly(partyId, labels)
-        if (may(to) && may(from) && (kinds.get(from.partyId) === "mine" || kinds.get(to.partyId) === "household")) return {by: "owner"}
+        const [kept, gone] = [to, from].map(({partyId}) => kinds.get(partyId))
+        if (kept !== gone && [kept, gone].every(kind => ["mine", "household"].includes(kind)))
+            denied(
+                "HOUSEHOLD_CONTACT_KINDS",
+                "What you wrote about your own contact stays yours: share a copy of it with the household instead"
+            )
+        if (may(to) && may(from)) return {by: "owner"}
         denied("PERMISSION_DENIED", "You may not merge these contacts")
     }
     if (access.has("CONTACT_ADMIN")) return {by: "contactAdmin"}

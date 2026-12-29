@@ -22,7 +22,8 @@ along with this software (see the LICENSE.md file). If not, see
             contactListId is given, or the post was filed on the party (its _NA_ row, link#CommunicationEventRecord).
             Of a person who works, or worked, for one of our organizations a Message is their own correspondence: it is listed
             to them, to a user who takes part in it, and when it was filed on them (MessageAccess.js timelineCondition); of a
-            customer or a supplier it is the history everyone who sees them reads.
+            customer or a supplier it is the history everyone who sees them reads. In a household's request every event is its people's own
+            correspondence, of whatever type, and the notes on one's own contact and on one that the household shares are listed too.
             For audience customer keep only external and public events. A note about another record never appears
             just because this party wrote it.
         </description>
@@ -2305,6 +2306,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="checkRecord" type="Boolean" default="true"/>
             <parameter name="checkOnly" type="Boolean" default="false"><description>Check the record and answer recordVisible
                 instead of adding an error: a record type that is not one or a record the user may not see gives false</description></parameter>
+            <parameter name="withRecords" type="Boolean" default="false"><description>The record as one whose notes, messages, history, files
+                or followers are read or written: in a household's request a person of it is none (HouseholdContacts.js keepsRecords)</description></parameter>
             <parameter name="recordFile"><description>With checkOnly, a file or folder in the record's folder of the records drive:
                 recordVisible is whether the user may read it too (fileRule)</description></parameter>
         </in-parameters>
@@ -3141,6 +3144,8 @@ along with this software (see the LICENSE.md file). If not, see
             ec.message.pushErrors()
             try {
                 isVisible = visible(recordEntityName, recordKeyField, recordId, 0) && (!fileRule || !recordFile || fileRules[recordEntityName]())
+                        && (!withRecords || !isParty || !inHome
+                            || ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdContacts.js').keepsRecords(recordId))
                 if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
             } catch (err) {
                 ec.logger.error(`Record visibility of ${recordEntityName} ${recordId} for user ${ec.user.userId} not checked, not visible: ` +
@@ -3151,6 +3156,8 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.popErrors()
             }
             if (isVisible) recordVisible = true
+            // a home's page is told so without an id
+            else if (inHome && !checkOnly) ec.message.addError(ec.l10n.localize('This is not available to you'))
             else refuse(`${recordTypeName} ${recordId} not found`)
         ]]></script></actions>
     </service>
@@ -3386,7 +3393,7 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.addError(`Communication event ${communicationEventId} not found`); return }
 
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
-                    .parameters({recordEntityName: recordEntityName, recordId: recordId,
+                    .parameters({recordEntityName: recordEntityName, recordId: recordId, withRecords: true,
                         checkRecord: checkRecord !== false || !ec.artifactExecution.authzDisabled()}).call()
             if (ec.message.hasError()) return
             recordEntityName = info.recordEntityName
@@ -3447,7 +3454,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             unlinked = false
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
-                    .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
+                    .parameters({recordEntityName: recordEntityName, recordId: recordId, withRecords: true}).call()
             if (ec.message.hasError()) return
             const removeRows = (entityName, keys) => {
                 // the record's own join past the user's filters: get#RecordLinkInfo has shown them the record
@@ -3892,7 +3899,7 @@ along with this software (see the LICENSE.md file). If not, see
             nextSeenKeys = []
             failedSources = []
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
-                    .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
+                    .parameters({recordEntityName: recordEntityName, recordId: recordId, withRecords: true}).call()
             if (ec.message.hasError()) return
             recordEntityName = info.recordEntityName
 
@@ -4437,7 +4444,7 @@ along with this software (see the LICENSE.md file). If not, see
             ownJoin = null
             if (!['view', 'update', 'delete'].includes(action)) { ec.message.addError(`Note action ${action} is not view, update or delete`); return }
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
-                    .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
+                    .parameters({recordEntityName: recordEntityName, recordId: recordId, withRecords: true}).call()
             if (ec.message.hasError()) return
             recordEntityName = info.recordEntityName
             const notFound = () => ec.message.addError(`Note ${communicationEventId} not found on ${info.recordTypeName} ${recordId}`)
@@ -5058,7 +5065,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             if (!userId) { ec.message.addError('A user is required to follow a record'); return }
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
-                    .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
+                    .parameters({recordEntityName: recordEntityName, recordId: recordId, withRecords: true}).call()
             if (ec.message.hasError()) return
             // IronStone People P21: a confidential case is followed by its people alone (its filer and handlers follow it from the
             // filing), never by another user someone adds
@@ -5128,7 +5135,7 @@ along with this software (see the LICENSE.md file). If not, see
             followerList = []
             isFollowing = false
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
-                    .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
+                    .parameters({recordEntityName: recordEntityName, recordId: recordId, withRecords: true}).call()
             if (ec.message.hasError()) return
             for (const follower of ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', info.recordEntityName)
                     .condition('recordId', recordId).orderBy('fromDate').disableAuthz().list()) {
