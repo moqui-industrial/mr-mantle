@@ -51,6 +51,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const carts = () => ec.resource.script("component://mr-mantle/service/mantle/order/ShopCart.js")
 const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/product/ShopCatalog.js")
 const settings = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreCheckout.js")
+const names = () => ec.resource.script("component://mr-mantle/service/mantle/party/PartyNames.js")
 const attempts = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentAttempts.js")
 const externalAccess = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
@@ -681,7 +682,7 @@ function beginCheckout(p) {
         policyJson: JSON.stringify(policy),
         contactEmail: account?.emailAddress || null,
         // a person made for the account has one name that is nobody's (ensureParty of Forum.js): they type their own
-        contactName: person?.firstName && person.lastName ? person.firstName + " " + person.lastName : null,
+        contactName: (!names().isUnnamed(person) && names().displayName(person)) || null,
         expireDate: new Date(nowMs() + limits.checkoutDays * 86400000),
         createdDate: ec.user.nowTimestamp
     })
@@ -710,7 +711,8 @@ function resumeCheckout(p) {
 // ===== operations: contact and addresses =====
 const emailPattern = /^[^@\s<>"]{1,64}@[^@\s<>"]{1,190}\.[A-Za-z]{2,63}$/
 // set#CheckoutContact: the buyer's email, name and phone (the store's phone policy). A guest's go on the cart's guest
-// party (its name and a primary email address, kept on the order part); an account's email is the account's. Nothing
+// party (its name and a primary email address, kept on the order part); an account's email is the account's, and the name
+// is its person's only where that one was made for the account and has nobody's name (PartyNames.js, isUnnamed). Nothing
 // says whether an account uses the email.
 function setCheckoutContact(p) {
     const reached = requireCartWrite(reach(p))
@@ -738,14 +740,16 @@ function setCheckoutContact(p) {
         contactPhone: phoneMode === "hidden" ? null : phone || null
     }
     lockForWrite(reached)
-    if (!account) {
-        const partyId = checkout.customerPartyId
+    const partyId = account ? ec.user.userAccount?.partyId : checkout.customerPartyId
+    if (!account || (partyId && names().isUnnamed(one("mantle.party.Person", {partyId})))) {
         const [firstName, ...rest] = name.split(/\s+/)
         call("update#mantle.party.Person", {
             partyId,
             firstName: firstName.slice(0, 60),
             lastName: rest.join(" ").slice(0, 60) || null
         })
+    }
+    if (!account) {
         if (email !== checkout.contactEmail) {
             const created = call("mantle.party.ContactServices.create#EmailAddress", {
                 emailAddress: email,

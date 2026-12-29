@@ -263,7 +263,10 @@ function ensureParty() {
     party.setAll({ partyTypeEnumId: 'PtyPerson', disabled: 'N' }).setSequencedIdPrimary()
     party.create()
     const { partyId } = party
-    create('mantle.party.Person', { partyId, firstName: 'Community member' })
+    const { NOBODYS_NAME } = ec.resource.script(
+        'component://mr-mantle/service/mantle/party/PartyNames.js',
+    )
+    create('mantle.party.Person', { partyId, firstName: NOBODYS_NAME })
     update(account, { partyId })
     return partyId
 }
