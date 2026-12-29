@@ -454,12 +454,13 @@ function send(topic, userIds, message, title = null) {
 }
 // Every change of what a person may use or do is told to them, by the name of who made it. Their own change is not told. The page has
 // what it was; the notice does not say, as others may see it on a screen. Of one whose place ended it says why: they have no
-// page of the household to read it on. A title says more, where the person is to know what it means (mr-home ChildAccount.js).
-function tell(member, endReason = null, title = null) {
+// page of the household to read it on. A title says more, where the person is to know what it means (mr-home ChildAccount.js); more: what else
+// it names.
+function tell(member, endReason = null, title = null, more = {}) {
     if (member.partyId === me()) return
     const userIds = accountsOf(member.partyId).filter(mayAct).map(row => row.userId)
     const changedByName = lib.partyName(me(), {stored: true}) || ec.user.username
-    const message = {...placeOf(member), changedByName, endReason}
+    const message = {...placeOf(member), changedByName, endReason, ...more}
     send(
         "HouseholdAccessChanged",
         userIds,

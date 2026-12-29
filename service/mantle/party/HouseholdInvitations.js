@@ -620,6 +620,8 @@ function endOfAccount({userId, emailAddress, invitations, endedByUserId}) {
 
 ;({
     invitePerson: newInvitation,
+    // the last day of a guest who is there already (HouseholdGuests.js)
+    untilOf,
     findThings,
     findInvitations,
     resendInvitation,

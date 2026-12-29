@@ -1960,6 +1960,9 @@ calendar, a contact book or an event of no organization that somebody is on who 
 everybody. Whoever leaves sees no more
 where its people are. `org.moqui.chat.ChatServices.keep#RoomMember` with no role takes somebody out of an archived room too.
 
+`mantle.party.HouseholdOutsideServices` answers, in a household's own request, what its people share outside (`find#OutsideShares`, `end#OutsideShare`) and
+what each guest reaches there (`find#GuestThings`, `end#GuestThing`), and sets a guest's last day (`store#GuestLastDay`). It adds no entity.
+
 Who organizes a household gives others what they hold there or what their own starting bundle lists. So a permission that a bundle starts with later on,
 in a household that is there already, keeps nobody from inviting. The extra bundles (the money) keep their rule.
 

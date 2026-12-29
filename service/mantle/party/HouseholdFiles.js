@@ -88,9 +88,15 @@ function limitShares(results) {
     }
     if (households.mode()) {
         const isOurs = people()
+        // asked once for each drive: somebody may have hundreds of links on one
+        const known = new Map()
+        const isKnown = drive => {
+            if (!known.has(drive.driveId)) known.set(drive.driveId, knows(drive, isOurs))
+            return known.get(drive.driveId)
+        }
         const keeps = row => {
             const drive = driveOf(row.driveId)
-            return !!drive && (knows(drive, isOurs) || knowsShared(drive, row.createdByUserId, isOurs))
+            return !!drive && (isKnown(drive) || knowsShared(drive, row.createdByUserId, isOurs))
         }
         for (const name of ["incomingList", "outgoingList", "linkList"])
             results[name] = Array.from(results[name] || []).filter(keeps)
