@@ -10,7 +10,7 @@
         "the same for every organization": [
             "ironstone.admin.LifecycleParticipant", "ironstone.insights.AttentionProvider", "ironstone.insights.DatasetClass",
             "ironstone.insights.FlowTarget", "ironstone.insights.MetricRegistration", "ironstone.insights.ReportCatalogEntry",
-            "ironstone.three.WorldSign",
+            "ironstone.three.WorldModSetting", "ironstone.three.WorldModState", "ironstone.three.WorldSign",
             "mantle.account.financial.FinancialAccountType", "mantle.account.invoice.SettlementTerm",
             "mantle.approval.ApprovalKind", "mantle.edi.EdiProfile", "mantle.edi.EdiProfileCode",
             "mantle.edi.EdiProfileDocument", "mantle.facility.FacilityGroup", "mantle.humanres.employment.BenefitType",
