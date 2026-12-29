@@ -144,11 +144,21 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="limit" type="Integer" default="100"><description>Of each kind, 500 at the most</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="problemList" type="List"><description>{problemKind, mediaFileId, mediaSourceId, mediaItemId, title, path, fileSize}, with missingDate, message and nextWorkDate, or candidateList (of unclear: the files that it may be) with isReplaced and a message when it is in the place of a photo or video that is shared;
+            <parameter name="problemList" type="List"><description>{problemKind, mediaFileId, mediaSourceId, mediaItemId, title, path, fileSize, contentTag, itemTypeEnumId, isWholeMissing (nothing else of the item is there)}, with missingDate, message and nextWorkDate, or candidateList (of unclear: the files that it may be) with isReplaced and a message when it is in the place of a photo or video that is shared;
                 of duplicate {problemKind, fileSize, fileList}</description></parameter>
             <parameter name="unreadList" type="List"><description>{mediaSourceId, path, isFolder, isEmpty, reason} of what the last scans could not read, where nothing is taken for deleted. isEmpty: a folder that is there with none of its files, which confirm#EmptySource settles</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProblems.js').problems(context))</script></actions>
+    </service>
+    <service verb="find" noun="LibraryFiles" allow-remote="false" read-only="true">
+        <description>Files that are there in a library, for who manages it, by a part of their path: to say with settle#MediaFile which of them is one that is missing.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId" required="true"/>
+            <parameter name="term"/>
+            <parameter name="mediaFileId"><description>One that is missing: with no term, the files that have its name</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="fileList" type="List"><description>{mediaFileId, path}, 30 at the most</description></parameter></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProblems.js').libraryFiles(context))</script></actions>
     </service>
     <service verb="settle" noun="MediaFile" allow-remote="false">
         <description>Say what a file is, for who manages its library: one that the library had and that is gone (knownMediaFileId), whose item has it from now on with all that people did

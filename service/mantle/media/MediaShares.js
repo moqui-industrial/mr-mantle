@@ -261,14 +261,17 @@ function audience(parameters) {
     const fileShareList = fileShares.filter(({share}) => share.isLink === "Y" || knows(share)).map(({row}) => row)
     const hasOthers = own.length < all.length || fileShareList.length < fileShares.length || drives.some(drive => drive.hasOthers)
     const home = shareList.find(share => share.withKind === "household")
-    const isChosen = hasOthers || shareList.length > 0 || driveList.length > 0 || fileShareList.length > 0
+    // who made a library of the household has it by a share of their own
+    const isWithMe = shareList.some(share => share.userId === ec.user.userId)
+    const isChosen =
+        hasOthers || shareList.some(share => share.userId !== ec.user.userId) || driveList.length > 0 || fileShareList.length > 0
     return {
         audienceEnumId: home ? "HhaHousehold" : isChosen ? "HhaChosen" : "HhaPrivate",
         audienceText: home
             ? says("Everyone in ${householdName}", {householdName: home.withName})
             : isChosen
               ? L("People who were chosen")
-              : ownerUserId === ec.user.userId
+              : isWithMe || ownerUserId === ec.user.userId
                 ? L("Only you")
                 : L("Nobody yet"),
         ownerUserId,

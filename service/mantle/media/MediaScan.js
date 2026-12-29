@@ -512,4 +512,4 @@ function ask(mediaSourceIds) {
         })
 }
 
-;({scan, startDue, ask, isElsewhere, markGone, setting, TEXTS})
+;({scan, startDue, ask, isElsewhere, isClaimed, markGone, setting, TEXTS})
