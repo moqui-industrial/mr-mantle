@@ -37,6 +37,13 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.artifactExecution.runAsSystem(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/media/MediaScan.js').run(mediaSourceId)))</script></actions>
     </service>
+    <service verb="read" noun="MediaDetails" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
+        <description>Read the details of a few files that wait for it now, for who changed their items just now (update#MediaItem).</description>
+        <in-parameters>
+            <parameter name="mediaFileIdList" type="List" required="true"/>
+        </in-parameters>
+        <actions><script>ec.artifactExecution.runAsSystem(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/media/MediaDetails.js').readNow(mediaFileIdList))</script></actions>
+    </service>
     <service verb="drain" noun="MediaWork" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
         <description>Read the details of new and changed files and make their small pictures (drain_MediaWork_frequent), the newest first, for mantle/media-library@work-seconds at the most.</description>
         <in-parameters>

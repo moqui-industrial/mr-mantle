@@ -410,7 +410,10 @@ function take(known, row, {isEdit = false} = {}) {
     const [edition] = kept.mediaEditionId ? rowsIn(EDITION, "mediaEditionId", [kept.mediaEditionId]) : []
     if (!edition) return
     const [item] = readIn(catalog.ITEM, "mediaItemId", [edition.mediaItemId])
-    if (item && kept.fileRoleEnumId === "MfrContent") catalog.write(item, {mediaSourceId: kept.mediaSourceId})
+    if (item && kept.fileRoleEnumId === "MfrContent") {
+        catalog.write(item, {mediaSourceId: kept.mediaSourceId})
+        if (known.contentTag !== kept.contentTag) catalog.forgetPicture([kept.mediaEditionId])
+    }
     catalog.settleItems([edition.mediaItemId], {isBack: wasTrashed})
 }
 // Work that waited while the file was not in its place is due

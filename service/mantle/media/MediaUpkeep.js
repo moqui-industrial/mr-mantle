@@ -153,4 +153,4 @@ function dropSource(mediaSourceId, before) {
     return count
 }
 
-;({hash, clean, followOffers})
+;({hash, hashFile, clean, followOffers})
