@@ -162,7 +162,10 @@ feature("two internal organizations, their operators, staff with sessions and ke
         person("Client", [orgId])
         group("ULC_CLIENTS")
         grant("ULC_CLIENTS", "EXTERNAL_USER")
+        // who works here is refused such a group: a row from before the rule
+        const wasOff = ec.artifactExecution.disableEntityEca()
         member("ULC_CLIENTS", users.Client)
+        if (!wasOff) ec.artifactExecution.enableEntityEca()
         credentials("Leaver")
         credentials("Broken")
         // a shared calendar of Broken's, which offboarding hands to a new owner

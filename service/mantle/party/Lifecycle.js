@@ -1633,6 +1633,8 @@ function requestProvisioning(p) {
         )
     )
     if (!ids.length) throw new Error("Name the access the account is proposed")
+    const outside = ec.resource.script("component://mr-mantle/service/mantle/party/CustomerAccounts.js").againstStaff(ids)
+    if (outside) return refused("OUTSIDE_GROUP", outside)
     // each a registered bundle the caller may give, by Admin's delegation rule (its delegable permission held; never ADMIN or a
     // privileged group, which an invitation never gives), so a direct call proposes no more than the app's own entry (P7 review)
     const privileged = new Set(Array.from(UserSecurityChecks.privilegedGroups()))

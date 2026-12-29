@@ -1,8 +1,9 @@
 // Whether a user account is a customer's and nobody else's: for a user group that makes its members' accounts ones from outside (EXTERNAL_USER), such as the
 // visitors of mr-three's village. Its member then has no Assist, record rooms or drives, so it is given to nobody who works here. One rule, the view
 // mantle.party.AccountStanding, for the list of accounts to choose from (choices), the refusal of another one (against), and who is a visitor (isCustomer).
-// It says nothing of who may ask: the caller has checked that. The reads are with authorization off.
+// It stands where a membership or the permission is written, whatever writes it (AccountGroups.eecas.xml). The reads are with authorization off.
 const {find, rows, text, active, toMillis, nowMillis} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {refused} = ec.resource.script("component://framework/service/org/moqui/Refusals.js")
 const STANDING = "mantle.party.AccountStanding"
 const GRANT = "moqui.security.UserGroupPermission"
 const MEMBER = "moqui.security.UserGroupMember"
@@ -13,7 +14,8 @@ const verified = userId => ec.resource.script("component://mr-mantle/service/man
 const words = (template, values) => ec.resource.expand(template, "", values)
 
 // ----- groups -----
-const isForCustomers = userGroupId => rows(GRANT, {userGroupId, userPermissionId: "SITE_CUSTOMER"}).some(row => active(row))
+const holds = (userGroupId, userPermissionId) => rows(GRANT, {userGroupId, userPermissionId}).some(row => active(row))
+const isForCustomers = userGroupId => holds(userGroupId, "SITE_CUSTOMER")
 const outsideGroupIds = () =>
     new Set(
         rows(GRANT, {userPermissionId: OUTSIDE})
@@ -42,27 +44,47 @@ function choices(term, limit) {
         ({userId, username, userFullName}) => ({userId, username, userFullName, isVerified: verified(userId)})
     )
 }
-// Why an account is given no group for people from outside, in words for who would give it, or null. userGroupId: that group, a place in which says nothing.
-function against(userId, userGroupId = null) {
-    const standing = rows(STANDING, {userId: text(userId) || "_NA_"})
+// The rows of accounts in the view, by account
+function standings(userIds) {
+    const byUser = new Map()
+    if (userIds.length)
+        for (const row of Array.from(find(STANDING).condition("userId", "in", userIds).list())) byUser.set(row.userId, [...(byUser.get(row.userId) || []), row])
+    return byUser
+}
+// Those of the accounts that are from outside now, by a membership of a group in outside
+const fromOutside = (userIds, outside) =>
+    new Set(
+        userIds.length && outside.size
+            ? Array.from(find(MEMBER).condition("userId", "in", userIds).condition("userGroupId", "in", Array.from(outside)).list())
+                  .filter(row => active(row))
+                  .map(row => row.userId)
+            : []
+    )
+const isShut = ({disabled, terminateDate}) => disabled === "Y" || !isOpen({thruDate: terminateDate})
+// Why an account with these rows is given no group for people from outside, in words for who would give it, or null. userGroupId: that group, a place in which
+// says nothing. Who is from outside already has nothing more to lose by a household or another group, so only work is asked of them.
+function reasonAgainst(standing, userGroupId, isOutside) {
     const [account] = standing
-    if (!account) return null
     const values = {name: account.userFullName || account.username || account.userId}
-    if (account.disabled === "Y" || !isOpen({thruDate: account.terminateDate}))
-        return words("The account of ${name} is disabled or has ended, so it is given no group for people from outside", values)
-    if (account.displayAccount === "Y" || !account.emailAddress)
-        return words("The account ${name} is no customer's: it has no address of a person", values)
-    if (standing.some(row => row.workOrganizationPartyId || row.householdPartyId || row.internalPartyId))
+    if (isShut(account))
+        return words("The account of ${name} is disabled, has ended, or its address is not verified yet, so it is given no group for people from outside", values)
+    if (account.displayAccount === "Y") return words("The account ${name} is a display's and no customer's", values)
+    if (standing.some(row => row.workOrganizationPartyId || row.internalPartyId || (row.householdPartyId && !isOutside)))
         return words(
             "${name} works for an organization here, acts for one or is of a household, now or from a later day: a group for people from outside would take their rights here away",
             values
         )
-    const other = standing.map(row => row.otherUserGroupId).find(id => id && id !== userGroupId)
+    const other = !isOutside && standing.map(row => row.otherUserGroupId).find(id => id && id !== userGroupId)
     if (!other) return null
     return words(
         "${name} is in the group ${other}, which is not for customers: a group for people from outside would make the account an outside one everywhere. End that membership first",
         {...values, other}
     )
+}
+function against(userId, userGroupId = null) {
+    const id = text(userId)
+    const standing = id && standings([id]).get(id)
+    return standing ? reasonAgainst(standing, userGroupId, fromOutside([id], outsideGroupIds()).has(id)) : null
 }
 // Whether the account is a customer's now, with a verified address. As the rule above, but that work counts from the day it begins; and of an account
 // with a party another group says nothing, as its relationships say where the user works.
@@ -77,50 +99,84 @@ function isCustomer(userId) {
     return standing.length > 0 && standing.every(is) && verified(userId)
 }
 
-// ----- what the access services are asked (AccountGroups.secas.xml) -----
-// Who may not make the change at all is refused by the service itself, and told nothing of the account here.
-const mayAsk = (...permissions) => permissions.some(id => ec.user.hasPermission(id))
-function refuse(reason) {
-    if (reason) ec.message.addError(reason)
+// ----- where a membership or the permission is written (AccountGroups.eecas.xml) -----
+const tells = () => ec.user.hasPermission("ADMIN_ACCESS_MANAGE") || ec.user.hasPermission("ADMIN_IDENTITY_MANAGE")
+// The value a write leaves in a field
+const after = (value, original, name) => (original && !value.isFieldGiven(name) ? original[name] : value[name])
+// Whether a write begins a period: a new row, or one that had ended and goes on. A change of one that goes on, and its end, are always taken.
+const begins = (value, original) => isOpen({thruDate: after(value, original, "thruDate")}) && !(original && isOpen(original))
+// Before a membership is written. That of a household (byHousehold) is a rule of its own: its guests are from outside by their place in it.
+function checkMember(value, original) {
+    const [userGroupId, userId] = ["userGroupId", "userId"].map(name => after(value, original, name))
+    const isOther = original && (original.userGroupId !== userGroupId || original.userId !== userId)
+    if (after(value, original, "byHousehold") === "Y" || !(begins(value, original) || isOther) || !outsideGroupIds().has(userGroupId)) return
+    const reason = against(userId, userGroupId)
+    if (!reason) return
+    // a single sign-on, whose provider names the group: they lose what a group from outside closes, and not their way in
+    if (!ec.user.userId) return ec.logger.warn("User " + userId + " is given the group " + userGroupId + " with nobody signed in: " + reason)
+    throw refused(tells() ? reason : ec.l10n.localize("This account is given no group for people from outside. Who manages access can say why"))
 }
-// A new membership of such a group; a change of one, and its end, are always taken.
-function checkMembership({userGroupId, userId, userGroupMemberId}) {
-    if (!userGroupMemberId && mayAsk("ADMIN_ACCESS_MANAGE") && outsideGroupIds().has(userGroupId)) refuse(against(userId, userGroupId))
+// Before a permission of a group is written
+function checkPermission(value, original) {
+    if (after(value, original, "userPermissionId") !== OUTSIDE || !begins(value, original)) return
+    const reason = againstGrant(after(value, original, "userGroupId"))
+    if (reason) throw refused(reason)
 }
-// The groups proposed for an account at once
-function checkProposal({userId, bundleGroupIdList}) {
-    const outside = outsideGroupIds()
-    const userGroupId = Array.from(bundleGroupIdList || []).find(id => outside.has(id))
-    if (userGroupId && mayAsk("ADMIN_ACCESS_MANAGE", "ADMIN_IDENTITY_MANAGE")) refuse(against(userId, userGroupId))
-}
-// Why EXTERNAL_USER is not granted to a group, or null: each member who has it from no other group would be somebody from outside everywhere at once.
+// Why EXTERNAL_USER is not granted to a group, or null: a member who is no customer, and has it from no other group, would be somebody from outside everywhere
+// at once. An account that is disabled or has ended is of nobody who loses anything. Of an account without a party nothing but its groups says who it is of, so a
+// group that is marked neither for customers nor for clients makes it one of ours.
 function againstGrant(userGroupId) {
     const outside = outsideGroupIds()
-    if (outside.has(userGroupId)) return null
-    const members = new Set(rows(MEMBER, {userGroupId}).filter(isOpen).map(row => row.userId))
-    if (!members.size) return null
-    const from = find(MEMBER).condition("userId", "in", Array.from(members)).condition("userGroupId", "in", Array.from(outside).concat("_NA_")).list()
-    for (const row of Array.from(from)) if (active(row)) members.delete(row.userId)
-    return members.size
+    const members = Array.from(new Set(rows(MEMBER, {userGroupId}).filter(isOpen).map(row => row.userId)))
+    const already = fromOutside(members, outside)
+    const isMarked = isForCustomers(userGroupId) || holds(userGroupId, "PROJECT_CLIENT")
+    const count = Array.from(standings(members.filter(id => !already.has(id))).values()).filter(
+        standing => !isShut(standing[0]) && ((!isMarked && !standing[0].partyId) || reasonAgainst(standing, userGroupId, false))
+    ).length
+    return count
         ? words(
-              "The group has ${count} member(s) whose accounts are not from outside, and EXTERNAL_USER would make them so everywhere: no Assist, record rooms or drives. End their memberships first, or give the permission to a group of its own",
-              {count: members.size}
+              "The group has ${count} member(s) who work here or are no customers, and EXTERNAL_USER would make their accounts outside ones everywhere: no Assist, record rooms or drives. End their memberships first, or give the permission to a group of its own",
+              {count}
           )
         : null
 }
-// Whether a list of grants (apply#Grants) adds EXTERNAL_USER, by itself or with a whole bundle
-const addsOutside = grantList =>
-    Array.from(grantList || []).some(
-        ({action, userPermissionId, artifactGroupId, bundleGroupId}) =>
-            action !== "end" &&
-            (userPermissionId
-                ? userPermissionId === OUTSIDE
-                : !artifactGroupId && rows("moqui.security.CapabilityBundlePermission", {userGroupId: bundleGroupId || "_NA_", userPermissionId: OUTSIDE}).length > 0)
-    )
-function checkGrants({userGroupId, grantList}) {
-    if (mayAsk("ADMIN_ACCESS_MANAGE") && addsOutside(grantList)) refuse(againstGrant(userGroupId))
+// Why a group is not given with what makes somebody one of ours (a hire, an invitation, a new account of staff or of a display), or null
+function againstStaff(userGroupIds) {
+    const outside = outsideGroupIds()
+    const userGroupId = Array.from(userGroupIds || []).find(id => outside.has(id))
+    return userGroupId ? words("${userGroupId} is a group for people from outside, and is given to nobody who works here", {userGroupId}) : null
 }
-// The same in the preview of the grants, which shows a refusal beside its change
+
+// ----- who is from outside and comes to work here -----
+// Tells who hires or invites them, or gives them a group of ours, that they stay from outside: the memberships are not ended by it, as it may be no right of
+// theirs. Nothing to the person themselves, who accepts an invitation.
+function tellStillOutside(userIds) {
+    const outside = outsideGroupIds()
+    for (const userId of userIds.filter(id => id && ec.user.userId && id !== ec.user.userId)) {
+        const held = rows(MEMBER, {userId}).filter(row => active(row) && row.byHousehold !== "Y" && outside.has(row.userGroupId))
+        if (!held.length) continue
+        const [account] = rows("moqui.security.UserAccount", {userId})
+        const message = words(
+            "The account of ${name} is in ${groups}, for people from outside, and stays an outside one: no Assist, record rooms or drives. An administrator ends that membership in Admin, Access, Groups",
+            {name: account?.userFullName || account?.username || userId, groups: held.map(row => row.userGroupId).join(", ")}
+        )
+        if (!String(ec.message.messagesString || "").includes(message)) ec.message.addMessage(message, "warning")
+    }
+}
+// After a relationship by which somebody works for or acts for an organization of ours is made
+const WORK = ["PrtAgent", "PrtEmployee", "PrtMember", "PrtRepresentative"]
+function hired({relationshipTypeEnumId, fromPartyId, toPartyId, thruDate}) {
+    if (!WORK.includes(relationshipTypeEnumId) || !fromPartyId || !isOpen({thruDate})) return
+    const accounts = rows("moqui.security.UserAccount", {partyId: fromPartyId})
+    if (accounts.length && rows("mantle.party.PartyRole", {partyId: toPartyId, roleTypeId: "OrgInternal"}).length) tellStillOutside(accounts.map(row => row.userId))
+}
+// After a membership is made: of a group that is neither for customers nor from outside
+function joined({userGroupId, userId, thruDate, byHousehold}) {
+    if (byHousehold === "Y" || userGroupId === "ALL_USERS" || !isOpen({thruDate})) return
+    if (!outsideGroupIds().has(userGroupId) && !isForCustomers(userGroupId)) tellStillOutside([userId])
+}
+
+// In the preview of a group's grants (AccountGroups.secas.xml), which shows a refusal beside its change
 function previewGrants(results, {userGroupId}) {
     const change = Array.from(results.changeList || []).find(({kind, id, action, allowed, noChange}) => kind === "permission" && id === OUTSIDE && action === "add" && allowed && !noChange)
     const reason = change && againstGrant(userGroupId)
@@ -131,4 +187,4 @@ function previewGrants(results, {userGroupId}) {
     Object.assign(results, refusal, {summary: ec.l10n.localize("Nothing changes")})
 }
 
-;({isForCustomers, outsideGroupIds, choices, against, isCustomer, checkMembership, checkProposal, checkGrants, previewGrants})
+;({isForCustomers, outsideGroupIds, choices, against, isCustomer, againstStaff, tellStillOutside, checkMember, checkPermission, hired, joined, previewGrants})
