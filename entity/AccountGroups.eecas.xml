@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a 
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- A user group for people from outside (one that grants EXTERNAL_USER, such as the visitors of mr-three's village) is given to a customer's account alone, and
+    the permission to no group with a member who is none: service/mantle/party/CustomerAccounts.js. On the rows, as an invitation, a hire, an import, System and
+    Admin each write them. A load of seed data is not asked. -->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <eeca id="OutsideMember" entity="moqui.security.UserGroupMember" on-create="true" on-update="true" run-before="true" get-original-value="true">
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning())
+            ec.resource.script("component://mr-mantle/service/mantle/party/CustomerAccounts.js").checkMember(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OutsidePermission" entity="moqui.security.UserGroupPermission" on-create="true" on-update="true" run-before="true" get-original-value="true">
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning())
+            ec.resource.script("component://mr-mantle/service/mantle/party/CustomerAccounts.js").checkPermission(entityValue, originalValue)</script></actions>
+    </eeca>
+    <!-- somebody from outside who comes to work here stays from outside until an administrator ends that: who hires them is told -->
+    <eeca id="OutsideHired" entity="mantle.party.PartyRelationship" on-create="true">
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning())
+            ec.resource.script("component://mr-mantle/service/mantle/party/CustomerAccounts.js").hired(entityValue)</script></actions>
+    </eeca>
+    <eeca id="OutsideJoined" entity="moqui.security.UserGroupMember" on-create="true">
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning())
+            ec.resource.script("component://mr-mantle/service/mantle/party/CustomerAccounts.js").joined(entityValue)</script></actions>
+    </eeca>
+</eecas>

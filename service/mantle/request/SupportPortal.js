@@ -9,7 +9,7 @@
 // its status, its outward messages (no note, internal message, status update or call logged as internal; a staff mail only once
 // sent), its files of the customer-shared type, the customer's template values, its customer-visible order and return links,
 // its revision and what the page may do; help is the published pages of the Support mount's customer and public knowledge
-// sources (an anonymous reader only public ones). Nothing internal is accepted from a page: the queue and type are among the
+// sources (an anonymous reader only public ones), searched by title and text. Nothing internal is accepted from a page: the queue and type are among the
 // mount's offers, the priority, assignee and SLA are the queue's, and the template values are checked for the customer
 // audience. Refusals are PASS error kinds (NotFound, AuthenticationRequired, Unprocessable, Conflict, Tarpit), saying nothing
 // of a record the asker may not reach. CC0 1.0 Universal plus Grant of Patent License.
@@ -46,10 +46,12 @@ const customerTexts = {
 }
 // message kinds that are never the customer's: a note, an internal message, a status update
 // RATE_SITE_LIMIT: a site's article ratings an hour, whoever sends them (SEC-PSS-25), as Marketing's anonymous writes are
+// SEARCH_LIMIT: a requester's searches of the help in ten minutes, as the Shop's, for each reads the words of all its articles
 // CODE_LIMIT, CODE_ORDER_LIMIT: an order link's emailed codes (SEC-PSS-23), a requester's in ten minutes and an order's an hour
 const POST_LIMIT = 30,
     RATE_LIMIT = 30,
     RATE_SITE_LIMIT = 500,
+    SEARCH_LIMIT = 120,
     CODE_LIMIT = 5,
     CODE_ORDER_LIMIT = 5
 const dayMs = 86400000
@@ -106,17 +108,19 @@ function refused(error) {
     if (["RECORD_UNAVAILABLE", "PERMISSION_DENIED", "CUSTOMER_UNAVAILABLE"].includes(code)) unavailable()
     fail("Unprocessable", message)
 }
-// A post counts against its requester's limit first (the framework's sign-in limits, as a token lookup does).
-function throttle(kind, limit = POST_LIMIT) {
-    const key = ec.resource.script("component://framework/service/org/moqui/public/Account.js").requesterKey()
-    const allowed = ec.service
+// Counts something of a requester, and whether it is within the limit (the framework's sign-in limits, as a token lookup does).
+const requester = () => ec.resource.script("component://framework/service/org/moqui/public/Account.js").requesterKey()
+const isWithin = (kind, limit, key = requester()) =>
+    ec.service
         .sync()
         .throwOnError(true)
         .name("org.moqui.public.AccountServices.record#Attempt")
         .parameters({input: {key: kind + ":" + key, limit, windowMillis: 600000}})
         .requireNewTransaction(true)
         .call().result.allowed
-    if (!allowed) fail("Tarpit", "Too many attempts. Wait a few minutes and try again.")
+// A post counts against its requester's limit first.
+function throttle(kind, limit = POST_LIMIT) {
+    if (!isWithin(kind, limit)) fail("Tarpit", "Too many attempts. Wait a few minutes and try again.")
 }
 // What a page sends as a map or list: the value, or its JSON text (a form post through a remote frontend).
 function jsonOf(value, fallback) {
@@ -440,8 +444,8 @@ function helpSources(organizationPartyId, customer) {
 function articleRow(page) {
     return {wikiPageId: page.wikiPageId, title: String(page.pagePath).split("/").pop(), pagePath: page.pagePath}
 }
-// The published help a query finds (KnowledgeServices' customer-visible suggestions, F59), or with no query the sources' first
-// published pages; only pages of the asker's sources.
+// The published help a query finds by title and text (KnowledgeServices' customer-visible suggestions, F59; helpSearch), or with no query
+// the sources' first published pages; only pages of the asker's sources.
 function helpArticles(organizationPartyId, customer, query, limit = 10) {
     const sources = helpSources(organizationPartyId, customer)
     if (!sources.length) return []
@@ -449,14 +453,15 @@ function helpArticles(organizationPartyId, customer, query, limit = 10) {
     if (!blank(query)) {
         const found = knowledge().execute("suggestions", {
             organizationPartyId,
-            text: String(query).slice(0, 200),
+            text: String(query).slice(0, 300),
             customerVisible: true,
-            limit: 50
+            askerSourceIds: Array.from(ids),
+            limit
         })
         return Array.from(found.articleList || [])
             .filter(row => ids.has(row.serviceKnowledgeSourceId) && row.published)
             .slice(0, limit)
-            .map(row => ({wikiPageId: row.wikiPageId, title: row.title, pagePath: row.pagePath}))
+            .map(({wikiPageId, title, pagePath, localeLanguage}) => ({wikiPageId, title, pagePath, localeLanguage}))
     }
     const out = []
     for (const spaceId of Array.from(new Set(sources.map(source => source.wikiSpaceId)))) {
@@ -472,6 +477,21 @@ function helpArticles(organizationPartyId, customer, query, limit = 10) {
     }
     return out
 }
+// The articles of a page's search, which counts against who asks: an account by itself, so that people behind one address do not use up each
+// other's searches, anybody else by the address. Over the limit nothing is searched and isLimited says so; the page stands, as a search never
+// comes between a customer and a case.
+function searched(organizationPartyId, customer, query, limit) {
+    const {userId} = ec.user,
+        isLimited = !blank(query) && !isWithin("support-search", SEARCH_LIMIT, userId ? "user:" + userId : requester())
+    return {articleList: isLimited ? [] : helpArticles(organizationPartyId, customer, query, limit), searchLimited: isLimited}
+}
+// find#HelpArticles: the same articles for server code that limits its askers itself (the questions to Grok, OutsideServices.ask#Question).
+function findHelpArticles(p) {
+    const organizationPartyId = served(p.siteId)
+    return {
+        articleList: blank(p.query) ? [] : helpArticles(organizationPartyId, actingFor(organizationPartyId).length > 0, p.query)
+    }
+}
 function getSupportHome(p) {
     const organizationPartyId = served(p.siteId)
     const customers = actingFor(organizationPartyId)
@@ -481,7 +501,7 @@ function getSupportHome(p) {
         signedIn: !!ec.user.userId,
         customers: customers.map(row => ({partyId: row.partyId, name: row.name})),
         query: text(p.query) || "",
-        articleList: helpArticles(organizationPartyId, customers.length > 0, p.query),
+        ...searched(organizationPartyId, customers.length > 0, p.query),
         hoursNotice: queues.length ? hoursNotice(organizationPartyId, queues[0].requestCategoryId) : null,
         capabilities: {canSeeCases: customers.length > 0, canCreateCase: queues.length > 0, canSeeReturns: customers.length > 0}
     }
@@ -749,7 +769,8 @@ function queueView(organizationPartyId, offered) {
 // cancel (CustomerOrders.js) and the published help a subject finds.
 function getCaseIntake(p) {
     const organizationPartyId = served(p.siteId)
-    const suggestions = blank(p.query) ? [] : null
+    const suggestions = customer =>
+        blank(p.query) ? {articleList: [], searchLimited: false} : searched(organizationPartyId, customer, p.query, 5)
     if (!blank(p.token)) {
         const target = ec.resource.script("component://mr-mantle/service/mantle/request/Channels.js").formTarget(p.token)
         if (!target || target.organizationPartyId !== organizationPartyId) unavailable()
@@ -769,7 +790,7 @@ function getCaseIntake(p) {
                 }
             ],
             customers: [],
-            articleList: suggestions || helpArticles(organizationPartyId, false, p.query, 5),
+            ...suggestions(false),
             capabilities: {canSubmit: true, takesFiles: true, needsSender: true}
         }
     }
@@ -800,7 +821,7 @@ function getCaseIntake(p) {
         queues: queues.map(offered => queueView(organizationPartyId, offered)),
         order,
         article,
-        articleList: suggestions || helpArticles(organizationPartyId, true, p.query, 5),
+        ...suggestions(true),
         capabilities: {canSubmit: queues.length > 0, takesFiles: true, needsSender: false}
     }
 }
@@ -1351,6 +1372,7 @@ const operations = {
     accountCard,
     portalCounts,
     getSupportHome,
+    findHelpArticles,
     getCustomerArticle,
     rateArticle,
     findCustomerCases,

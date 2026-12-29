@@ -446,6 +446,74 @@ along with this software (see the LICENSE.md file). If not, see
         </entity-condition>
     </view-entity>
 
+    <!-- Whose an account is, for a group that is for customers (party/CustomerAccounts.js). "Now or later" is a period that has not ended. -->
+    <view-entity entity-name="AccountOtherGroup" package="mantle.party">
+        <description>The user groups that an account is in, now or later, and that are not for customers: each but ALL_USERS and those that hold the
+            permission SITE_CUSTOMER now.</description>
+        <member-entity entity-alias="MEMB" entity-name="moqui.security.UserGroupMember"/>
+        <member-entity entity-alias="MARK" entity-name="moqui.security.UserGroupPermission" join-from-alias="MEMB" join-optional="true">
+            <key-map field-name="userGroupId"/>
+            <entity-condition><date-filter/><econdition field-name="userPermissionId" value="SITE_CUSTOMER"/></entity-condition>
+        </member-entity>
+        <alias name="userId" entity-alias="MEMB"/>
+        <alias name="userGroupId" entity-alias="MEMB"/>
+        <entity-condition>
+            <econdition entity-alias="MEMB" field-name="userGroupId" operator="not-equals" value="ALL_USERS"/>
+            <econdition entity-alias="MEMB" field-name="thruDate" operator="greater" value="${ec.user.nowTimestamp}" or-null="true"/>
+            <econdition entity-alias="MARK" field-name="userGroupPermissionId" operator="is-null"/>
+        </entity-condition>
+    </view-entity>
+    <view-entity entity-name="PartyWorkPlace" package="mantle.party">
+        <description>The internal organizations, households among them, that a party works for, belongs to or acts for, now or later: as
+            UserAccountOrganization, with a representative and what is still to begin.</description>
+        <member-entity entity-alias="PREL" entity-name="mantle.party.PartyRelationship"/>
+        <member-entity entity-alias="ORGRL" entity-name="mantle.party.PartyRole" join-from-alias="PREL">
+            <key-map field-name="toPartyId" related="partyId"/></member-entity>
+        <alias name="partyId" entity-alias="PREL" field="fromPartyId"/>
+        <alias name="organizationPartyId" entity-alias="PREL" field="toPartyId"/>
+        <!-- for the filters of a household's records, only compared -->
+        <alias name="relationshipTypeEnumId" entity-alias="PREL" default-select="false"/>
+        <alias name="fromDate" entity-alias="PREL"/>
+        <entity-condition>
+            <econdition entity-alias="ORGRL" field-name="roleTypeId" value="OrgInternal"/>
+            <econdition entity-alias="PREL" field-name="relationshipTypeEnumId" operator="in" value="PrtAgent,PrtEmployee,PrtMember,PrtRepresentative"/>
+            <econdition entity-alias="PREL" field-name="thruDate" operator="greater" value="${ec.user.nowTimestamp}" or-null="true"/>
+        </entity-condition>
+    </view-entity>
+    <view-entity entity-name="AccountStanding" package="mantle.party">
+        <description>A user account beside whatever says that it is not a customer's alone: another group, a place of work, a household, or a party that is an
+            organization of ours itself. Each is empty where there is none, so a find on empty ones has the customers, with or without a party; an
+            account with several has a row for each of them together.</description>
+        <member-entity entity-alias="USRACT" entity-name="moqui.security.UserAccount"/>
+        <member-entity entity-alias="OTHER" entity-name="mantle.party.AccountOtherGroup" join-from-alias="USRACT" join-optional="true">
+            <key-map field-name="userId"/></member-entity>
+        <member-entity entity-alias="WORK" entity-name="mantle.party.PartyWorkPlace" join-from-alias="USRACT" join-optional="true">
+            <key-map field-name="partyId"/></member-entity>
+        <member-entity entity-alias="HOME" entity-name="mantle.party.HouseholdMember" join-from-alias="USRACT" join-optional="true">
+            <key-map field-name="partyId"/>
+            <entity-condition><econdition field-name="thruDate" operator="greater" value="${ec.user.nowTimestamp}" or-null="true"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="OURS" entity-name="mantle.party.PartyRole" join-from-alias="USRACT" join-optional="true">
+            <key-map field-name="partyId"/>
+            <entity-condition><econdition field-name="roleTypeId" value="OrgInternal"/></entity-condition>
+        </member-entity>
+        <alias name="userId" entity-alias="USRACT"/>
+        <alias name="username" entity-alias="USRACT"/>
+        <alias name="userFullName" entity-alias="USRACT"/>
+        <alias name="emailAddress" entity-alias="USRACT"/>
+        <alias name="partyId" entity-alias="USRACT"/>
+        <alias name="disabled" entity-alias="USRACT"/>
+        <alias name="terminateDate" entity-alias="USRACT"/>
+        <alias name="displayAccount" entity-alias="USRACT"/>
+        <alias name="otherUserGroupId" entity-alias="OTHER" field="userGroupId"/>
+        <alias name="workOrganizationPartyId" entity-alias="WORK" field="organizationPartyId"/>
+        <alias name="workFromDate" entity-alias="WORK" field="fromDate"/>
+        <alias name="householdPartyId" entity-alias="HOME" field="organizationPartyId"/>
+        <!-- for the filters of a household's records, only compared -->
+        <alias name="householdMemberPartyId" entity-alias="HOME" field="partyId" default-select="false"/>
+        <alias name="internalPartyId" entity-alias="OURS" field="partyId"/>
+    </view-entity>
+
     <view-entity entity-name="InternalOrganization" package="mantle.party">
         <description>The internal organizations (the OrgInternal role) with their names. A find with authorization on sees the
             organizations the authorization's filters allow: those a user administers in Mantle's identity scope.</description>

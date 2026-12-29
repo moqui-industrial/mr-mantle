@@ -15,6 +15,9 @@ function personName(firstName, middleName, lastName) {
     }
     return [first, middle, last].filter(Boolean).join(" ")
 }
+// The one name of a person who was made for an account before its owner said theirs (ensureParty of Forum.js): nobody's name.
+const NOBODYS_NAME = "Community member"
+const isUnnamed = person => !!person && person.firstName === NOBODYS_NAME && !person.lastName
 // Format only parts already available to the reader. No lookup, visibility decision or fallback to a hidden name.
 function displayName(row, middle = false) {
     return row?.organizationName || personName(row?.firstName, middle ? row?.middleName : null, row?.lastName)
@@ -47,4 +50,4 @@ function nameCondition(fields, name) {
     }
     return factory.makeCondition(words.map(inFields), "and")
 }
-;({personName, displayName, nameCondition})
+;({personName, displayName, nameCondition, NOBODYS_NAME, isUnnamed})

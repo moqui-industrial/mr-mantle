@@ -89,6 +89,7 @@ function limitAccess(results, {userId, internal}) {
         isOwner: false,
         canWrite: false,
         canUpload: false,
+        canTrash: false,
         viaShareId: null,
         recordList: [],
         drive: sharedIn(results.drive, isOurs) ? results.drive : null

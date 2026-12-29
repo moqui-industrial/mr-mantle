@@ -163,7 +163,8 @@ feature(
                     userPermissionId: "EXTERNAL_USER",
                     fromDate: 0
                 })
-                make("moqui.security.UserGroupMember", {userGroupId: prefix + "_OUTSIDE", userId: id("DAN"), fromDate: 0})
+                // by their place in the household, as HOME gives its group for guests
+                make("moqui.security.UserGroupMember", {userGroupId: prefix + "_OUTSIDE", userId: id("DAN"), fromDate: 0, byHousehold: "Y"})
             })
             const guest = callLink("DAN", WORK)
             const chatRoomId = roomOf("CAROL")
