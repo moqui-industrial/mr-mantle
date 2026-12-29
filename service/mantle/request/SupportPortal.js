@@ -9,7 +9,7 @@
 // its status, its outward messages (no note, internal message, status update or call logged as internal; a staff mail only once
 // sent), its files of the customer-shared type, the customer's template values, its customer-visible order and return links,
 // its revision and what the page may do; help is the published pages of the Support mount's customer and public knowledge
-// sources (an anonymous reader only public ones). Nothing internal is accepted from a page: the queue and type are among the
+// sources (an anonymous reader only public ones), searched by title and text. Nothing internal is accepted from a page: the queue and type are among the
 // mount's offers, the priority, assignee and SLA are the queue's, and the template values are checked for the customer
 // audience. Refusals are PASS error kinds (NotFound, AuthenticationRequired, Unprocessable, Conflict, Tarpit), saying nothing
 // of a record the asker may not reach. CC0 1.0 Universal plus Grant of Patent License.
@@ -440,8 +440,8 @@ function helpSources(organizationPartyId, customer) {
 function articleRow(page) {
     return {wikiPageId: page.wikiPageId, title: String(page.pagePath).split("/").pop(), pagePath: page.pagePath}
 }
-// The published help a query finds (KnowledgeServices' customer-visible suggestions, F59), or with no query the sources' first
-// published pages; only pages of the asker's sources.
+// The published help a query finds by title and text (KnowledgeServices' customer-visible suggestions, F59; helpSearch), or with no query
+// the sources' first published pages; only pages of the asker's sources.
 function helpArticles(organizationPartyId, customer, query, limit = 10) {
     const sources = helpSources(organizationPartyId, customer)
     if (!sources.length) return []
@@ -449,14 +449,15 @@ function helpArticles(organizationPartyId, customer, query, limit = 10) {
     if (!blank(query)) {
         const found = knowledge().execute("suggestions", {
             organizationPartyId,
-            text: String(query).slice(0, 200),
+            text: String(query).slice(0, 300),
             customerVisible: true,
-            limit: 50
+            askerSourceIds: Array.from(ids),
+            limit
         })
         return Array.from(found.articleList || [])
             .filter(row => ids.has(row.serviceKnowledgeSourceId) && row.published)
             .slice(0, limit)
-            .map(row => ({wikiPageId: row.wikiPageId, title: row.title, pagePath: row.pagePath}))
+            .map(({wikiPageId, title, pagePath, localeLanguage}) => ({wikiPageId, title, pagePath, localeLanguage}))
     }
     const out = []
     for (const spaceId of Array.from(new Set(sources.map(source => source.wikiSpaceId)))) {
