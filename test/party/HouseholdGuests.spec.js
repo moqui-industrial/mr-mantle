@@ -602,7 +602,7 @@ feature("what somebody has already is not made less by an invitation", {
 })
 
 feature(
-    "what is of work stays as a guest goes: a room, a drive, a calendar, a contact book and a meeting with somebody from outside, a conversation of two and a room without the household; and a room keeps an owner",
+    "what is of work stays as a guest goes: a room, a drive, a calendar, a contact book and a meeting with somebody from outside, a drive that is a mirror, a conversation of two and a room without the household; and a room keeps an owner",
     {
         when() {
             const {householdInvitationId, token} = invited("BOB", "Gus", ["room:" + things.room])
@@ -625,6 +625,25 @@ feature(
                     }
                     return chatRoomId
                 }
+                // a room with somebody of another server in it, who has no account here
+                const far = room("CrtPrivate", [
+                    ["BOB", "CmrOwner"],
+                    ["GUS", "CmrMember"]
+                ])
+                make("moqui.chat.ChatActor", {chatActorId: prefix + "_REMOTE", kindEnumId: "CakExternal"})
+                make("moqui.chat.ChatRoomMember", {chatRoomId: far, chatActorId: prefix + "_REMOTE", roleEnumId: "CmrMember"})
+                // and a drive that is a mirror of one elsewhere
+                const mirror = make("moqui.resource.ResourceDrive", {
+                    driveName: "Mirror",
+                    driveKindEnumId: "RdkMirror",
+                    ownerUserId: id("BOB")
+                }).driveId
+                make("moqui.resource.ResourceDriveMember", {
+                    driveId: mirror,
+                    userId: id("GUS"),
+                    permissionEnumId: "RdpView",
+                    fromDate: 0
+                })
                 const call = event("Call", things.calendar, id("BOB"))
                 for (const [workEffortId, name] of [
                     [things.meeting, "GUS"],
@@ -663,6 +682,8 @@ feature(
                     shared("mantle.work.calendar.CalendarShare", {calendarId: visits}, "CalpView", name)
                 return {
                     call,
+                    far,
+                    mirror,
                     driveId,
                     visits,
                     books: [book(null, ["GUS", "PAT"]), book(WORKS, ["GUS"]), book(null, ["GUS"])],
@@ -702,8 +723,10 @@ feature(
             })
             return {
                 errors,
-                stays: [own.work, own.two, own.left, own.owned].map(chatRoomId => isIn(chatRoomId).length).join(),
-                drive: open(rows("moqui.resource.ResourceDriveMember", {driveId: own.driveId, userId: id("GUS")})).length,
+                stays: [own.work, own.two, own.left, own.far, own.owned].map(chatRoomId => isIn(chatRoomId).length).join(),
+                drives: [own.driveId, own.mirror]
+                    .map(driveId => open(rows("moqui.resource.ResourceDriveMember", {driveId, userId: id("GUS")})).length)
+                    .join(),
                 call: on(own.call),
                 calendar: open(rows("mantle.work.calendar.CalendarShare", {calendarId: own.visits, userId: id("GUS")})).length,
                 books: own.books.map(contactBookId => open(rows(BOOK_SHARE, {contactBookId, userId: id("GUS")})).length).join(),
@@ -719,8 +742,8 @@ feature(
         },
         then(it) {
             it.errors == ""
-            it.stays == "1,1,1,0"
-            it.drive == 1
+            it.stays == "1,1,1,1,0"
+            it.drives == "1,1"
             it.call == 1
             it.calendar == 1
             it.books == "1,1,0"
