@@ -125,6 +125,11 @@ const SEEN = {
         if (!row || !active(row) || row.organizationPartyId !== access.household()) return false
         return row.partyId === me() || access.hasIn("HOUSEHOLD_VIEW", row.organizationPartyId)
     },
+    // a person of the household in use, whoever owns their party, as MEMBER has it; anybody else by the rule of a party
+    [PARTY]: partyId => {
+        const member = households.membershipOf(access.household(), partyId)
+        return (!!member && SEEN[MEMBER](member.householdMemberId)) || byLinkInfo(PARTY, partyId)
+    },
     [DRIVE]: (driveId, {file, path}) =>
         Number(answer("org.moqui.resource.FileServices.get#DriveAccess", {driveId, path: file || path || null}).level || 0) > 0,
     [ROOM]: chatRoomId => !!answer("org.moqui.chat.ChatServices.get#RoomAccess", {chatRoomId}).canRead
