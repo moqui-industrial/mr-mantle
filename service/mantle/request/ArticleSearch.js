@@ -7,6 +7,8 @@
 // - A few words that customers use for the same thing (kin) find each other, for less.
 // - A hit has an uncommon word in its title or, in a language with lists here, in its text; in any other language a word of its title
 //   or two of its text. A question of nothing but common words finds what has all of them, two or more or in the title.
+// - An article whose whole title is in the question is a hit too, however common its words: "your opening hours on Sunday", Opening hours.
+// - A word of the question that no article has stands for the word of a title that is one slip away (nearWord), for less.
 // hemp: mr-mantle:process/ShareKnowledge
 const list = text => text.trim().split(/\s+/)
 /** Small letters without accents, as words are compared. */
@@ -192,8 +194,8 @@ function signsOf(run, {joins, alone}) {
     }
     return out
 }
-/** The stems of a text in their order, with those that come again. */
-function stemsOf(text, code) {
+/** The words of a text in their order, with those that come again: [{stem, word}], word being what was written where a stem was made of it. */
+function wordsOf(text, code) {
     const language = languageOf(code),
         out = []
     for (const word of fold(text)
@@ -201,26 +203,28 @@ function stemsOf(text, code) {
         .split(/[^\p{L}\p{N}\p{M}]+/u)) {
         if (!word) continue
         if (word.search(RUNS) >= 0) {
-            for (const run of word.match(RUNS)) out.push(...signsOf(run, language))
-            for (const rest of word.split(RUNS)) if (rest.length >= 3) out.push(rest)
+            for (const run of word.match(RUNS)) out.push(...signsOf(run, language).map(stem => ({stem})))
+            for (const rest of word.split(RUNS)) if (rest.length >= 3) out.push({stem: rest})
         } else if (/\p{N}/u.test(word)) {
-            if (word.length >= 2) out.push(word)
-        } else if (word.length >= (language.least || 3) && !language.stop.has(word)) out.push(language.stem(word))
+            if (word.length >= 2) out.push({stem: word})
+        } else if (word.length >= (language.least || 3) && !language.stop.has(word)) out.push({stem: language.stem(word), word})
     }
     return out
 }
+const stemsOf = (text, code) => wordsOf(text, code).map(({stem}) => stem)
 
 // ===== a question =====
-const WORDS = 24,
+const WORDS = 12,
     TITLE = 4,
     COMMON = 0.25,
     KIN = 0.6
-/** What a question looks for in a language: [{stem, isCommon, kin: [stem]}], each word once. */
+/** What a question looks for in a language: [{stem, word, isCommon, kin: [stem]}], each word once and the first WORDS of them. */
 function wantedOf(question, code) {
     const {common, kin, isOther} = languageOf(code),
-        stems = [...new Set(stemsOf(question, code))].slice(0, WORDS),
-        has = new Set(stems),
-        wanted = stems.map(stem => ({stem, isCommon: common.has(stem), kin: []}))
+        words = new Map()
+    for (const {stem, word} of wordsOf(question, code)) if (words.size < WORDS && !words.has(stem)) words.set(stem, word)
+    const has = new Set(words.keys()),
+        wanted = Array.from(words, ([stem, word]) => ({stem, word, isCommon: common.has(stem), kin: []}))
     for (const group of kin) {
         const said = group.find(words => words.every(one => has.has(one)))
         if (!said) continue
@@ -248,14 +252,39 @@ const foundIn = ({title, text}, {stem, kin}) => {
     }))
 }
 
-/** What an article is searched by: the stems of its title and of its text, each between spaces. */
+/** Whether two words are one slip apart: a letter wrong, missing, doubled or too many, or two of them swapped. The first letter is right, and the
+ *  longer has six letters, as short words are often one letter from another word. */
+function nearWord(one, other) {
+    const [short, long] = one.length <= other.length ? [one, other] : [other, one]
+    if (long.length < 6 || long.length - short.length > 1 || short[0] !== long[0]) return false
+    let at = 1
+    while (at < short.length && short[at] === long[at]) at++
+    const [a, b] = [short.slice(at), long.slice(at)]
+    return (
+        a === b.slice(1) ||
+        (a.length === b.length && (a.slice(1) === b.slice(1) || (a[0] === b[1] && a[1] === b[0] && a.slice(2) === b.slice(2))))
+    )
+}
+
+/** What an article is searched by: the stems of its title and of its text, each between spaces, and the words of its title with their stems. */
 const indexOf = (title, text, code) => ({
     title: ` ${stemsOf(title, code).join(" ")} `,
+    words: wordsOf(title, code)
+        .filter(({word}) => word?.length >= 5)
+        .map(({word, stem}) => `${word}:${stem}`)
+        .join(" "),
     text: ` ${stemsOf(text, code).join(" ")} `
 })
 
-/** The hits among articles ([{title, text, language}], title and text as indexOf gives them), the best first: [{at, score}], at the place in the list.
+/** The hits among articles ([{title, words, text, language}], each but the language as indexOf gives it), the best first: [{at, score}], at the place in the list.
  *  LEAST is the part of the best one's score that another has to have. */
+const isCommonIn = (code, stem) => languageOf(code).common.has(stem)
+const isAllIn = (title, stems) =>
+    !!title.trim() &&
+    title
+        .trim()
+        .split(" ")
+        .every(stem => stems.has(stem))
 const LEAST = 0.2,
     MANY = 6
 function rank(question, articles) {
@@ -270,20 +299,36 @@ function rank(question, articles) {
         const {wanted, isOther} = wantedOf(question, code)
         if (!wanted.length) continue
         const found = some.map(article => wanted.map(one => foundIn(article, one))),
-            worth = wanted.map((one, w) => {
-                const having = found.filter(row => row[w].title || row[w].text).length,
-                    // in more than half of the articles a word tells nothing of one
-                    isCommon = one.isCommon || (some.length >= MANY && having > some.length / 2)
-                return {isCommon, weight: Math.log(1 + some.length / Math.max(1, having)) * (isCommon ? COMMON : 1)}
+            has = new Set(wanted.map(({stem}) => stem))
+        let titled = null
+        wanted.forEach(({word}, w) => {
+            if (!(word?.length >= 5) || found.some(row => row[w].title || row[w].text)) return
+            titled ||= [...new Set(some.flatMap(({words}) => (words ? words.split(" ") : [])))].map(one => one.split(":"))
+            const [, stem] = titled.find(forms => forms.some(one => nearWord(word, one))) || []
+            if (!stem) return
+            wanted[w] = {stem, isCommon: isCommonIn(code, stem), kin: []}
+            some.forEach((article, a) => {
+                const {title, text} = foundIn(article, wanted[w])
+                found[a][w] = {title: title * KIN, text: text * KIN}
             })
+        })
+        const worth = wanted.map((one, w) => {
+            const having = found.filter(row => row[w].title || row[w].text).length,
+                // in more than half of the articles a word tells nothing of one
+                isCommon = one.isCommon || (some.length >= MANY && having > some.length / 2)
+            return {isCommon, weight: Math.log(1 + some.length / Math.max(1, having)) * (isCommon ? COMMON : 1)}
+        })
         some.forEach(({at}, a) => {
             const row = found[a],
                 is = row.map(one => one.title > 0 || one.text > 0),
-                titled = row.some((one, w) => one.title && !worth[w].isCommon),
+                isTitled = row.some((one, w) => one.title && !worth[w].isCommon),
                 told = row.filter((one, w) => one.text && !worth[w].isCommon).length,
                 count = is.filter(Boolean).length,
                 isHit =
-                    titled || told >= (isOther ? 2 : 1) || (count === wanted.length && (count > 1 || row.some(one => one.title)))
+                    isTitled ||
+                    told >= (isOther ? 2 : 1) ||
+                    (count === wanted.length && (count > 1 || row.some(one => one.title))) ||
+                    isAllIn(some[a].title, has)
             if (!isHit) return
             const sum = row.reduce((all, one, w) => all + (one.title * TITLE + one.text) * worth[w].weight, 0)
             hits.push({at, score: sum * (1 + count / wanted.length)})

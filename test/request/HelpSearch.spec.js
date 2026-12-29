@@ -14,6 +14,7 @@ const W = "org.moqui.resource.WikiServices.",
     SOURCE = "mantle.request.support.ServiceKnowledgeSource"
 // the password the specs sign in with
 const SIGN_IN = {currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394", passwordHashType: "SHA", timeZone: "UTC"}
+const knowledge = ec.resource.script("component://mr-mantle/service/mantle/request/Knowledge.js")
 const search = ec.resource.script("component://mr-mantle/service/mantle/request/ArticleSearch.js")
 const make = (entity, fields) => call("create#" + entity, fields)
 const change = (entity, fields) => call("update#" + entity, fields)
@@ -37,8 +38,8 @@ const source = (id, wikiSpaceId, pagePathPrefix, audienceEnumId, organizationPar
         allowSuggestions: "Y",
         fromDate: since
     })
-// the titles the Support page finds for a visitor (null), or for who is signed in
-function titles(query, username = null) {
+// what an operation of the Support app answers to a visitor (null), or to who is signed in
+function asked(name, query, username = null) {
     if (username) login(username)
     else logout()
     ec.artifactExecution.disableAuthz()
@@ -46,15 +47,17 @@ function titles(query, username = null) {
         const {result} = ec.service
             .sync()
             .throwOnError(true)
-            .name("mantle.request.SupportCaseServices.get#SupportHome")
+            .name("mantle.request.SupportCaseServices." + name)
             .parameters({input: {siteId, query}})
             .call()
-        return result.articleList.map(({title}) => title)
+        return result
     } finally {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
     }
 }
+// the titles the Support page finds
+const titles = (query, username = null) => asked("get#SupportHome", query, username).articleList.map(({title}) => title)
 
 spec({
     setupSpec() {
@@ -178,6 +181,37 @@ feature(
     }
 )
 
+feature(
+    "an article whose whole title is in the question is found, though its words are common, and a slip in a word finds the title's",
+    {
+        when() {
+            const some = {
+                    "Opening hours": "We are here from Monday to Saturday.",
+                    Prices: "All are with tax.",
+                    Refunds: "Within ten days.",
+                    "Changing your password": "Choose Security."
+                },
+                of = (...questions) => questions.map(question => first(question, some))
+            return {
+                whole: of("what are your opening hours on Sunday", "prices for bulk", "price of a kettle"),
+                part: of("is it open on Sunday", "how many hours of sun are there"),
+                slips: of("how do i reset my pasword", "passwrod lost", "refnd", "refuund for me", "refumd"),
+                // another word: two slips, another first letter, or too short
+                others: of("passport", "defund the club", "prigs"),
+                // a word that some article has is no slip
+                own: first("the lining", {"Living room": "Sofas.", Coats: "They have a silk lining."})
+            }
+        },
+        then({whole, part, slips, others, own}) {
+            assert.deepEqual(whole, ["Opening hours", "Prices", "Prices"])
+            assert.deepEqual(part, ["", ""])
+            assert.deepEqual(slips, ["Changing your password", "Changing your password", "Refunds", "Refunds", "Refunds"])
+            assert.deepEqual(others, ["", "", ""])
+            own == "Coats"
+        }
+    }
+)
+
 feature("a title counts more than a text, more words more than fewer and a rare word more than one that most have", {
     when() {
         const order = (question, articles) => {
@@ -284,11 +318,11 @@ feature(
             of("public/staff/Gamma", "walrus")
             of("public/Delta", "vulture", false)
             of("other/Epsilon", "urchin")
-            page("HSRHELP", "public/Zeta", '<p title="tapir">Plain words.</p><!-- the squid -->')
+            page("HSRHELP", "public/Zeta", '<p title="tapir">Plain words.</p><!-- the squid --><script>let ocelot</script>')
             const more = page("HSRMORE", "Eta", "<p>All about the raven.</p>")
             const before = {
                 audiences: ["zebra", "yak", "walrus", "vulture", "urchin", "raven"].map(both),
-                unseen: ["tapir", "squid"].map(both)
+                unseen: ["tapir", "squid", "ocelot"].map(both)
             }
             // a newer text that nobody published, then published
             const newer = of("public/Alpha", "quokka", false),
@@ -321,16 +355,36 @@ feature(
                 ended: during(SOURCE, openSource, {thruDate: ec.user.nowTimestamp}, {thruDate: null}, "quokka")
             }
             const again = both("quokka")
-            call(W + "move#WikiPage", {wikiPageId: open.wikiPageId, wikiSpaceId: "HSRHELP", parentPath: "public/staff"})
+            // another title of the same version, and another language of the source
+            const renamed = [both("alpha")]
+            call(W + "move#WikiPage", {
+                wikiPageId: open.wikiPageId,
+
+                toParentPath: "public",
+                toPageName: "Omega"
+            })
+            renamed.push(...["alpha", "omega", "quokka"].map(both))
+            call(W + "move#WikiPage", {
+                wikiPageId: open.wikiPageId,
+
+                toParentPath: "public",
+                toPageName: "Alpha"
+            })
+            of("public/Theta", "perdidas")
+            const spoken = [
+                both("perdido"),
+                during(SOURCE, openSource, {localeLanguage: "es"}, {localeLanguage: "en"}, "perdido")
+            ]
+            call(W + "move#WikiPage", {wikiPageId: open.wikiPageId, toParentPath: "public/staff"})
             const moved = both("quokka")
             call(W + "delete#WikiPage", {wikiPageId: more.wikiPageId})
-            return {before, draft, published, changed, again, moved, deleted: both("raven")}
+            return {before, draft, published, changed, again, renamed, spoken, moved, deleted: both("raven")}
         },
-        then({before, draft, published, changed, again, moved, deleted}) {
+        then({before, draft, published, changed, again, renamed, spoken, moved, deleted}) {
             const none = ["", ""],
                 alpha = ["Alpha", "Alpha"]
             assert.deepEqual(before.audiences, [alpha, ["", "Beta"], none, none, none, ["Eta", "Eta"]])
-            assert.deepEqual(before.unseen, [none, none])
+            assert.deepEqual(before.unseen, [none, none, none])
             assert.deepEqual(
                 [draft, published],
                 [
@@ -347,6 +401,8 @@ feature(
                 ended: none
             })
             assert.deepEqual([again, moved, deleted], [alpha, none, none])
+            assert.deepEqual(renamed, [alpha, none, ["Omega", "Omega"], ["Omega", "Omega"]])
+            assert.deepEqual(spoken, [none, ["Theta", "Theta"]])
         }
     }
 )
@@ -360,7 +416,7 @@ feature("an article that the asker may not read counts in nothing: neither in ho
         const alone = titles("the samovar leaks")
         say(
             "customers",
-            Array.from({length: 12}, (_, i) => `Samovar ${i}`),
+            Array.from({length: 12}, (_, i) => `Samovar trade ${i}`),
             "A samovar for a trader."
         )
         return {alone, visitor: titles("the samovar leaks"), customers: titles("the samovar leaks", customer)}
@@ -369,5 +425,131 @@ feature("an article that the asker may not read counts in nothing: neither in ho
         assert.deepEqual(alone, ["Lids 1", "Lids 2"])
         assert.deepEqual(visitor, alone)
         customers.length == 0
+    }
+})
+
+feature(
+    "a text is read once for all who search at the same time, within the time a search has, and only at the version its page names",
+    {
+        when() {
+            page("HSRMORE", "Lamp", "<p>All about the wick.</p>")
+            const {wikiPageId} = ec.entity.find(PAGE).condition({wikiSpaceId: "HSRMORE", pagePath: "Lamp"}).one(),
+                row = ec.entity.find(PAGE).condition({wikiPageId}).one(),
+                article = {page: row, source: {localeLanguage: "en"}},
+                key = ["HSRMORE", wikiPageId, row.publishedVersionName, "en", "Lamp"].join(" "),
+                cache = ec.cache.getCache("mantle.request.articleWords"),
+                isRead = readingMs => knowledge.articleWords([article], readingMs)[0].text.includes(" wick "),
+                hasText = version =>
+                    knowledge.publishedBody({wikiSpaceId: "HSRMORE", pagePath: "Lamp", publishedVersionName: version}) != null
+            // a text that came by the storage and not by the wiki, which cleans what it is given: a customer gets nothing that a browser would run
+            const written = () => {
+                const {pageReference} = call(W + "get#PublishedWikiPageText", {wikiSpaceId: "HSRMORE", pagePath: "Lamp"})
+                pageReference.putText('<p onclick="light()">All about the wick.</p><script>let ocelot</script>')
+                change(PAGE, {wikiPageId, publishedVersionName: pageReference.currentVersion.versionName})
+                return knowledge.publishedBody(ec.entity.find(PAGE).condition({wikiPageId}).one())
+            }
+            cache.remove(key)
+            const late = isRead(0)
+            // another search reads it now, or began to and was cut off
+            cache.put("reading " + key, Date.now())
+            const besides = isRead()
+            cache.put("reading " + key, Date.now() - 60000)
+            const after = isRead()
+            return {
+                read: [late, besides, after],
+                claimed: cache.containsKey("reading " + key),
+                versions: [hasText(row.publishedVersionName), hasText("no-such")],
+                body: written()
+            }
+        },
+        then({read, claimed, versions, body}) {
+            body.includes("wick") && !/script|onclick/.test(body)
+            assert.deepEqual(read, [false, false, true])
+            !claimed
+            assert.deepEqual(versions, [true, false])
+        }
+    }
+)
+
+feature("a search lists the published pages of the asker's sources alone, so no other takes a place of the most it reads", {
+    when() {
+        const at = (pagePathPrefix, audience) => ({wikiSpaceId: "HSRLIST", pagePathPrefix, audienceEnumId: audience}),
+            whole = at(null, "RecPublic"),
+            staff = at("staff", "RecInternal"),
+            faq = at("staff/faq", "RecPublic"),
+            sources = [whole, staff, faq],
+            within = (all, offered) =>
+                Array.from(
+                    ec.entity
+                        .find(PAGE)
+                        .condition({wikiSpaceId: "HSRLIST"})
+                        .condition(knowledge.offeredPart(all, offered))
+                        .orderBy("pagePath")
+                        .list(),
+                    row => row.pagePath
+                ).sort()
+        call(W + "create#WikiSpace", {wikiSpaceId: "HSRLIST", description: "Help search list"})
+        for (const path of ["One", "staff/Two", "staff/faq/Three", "staffing/Four"]) page("HSRLIST", path, "<p>Text</p>")
+        page("HSRLIST", "Five", "<p>Text</p>", false)
+        const {wikiPageId} = page("HSRLIST", "Six", "<p>Text</p>")
+        change(PAGE, {wikiPageId, restrictView: "Y"})
+        return {
+            lists: [within(sources, [whole, faq]), within(sources, [faq]), within([whole], [whole])],
+            // an internal source of the same place has it
+            none: knowledge.offeredPart([whole, at(null, "RecInternal")], [whole])
+        }
+    },
+    then({lists, none}) {
+        assert.deepEqual(lists, [
+            ["One", "staff/faq/Three", "staffing/Four"],
+            ["staff/faq/Three"],
+            ["One", "staff/Two", "staff/faq/Three", "staffing/Four"]
+        ])
+        none == null
+    }
+})
+
+feature("who has searched the Support page a lot waits, while the page stands and nobody else's search is held up", {
+    when() {
+        page("HSRMORE", "Kite", "<p>All about the spar.</p>")
+        const fill = key => {
+                for (let at = 0; at < 120; at++)
+                    call("org.moqui.public.AccountServices.record#Attempt", {
+                        input: {key: "support-search:" + key, limit: 1000, windowMillis: 600000}
+                    })
+            },
+            of = (name, query, username) => {
+                const {articleList, searchLimited} = asked(name, query, username)
+                return [articleList.map(({title}) => title).includes("Kite"), !!searchLimited]
+            },
+            HOME = "get#SupportHome",
+            before = of(HOME, "spar")
+        fill(ec.resource.script("component://framework/service/org/moqui/public/Account.js").requesterKey())
+        const anonymous = {
+            searched: of(HOME, "spar"),
+            listed: asked(HOME, "").articleList.length > 0,
+            signedIn: of(HOME, "spar", customer),
+            // the questions to Grok have limits of their own
+            byServer: of("find#HelpArticles", "spar")
+        }
+        fill("user:" + customer)
+        return {
+            before,
+            anonymous,
+            account: [
+                of(HOME, "spar", customer),
+                of("get#CaseIntake", "spar", customer),
+                of("find#HelpArticles", "spar", customer)
+            ]
+        }
+    },
+    then({before, anonymous, account}) {
+        assert.deepEqual(before, [true, false])
+        assert.deepEqual(anonymous, {searched: [false, true], listed: true, signedIn: [true, false], byServer: [true, false]})
+        assert.deepEqual(account, [
+            [false, true],
+            [false, true],
+            [true, false]
+        ])
     }
 })
