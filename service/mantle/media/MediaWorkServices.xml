@@ -23,7 +23,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.artifactExecution.runAsSystem(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/media/MediaScan.js').startDue()))</script></actions>
     </service>
     <service verb="run" noun="MediaScan" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
-        <description>One scan, as the system: what start#MediaScans starts. A person's is MediaLibraryServices.scan#MediaSource.</description>
+        <description>One scan, as the system: what start#MediaScans starts, and then the next that is due. A person's is MediaLibraryServices.scan#MediaSource.</description>
         <in-parameters>
             <parameter name="mediaSourceId" required="true"/>
         </in-parameters>
@@ -31,7 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="reasonCode"/>
             <parameter name="isDone" type="Boolean"/>
         </out-parameters>
-        <actions><script>ec.context.putAll(ec.artifactExecution.runAsSystem(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/media/MediaScan.js').scan(mediaSourceId)))</script></actions>
+        <actions><script>ec.context.putAll(ec.artifactExecution.runAsSystem(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/media/MediaScan.js').run(mediaSourceId)))</script></actions>
     </service>
     <service verb="drain" noun="MediaWork" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
         <description>Read the details of new and changed files and make their small pictures (drain_MediaWork_frequent), the newest first, for mantle/media-library@work-seconds at the most.</description>

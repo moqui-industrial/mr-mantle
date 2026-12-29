@@ -25,7 +25,8 @@ const TEXTS = {
     emptyFolder: "This folder is empty. Is a disk not connected?",
     ended: "This folder is no longer offered to the library, or who connected it may not use it any more",
     // of a source that was disconnected as its person left the household; who shows it says who and until when (MediaViews.js)
-    went: "This folder went with ${memberName}. Its items are kept until ${untilDay}: if the library has copies of the files by then, their albums, shares and places are as before"
+    went: "This folder went with ${memberName}. Its items are kept until ${untilDay}: if the library has copies of the files by then, their albums, shares and places are as before",
+    anew: "This folder, or a part of it, was connected anew by somebody. The rest of it can be connected again"
 }
 
 // ----- the claim -----
@@ -505,6 +506,24 @@ function startDue() {
         ec.service.async().name("mantle.media.MediaWorkServices.run#MediaScan").parameters({mediaSourceId}).call()
     return {startedCount: ids.length}
 }
+// run#MediaScan. The next that is due starts as this one ends, so many folders are not looked through at the pace of the job
+function run(mediaSourceId) {
+    const out = scan(mediaSourceId)
+    if (!["notFound", "elsewhere", "running", "paused"].includes(out.reasonCode)) startDue()
+    return out
+}
+// How many folders are due before this one, which waits for its turn; null for one that does not
+function waitingBefore(source) {
+    const {statusId, nextScanDate} = source
+    if (!["MsoActive", "MsoUnavailable"].includes(statusId) || isClaimed(source) || !(toMillis(nextScanDate) <= Date.now()))
+        return null
+    return Number(
+        find(SOURCE)
+            .condition("statusId", "in", ["MsoActive", "MsoUnavailable"])
+            .condition("nextScanDate", "less-than", nextScanDate)
+            .count()
+    )
+}
 // Sources that a change of their drive asks a scan of
 function ask(mediaSourceIds) {
     for (const mediaSourceId of unique(mediaSourceIds))
@@ -514,4 +533,4 @@ function ask(mediaSourceIds) {
         })
 }
 
-;({scan, startDue, ask, isElsewhere, isClaimed, markGone, setting, TEXTS})
+;({scan, startDue, run, waitingBefore, ask, isElsewhere, isClaimed, markGone, setting, TEXTS})

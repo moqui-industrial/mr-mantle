@@ -164,8 +164,8 @@ function end({mediaShareId}) {
     endRow(row)
 }
 // The accounts of members of the household that manage a library of it, by a share of their own or of all of it, without these shares. A child may manage one
-// beside them, and is not who answers for it
-function managersOf(mediaLibraryId, organizationPartyId, withoutIds = []) {
+// beside them, and is not who answers for it. lasting: only shares with no end
+function managersOf(mediaLibraryId, organizationPartyId, withoutIds = [], {lasting = false} = {}) {
     const group = audienceGroupOf(organizationPartyId)
     const accountsOf = ({userId, userGroupId}) => {
         if (userId) return rows(ACCOUNT, {userId})
@@ -174,15 +174,17 @@ function managersOf(mediaLibraryId, organizationPartyId, withoutIds = []) {
     }
     const isMember = ({partyId}) => households.membershipOf(organizationPartyId, partyId)?.memberKindEnumId === "HmkMember"
     const shares = currentShares({mediaLibraryId, permissionEnumId: PERMISSIONS[MANAGE]})
-    const accounts = shares.filter(share => !withoutIds.includes(share.mediaShareId)).flatMap(accountsOf)
+    const accounts = shares
+        .filter(share => !withoutIds.includes(share.mediaShareId) && !(lasting && share.thruDate))
+        .flatMap(accountsOf)
     return unique(accounts.filter(account => !closed(account) && isMember(account)).map(account => account.userId))
 }
-// A library of a household keeps a member who manages it, so the last share that says so neither ends nor gives less. The library is held, so that two that end at
+// A library of a household keeps a member who manages it, so the last share that says so with no end neither ends nor gives less. The library is held, so that two that end at
 // once wait for each other
 function keepManager({mediaLibraryId, organizationPartyId}, ending) {
     if (!mediaLibraryId || !organizationPartyId || !ending.length) return
     const withoutIds = ending.map(share => share.mediaShareId)
-    if (!managersOf(mediaLibraryId, organizationPartyId, withoutIds).length)
+    if (!managersOf(mediaLibraryId, organizationPartyId, withoutIds, {lasting: true}).length)
         denied("LAST_MANAGER", L("Nobody else manages this library. Let somebody of the household manage it first, or close it"))
 }
 

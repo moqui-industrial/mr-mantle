@@ -23,7 +23,10 @@ caller's right itself, whatever the authorization and the row filters.
 | Delete for good, Problems | To manage the library |
 
 A folder of a `disk-root` is offered by a drive that `offer#MediaSource` makes for that folder. It has no owner and no members, so nobody has it in
-Files, and every operator may end the offer.
+Files, and every operator may end the offer. No offer is made of a folder that is in or around a drive with an owner or members, unless who offers
+it manages that drive (`FOLDER_OF_SOMEBODY`), and `get#StorageFolders` does not list into one; places are compared where they are on the disk, links
+followed (`ec.resource.isDiskWithin`). When such a drive is made after the offer, the offer counts no more, and its sources are not available, until that
+drive is gone or has neither owner nor members.
 
 No two sources in use have a file in common, on whatever drive. `remove#MediaSource` and `close#MediaLibrary` touch no file and keep
 the rows for 30 days: connecting the same folder again, or `reopen#MediaLibrary`, brings the items back as they were. A source whose offer ended, or
@@ -36,6 +39,7 @@ What a page shows comes from read services, which say no more than their caller 
 | --- | --- |
 | `get#MediaLibraries`, `get#MediaLibrary` | Who has the library. Its folders and counts of files are for who adds to it, who can see it for who manages it |
 | `get#MediaProblems`, `find#LibraryFiles` | Who manages the library: what waits for an answer, and a file to answer with |
+| `get#MediaRemoved` | Who adds to the library: what was taken out and the files in the trash, for who does not manage it those that they added |
 | `get#StorageFolders`, `get#MediaStorage` | Who runs the server: folders to offer, never those in an offered one, and the offers with counts of files and bytes, no library and no title |
 | `get#OfferedFolders`, `check#MediaFolder` | Who would connect a folder: what is in an offer, and whether `add#MediaSource` would take it |
 
@@ -87,9 +91,16 @@ A photo or video of a photo or mixed library that others are shown, by a share o
 finds the change. The new file is an edit when it was taken at the same second as the camera said of the item, and nobody corrected the
 date. Else it waits as `MwsUnclear` in no item, with the known file in `insteadOfFileId`, and the known one is missing, so the share shows
 neither. `get#MediaProblems` lists it with `isReplaced` and a message. `settle#MediaFile` answers one, or many at once with
-`mediaFileIdList` and `isSame`: the same photo, edited, which keeps its shares and albums, or a new one. A scan reads the time of 50 such
+`shownList` and `isSame`: the same photo, edited, which keeps its shares and albums, or a new one. A scan reads the time of 50 such
 files at the most, and `drain_MediaWork_frequent` that of the rest, which wait meanwhile and are not listed yet. A change by Files or
 WebDAV is an edit at once, as they tell of a deletion.
+
+An answer is about what a person was shown. A page sends `shownList`, the `mediaFileId`, `contentTag` and `statusId` of each file it showed, to
+`settle#MediaFile`, `keep#MediaProblems`, `remove#MediaItem` and `trash#MediaOriginal`. Of an answer for many, those that changed since stay asked
+(`changedCount`); one about a single thing is refused (`FILE_THERE`, `FILE_CHANGED`). Of files that are the same, `trash#MediaOriginal` takes the one that
+stays as `keptFile`, and refuses unless that one is there with the same content (`COPY_GONE`, `OTHER_CONTENT`).
+
+`run#MediaScan` does one source, and the next that is due starts as it ends, so that many folders do not wait a minute for each other.
 
 A folder that cannot be read, or that is empty while the catalog has files in it, makes the source `MsoUnavailable` and marks
 nothing. `confirm#EmptySource` says that it is empty indeed, for the next scan alone. A folder in the source that is there and empty on a

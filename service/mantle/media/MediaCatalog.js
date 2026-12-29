@@ -31,6 +31,12 @@ const make = (entityName, values) => ec.entity.makeValue(entityName).setAll(valu
 // ----- where a source is -----
 const join = (folder, path) => (folder && path ? folder + "/" + path : folder || path || "")
 const covers = (top, path) => !top || path === top || path.startsWith(top + "/")
+// Whether one of two locations is the other or in it. Two names of a disk may lead to one folder
+const meets = (left, right) =>
+    covers(left, right) ||
+    covers(right, left) ||
+    ([left, right].every(location => location.startsWith("disk://")) &&
+        (ec.resource.isDiskWithin(left, right) || ec.resource.isDiskWithin(right, left)))
 // What the work on a source needs of it: its rows, the location of its drive and of its folder, and the kind of the storage
 function placeOf(sourceRow) {
     const drive = one(DRIVE, {driveId: sourceRow.driveId})
@@ -92,6 +98,14 @@ function isAsKnown({root}, {path, contentTag, versionName}) {
     if (versionName) return true
     try {
         return fileAt(join(root, path))?.tag === contentTag
+    } catch {
+        return false
+    }
+}
+// Whether that very content is at its path now, of storage that keeps versions too
+function isThereAsKnown({root}, {path, contentTag}) {
+    try {
+        return !!contentTag && fileAt(join(root, path))?.tag === contentTag
     } catch {
         return false
     }
@@ -585,12 +599,14 @@ const holding = (item, ...fields) => Array.from(new Set([...heldOf(item), ...fie
     write,
     join,
     covers,
+    meets,
     placeOf,
     fileAt,
     isAbsent,
     isThere,
     fileThere,
     isAsKnown,
+    isThereAsKnown,
     isConnected,
     shownBeside,
     quickTagOf,

@@ -60,7 +60,30 @@ const groupBy = (rows, field) => {
     return groups
 }
 
-// Whether a source opens its files now. That of an offer does while the offer is in effect, for its household and its folder. A drive that Media made, which has
+// Whether a folder on a disk of this server is in the drive of somebody ("in") or has one in it ("around"): a drive with an owner or members that this user, the operator
+// who offers the folder, does not manage. Else null. By where they are on the disk, as two names of the conf may lead to one folder
+function somebodysDrive(location, userId, ownDriveId = null) {
+    if (!location.startsWith("disk://")) return null
+    const isWithin = (inner, outer) => ec.resource.isDiskWithin(inner, outer)
+    const drives = find("moqui.resource.ResourceDrive").condition("rootLocation", "begins", "disk://").useCache(true).list()
+    let found = null
+    for (const drive of Array.from(drives)) {
+        const isIn = isWithin(location, drive.rootLocation)
+        if (drive.driveId === ownDriveId || !(isIn || isWithin(drive.rootLocation, location))) continue
+        const {driveId, ownerUserId} = drive
+        if (!ownerUserId && !find("moqui.resource.ResourceDriveMember", {driveId}).limit(1).list().length) continue
+        if (userId && memberLevel(drive, person(userId)) >= 3) continue
+        if (isIn) return "in"
+        found = "around"
+    }
+    return found
+}
+// Whether an offer counts, one that is in effect: not from when somebody has a drive in its folder or around it
+function offerCounts({driveId, path, offeredByUserId}, drive = one("moqui.resource.ResourceDrive", {driveId})) {
+    const root = String(drive?.rootLocation || "").replace(/\/+$/, "")
+    return !!root && !somebodysDrive(path ? root + "/" + path : root, offeredByUserId, driveId)
+}
+// Whether a source opens its files now. That of an offer does while the offer is in effect and counts, for its household and its folder. A drive that Media made, which has
 // no owner and never a member, is always there. Any other is as Files has it: who connected it owns the drive, or may edit in it or in the folder, which is
 // what a share of theirs there would take; and of a household's library they live in that household. It asks Files' own rows, as get#DriveAccess asks this.
 const isOfMedia = drive =>
@@ -84,7 +107,8 @@ function isConnected(source) {
             offer =>
                 !!organizationPartyId &&
                 offer.organizationPartyId === organizationPartyId &&
-                covers({path: offer.path || ""}, top)
+                covers({path: offer.path || ""}, top) &&
+                offerCounts(offer, drive)
         )
     }
     if (isOfMedia(drive)) return true
@@ -416,4 +440,19 @@ function isOther({driveId, contentTag}, path) {
     }
 }
 
-;({isConnected, isOfMedia, reader, access, places, pathAccess, levelOf, PERMISSIONS, VIEW, CONTRIBUTE, MANAGE, NOTHING})
+;({
+    isConnected,
+    isOfMedia,
+    somebodysDrive,
+    offerCounts,
+    reader,
+    access,
+    places,
+    pathAccess,
+    levelOf,
+    PERMISSIONS,
+    VIEW,
+    CONTRIBUTE,
+    MANAGE,
+    NOTHING
+})

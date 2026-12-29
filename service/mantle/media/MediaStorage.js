@@ -13,7 +13,7 @@ const {pathWithin, hidden, inTrash, reachable} = ec.resource.script(
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const {isServerDrive} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaDrives.js")
-const {mustOperate, currentOffers, locationOf} = ec.resource.script(
+const {mustOperate, currentOffers, countingOffers, locationOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/media/MediaLibraries.js"
 )
 const {sizesOf, totalOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaViews.js")
@@ -43,6 +43,8 @@ function storage() {
             organizationPartyId: row.organizationPartyId,
             householdName: partyName(row.organizationPartyId, {stored: true}),
             isOfServer: isServers,
+            // it counts for nobody then
+            isSomebodys: !media.offerCounts(row, drive),
             placeName: isServers
                 ? String(drive.rootLocation).slice("disk://".length)
                 : join(drive?.driveName || "", row.path || ""),
@@ -110,8 +112,11 @@ function foldersIn(top, asked) {
         .sort((left, right) => String(left.name).localeCompare(String(right.name)))
     return {folderList: found.slice(0, MOST).map(({name}) => ({name, path: join(path, name)})), hasMore: found.length > MOST}
 }
+const isIn = (top, location) =>
+    covers(top, location) ||
+    ([top, location].every(place => place.startsWith("disk://")) && ec.resource.isDiskWithin(location, top))
 // get#StorageFolders: below a root of the server, or in a drive that the user manages, to choose what is offered. One that is offered is named and not looked
-// into: what is in it is the household's
+// into: what is in it is the household's. Nor is one that somebody else has a drive at; one around such a drive is, and is not offered as a whole (isSomebodys)
 function folders({diskRoot, driveId, path}) {
     mustOperate()
     const top = text(diskRoot)
@@ -120,13 +125,22 @@ function folders({diskRoot, driveId, path}) {
     if (!top) gone()
     const locationAt = below => join(top.replace(/\/+$/, ""), below || "")
     const offered = currentOffers({}).map(locationOf)
-    if (offered.some(other => covers(other, locationAt(pathWithin(path))))) return {folderList: [], hasMore: false}
+    const own = text(diskRoot) ? null : text(driveId)
+    const whose = below => media.somebodysDrive(locationAt(below), ec.user.userId, own)
+    const here = whose(pathWithin(path))
+    if (here === "in" || offered.some(other => isIn(other, locationAt(pathWithin(path)))))
+        return {folderList: [], hasMore: false, isSomebodys: !!here}
     const {folderList, hasMore} = foldersIn(top, path)
-    return {folderList: folderList.map(row => ({...row, isOffered: offered.includes(locationAt(row.path))})), hasMore}
+    const told = row => ({
+        ...row,
+        isOffered: offered.some(other => isIn(other, locationAt(row.path))),
+        isSomebodys: here === "around" && whose(row.path) === "in"
+    })
+    return {folderList: folderList.map(told), hasMore, isSomebodys: !!here}
 }
 // get#OfferedFolders: in what was offered to a household, for who may connect it there
 function offeredFolders({mediaSourceOfferId, path}) {
-    const [offer] = text(mediaSourceOfferId) ? currentOffers({mediaSourceOfferId: text(mediaSourceOfferId)}) : []
+    const [offer] = text(mediaSourceOfferId) ? countingOffers({mediaSourceOfferId: text(mediaSourceOfferId)}) : []
     if (!offer || !Access.hasIn("MEDIA_SOURCE_USE", offer.organizationPartyId))
         denied("OFFER_UNAVAILABLE", L("That storage is not offered to this household, or an organizer connects it"))
     return foldersIn(locationOf(offer), path)
