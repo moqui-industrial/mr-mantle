@@ -10,6 +10,7 @@ const OUTSIDE = "CUSACC_OUTSIDE"
 const CUSTOMERS = "CUSACC_CUSTOMERS"
 const STAFF = "CUSACC_STAFF"
 const GUARDED = "CUSACC_GUARDED"
+const LATER = "CUSACC_LATER"
 const ORG = "ORG_ZIZI_SERVICES"
 const DAY = 86400000
 const at = days => Number(ec.user.nowTimestamp) + days * DAY
@@ -156,7 +157,8 @@ feature("a membership that would make an account of ours one from outside is ref
     then({given, again, hire, staff, other, proposed, changed, ended}) {
         given == true
         again == "MEMBERSHIP_EXISTS"
-        hire.includes("Account laterhire works for an organization here")
+        // the reason alone, with no "Error: " of a script before it
+        hire.startsWith("Account laterhire works for an organization here")
         staff.includes("Account staffgroup is in the group CUSACC_STAFF, which is not for customers")
         other == true
         proposed[0] == true
@@ -192,25 +194,52 @@ feature("the rule stands where the row is written, whatever writes it; the reaso
                 // the kind of a group with a member of ours is asked in the same way
                 permission: refusalOf(() => make(S + "UserGroupPermission", {userGroupPermissionId: "CUSACC_RAW", userGroupId: STAFF, userPermissionId: "EXTERNAL_USER", fromDate: at(0)})),
                 resumed: refusalOf(() => make(S + "UserGroupMember", {userGroupMemberId: ended.userGroupMemberId, thruDate: null})),
-                household: refusalOf(row("guest", {byHousehold: "Y"}))
+                household: refusalOf(row("guest", {byHousehold: "Y"})),
+                // a row that is there already, put into the group or given to somebody else
+                moved: refusalOf(() => make(S + "UserGroupMember", {userGroupMemberId: idOf("staffgroup"), userGroupId: OUTSIDE})),
+                handed: refusalOf(() => make(S + "UserGroupMember", {userGroupMemberId: row("noaddress")().userGroupMemberId, userId: idOf("employee")}))
             }
+        // a group whose members will be from outside from a later day on
+        make(S + "UserGroup", {userGroupId: LATER, description: "Spec"})
+        make(S + "UserGroupPermission", {userGroupPermissionId: LATER, userGroupId: LATER, userPermissionId: "EXTERNAL_USER", fromDate: at(1)})
+        const fromLater = [refusalOf(row("employee", {userGroupId: LATER})), accounts.againstStaff([LATER])]
+        for (const entity of ["UserGroupMember", "UserGroupPermission"]) ec.entity.find(S + entity).condition({userGroupId: LATER}).deleteAll()
+        // a load of a component's data, whose files are as somebody wrote them
+        const loaded = []
+        ec.entity.makeDataLoader().location("component://mr-mantle/test/party/CustomerAccountsData.xml").load([], loaded)
+        const isLoaded = ec.entity.find(S + "UserGroupMember").condition("userGroupMemberId", "CUSACC_LOADED").count()
         // somebody who writes with authorization off and may manage no access, and nobody at all
         login("joe@public.com")
         const untold = refusalOf(row("ours"))
         logout()
-        const signOn = refusalOf(row("ours"))
+        const signOn = [refusalOf(row("ours"))]
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        return {...entered, untold, signOn}
+        // somebody signed in, who confirms with the provider who they are (/sso/reauth)
+        ec.artifactExecution.push("org.moqui.sso.AuthServices.handle#Callback", "AT_SERVICE", "AUTHZA_ALL", false)
+        try {
+            signOn.push(refusalOf(row("employee")))
+        } finally {
+            ec.artifactExecution.pop()
+        }
+        // who was let in is from outside now, and would be so for the features after this one
+        ec.entity.find(S + "UserGroupMember").condition({userGroupId: OUTSIDE}).deleteAll()
+        return {...entered, untold, signOn, fromLater, loaded, isLoaded}
     },
-    then({employee, permission, resumed, household, untold, signOn}) {
+    then({employee, permission, resumed, household, moved, handed, untold, signOn, fromLater, loaded, isLoaded}) {
         employee.includes("Account employee works for an organization here")
         permission.includes("EXTERNAL_USER would make their accounts outside ones")
         resumed.includes("Account representative works for")
         household == null
         untold.includes("This account is given no group for people from outside")
         !untold.includes("works for")
-        signOn == null
+        moved.includes("Account staffgroup is in the group")
+        handed.includes("Account employee works for")
+        assert.deepEqual(signOn, [null, null])
+        fromLater[0].includes("Account employee works for")
+        fromLater[1].includes(LATER + " is a group for people from outside")
+        assert.deepEqual(loaded, [])
+        isLoaded == 1
     }
 })
 
@@ -242,22 +271,38 @@ feature("who hires somebody from outside, or gives them a group of ours, is told
             },
             hire = id => () =>
                 make("mantle.party.PartyRelationship", {partyRelationshipId: "CUSACC_HIRE" + id, relationshipTypeEnumId: "PrtEmployee", fromPartyId: userId, toPartyId: ORG, toRoleTypeId: "OrgInternal", fromDate: at(1)}),
-            join = userGroupId => () => make(S + "UserGroupMember", {userGroupMemberId: "CUSACC_JOIN" + userGroupId, userGroupId, userId, fromDate: at(0)})
+            // not one of work, or with nobody of ours
+            relate = (id, fields) => () =>
+                make("mantle.party.PartyRelationship", {partyRelationshipId: "CUSACC_HIRE" + id, relationshipTypeEnumId: "PrtEmployee", fromPartyId: userId, toPartyId: ORG, fromDate: at(1), ...fields}),
+            join = (userGroupId, more) => () => make(S + "UserGroupMember", {userGroupMemberId: "CUSACC_JOIN" + userGroupId, userGroupId, userId, fromDate: at(0), ...more})
         ec.message.clearAll()
         const before = told(hire(0))
         ec.entity.find("mantle.party.PartyRelationship").condition("partyRelationshipId", "CUSACC_HIRE0").deleteAll()
         make(S + "UserGroupMember", {userGroupMemberId: "CUSACC_VISITS", userGroupId: OUTSIDE, userId, fromDate: at(-1)})
-        const said = [before, told(join(CUSTOMERS)), told(join(STAFF)), told(hire(1))]
+        const said = [before, told(join(CUSTOMERS)), told(join(STAFF))]
+        // a customer's other relationships and groups are nobody's hire
+        make(S + "UserGroup", {userGroupId: LATER, description: "Spec"})
+        make(S + "UserGroupPermission", {userGroupPermissionId: LATER, userGroupId: LATER, userPermissionId: "EXTERNAL_USER", fromDate: at(-1)})
+        const quiet = [
+            relate(3, {relationshipTypeEnumId: "PrtEmergencyContact"}),
+            relate(4, {toPartyId: "CUSACC_HOME"}),
+            join(LATER),
+            join("ALL_USERS"),
+            join(GUARDED, {byHousehold: "Y"})
+        ].map(told)
+        for (const entity of ["UserGroupMember", "UserGroupPermission"]) ec.entity.find(S + entity).condition({userGroupId: LATER}).deleteAll()
+        said.push(told(hire(1)))
         ec.user.internalLoginUser("cusacc.person")
         ec.artifactExecution.disableAuthz()
         said.push(told(hire(2)))
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        for (const id of [1, 2]) ec.entity.find("mantle.party.PartyRelationship").condition("partyRelationshipId", "CUSACC_HIRE" + id).deleteAll()
+        for (const id of [1, 2, 3, 4]) ec.entity.find("mantle.party.PartyRelationship").condition("partyRelationshipId", "CUSACC_HIRE" + id).deleteAll()
         ec.entity.find(S + "UserGroupMember").condition({userId}).deleteAll()
-        return {said}
+        return {said, quiet}
     },
-    then({said}) {
+    then({said, quiet}) {
+        assert.deepEqual(quiet, ["", "", "", "", ""])
         assert.deepEqual(said.map(text => text.includes("The account of Account person is in CUSACC_OUTSIDE")), [false, false, true, true, false])
     }
 })

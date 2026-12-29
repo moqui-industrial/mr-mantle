@@ -16,14 +16,15 @@ const words = (template, values) => ec.resource.expand(template, "", values)
 // ----- groups -----
 const holds = (userGroupId, userPermissionId) => rows(GRANT, {userGroupId, userPermissionId}).some(row => active(row))
 const isForCustomers = userGroupId => holds(userGroupId, "SITE_CUSTOMER")
-const outsideGroupIds = () =>
-    new Set(
-        rows(GRANT, {userPermissionId: OUTSIDE})
-            .filter(row => active(row))
-            .map(row => row.userGroupId)
-    )
 // Now or later: a period that has not ended
 const isOpen = ({thruDate}) => (toMillis(thruDate) ?? Infinity) > nowMillis()
+// The groups for people from outside: those that make somebody one now, or (counts: isOpen), for who may be put into one, those that will on a later day too
+const outsideGroupIds = (counts = active) =>
+    new Set(
+        rows(GRANT, {userPermissionId: OUTSIDE})
+            .filter(row => counts(row))
+            .map(row => row.userGroupId)
+    )
 
 // ----- accounts -----
 // The accounts to choose from for such a group, by a part of the name, username or address, first by name: enabled, with an address, and with nothing in MORE,
@@ -101,6 +102,9 @@ function isCustomer(userId) {
 
 // ----- where a membership or the permission is written (AccountGroups.eecas.xml) -----
 const tells = () => ec.user.hasPermission("ADMIN_ACCESS_MANAGE") || ec.user.hasPermission("ADMIN_IDENTITY_MANAGE")
+// A single sign-on, whose provider names the group: they lose what a group from outside closes, and not their way in. Nobody is signed in then, but where
+// somebody confirms who they are, or signs in again.
+const isSignOn = () => !ec.user.userId || Array.from(ec.artifactExecution.getStackArray() || []).some(({name}) => name === "org.moqui.sso.AuthServices.handle#Callback")
 // The value a write leaves in a field
 const after = (value, original, name) => (original && !value.isFieldGiven(name) ? original[name] : value[name])
 // Whether a write begins a period: a new row, or one that had ended and goes on. A change of one that goes on, and its end, are always taken.
@@ -109,12 +113,18 @@ const begins = (value, original) => isOpen({thruDate: after(value, original, "th
 function checkMember(value, original) {
     const [userGroupId, userId] = ["userGroupId", "userId"].map(name => after(value, original, name))
     const isOther = original && (original.userGroupId !== userGroupId || original.userId !== userId)
-    if (after(value, original, "byHousehold") === "Y" || !(begins(value, original) || isOther) || !outsideGroupIds().has(userGroupId)) return
+    if (after(value, original, "byHousehold") === "Y" || !(begins(value, original) || isOther) || !outsideGroupIds(isOpen).has(userGroupId)) return
     const reason = against(userId, userGroupId)
     if (!reason) return
-    // a single sign-on, whose provider names the group: they lose what a group from outside closes, and not their way in
-    if (!ec.user.userId) return ec.logger.warn("User " + userId + " is given the group " + userGroupId + " with nobody signed in: " + reason)
+    if (isSignOn()) return ec.logger.warn("User " + userId + " is given the group " + userGroupId + " by a sign-on, or with nobody signed in: " + reason)
     throw refused(tells() ? reason : ec.l10n.localize("This account is given no group for people from outside. Who manages access can say why"))
+}
+// Before Admin gives a membership (AccountGroups.secas.xml): the same reason as a message, as an error thrown at the row has "Error: " before it once for each
+// script that it goes through. The row is held to the rule with it and without.
+function tellMember({userGroupId, userId}) {
+    if (!tells() || !outsideGroupIds(isOpen).has(userGroupId) || rows(MEMBER, {userGroupId, userId}).some(isOpen)) return
+    const reason = against(userId, userGroupId)
+    if (reason) ec.message.addError(reason)
 }
 // Before a permission of a group is written
 function checkPermission(value, original) {
@@ -142,7 +152,7 @@ function againstGrant(userGroupId) {
 }
 // Why a group is not given with what makes somebody one of ours (a hire, an invitation, a new account of staff or of a display), or null
 function againstStaff(userGroupIds) {
-    const outside = outsideGroupIds()
+    const outside = outsideGroupIds(isOpen)
     const userGroupId = Array.from(userGroupIds || []).find(id => outside.has(id))
     return userGroupId ? words("${userGroupId} is a group for people from outside, and is given to nobody who works here", {userGroupId}) : null
 }
@@ -173,7 +183,7 @@ function hired({relationshipTypeEnumId, fromPartyId, toPartyId, thruDate}) {
 // After a membership is made: of a group that is neither for customers nor from outside
 function joined({userGroupId, userId, thruDate, byHousehold}) {
     if (byHousehold === "Y" || userGroupId === "ALL_USERS" || !isOpen({thruDate})) return
-    if (!outsideGroupIds().has(userGroupId) && !isForCustomers(userGroupId)) tellStillOutside([userId])
+    if (!outsideGroupIds(isOpen).has(userGroupId) && !isForCustomers(userGroupId)) tellStillOutside([userId])
 }
 
 // In the preview of a group's grants (AccountGroups.secas.xml), which shows a refusal beside its change
@@ -181,10 +191,10 @@ function previewGrants(results, {userGroupId}) {
     const change = Array.from(results.changeList || []).find(({kind, id, action, allowed, noChange}) => kind === "permission" && id === OUTSIDE && action === "add" && allowed && !noChange)
     const reason = change && againstGrant(userGroupId)
     if (!reason) return
-    const refusal = {allowed: false, reasonCode: "MEMBERS_NOT_OUTSIDE", reason}
-    results.changeList = Array.from(results.changeList, row => (row === change ? {...row, ...refusal} : row))
+    const answer = {allowed: false, reasonCode: "MEMBERS_NOT_OUTSIDE", reason}
+    results.changeList = Array.from(results.changeList, row => (row === change ? {...row, ...answer} : row))
     // a change is made whole or not at all
-    Object.assign(results, refusal, {summary: ec.l10n.localize("Nothing changes")})
+    Object.assign(results, answer, {summary: ec.l10n.localize("Nothing changes")})
 }
 
-;({isForCustomers, outsideGroupIds, choices, against, isCustomer, againstStaff, tellStillOutside, checkMember, checkPermission, hired, joined, previewGrants})
+;({isForCustomers, isOpen, outsideGroupIds, choices, against, isCustomer, againstStaff, tellStillOutside, checkMember, tellMember, checkPermission, hired, joined, previewGrants})

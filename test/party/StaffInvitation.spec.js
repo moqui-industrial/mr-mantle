@@ -301,18 +301,28 @@ feature("no invitation, account of staff or display gives a group for people fro
                 bundleGroupIdList: ["SINV_BUNDLE"]
             }),
             told = String(ec.message.messagesString || "")
+        // by the address alone, with nobody named: the account that has it
+        ec.message.clearAll()
+        const byAddress = result(S + "invite#User", {
+                emailAddress: "sinv.site." + run + "@example.com",
+                organizationPartyId: otherOrgId,
+                bundleGroupIdList: ["SINV_BUNDLE"]
+            }),
+            toldByAddress = String(ec.message.messagesString || "")
         // as it was, for the features after this one
         call("delete#" + S_ + "UserGroupMember", {userGroupMemberId: visit.userGroupMemberId})
         for (const entity of ["UserInvitationGroup", "UserInvitation"])
-            ec.entity.find("mantle.party." + entity).condition({userInvitationId: sent.invitationId}).deleteAll()
-        return {refused, accepted, sent, told, made: rows(S_ + "UserAccount", {emailAddress: email("outside")}).length + rows(S_ + "UserAccount", {emailAddress: email("turned")}).length}
+            for (const {invitationId} of [sent, byAddress]) ec.entity.find("mantle.party." + entity).condition({userInvitationId: invitationId}).deleteAll()
+        return {refused, accepted, sent, told, byAddress, toldByAddress, made: rows(S_ + "UserAccount", {emailAddress: email("outside")}).length + rows(S_ + "UserAccount", {emailAddress: email("turned")}).length}
     },
-    then({refused, accepted, sent, told, made}) {
+    then({refused, accepted, sent, told, byAddress, toldByAddress, made}) {
         assert.deepEqual(refused, ["OUTSIDE_GROUP", "OUTSIDE_GROUP", "OUTSIDE_GROUP"])
         accepted.applied == false && accepted.reasonCode == "GRANT_CHANGED"
         made == 0
         sent.applied == true
         told.includes("is in SINV_OUTSIDE, for people from outside, and stays an outside one")
+        byAddress.applied == true
+        toldByAddress.includes("is in SINV_OUTSIDE, for people from outside")
     }
 })
 
