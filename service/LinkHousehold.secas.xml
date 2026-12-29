@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- A link that works without an account or takes people into a room, where households are: into a call, into a chat room, to a live location. An organizer
+    of the household says who gives one out and is shown its address, as for a file (FileHousehold.secas.xml) and a calendar (service/mantle/party/HouseholdShares.js). -->
+<secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <seca id="CallLinkAtHome" service="org.moqui.call.CallServices.create#CallLink" when="pre-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+            .checkLink(parameters)</script></actions>
+    </seca>
+    <seca id="RoomLinkAtHome" service="org.moqui.chat.ChatInviteServices.create#InviteLink" when="pre-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+            .checkLink(parameters)</script></actions>
+    </seca>
+    <seca id="RoomLinksShownAtHome" service="org.moqui.chat.ChatInviteServices.find#InviteLinks" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+            .limitRoomLinks(results, parameters)</script></actions>
+    </seca>
+    <seca id="RoomLinkPictureAtHome" service="org.moqui.chat.ChatInviteServices.get#InviteQr" when="pre-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+            .checkRoomLink(parameters)</script></actions>
+    </seca>
+    <seca id="LocationSharedAtHome" service="org.moqui.maps.LocationServices.create#Share" when="pre-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+            .checkLocationLink({audienceList: parameters.audienceList})</script></actions>
+    </seca>
+    <seca id="LocationShareChangedAtHome" service="org.moqui.maps.LocationServices.update#Share" when="pre-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+            .checkLocationLink(parameters)</script></actions>
+    </seca>
+</secas>

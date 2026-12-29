@@ -103,7 +103,7 @@ function valueText(field, value) {
 // organization's.
 function scopeOf(p) {
     const userScope = facilityScope.scope("MANUFACTURING")
-    if (!ec.user.userId || (!userScope.systemAdmin && ec.user.hasPermission("PROJECT_CLIENT")))
+    if (!ec.user.userId || (!userScope.systemAdmin && ec.resource.script("component://mr-mantle/service/mantle/Access.js").projectClient()))
         denied("PERMISSION_DENIED", "The production policy is not available")
     const run = blank(p.workEffortId) ? null : one("mantle.work.production.WorkEffortAndProduction", {workEffortId: p.workEffortId})
     if (!blank(p.workEffortId) && (!run || run.purposeEnumId !== "WepProductionRun"))

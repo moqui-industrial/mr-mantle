@@ -117,15 +117,18 @@ const holdsIn = (permission, organizationPartyId, {userId}) =>
     userId === ec.user.userId
         ? access.hasIn(permission, organizationPartyId)
         : access.heldIn([userId], permission, organizationPartyId).length > 0
-// Whether somebody may give a permission in the household: one they hold; to themself also one their own bundle starts with; or one
-// of an extra bundle (the money) that nobody holds, whose holder an organizer names. Themself only as the first there ever was, or as
-// the household's only adult: with another adult there, an organizer does not get to the money by ending who looks after it.
+// Whether somebody may give a permission in the household: one they hold; who organizes it also one that their own bundle starts with, which they
+// may turn on for themself, so that a household from before the permission goes on inviting; or one of an extra bundle (the money) that
+// nobody holds, whose holder an organizer names. Themself only as the first there ever was, or as the household's only adult: with
+// another adult there, an organizer does not get to the money by ending who looks after it.
 function mayGive(organizationPartyId, userPermissionId, self, giver = user()) {
     if (holdsIn(userPermissionId, organizationPartyId, giver)) return true
     const mine = households.membershipOf(organizationPartyId, giver.partyId)
     const own = choices("Permission", "userPermissionId", bundleOf(mine?.householdBundleId))
-    if (self && own.starts.includes(userPermissionId)) return true
-    if (!own.extras.includes(userPermissionId)) return false
+    const isExtra = own.extras.includes(userPermissionId)
+    const isTheirs = self || (!isExtra && holdsIn(ACCESS, organizationPartyId, giver))
+    if (isTheirs && own.starts.includes(userPermissionId)) return true
+    if (!isExtra) return false
     const granted = {organizationPartyId, userPermissionId}
     if (current(PERMISSION, granted).length) return false
     if (!self || !rows(PERMISSION, granted).length) return true
@@ -451,17 +454,18 @@ function send(topic, userIds, message, title = null) {
 }
 // Every change of what a person may use or do is told to them, by the name of who made it. Their own change is not told. The page has
 // what it was; the notice does not say, as others may see it on a screen. Of one whose place ended it says why: they have no
-// page of the household to read it on.
-function tell(member, endReason = null) {
+// page of the household to read it on. A title says more, where the person is to know what it means (mr-home ChildAccount.js); more: what else
+// it names.
+function tell(member, endReason = null, title = null, more = {}) {
     if (member.partyId === me()) return
     const userIds = accountsOf(member.partyId).filter(mayAct).map(row => row.userId)
     const changedByName = lib.partyName(me(), {stored: true}) || ec.user.username
-    const message = {...placeOf(member), changedByName, endReason}
+    const message = {...placeOf(member), changedByName, endReason, ...more}
     send(
         "HouseholdAccessChanged",
         userIds,
         message,
-        endReason && "${changedByName} ended your place in ${householdName}: ${endReason}"
+        endReason ? "${changedByName} ended your place in ${householdName}: ${endReason}" : title
     )
 }
 // Somebody accepted an invitation and is in: told to who invited them and to the organizers
@@ -541,6 +545,18 @@ function addMember(p) {
     const member = join({organizationPartyId, partyId, memberKindEnumId, householdBundleId: bundle.householdBundleId})
     return {householdMemberId: member.householdMemberId, partyId}
 }
+// rename#Member: the name of a person with no account, whom the household owns; who has one changes their own
+function renameMember(p) {
+    const {organizationPartyId} = open(p.organizationPartyId)
+    const {partyId, memberKindEnumId} = memberRow(organizationPartyId, p.householdMemberId)
+    requireAdds(organizationPartyId, memberKindEnumId)
+    if (accountsOf(partyId).length || one("mantle.party.Party", {partyId})?.ownerPartyId !== organizationPartyId)
+        denied("NAME_IS_THEIRS", "They change their own name")
+    const firstName = text(p.firstName)
+    if (!firstName) denied("NAME_REQUIRED", "Give their name")
+    change("mantle.party.Person", {partyId, firstName, lastName: text(p.lastName)})
+    return {}
+}
 
 // Refuses a change that leaves the household with nobody who may organize it
 function keepOrganizer(organizationPartyId, before) {
@@ -598,6 +614,7 @@ function changeKind(p) {
         householdBundleId: bundle.householdBundleId,
         managesSignIn: member.managesSignIn === "Y"
     })
+    if (member.managesSignIn === "Y" && memberKindEnumId !== CHILD) leaving().passSignIn(member, memberKindEnumId === "HmkMember")
     for (const {userId} of accountsOf(member.partyId)) for (const id of keptGrants) grant(next, userId, id)
     const on = appsOf(next.householdMemberId).map(row => row.appKey)
     for (const appKey of keptApps)
@@ -627,23 +644,73 @@ function endMember(p) {
         requireIn(organizes ? ACCESS : MEMBERS, organizationPartyId)
         if (!endReason) denied("REASON_REQUIRED", "Say why: they are shown the reason")
     }
-    finish(member, endReason)
-    // the rest of the request of who left is HOME's with no household, and so is the work that waits for its commit
-    if (self && access.household() === organizationPartyId) access.enterHousehold(null)
-    endSignInHelp(member)
-    if (member.managesSignIn === "Y") leaving().passSignIn(member.partyId)
-    endRelation(member.partyRelationshipId)
-    leaveSeat(organizationPartyId, member.partyId)
-    things().endSharedBy(
-        organizationPartyId,
-        member.partyId,
-        accountsOf(member.partyId).map(row => row.userId)
-    )
-    ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").endChosen(organizationPartyId, member.partyId)
-    leaving().unassign(organizationPartyId, member.partyId)
+    endPlace(member, endReason, () => {
+        // the rest of the request of who left is HOME's with no household, and so is the work that waits for its commit
+        if (self && access.household() === organizationPartyId) access.enterHousehold(null)
+    })
     keepOrganizer(organizationPartyId, before)
     tell(member, endReason)
     return {}
+}
+// All that ends with a place: the row, the apps and permissions, and what the person and the household had of each other. left() is called
+// once the place itself is over
+function endPlace(member, endReason, left = () => {}) {
+    const {organizationPartyId, partyId} = member
+    finish(member, endReason)
+    left()
+    endSignInHelp(member)
+    if (member.managesSignIn === "Y") leaving().passSignIn(member)
+    endRelation(member.partyRelationshipId)
+    leaveSeat(organizationPartyId, partyId)
+    things().endSharedBy(
+        organizationPartyId,
+        partyId,
+        accountsOf(partyId).map(row => row.userId),
+        member.memberKindEnumId === GUEST
+    )
+    ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").endChosen(organizationPartyId, partyId)
+    leaving().unassign(organizationPartyId, partyId)
+}
+// end#PastGuests, a job: the places of guests whose last day is over (untilDate) end as when an organizer ends them. One that fails is
+// logged and keeps no other. Out: endedCount
+function endPastGuests() {
+    const isPast = ec.entity.conditionFactory.makeCondition("untilDate", "less-equals", now())
+    const due = Array.from(
+        find(MEMBER, {memberKindEnumId: GUEST}).condition(isPast).conditionDate("fromDate", "thruDate", now()).list()
+    )
+    let endedCount = 0
+    for (const {householdMemberId, organizationPartyId} of due) {
+        ec.message.pushErrors()
+        try {
+            ec.transaction.runRequireNew(null, "Error ending the place of a guest", () => {
+                find(PROFILE, {organizationPartyId}).forUpdate(true).one()
+                const member = one(MEMBER, {householdMemberId})
+                if (!active(member)) return
+                endPlace(member, null)
+                if (ec.message.hasError()) throw lib.errorsError()
+                const place = placeOf(member)
+                const userIds = accountsOf(member.partyId)
+                    .filter(mayAct)
+                    .map(row => row.userId)
+                const message = {...place, changedByName: place.householdName, endReason: null}
+                send("HouseholdAccessChanged", userIds, message, "Your time as a guest of ${householdName} is over")
+                endedCount++
+            })
+        } catch (error) {
+            const place = householdMemberId + " in household " + organizationPartyId
+            ec.logger.error("The place of guest " + place + " did not end: " + (error?.message || error))
+        } finally {
+            ec.message.clearErrors()
+            ec.message.popErrors()
+        }
+    }
+    return {endedCount}
+}
+
+// The last day (yyyy-MM-dd) of a guest whose place or invitation has an end, in the household's time zone, or null
+function lastDayOf({untilDate, organizationPartyId}) {
+    const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+    return untilDate ? zones.dayIn(lib.ms(untilDate) - 1, zones.organizationZone(organizationPartyId)) : null
 }
 
 // The changes asked for, [{<field>, on}], each once, those that change something: has(id, on) says how it is now
@@ -689,7 +756,7 @@ function storePermissions(p) {
     for (const row of held) if (changes.off.includes(row.userPermissionId)) endGrant(row)
     keepOrganizer(organizationPartyId, before)
     things().settle(organizationPartyId)
-    tell(member)
+    if (!yes(p.callerTells)) tell(member)
     return {}
 }
 // store#MemberApps: an organizer turns apps on or off for a person; what the app keeps stays. For oneself one that the bundle does not
@@ -732,6 +799,7 @@ function shown(member, organizing) {
             "managesSignIn",
             "fromDate"
         ]),
+        untilDay: lastDayOf(member),
         name: lib.partyName(member.partyId),
         isOrganizer: !!account && organizing.includes(account.userId),
         hasAccount: !!account,
@@ -818,8 +886,11 @@ function getMember(p) {
 ;({
     createHousehold,
     addMember,
+    renameMember,
     changeKind,
     endMember,
+    endPastGuests,
+    lastDayOf,
     storePermissions,
     storeApps,
     findMembers,
@@ -838,6 +909,7 @@ function getMember(p) {
     ownRow,
     requireIn,
     startThings,
+    tell,
     tellJoined,
     tellWaiting,
     // of one account of a person, closed or not (HouseholdSignIn.js)

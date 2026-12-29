@@ -52,6 +52,18 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('accountCard', input)"/>
         </actions>
     </service>
+    <service verb="get" noun="PortalCounts" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
+        <description>How many invoices of find#Invoices are still to be paid, for the input's siteId: counts {invoices}, or
+            null for an account that acts for no customer there. Numbers alone, by the same filter as the
+            list. A site not published is NotFound and nobody signed in AuthenticationRequired. No PASS operation: for the server's
+            own callers (mr-three's counters).</description>
+        <in-parameters><parameter name="input" type="Map"/></in-parameters>
+        <out-parameters><parameter name="result" type="Map"/></out-parameters>
+        <actions>
+            <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/account/Portal.js')
+                .execute('portalCounts', input)"/>
+        </actions>
+    </service>
     <!-- hemp: mr-mantle:process/PayInvoiceOnline -->
     <service verb="get" noun="Invoice" authenticate="anonymous-all" allow-remote="false">
         <description>An issued invoice for its pay link's token or a signed-in contact: number, dates, lines, total, paid and

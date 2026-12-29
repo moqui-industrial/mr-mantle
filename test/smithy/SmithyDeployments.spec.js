@@ -5,8 +5,12 @@
 // token an item of an operational vault the Maintainer is a member of (vaultId; Smithy takes no token, and hasToken says
 // the vault holds it); a Developer asks for a deployment, a Reporter is refused; a Maintainer
 // decides, never the one who asked, and a deployment with a lease is approved in the framework's lease dialog by an
-// approver of the vault (another Maintainer is told who); a Developer cancels their own, a Maintainer any; a hidden repository's deployments
-// are Not Found; with no approver group, a deployment waiting for approval is told to the Maintainers and Owners. The
+// approver of the vault (another Maintainer is told who); where an operator set an approver group, on the environment or on
+// its managed instances, its members decide and are offered it, whatever their role, and a Maintainer outside it neither
+// decides nor takes the approval away; the operator of a site, an Owner on its pages, decides where no group is set; who has no
+// confirmed address or is suspended on the site decides nothing and is named as no approver; a Developer cancels their own, a Maintainer any; a hidden repository's deployments
+// are Not Found; with no approver group, a deployment waiting for approval is told to the Maintainers and Owners who
+// decide it. The
 // engine runs the environment's pipeline on a fake host, where nothing runs: the run's success is played by moving the
 // deployment to waiting-approval as the engine does when its run passes, so the states are checked up to the decision,
 // and the deploy step (which finds no component.xml here) is not. Regression suite: these are rules.
@@ -55,6 +59,25 @@ function passed(deploymentId) {
     settled(deploymentId)
     lib.set("moqui.resource.GitDeployment", {deploymentId}, {statusId: "GdpWaitingApproval"})
 }
+/* Rows that operations read, each operation in a transaction of its own. */
+const committed = work => ec.transaction.runRequireNew(null, "Smithy deployment spec rows", work)
+/* A user group and its members, as an operator keeps them in the server's own tools. */
+function group(userGroupId, userIds) {
+    committed(() => {
+        if (!lib.row("moqui.security.UserGroup", {userGroupId})) lib.make("moqui.security.UserGroup", {userGroupId, description: userGroupId})
+        for (const userId of userIds)
+            lib.make("moqui.security.UserGroupMember", {userGroupId, userId, fromDate: ec.user.nowTimestamp - 60000})
+    })
+}
+/* The engine's notice to a deployment's requester that it waits for approval (deploy.rs notify). */
+const toldRequester = (userId, deploymentId) =>
+    ec.makeNotificationMessage()
+        .topic("GitDeployment")
+        .subTopic(ids.repositoryId)
+        .userId(userId)
+        .message({deploymentId, repositoryId: ids.repositoryId, statusId: "GdpWaitingApproval", statusCode: "waiting-approval"})
+        .persistOnSend(true)
+        .send()
 const notices = userId =>
     Array.from(ec.entity.find("moqui.security.user.NotificationMessageUser").condition({userId}).disableAuthz().list())
         .map(row => lib.row("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId}))
@@ -179,6 +202,19 @@ feature("an environment is a Maintainer's: its token is an item of a vault the M
         const withGroup = lib.service("SDP_MAINT", "mantle.smithy.SmithyPipelineServices.store#Environment", {
             input: {siteId: SITE, repositoryId: ids.repositoryId, environmentId: stored.environmentId, approverGroupId: "ADMIN"}
         })
+        // one an operator set in the server's own tools stays through a save, and is named to no one here
+        const environmentRow = {gitCiEnvironmentId: stored.environmentId}
+        lib.set("moqui.resource.GitCiEnvironment", environmentRow, {approverUserGroupId: "ADMIN"})
+        op("SDP_MAINT", "storeCiEnvironment", {environmentId: stored.environmentId, dataTypes: input.dataTypes})
+        const operatorsGroup = {
+            kept: lib.row("moqui.resource.GitCiEnvironment", environmentRow).approverUserGroupId,
+            told: JSON.stringify(op("SDP_MAINT", "findCiEnvironments")).includes("ADMIN")
+        }
+        // and a save is taken when that group is no longer there
+        lib.set("moqui.resource.GitCiEnvironment", environmentRow, {approverUserGroupId: "SDP_GONE_GROUP"})
+        const saved = op("SDP_MAINT", "storeCiEnvironment", {environmentId: stored.environmentId, dataTypes: input.dataTypes})
+        operatorsGroup.savedWithoutIt = saved.environmentId === stored.environmentId
+        lib.set("moqui.resource.GitCiEnvironment", environmentRow, {approverUserGroupId: null})
         const receipt = lib.row("moqui.service.OperationReceipt", {
             receiptKind: "forum",
             callerKey: "sdp-env-1",
@@ -210,6 +246,7 @@ feature("an environment is a Maintainer's: its token is an item of a vault the M
             withUser,
             targetWithUser,
             groupRefused: withGroup.refused === true && withGroup.message.includes("approverGroupId"),
+            operatorsGroup,
             receiptText: receipt ? JSON.stringify(receipt.getMap()) : "",
             receiptFound: !!receipt,
             listed,
@@ -223,6 +260,7 @@ feature("an environment is a Maintainer's: its token is an item of a vault the M
         withUser,
         targetWithUser,
         groupRefused,
+        operatorsGroup,
         receiptText,
         receiptFound,
         listed,
@@ -258,6 +296,7 @@ feature("an environment is a Maintainer's: its token is an item of a vault the M
         targetWithUser.kind == "Unprocessable"
         targetWithUser.message.includes("targetUrl")
         groupRefused == true
+        operatorsGroup == {kept: "ADMIN", told: false, savedWithoutIt: true}
         !("approverGroupId" in listed.environmentList[0])
         receiptFound == true
         !receiptText.includes(TOKEN)
@@ -593,6 +632,201 @@ feature("a deployment with a lease is approved in the lease dialog by an approve
     }
 })
 
+feature("where an operator set an approver group its members decide a deployment and are offered it; a Maintainer outside it does neither", {
+    when() {
+        // the members: an account with no role here, and the Developer who asks
+        group("SDP_APPROVERS", ["SDP_STRANGER", "SDP_DEV"])
+        // and two from whom Smithy takes no write: one with no address (a member of a user group is an internal account,
+        // whose address counts as confirmed), and one suspended on the site
+        const held = ["SDP_UNCONFIRMED", "SDP_SUSPENDED"]
+        committed(() => {
+            lib.account(SITE, "SDP_UNCONFIRMED", {handle: "sdpunconfirmed", unconfirmed: true})
+            lib.set("moqui.security.UserAccount", {userId: "SDP_UNCONFIRMED"}, {emailAddress: null})
+            lib.account(SITE, "SDP_SUSPENDED", {handle: "sdpsuspended"})
+            lib.sanction(SITE, "SDP_SUSPENDED", "suspend")
+        })
+        group("SDP_APPROVERS", held)
+        const setGroup = approverUserGroupId =>
+            lib.set("moqui.resource.GitCiEnvironment", {gitCiEnvironmentId: ids.environmentId}, {approverUserGroupId})
+        const ask = operationId => {
+            const {deploymentId} = op("SDP_DEV", "requestDeploy", {environment: "demo", operationId})
+            passed(deploymentId)
+            return deploymentId
+        }
+        const view = (username, deploymentId) => op(username, "getDeployment", {deploymentId})
+        const decide = (username, deploymentId, decision) => op(username, "decideDeploy", {deploymentId, decision})
+        const refusedId = ask("sdp-deploy-group-1")
+        const noRole = {one: view("SDP_STRANGER", refusedId), list: op("SDP_STRANGER", "findDeployments")}
+        setGroup("SDP_APPROVERS")
+        const out = {
+            noRole,
+            maintainer: view("SDP_MAINT", refusedId),
+            requester: view("SDP_DEV", refusedId),
+            member: view("SDP_STRANGER", refusedId),
+            memberList: op("SDP_STRANGER", "findDeployments"),
+            notMember: view("SDP_AUTHOR", refusedId),
+            byMaintainer: ["approve", "refuse"].map(decision => decide("SDP_MAINT", refusedId, decision)),
+            byRequester: decide("SDP_DEV", refusedId, "approve"),
+            byHeld: held.map(username => decide(username, refusedId, "refuse")),
+            // the engine's answer, by which a deployment that waits is told and a lease's approval is taken
+            deciders: Array.from(
+                lib.run(CI + "find#GitDeploymentDeciders", {
+                    deploymentId: refusedId, userIds: ["SDP_MAINT", "SDP_DEV", "SDP_STRANGER", ...held]
+                }).userIds
+            ),
+            waits: deploymentRow(refusedId).statusId,
+            byMember: decide("SDP_STRANGER", refusedId, "refuse"),
+            row: deploymentRow(refusedId)
+        }
+        // with a lease: the vault's approvers are SDP_OWNER, SDP_DEV and now the member and the two
+        const leasedId = ask("sdp-deploy-group-2")
+        committed(() => {
+            for (const userId of ["SDP_STRANGER", ...held])
+                lib.make("moqui.security.vault.VaultMember", {
+                    vaultId: VAULT, userId, keyVersion: 1, roleEnumId: "VrApprove", fromDate: ec.user.nowTimestamp
+                })
+        })
+        const setLease = fields => lib.set("moqui.security.vault.VaultLease", {leaseId: "SDP_LEASE"}, fields)
+        setLease({statusId: "VlsRequested", approvedByUserId: null})
+        lib.set("moqui.resource.GitDeployment", {deploymentId: leasedId}, {leaseId: "SDP_LEASE"})
+        out.lease = {
+            member: view("SDP_STRANGER", leasedId).lease,
+            owner: view("SDP_OWNER", leasedId).lease,
+            byOwner: decide("SDP_OWNER", leasedId, "approve"),
+            byMember: decide("SDP_STRANGER", leasedId, "approve")
+        }
+        setLease({statusId: "VlsOpen", approvedByUserId: "SDP_OWNER"})
+        out.lease.openedByOwner = decide("SDP_STRANGER", leasedId, "approve")
+        setLease({approvedByUserId: "SDP_STRANGER"})
+        out.lease.openedByMember = decide("SDP_STRANGER", leasedId, "approve")
+        // the environment itself: its approval is not a Maintainer's outside the group to take away, the rest is
+        const store = fields => op("SDP_MAINT", "storeCiEnvironment", {environmentId: ids.environmentId, ...fields})
+        const demo = username => op(username, "findCiEnvironments").environmentList.find(env => env.name === "demo")
+        out.environment = {
+            seen: demo("SDP_MAINT"),
+            approvalOff: store({approvalRequired: "N"}),
+            deleted: op("SDP_MAINT", "deleteCiEnvironment", {environmentId: ids.environmentId}),
+            other: store({dataTypes: "seed", approvalRequired: "Y"})
+        }
+        group("SDP_APPROVERS", ["SDP_MAINT"])
+        out.environment.byMember = store({approvalRequired: "N"})
+        out.environment.after = demo("SDP_MAINT")
+        store({approvalRequired: "Y"})
+        // the group of its managed instances: the Maintainers and Owners who are in it decide, and are told
+        setGroup(null)
+        group("SDP_INSTANCE_APPROVERS", ["SDP_OWNER"])
+        committed(() =>
+            lib.make("moqui.server.instance.InstanceEnvironment", {
+                environmentId: "SDP_INSTANCES", approverUserGroupId: "SDP_INSTANCE_APPROVERS"
+            })
+        )
+        const managedId = ask("sdp-deploy-group-3")
+        const instances = instanceEnvironmentId =>
+            lib.set("moqui.resource.GitCiEnvironment", {gitCiEnvironmentId: ids.environmentId}, {instanceEnvironmentId})
+        instances("SDP_INSTANCES")
+        const before = {maintainer: notices("SDP_MAINT").length, owner: notices("SDP_OWNER").length}
+        toldRequester("SDP_DEV", managedId)
+        out.managed = {
+            told: {
+                maintainer: notices("SDP_MAINT").length - before.maintainer,
+                owner: notices("SDP_OWNER").length - before.owner
+            },
+            maintainer: view("SDP_MAINT", managedId),
+            owner: view("SDP_OWNER", managedId),
+            byMaintainer: decide("SDP_MAINT", managedId, "refuse"),
+            byOwner: decide("SDP_OWNER", managedId, "refuse")
+        }
+        instances(null)
+        return {out, text: JSON.stringify([out.maintainer, out.member, out.byMaintainer, out.environment, out.managed])}
+    },
+    then({out, text}) {
+        // with no group an account with no role here reads none and decides none
+        out.noRole.one.reason == "accessDenied"
+        out.noRole.list.reason == "accessDenied"
+        out.maintainer.deployment.approversChosen == true
+        out.maintainer.capabilities.canDecide == false
+        out.requester.capabilities.canDecide == false
+        out.member.capabilities.canDecide == true
+        out.member.capabilities.decides == true
+        out.memberList.deploymentList.map(d => d.deploymentId) == [out.row.deploymentId]
+        out.memberList.canDeploy == false
+        out.notMember.reason == "accessDenied"
+        out.byMaintainer.map(answer => answer.reason) == ["accessDenied", "accessDenied"]
+        out.byRequester.reason == "accessDenied"
+        out.byHeld.map(answer => answer.reason) == ["addressUnconfirmed", "accessDenied"]
+        out.deciders == ["SDP_STRANGER"]
+        out.waits == "GdpWaitingApproval"
+        out.byMember.state == "refused"
+        out.row.decidedByUserId == "SDP_STRANGER"
+        // only a member of the group who approves for the vault is sent to the lease dialog, and only such a one opens it
+        out.lease.member.canApprove == true
+        out.lease.member.approvers == ["sdpstranger"]
+        out.lease.owner.canApprove == false
+        out.lease.owner.approvers == null
+        out.lease.byOwner.reason == "accessDenied"
+        out.lease.byMember.leaseId == "SDP_LEASE"
+        out.lease.openedByOwner.kind == "Conflict"
+        out.lease.openedByMember.state == "deploying"
+        out.environment.seen.approversChosen == true
+        out.environment.seen.approvalKept == true
+        out.environment.approvalOff.reason == "accessDenied"
+        out.environment.deleted.reason == "accessDenied"
+        out.environment.other.environmentId == ids.environmentId
+        out.environment.byMember.environmentId == ids.environmentId
+        out.environment.after.approvalKept == false
+        out.environment.after.approvalRequired == false
+        out.managed.told == {maintainer: 0, owner: 1}
+        out.managed.maintainer.deployment.approversChosen == true
+        out.managed.maintainer.capabilities.canDecide == false
+        out.managed.owner.capabilities.canDecide == true
+        out.managed.byMaintainer.reason == "accessDenied"
+        out.managed.byOwner.state == "refused"
+        // which group it is, is told to no one
+        !text.includes("SDP_APPROVERS")
+        !text.includes("SDP_INSTANCE_APPROVERS")
+    }
+})
+
+feature("the operator of the site, who has no role here, decides a deployment where no approver group is set, and not where one is", {
+    when() {
+        // an operator of the sites of the organization that owns this one, by a group of their own
+        committed(() => {
+            lib.account(SITE, "SDP_OPERATOR")
+            lib.make("mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtEmployee",
+                fromPartyId: "SDP_OPERATOR",
+                fromRoleTypeId: "Employee",
+                toPartyId: "ORG_ZIZI_SERVICES",
+                toRoleTypeId: "OrgInternal",
+                fromDate: ec.user.nowTimestamp - 60000
+            })
+        })
+        group("SDP_OPERATORS", ["SDP_OPERATOR"])
+        committed(() =>
+            lib.make("moqui.security.UserGroupPermission", {
+                userGroupId: "SDP_OPERATORS", userPermissionId: "PUBLIC_SITE_OPERATE", fromDate: ec.user.nowTimestamp - 60000
+            })
+        )
+        const setGroup = approverUserGroupId =>
+            lib.set("moqui.resource.GitCiEnvironment", {gitCiEnvironmentId: ids.environmentId}, {approverUserGroupId})
+        const {deploymentId} = op("SDP_DEV", "requestDeploy", {environment: "demo", operationId: "sdp-deploy-operator"})
+        passed(deploymentId)
+        const view = () => op("SDP_OPERATOR", "getDeployment", {deploymentId}).capabilities
+        const refuse = () => op("SDP_OPERATOR", "decideDeploy", {deploymentId, decision: "refuse"})
+        setGroup("SDP_APPROVERS")
+        const chosen = {view: view(), refuse: refuse()}
+        setGroup(null)
+        return {chosen, view: view(), refuse: refuse(), row: deploymentRow(deploymentId)}
+    },
+    then({chosen, view, refuse, row}) {
+        chosen.view.canDecide == false
+        chosen.refuse.reason == "accessDenied"
+        view.canDecide == true
+        refuse.state == "refused"
+        row.decidedByUserId == "SDP_OPERATOR"
+    }
+})
+
 feature("another repository's deployment and environment are Not Found through this one", {
     when() {
         const other = lib.createRepository(lib.OPERATOR, {
@@ -642,7 +876,9 @@ feature("another repository's deployment and environment are Not Found through t
 feature("a top-level group's environments are its Owner's, listed by its repositories as theirs to deploy to (DG13)", {
     when() {
         const forGroup = (username, operation, input = {}) => op(username, operation, {repositoryId: null, groupId: ids.groupId, ...input})
-        const fields = {name: "stage", targetUrl: "https://stage.example.com", requiredPipeline: "deploy", allowedRefs: "main"}
+        const fields = {
+            name: "stage", targetUrl: "https://stage.example.com", requiredPipeline: "deploy", allowedRefs: "main", approvalRequired: "Y"
+        }
         const byMaintainer = forGroup("SDP_MAINT", "storeCiEnvironment", {...fields, operationId: "sdp-group-env-0"})
         const stored = forGroup("SDP_OWNER", "storeCiEnvironment", {...fields, operationId: "sdp-group-env-1"})
         const groupList = forGroup("SDP_OWNER", "findCiEnvironments")
@@ -650,16 +886,29 @@ feature("a top-level group's environments are its Owner's, listed by its reposit
         // asked by name, the group's is found by its owner; the engine then wants its token, which no vault holds yet
         const asked = op("SDP_DEV", "requestDeploy", {environment: "stage", operationId: "sdp-group-deploy-1"})
         const byId = op("SDP_DEV", "requestDeploy", {environmentId: stored.environmentId, operationId: "sdp-group-deploy-2"})
-        const gone = forGroup("SDP_OWNER", "deleteCiEnvironment", {environmentId: stored.environmentId})
-        return {byMaintainer, stored, groupList, repositoryList, asked, byId, gone}
+        // where an operator set an approver group on it, its approval and the environment are not an Owner's outside the
+        // group to take away
+        group("SDP_STAGE_APPROVERS", [])
+        lib.set("moqui.resource.GitCiEnvironment", {gitCiEnvironmentId: stored.environmentId}, {approverUserGroupId: "SDP_STAGE_APPROVERS"})
+        const {environmentId} = stored
+        const outside = [
+            forGroup("SDP_OWNER", "storeCiEnvironment", {environmentId, approvalRequired: "N"}),
+            forGroup("SDP_OWNER", "deleteCiEnvironment", {environmentId})
+        ]
+        group("SDP_STAGE_APPROVERS", ["SDP_OWNER"])
+        const byMember = forGroup("SDP_OWNER", "storeCiEnvironment", {environmentId, approvalRequired: "N"})
+        const gone = forGroup("SDP_OWNER", "deleteCiEnvironment", {environmentId})
+        return {byMaintainer, stored, groupList, repositoryList, asked, byId, outside, byMember, gone}
     },
-    then({byMaintainer, stored, groupList, repositoryList, asked, byId, gone}) {
+    then({byMaintainer, stored, groupList, repositoryList, asked, byId, outside, byMember, gone}) {
         byMaintainer.reason == "accessDenied"
         stored.environmentId != null
         groupList.environmentList.map(env => env.name) == ["stage"]
         repositoryList.environmentList.filter(env => env.inherited).map(env => [env.name, env.groupPath]) == [["stage", "sdpgroup"]]
         asked.message.includes("no vault holding the target's token")
         byId.message.includes("no vault holding the target's token")
+        outside.map(answer => answer.reason) == ["accessDenied", "accessDenied"]
+        byMember.environmentId == stored.environmentId
         gone.deleted == true
     }
 })

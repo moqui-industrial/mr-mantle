@@ -370,4 +370,9 @@
             nameIsPattern="Y" artifactName="mantle\.(work\.CalendarServices\.(find#OwnedCalendars|transfer#CalendarOwner)|party\.ContactBookServices\.(find#OwnedContactBooks|transfer#ContactBookOwner))"/>
     <moqui.security.ArtifactAuthz artifactAuthzId="MantleResourceOwnerServicesALL" userGroupId="ALL_USERS"
             artifactGroupId="MantleResourceOwnerServices" authzTypeEnumId="AUTHZT_ALLOW" authzActionEnumId="AUTHZA_ALL"/>
+
+    <!-- A mark, which opens nothing and is granted to no group here: an account in a group that holds it is still a customer's of a
+        public site (PublicApps.js accountSite). An app gives it to a group that it makes for customers. -->
+    <moqui.security.UserPermission userPermissionId="SITE_CUSTOMER"
+            description="Site Customer (its group leaves an account a customer's of a public site)"/>
 </entity-facade-xml>

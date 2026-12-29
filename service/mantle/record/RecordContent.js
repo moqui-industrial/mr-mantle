@@ -103,7 +103,7 @@ function parentScope(type, p) {
 // For a file service whose record has no rule of its own to ask (a message): in a person's call, the record is one the user sees.
 function requireVisible(recordEntityName, recordId) {
     if (!lib.personCall() || ec.artifactExecution.authzDisabled()) return
-    const asked = {recordEntityName, recordId, checkOnly: true}
+    const asked = {recordEntityName, recordId, checkOnly: true, withRecords: true}
     if (!call("mantle.party.CommunicationServices.get#RecordLinkInfo", asked).recordVisible) unavailable()
 }
 // The same for a change of one of its files: the user's own, or any of a message or note they wrote (RecordNotes.js author); a

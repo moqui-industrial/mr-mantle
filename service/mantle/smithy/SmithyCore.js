@@ -320,6 +320,14 @@ function siteAccess(siteId, a) {
         }
     })
 }
+/* Why the signed-in account writes nothing on a site it has this access to (siteAccess), or null: no confirmed address (an
+   operator needs none), or a suspension there. What every write asks (Smithy.js writer), what a page offers by it, and
+   what the git host asks of who decides a deployment (SmithyHosting.js restWrite). */
+function writeRefusal(access) {
+    if (!access.operator && !confirmedAddress().currentConfirmed())
+        return "addressUnconfirmed: Confirm your email address to continue"
+    return access.suspended ? "accessDenied: Your account is suspended on this site" : null
+}
 /* Whether a site has Smithy: an enabled mount of the app. Without one no operation answers, and git takes no write. */
 const mounted = siteId => remember("mount|" + siteId, () => !!publicApps().mount(siteId, "smithy"))
 /* The site of a page operation, or Not Found: a site that is not open to the caller, who is no internal party with a role in it
@@ -1146,5 +1154,6 @@ function seesPipelines(r) {
     // of an account by its userId (none: false), and of the signed-in account
     confirmed: userId => confirmedAddress().confirmed(userId),
     confirmedNow: () => confirmedAddress().currentConfirmed(),
+    writeRefusal,
     seesPipelines
 })

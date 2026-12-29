@@ -88,6 +88,18 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesPortal.js').execute('accountCard', input)"/>
         </actions>
     </service>
+    <service verb="get" noun="PortalCounts" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
+        <description>How many quotes of find#CustomerQuotes are open, for the input's siteId: counts {quotes}, or null for an
+            account that acts for no customer there. Numbers alone, by the same filter as the
+            list. A site not published is NotFound and nobody signed in AuthenticationRequired. No PASS operation: for the server's
+            own callers (mr-three's counters).</description>
+        <in-parameters><parameter name="input" type="Map"/></in-parameters>
+        <out-parameters><parameter name="result" type="Map"/></out-parameters>
+        <actions>
+            <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesPortal.js')
+                .execute('portalCounts', input)"/>
+        </actions>
+    </service>
     <!-- Sales P17 (impl-sales P17; design-sales §10 CustomerOrders and CustomerOrder; F42, F48): a customer's orders, as the PASS
         operations findSalesOrders, getSalesOrder and getSalesOrderDocument (reads only, no bearer write) -->
     <service verb="find" noun="CustomerOrders" authenticate="anonymous-all" allow-remote="false">

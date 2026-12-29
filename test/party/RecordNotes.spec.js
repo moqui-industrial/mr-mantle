@@ -283,6 +283,8 @@ feature("notices of an employment note go to their named users alone; one of a p
             return {
                 employmentMention: told(notify("notify#RecordMention", { recordEntityName: EMPLOYMENT, recordId: "RN-EMP1", mentionUserIds: [miaUserId] })),
                 employmentFollow: told(notify("notify#RecordFollowers", { recordEntityName: EMPLOYMENT, recordId: "RN-EMP1", kind: "notes" })),
+                named: ["RN-T1", "RN-NONE"].map((recordId) => call("mantle.party.CommunicationServices.make#RecordNotificationMessage",
+                        { recordEntityName: WORK, recordId }).message.recordName),
                 projectMention: told(project), projectWithheld: Array.from(project.withheldUserIds || []), noelUserId,
                 kept: Array.from(ec.entity.find("moqui.security.user.NotificationMessage").condition("topic", "in", ["ChatterMention", "RecordFollow"])
                         .condition("messageJson", "like", "%RN-EMP1%").list()).length,
@@ -292,10 +294,12 @@ feature("notices of an employment note go to their named users alone; one of a p
             for (const subscription of subscriptions) ec.entity.find("moqui.security.user.NotificationTopicUser").condition(subscription).deleteAll()
         }
     },
-    then({ employmentMention, employmentFollow, projectMention, projectWithheld, noelUserId, kept, confidential }) {
+    then({ employmentMention, employmentFollow, named, projectMention, projectWithheld, noelUserId, kept, confidential }) {
         employmentMention == miaUserId
         employmentFollow == miaUserId
         kept == 0
+        // a task by its own name
+        named == ["Record notes task", "Work Effort RN-NONE"]
         projectMention == ["EX_JOHN_DOE", miaUserId].sort().join()
         !projectMention.includes(noelUserId)
         projectWithheld == [miaUserId]

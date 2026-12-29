@@ -305,6 +305,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="teamMemberPartyId" entity-alias="TPR" field="fromPartyId"/>
         <!-- for the filters of a household's records, only compared -->
         <alias entity-alias="TPR" name="teamToPartyId" field="toPartyId" default-select="false"/>
+        <alias entity-alias="TPR" name="teamRelationshipTypeEnumId" field="relationshipTypeEnumId" default-select="false"/>
         <alias entity-alias="WEFF_ASSOC" name="assocWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
 
         <!-- <alias name="workEffortAssocTypeEnumId" entity-alias="WEFF_ASSOC"/> -->

@@ -43,7 +43,7 @@ const either = (fields, ids) =>
 
 // Of the parties, the organizations the user reads, whose address their people may have too.
 function sharingOrganizations(partyIds) {
-    if (!partyIds.length || ec.user.hasPermission("PROJECT_CLIENT") || ec.user.hasPermission("EXTERNAL_USER")) return new Set()
+    if (!partyIds.length || ec.resource.script("component://mr-mantle/service/mantle/Access.js").projectClient() || ec.user.hasPermission("EXTERNAL_USER")) return new Set()
     const organizations = find("mantle.party.Party", {partyTypeEnumId: "PtyOrganization"}).condition("partyId", "in", partyIds)
     return new Set(
         Array.from(organizations.selectField("partyId").list())

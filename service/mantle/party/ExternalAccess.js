@@ -477,11 +477,21 @@ function check(p) {
         unavailable()
     // P15: the account's own party (self), else a contact grant, which a kind may narrow (a case: the contact's own unless an
     // administrator)
-    if (kind.self && selfOf(record.partyId))
-        return {via: "self", capabilityId: null, recordId: p.recordId, recordRevision: null, thruDate: null, ...record}
+    const via = accountVia(kind, record, p)
+    if (!via) unavailable()
+    return {via, capabilityId: null, recordId: p.recordId, recordRevision: null, thruDate: null, ...record}
+}
+// How the signed-in account reaches a record, "self" or "contact", else null
+function accountVia(kind, record, p) {
+    if (kind.self && selfOf(record.partyId)) return "self"
     const held = grants(p.organizationPartyId, appOf(kind, p.scope)).filter(row => row.outsidePartyId === record.partyId)
-    if (!held.length || (kind.contactAllows && !kind.contactAllows(p.recordId, held))) unavailable()
-    return {via: "contact", capabilityId: null, recordId: p.recordId, recordRevision: null, thruDate: null, ...record}
+    return held.length && (!kind.contactAllows || kind.contactAllows(p.recordId, held)) ? "contact" : null
+}
+// Whether check() opens a record for the signed-in account, for a list that shows no more than that
+function opens(p) {
+    const kind = records[p.recordType]
+    const record = recordOf(p.recordType, p.recordId, p.scope)
+    return !!record && !kind.partyless && record.organizationPartyId === p.organizationPartyId && !!accountVia(kind, record, p)
 }
 // ===== an emailed code for an order link's writes (SEC-PSS-23) =====
 // A guest's order link reads its order; its cancel, return and case need a code mailed to the order's address. The code's
@@ -958,6 +968,7 @@ function endRelated(p) {
     renew,
     renewable,
     check,
+    opens,
     tokenCapability,
     // Shop P4 (F16): the capability digest and the lookup throttle, for StoreCartAccess
     tokenHash,

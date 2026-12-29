@@ -414,9 +414,54 @@ feature("a contact grant holds for its organization's Billing app only; another 
         login("acct.portal.crm")
         const crm = portal("get#Invoice", {siteId: site, invoiceId: ownInvoice})
         const crmList = portal("find#Invoices", {siteId: site})
-        return {own, otherOrg, supplierApp, crm, crmList}
+        // get#PortalCounts beside the list: a paid invoice and another customer's of the organization are there to be left out
+        const counts = (username, siteId = site) => {
+            login(username)
+            return portal("get#PortalCounts", {siteId})
+        }
+        // the list beside the number
+        const counted = () => {
+            const {counts: found} = counts("acct.portal.payer")
+            const rows = portal("find#Invoices", {siteId: site}).invoiceList
+            return {found, open: rows.filter(row => row.dueText != "$0.00").length, all: rows.length, ids: rows.map(row => row.invoiceId)}
+        }
+        const asOperator = () => {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+        }
+        asOperator()
+        const paid = invoice("17")
+        const unpaid = counted()
+        asOperator()
+        c("mantle.account.PaymentServices.apply#InvoicePayment", {invoiceId: paid, paymentId: settlement().payment(f, "17")})
+        settlement().invoice({...f, customer: other.customer}, "18")
+        const settled = counted()
+        const noContact = counts("acct.portal.crm")
+        const elsewhere = counts("acct.portal.payer", otherSite)
+        asOperator()
+        const {externalAccessContactId} = one("mantle.party.ExternalAccessContact", {partyId: "ACCT_PORTAL_PAYER", app: "billing"})
+        const grantUntil = thruDate => {
+            asOperator()
+            c("update#mantle.party.ExternalAccessContact", {externalAccessContactId, thruDate})
+        }
+        grantUntil(ec.user.nowTimestamp)
+        const ended = counts("acct.portal.payer")
+        grantUntil(null)
+        logout()
+        const anonymous = portal("get#PortalCounts", {siteId: site})
+        asOperator()
+        return {own, otherOrg, otherOrgInvoice, supplierApp, crm, crmList, unpaid, settled, noContact, elsewhere, ended, anonymous}
     },
-    then({own, otherOrg, supplierApp, crm, crmList}) {
+    then({own, otherOrg, otherOrgInvoice, supplierApp, crm, crmList, unpaid, settled, noContact, elsewhere, ended, anonymous}) {
+        // the number is that of the list's rows still to be paid, and nothing else is told
+        JSON.stringify(unpaid.found) == JSON.stringify({invoices: unpaid.open})
+        !settled.ids.includes(otherOrgInvoice)
+        settled.found.invoices == settled.open && settled.open < settled.all
+        settled.found.invoices == unpaid.found.invoices - 1
+        // who is no contact has none; the contact, who is a party of their own with a verified address, has their own alone, which are none:
+        // on the site of another organization with an invoice to the customer, and once the grant is ended
+        noContact.counts === null && elsewhere.counts.invoices === 0 && ended.counts.invoices === 0
+        anonymous.errorKind == "AuthenticationRequired"
         !!own.invoice
         otherOrg.errorKind == "NotFound"
         supplierApp.errorKind == "NotFound"

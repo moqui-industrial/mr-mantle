@@ -215,7 +215,8 @@ feature("a Maintainer keeps the branch rules, which bind a Maintainer too", {
         const developer = store("SRS_DEVELOPER", {refPattern: "release/*"}, "srs-rule-1")
         const stored = store(
             "SRS_MAINTAINER",
-            {refPattern: "release/*", requiredApprovals: "2", allowedMergeMethods: "merge, squash", excludePusherApprovals: "true"},
+            {refPattern: "release/*", requiredApprovals: "2", allowedMergeMethods: "merge, squash", excludePusherApprovals: "true",
+                protectedPaths: "ci.xml, docs/*"},
             "srs-rule-2"
         )
         return {
@@ -229,6 +230,24 @@ feature("a Maintainer keeps the branch rules, which bind a Maintainer too", {
             // an edit that does not name whether a pusher's approval counts keeps it
             editedRules: on("SRS_MAINTAINER", "getBranchRules").ruleList,
             allowedDelete: on("SRS_MAINTAINER", "deleteRef", {refType: "branch", name: "release/1"}),
+            // the protected files stay through an edit that does not name them, and an empty one takes them out; the group an
+            // operator set to approve them stays, and a Maintainer is told that there is one, not which
+            locked: (() => {
+                const row = () => lib.row("moqui.resource.GitBranchRule", {branchRuleId: stored.branchRuleId})
+                const edit = more => store("SRS_MAINTAINER", {branchRuleId: stored.branchRuleId, refPattern: "release/*", allowDelete: "true", ...more})
+                lib.set("moqui.resource.GitBranchRule", {branchRuleId: stored.branchRuleId}, {pathApproverGroupId: "ADMIN"})
+                const kept = edit({})
+                const read = on("SRS_MAINTAINER", "getBranchRules").ruleList[0]
+                const during = row()
+                const emptied = edit({protectedPaths: ""})
+                return {
+                    kept,
+                    read,
+                    emptied,
+                    during: [during.protectedPaths, during.pathApproverGroupId],
+                    after: [row().protectedPaths, row().pathApproverGroupId]
+                }
+            })(),
             // a push group an operator set on the rule stays through a Maintainer's edit
             pushGroup: (() => {
                 lib.set("moqui.resource.GitBranchRule", {branchRuleId: stored.branchRuleId}, {pushUserGroupId: "ADMIN"})
@@ -250,12 +269,24 @@ feature("a Maintainer keeps the branch rules, which bind a Maintainer too", {
         edited,
         editedRules,
         allowedDelete,
+        locked,
         pushGroup,
         elsewhere,
         removed,
         left
     }) {
         pushGroup == "ADMIN"
+        rules[0].protectedPaths == ["ci.xml", "docs/*"]
+        rules[0].pathApproversChosen == false
+        // it asks for no merge request, so a push still changes them, and the answer says so
+        stored.warning.includes("merge requests only")
+        locked.kept.warning.includes("merge requests only")
+        locked.during == ["ci.xml,docs/*", "ADMIN"]
+        locked.read.protectedPaths == ["ci.xml", "docs/*"]
+        locked.read.pathApproversChosen == true
+        JSON.stringify(locked.read).includes("ADMIN") == false
+        locked.after == [null, "ADMIN"]
+        locked.emptied.warning == undefined
         developer.reason == "accessDenied"
         rules.length == 1
         rules[0].branchRuleId == stored.branchRuleId

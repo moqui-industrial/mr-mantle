@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- The user groups somebody shares their location with (docs/tools/Maps.md of mr-moqui, "Live location"): a household's has the household's
+    name, and those that open a household's apps are not offered. A saved view that somebody shares stays with the people they live or work
+    with (service/mantle/party/HouseholdShares.js). -->
+<secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <seca id="LocationShareGroupsAtHome" service="org.moqui.maps.LocationServices.find#ShareGroups" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+            .nameLocationGroups(results, parameters)</script></actions>
+    </seca>
+    <seca id="SavedMapViewsAtHome" service="org.moqui.maps.MapServices.find#SavedViews" when="pre-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+            .limitSavedViews(parameters)</script></actions>
+    </seca>
+</secas>

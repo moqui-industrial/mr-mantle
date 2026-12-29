@@ -340,7 +340,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const cf = ec.entity.conditionFactory
                 const current = (from, thru) => cf.makeConditionDate(from || 'fromDate', thru || 'thruDate', null)
                 if (forUserId === ec.user.userId) {
-                    isClient = ec.user.hasPermission('PROJECT_CLIENT')
+                    isClient = ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient()
                 } else {
                     const groupIds = Array.from(ec.entity.find('moqui.security.UserPermissionCheck').condition('userId', forUserId)
                             .condition('userPermissionId', 'PROJECT_CLIENT').condition(current('groupFromDate', 'groupThruDate'))
@@ -994,7 +994,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="taskCountByStatusMap" from="{}"/>
             <!-- a client contact (impl-projects.md P10): its filters need a task's visibility, which the counts view has not, so its
                 shared items are counted one by one -->
-            <if condition="ec.user.userId &amp;&amp; ec.user.hasPermission('PROJECT_CLIENT')"><then><script><![CDATA[
+            <if condition="ec.user.userId &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient()"><then><script><![CDATA[
                 for (const task of ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', workEffort.workEffortId)
                         .condition('workEffortTypeEnumId', 'WetTask').selectField('statusId').limit(10000).list())
                     taskCountByStatusMap[task.statusId] = (taskCountByStatusMap[task.statusId] || 0) + 1

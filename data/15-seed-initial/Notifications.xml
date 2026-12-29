@@ -50,7 +50,7 @@
         messageJson map and, for a refuse, reason. -->
     <!-- a mention in a chat room, as org.moqui.chat.ChatServices send#Message and edit#Message send it: roomName, chatRoomId,
         eventSeq, authorUserId, authorName and summary in the message, reason NrMention, the room (moqui.chat.ChatRoom) as
-        its record, the actor the author, and the caller's roomUrl as its link; in the Notifications inbox (it asks for the
+        its record, the actor the author, and the room in each one's Comms app as its link; in the Notifications inbox (it asks for the
         user, so it is in the badge). No summary (a user who turned previews off, an end-to-end encrypted room, which has
         no text on the server): the title is who mentioned the user where. -->
     <moqui.security.user.NotificationTopic topic="ChatMention" inboxEnumId="NinNotifications" description="Mentioned in a Chat Room" typeString="info"
@@ -186,7 +186,7 @@
         only the fields an element has). -->
     <moqui.security.user.NotificationTopic topic="WikiPageReview" emailTemplateId="NOTIFICATION"/>
     <moqui.security.user.NotificationTopic topic="WikiPageReviewDecision" emailTemplateId="NOTIFICATION"/>
-    <!-- a file or folder shared with the user: fileName, location, authorUserId, authorName -->
+    <!-- a file or folder shared with the user: fileName, authorUserId, authorName -->
     <moqui.security.user.NotificationTopic topic="FileShare" description="File Shared with You" typeString="info"
             showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${authorName} shared ${fileName} with you" linkTemplate=""/>

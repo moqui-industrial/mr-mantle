@@ -4,6 +4,16 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## The task and event documents carry their organization and calendars: reindex them (December 2026)
+
+The `MantleTask` and `MantleEvent` data documents (`data/15-seed-initial/InventoryAndWorkDocuments.xml`) have a new field,
+`organizationPartyId`, and `MantleEvent` also the calendars that an event is in, by which a search in HOME finds the tasks and events
+of a household. The changed shape makes the first start after the upgrade drop and recreate the stores of these two documents empty,
+on the default Postgres search as on OpenSearch (`search store shape changed` or `search index shape changed ... must be
+reindexed` in the log), and until they are indexed again no search finds a task or an event, at work either. After the first start, index both
+once, as an administrator from Tools › Data › Documents › Index (feed `MantleSearch`), or by
+`org.moqui.search.SearchServices.index#DataFeedDocuments` with `dataFeedId` `MantleSearch` and each `dataDocumentId`. A new database needs nothing.
+
 ## Depreciation years, and the last month of an asset (December 2026)
 
 Some fixed assets post other amounts from the next month on. Months already posted stay as they are. A depreciation year now
@@ -1515,7 +1525,8 @@ What some people notice:
   the task is given a project or an organization.
 - A request's or an opportunity's task that has an organization does not move into another organization's project.
 - An event or a task of no project marked for all users is shown to the people of its organization, and to everyone only when it
-  has none, as the holidays are. An event has an organization when an organization is its organizer.
+  has none, as the holidays are. An event has an organization when an organization is its organizer. In a household's request everyone's
+  are only those with no owner either, as the holidays: what somebody at work marks for all users is on no household's calendar.
 - A calendar shows the bookings of another organization's rooms and equipment, and another organization's bookings of one's own, as
   busy times, without their title and people. A Busy event has no type, status or answer in `get#FullCalendarData` either, and
   parties the user does not reach are left out of it.
@@ -1818,6 +1829,10 @@ the account. A server with no household answers as before.
 household. The end of somebody's work leaves such a one, in a household's audience group and in the groups that
 `mantle@household-account-groups` names, and ends every other.
 
+`mantle@household-staff-groups` (`ADMIN` as it ships) names the groups whose members are of the staff also with no relationship to a
+business. Who lives in a household and is neither in one nor works for a business is here only at home: they have no public rooms and no
+mailboxes, and their mail goes on no record by itself. An installation that gives access by other groups adds them.
+
 `merge#Parties` moves the merged party's places in households, with their apps, permissions and what it was chosen to read. It refuses
 two parties with a place in the same one (`HOUSEHOLD_PLACE_CONFLICT`). A person whom a household owns is not available to a
 contact administrator of a business (`check#PartyMerge`, `merge#Parties`).
@@ -1933,6 +1948,25 @@ already, index the parties again as [above](#an-employees-private-contacts-leave
 `get#UserCalendars` says of a calendar whether an organization owns it that the request is not of (`isElsewhere`). BOSS's calendar has a
 household's off until its person turns it on there.
 
+## What a guest is invited to (December 2026)
+
+An invitation of a guest names chat rooms, drives, folders, files, calendars, events and tasks (`invite#Person` `thingList`, by the keys of
+`find#InvitationThings`; `party/HouseholdInvited.js`), and may have a last day (`untilDay`). The table check adds `HouseholdInvitationShare.path` and
+`givenDate`, and `untilDate` of `HouseholdInvitation` and `HouseholdMember`. The job `end_PastHouseholdGuests`, which ends the place of a guest after
+their last day, is seed data: load it (`moqui load types=seed`), or no such place ends by itself.
+
+As a guest's place ends, the rooms the household's people took them into, their part in its events and the location shares between them and
+its people end too, but between two who also work for one business or are in another household together. A room, a drive, a
+calendar, a contact book or an event of no organization that somebody is on who never was of the household stays: it may be of work. A folder or file of the household's own drive ends for
+everybody. Whoever leaves sees no more
+where its people are. `org.moqui.chat.ChatServices.keep#RoomMember` with no role takes somebody out of an archived room too.
+
+`mantle.party.HouseholdOutsideServices` answers, in a household's own request, what its people share outside (`find#OutsideShares`, `end#OutsideShare`) and
+what each guest reaches there (`find#GuestThings`, `end#GuestThing`), and sets a guest's last day (`store#GuestLastDay`). It adds no entity.
+
+Who organizes a household gives others what they hold there or what their own starting bundle lists. So a permission that a bundle starts with later on,
+in a household that is there already, keeps nobody from inviting. The extra bundles (the money) keep their rule.
+
 ## Suites of apps (December 2026)
 
 An app root says which suite it is of (`<shell-providers suite="...">`, mr-moqui `docs/ui/Qvt-Client.md`, "Suites"); BOSS's say `business`. Nothing changes for apps that say
@@ -1957,3 +1991,101 @@ A record of a household opens in a page of the household's suite, by the framewo
 - `ironstone.commons.PaletteServices.get#RecordLink`, and the `url` that BOSS's services answer, may be null in a household's request. Show the name as plain text.
 - `ironstone.shared.ChatterServices.check#RecordUrl` needs `recordEntityName` and `recordId`.
 - `Access.js` has `inBusiness(body)`, the other way of `inHousehold`.
+
+## Tasks of a household, and a change of status taken back (December 2026)
+
+A task of no project that a household owns is for the household's people, in a request of the household: a member or child makes, takes, gives, changes and
+finishes it, and a guest one that is given to them. To everybody else, an administrator and the person's own business request among them, `get#TaskAccess`
+answers that it is not available. Nothing changes for a business's tasks, or on a server with no household. For code of your own:
+
+- `get#TaskAccess` answers `canDelete` (the owner and who manages the project, as before; of a household's task who made it and an organizer) and
+  `householdPartyId`. Ask these in place of comparing the owner. `delete#WorkEffort` asks for the first.
+- Who sees a task is chosen as it is made: another owner, or a parent of the other audience, is refused with `AUDIENCE_FIXED`, whatever writes the row. A
+  household's task has the household as its owner, also when a service names another. Make a sub-task with its parent (`create#SimpleTask`), and not beside it to move it there.
+- Only somebody of the household is put on its task, with an account or without (`PARTY_UNAVAILABLE`), also by a write of `WorkEffortParty`.
+- `mantle.work.TaskServices.undo#TaskStatus` takes back the user's own last change of a task's status within ten minutes, a business's too. For it the audit log
+  has the changes of a work item's `percentComplete`, which no history shows.
+- A task that a phone adds by CalDAV has the person as its owner, as one made on the screens has, so they may delete it.
+- In a household's request a copy of a household's task (`clone#WorkEffort`) is allowed to who may make one there, and nobody but its owner is put on a private task.
+- `WorkItemChanged` tells nobody of a change of status of a household's work, and of its other changes those who follow it with changes on.
+- The feed of all changes (`mantle.party.PartyServices.send#DataDocumentNotifications`, topic `MantleTask`) tells nobody of a household's task any more, nor
+  subscribers of the topic. Notices it has sent already stay. For your own notice of such a task follow it with changes on, or ask `get#UserTodayItems`.
+- `nameHere` of `HouseholdTasks.js` and the history of a task name who left the household too, to its members and children. A guest reads "Someone".
+- The words of a status for a person come from `mantle/work/StatusWords.js`: a home's (To do, Working on it, Waiting, Done, Skipped) in a household's request or for
+  its record, and the description of the status otherwise.
+
+## Today of a household (December 2026)
+
+In a household's request `mantle.work.WorkEffortServices.get#UserTodayItems` answers the day of a home: its service description has the scope and the fields. A business's
+answer has the fields it had, and nothing changes on a server with no household. With one, for a business:
+
+- An event of no organization that is in a household's calendar is the household's. It is not on the business's Today or in its badge, also for who is on it, unless
+  it is in a calendar of the business or of the person's own too.
+- Tasks of the purposes in the enumeration group `EngTaskOwnService` are left out of Today everywhere, and `undo#TaskStatus` takes back none. The group is seed data and empty. If
+  your component works tasks of a purpose by its own service and shows them by its own today-source, add an `EnumGroupMember` for it.
+
+For code of your own:
+
+- A today-source is given `householdPartyId` in a household's request alone. Answer the household's items then, with `itemKey` (`<entity>:<id>`), `group` and `actions`. Your version
+  of a thing takes the place of Mantle's by its `itemKey`, with all of its occurrences when it is an event (`instanceStart`). Whoever calls the service for a home gives with each
+  source the `appKey` of its app, which the shell data has on the app.
+- `mantle/work/WorkScope.js` has the condition of what is on Today (`onToday`, `eventsElsewhere`). Use it in a count of your own, as a count with authorization off has no filters.
+- Which calendars a person has turned off is read by `mantle/work/CalendarRail.js`, which was in `mr-boss/service/ironstone/commons`.
+- `snooze#UserTodayItem` puts off for a person, in a home's request, also what they have no part in: a private task of theirs that nobody is on, an event of the household's
+  calendar, a task that anyone can do. It is kept in the new entity `mantle.work.effort.WorkEffortSnooze`, whose table is made at the next start, and not as a row of `WorkEffortParty`.
+  A query of your own that leaves out what is snoozed reads both, this one only for work the person has no part in.
+- With `wholeHousehold` the service gives a member or child the household's tasks that others have too, and each item says `inHousehold`.
+- `get#ShellCounts` takes `withToday` false, for a counts service of your own that counts the day of the household its page is in. Of who is in several households a push cannot
+  know it: name the counts in a list `byPage` in place of a number, and the page asks. A count that is null is one that could not be counted.
+- A private task that is made or changed with nobody on it publishes the counts of its owner.
+- The photo of a user is at `/apps/userPhoto?userId=` for every app, and the address under Commons' settings is gone. An existing database needs the row `STRT_AVATAR_URL` of
+  mr-boss's `BossSetupData03CommonsAndPermissions.xml` loaded, or avatars show initials. Who is shown whose photo is `Photos.js` of `ironstone.commons`: a client of a project sees their own alone.
+
+## Tasks, pages and contacts in a household's request (December 2026)
+
+HOME mounts BOSS's Tasks, Notes, Knowledge and Contacts. Load the seed data (`moqui load types=seed`): it has a changed row filter of `MANTLE_PRIVATE_CONTACT`, and mr-home's link pages and
+grants. The table check adds `RecordLinkScreen.forHouseholds`. Nothing changes for a business's request or on a server with no household. For code of your own:
+
+- **Relationships.** In a household's request a person finds the relationships of the types Contact, Friend, Spouse and Child between people and contacts they see there, and gives no other type
+  (`limitRelationship` of `party/Households.js`). A view of your own with `PartyRelationship` in it needs aliases for `fromPartyId`, `toPartyId` and `relationshipTypeEnumId`, or its
+  find is refused; `OrganizationRules.spec.js` names the views that lack one.
+- **Contacts.** `party/HouseholdContacts.js` says what a contact is to who asks: their own (`mine`), one the household shares (`household`), or somebody of the household. A shared one is a party
+  that the household owns, in its contact book until it is deleted, and is changed, merged and deleted by `HOUSEHOLD_CONTACTS_EDIT`; `CONTACT_ADMIN` counts for nothing there. `share` puts a copy of one's own among them,
+  or answers the one that is there; one's own is not merged into a shared one.
+- **What is kept with a contact.** Notes, messages, history and files are on the page of the household's contacts and of one's own, and on nobody's page who is of the household (`keepsRecords`). Pass `withRecords` to
+  `get#RecordLinkInfo` where your code reads or writes what is kept with a record. Of messages each person has those they take part in, of whatever type. `get#FullCalendarData` leaves out an event that is there only
+  by somebody else's calendar and that the user may not open; a business has it as Busy.
+- **Pages.** A request of a household knows the household's space and the person's own notes, whatever other space they may read at work (`party/HouseholdPages.js`, by service ECAs on the framework's
+  `get#WikiPageAccess` and `get#WikiViewScope`, so for every service that asks them). Reviews, publishing and spaces of one's own are refused there.
+- **Tasks.** `HouseholdTasks.js` has whom a task may be given to (`choices`) and who sees it in words (`seenByText`). A refusal in a household's request names a task and has no id: take the words of
+  `StatusWords.js` (`refOf`, `missing`). A guest reads the comments of a task they are on.
+- **Who is told of a change.** An app of households has its row of `RecordLinkScreen` with `forHouseholds` Y. It is asked about a household's records alone, so it makes nobody a reader of a business's.
+- `HouseholdServices.rename#Member` changes the name of a person of the household who has no account.
+- Ask `Access.js` (`holds`, `projectClient`) and not `ec.user.hasPermission` in a service or a screen that a household's app may call: a permission from work counts for nothing there.
+
+## Calendars and files where households are (December 2026)
+
+HOME mounts BOSS's Calendar, Files and their settings. Load the seed data (`moqui load types=seed`) for the links to them. Nothing changes on a server with no household. With one, for a business:
+
+- What a household owns (its calendar, its drive, its contact book) is shared with somebody of that household alone, whichever suite asks (`party/HouseholdShares.js`). The members of its drive are its
+  people: `add#DriveMember` and `remove#DriveMember` are refused there. A business shares its own things with no household's group: the framework's services that list the groups to share a report with
+  or to send one to leave it out, and those that save a definition or a schedule refuse it (`service/ReportHousehold.secas.xml`).
+- Who leaves a household loses what its people shared with them by name (drives, files, calendars, contact books), but between two who also work for one business or are in another household together, and
+  on the drives of a business (`party/HouseholdThings.js`).
+- A link of a household's file or calendar is given by who has `HOUSEHOLD_LINK_SHARE` in it, after a [recent sign-in](https://github.com/moqui/mr-moqui/blob/master/docs/security/Recent-Auth.md#a-household). A child gives none of
+  their own things either, unless a household of theirs lets them. The same is asked for a link into a call (`create#CallLink`) or a chat room (`create#InviteLink`) and to a live location (`create#Share`, `update#Share`), in a
+  household's request and of a household's room in any (`service/LinkHousehold.secas.xml`). A guest from outside makes none. So is a later end of a live location's link, and
+  `find#InviteLinks` leaves out the address of a room's link (`pathWaits` where `get#InviteQr` gives it after a recent sign-in). For a child with a guarded account the account's policy (`allowLinks`) counts in every household.
+- The upcoming events of Commons' home page and the meetings of Comms' leave out what is in a household's calendar alone, also for who is on it, as Today does.
+
+For code of your own:
+
+- **Files in a household's request.** The framework's `get#DriveAccess`, `get#Shares`, `create#Drive` and `share#Resource` ask `party/HouseholdFiles.js` by service ECAs (`service/FileHousehold.secas.xml`), so every service that asks them
+  does. A request of a household knows its drive, the person's own files, a shared drive that only its people are on, and what they shared. A drive of the person's own stays there when somebody on it left the household. The drive of the records, mirrors, drives kept in git and
+  a business's drives are not there. A read of drives past these services has to ask `limitAccess` itself. A new drive is a plain folder.
+- **Whom something may be shared with.** Ask `mayShareWith` before a share of your own is written, `offered()` for a list of user groups to choose from, `groupName` for the name of a household's
+  group, whose description says none, and `givesLink` before a link is made or its address is shown. `checkLink` is for a service that its pages call with authorization disabled, which `givesLink` lets through.
+- **Events.** `get#FullCalendarData` answers `organizationPartyId` with each event. `WorkScope.js` `eventsHere(events, partyId)` keeps those that belong on a page of the request. `book#Resource` is refused in a household's request.
+- `Households.groupIds()` has the groups of all households.
+- **Searches of people at work.** `PartyReach.js` `reached(rows or ids)` leaves out who is here by a household alone and who is only an applicant; `search#Person` asks it. Ask it in a search or
+  a page of your own that names people. On a server with no household it leaves out only the applicants, as `withoutApplicants` does.

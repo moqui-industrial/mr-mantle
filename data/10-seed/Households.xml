@@ -11,6 +11,7 @@
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_GUEST_INVITE" description="Household Guest Invite (a guest to something of one's own)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_LINK_SHARE" description="Household Link Share (a link that works without an account)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_CONTACTS_EDIT" description="Household Contacts Edit (the household contact book)"/>
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_VAULT_USE" description="Household Vault Use (a vault of one's own, in the household's apps)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_ASSIST_MANAGE" description="Household Assist Manage (what Child Assist may do)"/>
     <!-- Who looks after a household's money (mr-home plan/design-money.md §1.1): never part of what makes an organizer. No service asks
         for it yet; it is here for the bundle that names who does. -->
@@ -33,6 +34,10 @@
             description="An invitation or an offer waits for an answer of your household" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${memberName} is invited to ${otherName}: say whether you agree"/>
+
+    <!-- A guest whose last day is over is there no more: every quarter of an hour -->
+    <moqui.service.job.ServiceJob jobName="end_PastHouseholdGuests" description="End the places of a household's guests whose last day is over"
+            serviceName="mantle.party.HouseholdServices.end#PastGuests" cronExpression="0 0/15 * * * ?" paused="N"/>
 
     <!-- The mail of an invitation to a household, by the outbound ledger as a staff invitation's: its build makes the link's token at
         each attempt, and no stored message keeps it (service/mantle/party/HouseholdInvitations.js) -->

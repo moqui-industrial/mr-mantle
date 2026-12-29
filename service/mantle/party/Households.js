@@ -109,6 +109,32 @@ function limitWork(field = "workEffortId") {
         : {organizationPartyId: households}
     return {_exists: "mantle.work.effort.WorkEffort", _on: {[field]: "workEffortId"}, _not: true, _where: others}
 }
+// The household's tasks that a guest in its request has (HouseholdTasks.js), which are all of its work that they see; none for anybody else
+function guestTasks() {
+    const now = mode()
+    if (!now?.householdPartyId || inside(now)) return []
+    const rows = find("mantle.work.effort.WorkEffortParty", {partyId: ec.user.userAccount?.partyId || [], roleTypeId: "Assignee"})
+        .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+        .selectField("workEffortId,statusId")
+        .disableAuthz()
+        .list()
+    return Array.from(rows)
+        .filter(({statusId}) => !["WeptDeclined", "WeptUnassigned"].includes(statusId))
+        .map(({workEffortId}) => workEffortId)
+}
+// The comments of the household that a guest finds beside their own: those on these tasks. A list of maps, empty in every other request
+function guestNotes() {
+    const workEffortId = guestTasks()
+    if (!workEffortId.length) return []
+    return [
+        {
+            noteWriterOrganizationPartyId: mode().householdPartyId,
+            _exists: "mantle.work.effort.WorkEffortCommEvent",
+            _on: {communicationEventId: "communicationEventId"},
+            _where: {workEffortId}
+        }
+    ]
+}
 // Parties: a business finds none that a household owns, but the user themself. A household finds its own, its people whoever
 // owns their party (filterOwnPartyId, Access.js) and the user's personal contacts, and not the parties every business shares.
 function limitParty() {
@@ -122,6 +148,35 @@ function limitParty() {
     )
 }
 
+// Relationships: those with the household itself, as limit has them, and in its request those that say who somebody is to somebody else
+// (HouseholdContacts.js), where both are parties found there: what two people of it are to each other at work is not told. A business's
+// request has none of that kind, but one's own, where either is a party that a household owns
+const HOME_RELATIONSHIPS = ["PrtContact", "PrtFriend", "PrtSpouse", "PrtChild"]
+function limitRelationship() {
+    const now = mode()
+    const own = ec.user.context.filterOwnPartyId || ec.user.userAccount?.partyId || []
+    if (!now) {
+        const households = ids()
+        if (!households.length) return {}
+        const others = field => ({
+            _exists: "mantle.party.Party",
+            _on: {[field]: "partyId"},
+            _not: true,
+            _where: {ownerPartyId: households}
+        })
+        const kinds = either(
+            {relationshipTypeEnumId: null},
+            {relationshipTypeEnumId: HOME_RELATIONSHIPS, _comp: "not-in"},
+            {fromPartyId: own},
+            {_list: [others("fromPartyId"), others("toPartyId")]}
+        )
+        return {_list: [limit("toPartyId"), kinds]}
+    }
+    const owned = either({privateOwnerUserId: ec.user.userId}, ...(inside(now) ? [{ownerPartyId: now.householdPartyId}] : []))
+    const known = field => either({[field]: own}, {_exists: "mantle.party.Party", _on: {[field]: "partyId"}, _where: owned})
+    return either(limit("toPartyId"), {relationshipTypeEnumId: HOME_RELATIONSHIPS, _list: [known("fromPartyId"), known("toPartyId")]})
+}
+
 // The current memberships of a household (or of the households a person is in), read past the cache: one ended counts at once
 const current = conditions =>
     Array.from(find(MEMBER, conditions).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).useCache(false).list())
@@ -129,20 +184,39 @@ const membershipOf = (organizationPartyId, partyId) =>
     (organizationPartyId && partyId && current({organizationPartyId, partyId})[0]) || null
 // The households a person is in now, a row for each
 const membershipsOf = partyId => (partyId ? current({partyId}).filter(row => isHousehold(row.organizationPartyId)) : [])
+// Whether a person has or had a place in any household
+const wasInOne = partyId => !!partyId && find(MEMBER, {partyId}).useCache(false).limit(1).list().length > 0
 // The household's people by party: its members and children, with guests too when asked
 const peopleOf = (organizationPartyId, guests = false) =>
     current({organizationPartyId})
         .filter(row => guests || row.memberKindEnumId !== "HmkGuest")
         .map(row => row.partyId)
 
-// Whether a user group is one that people are in by being in a household: a household's audience group, which opens nothing of its own,
-// and those the application with households names (mantle@household-account-groups; none as Mantle ships)
-function isHouseholdGroup(userGroupId) {
-    const named = String(ec.factory.getConfValue("mantle@household-account-groups") || "")
+// The user groups that a setting names, comma separated
+const idsOfSetting = setting =>
+    String(ec.factory.getConfValue(setting) || "")
         .split(",")
         .map(id => id.trim())
-    if (named.includes(userGroupId)) return true
+        .filter(Boolean)
+// Whether a user group is one that people are in by being in a household: a household's audience group, which opens nothing of its own,
+// and those the application with households names (mantle@household-account-groups; none as Mantle ships)
+const namedGroups = () => idsOfSetting("mantle@household-account-groups")
+// The groups whose members work on this server or run it, also with no relationship to a business
+const staffGroups = () => idsOfSetting("mantle@household-staff-groups")
+// Whether a user group is one of those an application with households names, for a list of groups
+function opensApp() {
+    const named = new Set(namedGroups())
+    return userGroupId => named.has(userGroupId)
+}
+function isHouseholdGroup(userGroupId) {
+    if (namedGroups().includes(userGroupId)) return true
     return find("mantle.party.HouseholdProfile", {audienceUserGroupId: userGroupId}).limit(1).list().length > 0
+}
+// All of them that are here, for a list of groups to choose from: those of the households there are, and on a server with none nothing is left out
+function groupIds() {
+    if (!ids().length) return new Set()
+    const profiles = find("mantle.party.HouseholdProfile").selectField("audienceUserGroupId").disableAuthz().list()
+    return new Set(namedGroups().concat(Array.from(profiles, row => row.audienceUserGroupId).filter(Boolean)))
 }
 
 // Put the request in a household of the signed-in user, or in HOME with none (no organizationPartyId). Answers the mode, or null
@@ -176,13 +250,21 @@ function enter(organizationPartyId) {
     limit,
     limitWork,
     limitParty,
+    limitRelationship,
+    HOME_RELATIONSHIPS,
+    guestTasks,
+    guestNotes,
     mode,
     inside,
     enter,
     membershipOf,
     membershipsOf,
+    wasInOne,
     peopleOf,
+    opensApp,
+    staffGroups,
     isHouseholdGroup,
+    groupIds,
     NO_ORGANIZATION,
     KEY
 })

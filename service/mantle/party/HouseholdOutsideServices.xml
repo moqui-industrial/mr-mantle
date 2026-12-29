@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What a household shares outside, and what its guests reach (mr-home plan/design-core-apps.md §4.2, §4.7, §13.3); the bodies are HouseholdOutside.js and
+    HouseholdGuests.js. None is remote. Each answers in a request of that household alone, for a member or child of it: to anybody else, and in a business's
+    request, the household is not there. A refusal is an error "CODE: message". -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="find" noun="OutsideShares" allow-remote="false" read-only="true">
+        <description>What reaches somebody who has no place in the household: links to files and folders, into calls and chat rooms and to live locations,
+            published calendars, and files and calendars shared by name with somebody who is not there. ownList: the caller's; householdList: for who organizes
+            the household (organizes) those of its drive, its calendars and its chat room, whoever made them, and never that another person shares
+            something of their own. Each is {shareKey, typeText, name, whereText, withText, byName: who made it where that is somebody else, untilDate,
+            url, canEnd, endText: who ends it where the caller cannot}. What gives nothing now is not there, nor what is of the caller's work. noteList: a
+            sentence for each kind that could not be read, and for what the lists leave out.</description>
+        <in-parameters><parameter name="organizationPartyId" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="organizes" type="Boolean"/>
+            <parameter name="ownList" type="List"/>
+            <parameter name="householdList" type="List"/>
+            <parameter name="noteList" type="List"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdOutside.js').outside(context))</script></actions>
+    </service>
+    <service verb="end" noun="OutsideShare" allow-remote="false">
+        <description>End one share of find#OutsideShares by its shareKey, as the caller, by the service that owns it. One that the list does not have is
+            refused as one that is not there (RECORD_UNAVAILABLE), and one of the household's that another person made and alone ends with
+            PERMISSION_DENIED.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="shareKey" required="true"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdOutside.js').endOne(context)</script></actions>
+    </service>
+    <service verb="find" noun="GuestThings" allow-remote="false" read-only="true">
+        <description>What a guest of the household reaches (householdMemberId), or each guest, as far as the caller may know: the household's own for who
+            organizes it (organizes), and for anybody who lives there what they gave the guest or what is theirs. By the rows that open it now, and not by
+            the invitation. guestList: [{householdMemberId, name, untilDay, thingList, noteList}]; a thing is {thingKey, typeText, name, whereText, mayEdit,
+            url, canEnd, endText}. Needs HOUSEHOLD_VIEW.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdMemberId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="organizes" type="Boolean"/>
+            <parameter name="guestList" type="List"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdGuests.js').guestThings(context))</script></actions>
+    </service>
+    <service verb="end" noun="GuestThing" allow-remote="false">
+        <description>End one thing of find#GuestThings for a guest by its thingKey, as the caller, by the service that owns it. One that the caller may not
+            know is refused as one that is not there (RECORD_UNAVAILABLE).</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdMemberId" required="true"/>
+            <parameter name="thingKey" required="true"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdGuests.js').endThing(context)</script></actions>
+    </service>
+    <service verb="store" noun="GuestLastDay" allow-remote="false">
+        <description>Set, change or take away (no untilDay) the last day of a guest who is there, yyyy-MM-dd in the household's time zone, from today on. The guest
+            is told. Needs HOUSEHOLD_MEMBER_MANAGE or HOUSEHOLD_GUEST_INVITE, and a recent sign-in where the guest gets more time than before.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdMemberId" required="true"/>
+            <parameter name="untilDay"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdGuests.js').storeLastDay(context)</script></actions>
+    </service>
+</services>

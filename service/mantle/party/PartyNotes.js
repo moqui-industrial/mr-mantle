@@ -22,7 +22,8 @@
 // owner's call; and not an account holding access the user lacks); any other party they read (PARTY_UNAVAILABLE): an internal organization or a unit under one by its settings
 // manager who works in it (ADMIN_SETTINGS_MANAGE, a household's by HOUSEHOLD_SETTINGS_MANAGE there, as BOSS's check#ContactAccess and MapPlaces.partyAccess), a shared party
 // (no owner) by CONTACT_ADMIN alone, anything else by CONTACT_ADMIN, the permission of one of its role kinds above, or
-// Sales' account editor for a contact of an account of their scope (as check#ContactAccess's isSalesEditor). The name,
+// Sales' account editor for a contact of an account of their scope (as check#ContactAccess's isSalesEditor); and in a household's request a
+// contact it shares by HOUSEHOLD_CONTACTS_EDIT there (HouseholdContacts.js). The name,
 // details (PartyDetails.js) and contact information of a shared customer or supplier that is nothing else (tradeOnly) are also
 // changed by who holds the edit permission of its roles: every organization that trades with it reads the correction, and its
 // identification numbers, classes, files, kind, owner and visibility stay the contact admin's. CC0 plus patent grant.
@@ -179,6 +180,12 @@ function requirePartyEdit(partyId, correction = false) {
     if (party.privateOwnerUserId && party.privateOwnerUserId === ec.user.userId) return party
     if (byHousehold(party) !== false && access.systemAdmin && access.systemAdmin()) return party
     readable(id)
+    // a contact that the household in use shares, by who may change those there (HouseholdContacts.js)
+    const home = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdContacts.js")
+    if (home.isHome() && home.kindsOf([party]).get(id) === "household") {
+        if (!home.mayEdit()) refused(id, "HOUSEHOLD_CONTACTS_EDIT: it is a contact of the household")
+        return party
+    }
     const accounts = rows("moqui.security.UserAccount", {partyId: id}).filter(row => row.userId !== ec.user.userId)
     if (accounts.length) {
         if (!access.has("ADMIN_IDENTITY_MANAGE") && !access.has("CONTACT_ADMIN"))
@@ -319,29 +326,36 @@ function checkedLevel(contactMechId, foundEnumId) {
     const stored = text(one("mantle.party.contact.ContactMech", {contactMechId})?.trustLevelEnumId)
     return setLevels.includes(stored) ? stored : foundEnumId
 }
+// The party, when the user reads it and what is written about it: in a household's request nobody's of it (HouseholdContacts.js keepsRecords)
+function notable(partyId) {
+    const party = readable(partyId)
+    if (!ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdContacts.js").keepsRecords(party.partyId))
+        denied("PARTY_UNAVAILABLE", "This contact is not available")
+    return party
+}
 // The customer panel of an order or shipment can be open without a right to the party itself.
 function visibleNotes(partyId) {
     if (!partyId || !ec.entity.find(PARTY).condition("partyId", partyId).one()) return []
     try {
-        readable(partyId)
+        notable(partyId)
     } catch (error) {
         if (lib.reasonCode(error) === "PARTY_UNAVAILABLE") return []
         throw error
     }
-    return notes.visibleList(PARTY, partyId, {external: ec.user.hasPermission("PROJECT_CLIENT") || ec.user.hasPermission("EXTERNAL_USER")})
+    return notes.visibleList(PARTY, partyId, {external: ec.resource.script("component://mr-mantle/service/mantle/Access.js").projectClient() || ec.user.hasPermission("EXTERNAL_USER")})
         .map(event => ({...notes.legacy(event), partyId, canEdit: notes.author(event) || access.has("RECORD_NOTE_ADMIN")}))
 }
 function createNote(p) {
-    readable(p.partyId)
+    notable(p.partyId)
     return {communicationEventId: notes.create(PARTY, p.partyId, {body: p.noteText})}
 }
 function updateNote(p) {
-    readable(p.partyId)
+    notable(p.partyId)
     notes.update(PARTY, p.partyId, p.communicationEventId, {body: p.noteText})
     return {}
 }
 function deleteNote(p) {
-    readable(p.partyId)
+    notable(p.partyId)
     notes.remove(PARTY, p.partyId, p.communicationEventId)
     return {}
 }

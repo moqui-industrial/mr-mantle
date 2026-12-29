@@ -6,7 +6,7 @@
 const lib = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // A client contact (PROJECT_CLIENT) reads work by the filters of its own set always: a calendar's rules are
 // for a company's people.
-const find = ec.user.userId && ec.user.hasPermission("PROJECT_CLIENT") ? entity => ec.entity.find(entity) : entity => lib.find(entity)
+const find = ec.user.userId && ec.resource.script("component://mr-mantle/service/mantle/Access.js").projectClient() ? entity => ec.entity.find(entity) : entity => lib.find(entity)
 // The kinds of work a calendar shows
 const isEventType = typeId => ["WetEvent", "WetTimeOff", "WetAvailable"].includes(typeId)
 // The smallest block that writes them

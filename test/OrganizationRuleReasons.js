@@ -10,7 +10,7 @@
         "the same for every organization": [
             "ironstone.admin.LifecycleParticipant", "ironstone.insights.AttentionProvider", "ironstone.insights.DatasetClass",
             "ironstone.insights.FlowTarget", "ironstone.insights.MetricRegistration", "ironstone.insights.ReportCatalogEntry",
-            "ironstone.three.WorldSign",
+            "ironstone.three.WorldModSetting", "ironstone.three.WorldModState", "ironstone.three.WorldSign",
             "mantle.account.financial.FinancialAccountType", "mantle.account.invoice.SettlementTerm",
             "mantle.approval.ApprovalKind", "mantle.edi.EdiProfile", "mantle.edi.EdiProfileCode",
             "mantle.edi.EdiProfileDocument", "mantle.facility.FacilityGroup", "mantle.humanres.employment.BenefitType",
@@ -125,6 +125,9 @@
         "the calendar's shares decide": [
             "mantle.work.calendar.CalendarShare", "mantle.work.calendar.CalendarSubscription",
             "mantle.work.calendar.CalendarWorkEffort"
+        ],
+        "a person's own, which its service alone reads, by their party": [
+            "mantle.work.effort.WorkEffortSnooze"
         ],
         "it is read only through its link to a work effort, which its work holds, and has no key to that work": [
             "mantle.work.effort.Deliverable"

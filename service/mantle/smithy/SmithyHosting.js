@@ -7,6 +7,7 @@
  */
 const S = "mantle.public."
 const REPOSITORY = "mantle.smithy.SmithyRepository"
+const core = () => ec.resource.script("component://mr-mantle/service/mantle/smithy/SmithyCore.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
 const {hostOf} = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
 const text = value => (value == null ? "" : String(value))
@@ -38,7 +39,9 @@ const serves = siteId =>
 
 /* check#GitRestWrite: a repository Smithy keeps (a SmithyRepository row) is changed through Smithy's REST, with its
    roles, confirmed address, gate and conversation, never through the framework's: every write is refused there, with
-   Smithy's REST named; a read is allowed and says who keeps it. Any other repository is not Smithy's to answer. */
+   Smithy's REST named; a read is allowed and says who keeps it. Asked whether the current user, an approver by the
+   framework's rule, may decide a deployment (deployment.approver), the answer is what every write of Smithy asks: a
+   confirmed address and no suspension on the site. Any other repository is not Smithy's to answer. */
 function restWrite(p) {
     const repo = p?.repositoryId ? one(REPOSITORY, {repositoryId: p.repositoryId}) : null
     if (!repo) return {allowed: true, message: null, application: null, restUrl: null}
@@ -47,6 +50,15 @@ function restWrite(p) {
     // contexts Smithy reserves (agreement/, ci/: git-server reserved-status-contexts), as design-smithy §5.5 has it
     if (p.operation === "read" || p.operation === "commitStatus.create")
         return {allowed: true, message: null, application: "smithy", restUrl: url}
+    if (p.operation === "deployment.approver") {
+        const refusal = asSystem(() => {
+            const a = core().actor()
+            return a.partyId
+                ? core().writeRefusal(core().siteAccess(repo.siteId, a))
+                : "accessDenied: This account is no person's"
+        })
+        return {allowed: !refusal, message: refusal, application: "smithy", restUrl: url}
+    }
     const smithyOperation = SMITHY_OPERATIONS[p.operation]
     return {
         allowed: false,

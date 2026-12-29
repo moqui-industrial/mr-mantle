@@ -5,12 +5,17 @@
 //
 // What a user may see is asked in one of two ways. openable and ownAccess ask for the current user in a scope of their own,
 // whatever screen or service calls: a screen may see more than its user (a public tracker, one's own account), so what it
-// sees is no answer. accessOf and mayName ask where they are called, and are for such a scope.
+// sees is no answer. accessOf and mayName ask where they are called, and are for such a scope. In a household's request that scope is
+// in the household too.
 //
 // Not inert: what the user may see is asked for each call.
 const {find, one, blank, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const readers = ec.resource.script("component://mr-mantle/service/mantle/record/RecordReaders.js")
 const processes = ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const homeTasks = ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdTasks.js")
+const {refOf} = ec.resource.script("component://mr-mantle/service/mantle/work/StatusWords.js")
+const {inHousehold, projectClient} = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const WORK = "mantle.work.effort.WorkEffort"
 const OTHER_WORK = [
     "WepManufacturing",
@@ -34,7 +39,7 @@ function itemsOf(workEffortIds) {
             .condition("workEffortId", "in", ids)
             .condition("workEffortTypeEnumId", "WetTask")
             .selectField("workEffortId,workEffortName,purposeEnumId,statusId,rootWorkEffortId,parentWorkEffortId,isTemplate")
-            .selectField("ownerPartyId,resolutionEnumId,visibilityEnumId")
+            .selectField("ownerPartyId,organizationPartyId,resolutionEnumId,visibilityEnumId")
             .list()
     ).filter(row => !OTHER_WORK.includes(row.purposeEnumId))
     if (!rows.length) return new Map()
@@ -130,42 +135,71 @@ function mayName(workEffortId, visibleProjectInfo) {
 // Whether the current user works for an internal organization the request may know: a business, or in a household's request it.
 const employed = () =>
     !!ec.user.userAccount?.partyId &&
-    ec.resource
-        .script("component://mr-mantle/service/mantle/party/Households.js")
-        .inMode(
-            ec.service
-                .sync()
-                .name("mantle.party.PartyServices.get#PartyInternalOrgIds")
-                .parameters({partyId: ec.user.userAccount.partyId})
-                .disableAuthz()
-                .call()?.userOrgIds
-        ).length > 0
+    households.inMode(
+        ec.service
+            .sync()
+            .name("mantle.party.PartyServices.get#PartyInternalOrgIds")
+            .parameters({partyId: ec.user.userAccount.partyId})
+            .disableAuthz()
+            .call()?.userOrgIds
+    ).length > 0
+// The user's access to a home's task of no project, a household's or in HOME a private one, by the rule that gives it, wherever
+// it is asked; null for other work.
+function homeAccess(row) {
+    if (!homeTasks.householdOf(row) && !homeTasks.isPrivate(row)) return null
+    const task = {workEffortId: row.workEffortId, need: "check", app: "commons"}
+    const out = quiet("mantle.work.TaskServices.get#TaskAccess", task, true) || {}
+    const isTheirs = !!out.householdPartyId || out.isOwner || out.isParty
+    return {visible: !!out.visible && isTheirs, canUpdate: !!out.canUpdate}
+}
 // The work of get#OwnWorkAccess: {staff, access}, access a map of each id to {visible, canUpdate} under the first of the work
 // item screens (RecordLinkScreen) the current user holds, empty for one who holds none. staff: not a client contact, and one
-// who holds such a screen or works for an internal organization.
-function askOwnAccess(workEffortIds) {
+// who holds such a screen or works for an internal organization. A home's tasks are answered for who holds none too. In a household's
+// request all of it is asked there; householdPartyId is the household a question from another request is about, as from a phone.
+function askOwnAccess(workEffortIds, householdPartyId) {
+    const now = households.mode()
+    if (now || !householdPartyId) return askedIn(workEffortIds, now)
+    return inHousehold(householdPartyId, () => askedIn(workEffortIds, households.mode())) || askedIn(workEffortIds, null)
+}
+function askedIn(ids, mode) {
     const {userId} = ec.user
+    const workEffortIds = unique(ids).map(String)
     if (!userId) return {staff: false, access: {}}
     const access = {}
+    const others = []
+    for (const id of workEffortIds) {
+        const own = mode ? homeAccess(one(WORK, {workEffortId: id})) : null
+        if (own) access[id] = own
+        else others.push(id)
+    }
     let holds = false
-    readers.eachReader([userId], readers.appsOf(WORK), "work items", () => {
+    const ask = () => {
         if (!readers.limited()) return
         holds = true
         const projects = visibleProjects()
-        for (const id of unique(workEffortIds).map(String)) {
+        for (const id of others) {
             const row = one(WORK, {workEffortId: id})
             const own = row?.workEffortTypeEnumId === "WetTask" ? accessOf(row, projects) : null
             access[id] = {visible: own ? !!own.visible : mayName(id, projects), canUpdate: !!own?.canUpdate}
         }
-    })
-    return {staff: !ec.user.hasPermission("PROJECT_CLIENT") && (holds || employed()), access}
+    }
+    // the reader is signed in anew there, so out of the household
+    const apps = readers.appsOf(WORK).concat(mode ? readers.appsOf(WORK, true) : [])
+    readers.eachReader([userId], apps, "work items", () => (mode ? inHousehold(mode.householdPartyId, ask) : ask()))
+    // in a household its members and children; a guest, or somebody in none, about what is all theirs
+    const staff = employed() || (mode ? workEffortIds.every(id => access[id]?.visible) : holds)
+    return {staff: !projectClient() && staff, access}
 }
-// The same from any code: only a service's own may ask in another scope.
-const ownAccess = workEffortIds =>
+// The same from any code: only a service's own may ask in another scope. item is the work item (a row) that the others are asked
+// for, whose household's people are asked there.
+const ownAccess = (workEffortIds, item = null) =>
     ec.service
         .sync()
         .name("mantle.work.TaskServices.get#OwnWorkAccess")
-        .parameters({workEffortIds: Array.from(workEffortIds)})
+        .parameters({
+            workEffortIds: Array.from(workEffortIds),
+            householdPartyId: households.isHousehold(item?.organizationPartyId) ? item.organizationPartyId : null
+        })
         .disableAuthz()
         .call() || {staff: false, access: {}}
 // The ids of those work efforts the current user may open, so may be told of by id and name, as a set.
@@ -175,8 +209,11 @@ function openable(workEffortIds) {
     const {access} = ownAccess(ids)
     return new Set(ids.filter(id => access[id]?.visible))
 }
-// A task and its name as a message says it: IRON-3 Expand and collapse rows.
-const nameOf = row => row.workEffortId + (blank(row.workEffortName) ? "" : " " + row.workEffortName)
+// A task and its name as a message says it: IRON-3 Expand and collapse rows. In a home the name alone.
+const nameOf = row => {
+    const ref = refOf(row)
+    return ref + (blank(row.workEffortName) || ref === row.workEffortName ? "" : " " + row.workEffortName)
+}
 
 ;({
     WORK,
@@ -191,5 +228,6 @@ const nameOf = row => row.workEffortId + (blank(row.workEffortName) ? "" : " " +
     askOwnAccess,
     ownAccess,
     openable,
-    nameOf
+    nameOf,
+    refOf
 })

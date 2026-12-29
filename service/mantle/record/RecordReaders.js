@@ -58,8 +58,9 @@ const screenList = text =>
         .split(",")
         .map(location => location.trim())
         .filter(location => location)
-// The apps that open records of an entity (mantle.record.RecordLinkScreen), each as eachReader takes it: a list of its screens.
-const appsOf = recordEntityName =>
+// The apps that open records of an entity (mantle.record.RecordLinkScreen), each as eachReader takes it: a list of its screens. Those of
+// households (forHouseholds) are for a household's record in its own request, and are answered only to who asks for them.
+const appsOf = (recordEntityName, forHouseholds = false) =>
     Array.from(
         ec.entity
             .find("mantle.record.RecordLinkScreen")
@@ -69,7 +70,7 @@ const appsOf = recordEntityName =>
             .disableAuthz()
             .list()
     )
-        .filter(row => row.disabled !== "Y")
+        .filter(row => row.disabled !== "Y" && (row.forHouseholds === "Y") === forHouseholds)
         .map(row => [row.screenLocation])
 // Whether the current user's grant has an organization filter. With none every record is visible to them (get#RecordLinkInfo),
 // so what it shows is no answer: a body of eachReader run under an app of appsOf asks this first.

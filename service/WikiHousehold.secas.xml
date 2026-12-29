@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- What a request of HOME knows of the wiki, whose services ask these two for every page they read or write: the household's space and the
+    person's own notes (service/mantle/party/HouseholdPages.js). A business's request has the answer unchanged. -->
+<secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <seca id="WikiPageAccessAtHome" service="org.moqui.resource.WikiServices.get#WikiPageAccess" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdPages.js")
+            .limitAccess(results, parameters.userId)</script></actions>
+    </seca>
+    <seca id="WikiViewScopeAtHome" service="org.moqui.resource.WikiServices.get#WikiViewScope" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdPages.js")
+            .limitScope(results, parameters.userId)</script></actions>
+    </seca>
+    <seca id="BoardSpaceAtHome" service="org.moqui.resource.WikiServices.check#BoardSpace" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdPages.js")
+            .limitBoards(results, parameters)</script></actions>
+    </seca>
+</secas>

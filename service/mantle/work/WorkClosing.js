@@ -11,9 +11,9 @@
 // change with no user, whose answer is in the log.
 //
 // Not inert: what the user may see is asked for each call.
-const {find, blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {find, blank, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {WORK, DONE, itemsOf, itemOf, ownAccess, nameOf} = ec.resource.script(
+const {WORK, DONE, itemsOf, itemOf, ownAccess, nameOf, refOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/WorkItems.js"
 )
 const notices = ec.resource.script("component://mr-mantle/service/mantle/work/WorkNotices.js")
@@ -74,7 +74,10 @@ function refusal(workEffortId, statusId, fromStatusId) {
     const below = openBelow(workEffortId)
     const blockers = statusId === "WeCancelled" ? [] : openBlockers(workEffortId)
     if (!below.length && !blockers.length) return null
-    const {staff, access} = ownAccess(below.concat(blockers).map(row => row.workEffortId))
+    const {staff, access} = ownAccess(
+        below.concat(blockers).map(row => row.workEffortId),
+        item
+    )
     if (!staff)
         return L(
             statusId === "WeCancelled"
@@ -88,8 +91,51 @@ function refusal(workEffortId, statusId, fromStatusId) {
         statusId === "WeCancelled"
             ? "${workEffortId} cannot be cancelled yet; ${reasons}"
             : "${workEffortId} cannot be completed yet; ${reasons}",
-        {workEffortId, reasons: reasons.join("; ")}
+        {workEffortId: refOf(item), reasons: reasons.join("; ")}
     )
+}
+// Of many items those that may not be completed yet, as refusal says of one: for a list that shows what may be done now, with a find for each
+// level of sub-items and none for each item.
+function heldOf(workEffortIds) {
+    const ids = unique(workEffortIds).map(String)
+    const held = new Set()
+    if (!ids.length) return held
+    const seen = new Set()
+    // the items of the list that each work effort of a level is under
+    let level = new Map(ids.map(id => [id, [id]]))
+    while (level.size) {
+        const rows = Array.from(
+            find(WORK).condition("parentWorkEffortId", "in", Array.from(level.keys())).selectField("workEffortId,parentWorkEffortId").list()
+        )
+        const items = itemsOf(rows.map(row => row.workEffortId))
+        const below = new Map()
+        for (const {workEffortId, parentWorkEffortId} of rows) {
+            if (!items.has(workEffortId)) continue
+            const above = level.get(parentWorkEffortId).filter(id => id !== workEffortId && !seen.has(id + "|" + workEffortId))
+            for (const id of above) seen.add(id + "|" + workEffortId)
+            if (!DONE.includes(items.get(workEffortId).statusId)) for (const id of above) held.add(id)
+            if (above.length) below.set(workEffortId, above)
+        }
+        level = below
+    }
+    const blocks = Array.from(
+        find(ASSOC, {workEffortAssocTypeEnumId: "WeatDependsOn"})
+            .condition("workEffortId", "in", ids)
+            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+            .selectField("workEffortId,toWorkEffortId")
+            .list()
+    )
+    if (!blocks.length) return held
+    const open = Array.from(
+        find(WORK)
+            .condition("workEffortId", "in", unique(blocks.map(row => row.toWorkEffortId)))
+            .selectField("workEffortId,statusId")
+            .list()
+    )
+        .filter(row => !DONE.includes(row.statusId))
+        .map(row => row.workEffortId)
+    for (const {workEffortId, toWorkEffortId} of blocks) if (open.includes(toWorkEffortId)) held.add(workEffortId)
+    return held
 }
 // Refuses a write that closes a work item against the rules.
 function guard(workEffortId, fromStatusId, statusId) {
@@ -180,7 +226,7 @@ function completeDuplicates(workEffortId, resolutionEnumId) {
     const item = itemOf(workEffortId)
     const duplicates = new Map((item ? openDuplicates(workEffortId) : []).map(row => [row.workEffortId, row]))
     if (!duplicates.size) return
-    const {staff, access} = ownAccess(duplicates.keys())
+    const {staff, access} = ownAccess(duplicates.keys(), item)
     const project = row => row.rootWorkEffortId || null
     const mayChange = row =>
         ec.user.userId ? !!access[row.workEffortId]?.canUpdate : !!project(item) && project(row) === project(item)
@@ -236,4 +282,4 @@ function order(workEffortIds) {
     return out
 }
 
-;({refusal, guard, closeDuplicates, completeDuplicates, together, order, completes, cancels})
+;({refusal, heldOf, guard, closeDuplicates, completeDuplicates, together, order, completes, cancels})

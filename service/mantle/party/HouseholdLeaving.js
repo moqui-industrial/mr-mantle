@@ -83,11 +83,24 @@ function findUnassigned(p) {
     }
     return {taskList}
 }
-// Another household where they are a child helps them from now: the one they have been in longest
-function passSignIn(partyId) {
+// The household of the place keeps the child's sign-in no more. Another one where they are a child does from now, the one they have been in
+// longest, and what is allowed to their account stays, for it to say. With none what was allowed goes off, and nothing goes on, as who agreed
+// to it looks after the child no more. The child is told, but not who is an adult now, for whom it says nothing.
+const LET_GO =
+    "No household keeps your sign-in now, so this is off for your account: links that work without an account, mail accounts of other servers, outside numbers, and AI agents or captions around you."
+function passSignIn(member, isAdultNow = false) {
+    const {partyId} = member
     const others = rows(MEMBER, {partyId, memberKindEnumId: "HmkChild"}).filter(row => active(row))
     const next = others.sort((a, b) => lib.ms(a.fromDate) - lib.ms(b.fromDate))[0]
-    if (next) uncheckedCall("update#" + MEMBER, {householdMemberId: next.householdMemberId, managesSignIn: "Y"})
+    if (next) {
+        uncheckedCall("update#" + MEMBER, {householdMemberId: next.householdMemberId, managesSignIn: "Y"})
+        return
+    }
+    const accounts = rows("moqui.security.UserAccount", {partyId})
+    const changed = accounts.filter(
+        ({userId}) => uncheckedCall("org.moqui.agent.AccountPolicyServices.withdraw#Allowances", {userId}).changed
+    )
+    if (changed.length && !isAdultNow) household.tell(member, null, LET_GO)
 }
 
 ;({unassign, handTasks, findUnassigned, passSignIn})

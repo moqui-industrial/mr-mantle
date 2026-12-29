@@ -21,7 +21,7 @@ along with this software (see the LICENSE.md file). If not, see
             Whether the current user may see and change a task: found (a WetTask), visible (get#RecordLinkInfo with
             checkOnly), the user's current roles on it (not declined or unassigned), isOwner, isAssignee, isWatcher (the Watcher
             role or a RecordFollower row) and canUpdate (owner or assignee; with app projects, of a task of no project also ADMIN, and a
-            holder of PROJECT_MANAGE when the task is of one of the user's organizations; one of no organization is its own people's; never in a closed project or for a production run's operation, F38, which is not found in Projects; a maintenance work order and its steps are not
+            holder of PROJECT_MANAGE when the task is of one of the user's organizations; one of no organization is its own people's; a household's task of no project, for a member or child in a request of that household and for a guest it is given to, and for nobody else, to whom it is not available (HouseholdTasks.js); never in a closed project or for a production run's operation, F38, which is not found in Projects; a maintenance work order and its steps are not
             found at all, MANAGED_WORK naming the work order to open in Maintenance, impl-maintenance P3). need: check answers without an error, view adds
             "not available" when it is not found or not visible, update adds an error also when the user may not change it.</description>
         <in-parameters>
@@ -48,13 +48,26 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="canUpdate" type="Boolean"/>
             <parameter name="isMember" type="Boolean"><description>projects: on the item's project's team</description></parameter>
             <parameter name="canManage" type="Boolean"><description>projects: a manager of the item's project</description></parameter>
+            <parameter name="canDelete" type="Boolean"><description>The task's owner and who manages its project; of a household's task of no
+                project who made it and an organizer; in HOME of a private one that has no owner who made it for themself</description></parameter>
+            <parameter name="householdPartyId"><description>The household whose task of no project it is, which everybody in it sees; none for
+                another task</description></parameter>
         </out-parameters>
         <actions><script><![CDATA[
-            found = false; visible = false; workEffort = null; roleList = []
+            found = false; visible = false; workEffort = null; roleList = []; canDelete = false; householdPartyId = null
             isOwner = false; isAssignee = false; isWatcher = false; isParty = false; canUpdate = false; isMember = false; canManage = false
-            const notAvailable = () => ec.resource.expand('Task ${workEffortId} is not available', '', {workEffortId: workEffortId})
+            const words = ec.resource.script('component://mr-mantle/service/mantle/work/StatusWords.js')
+            const notAvailable = () => words.missing(workEffortId)
             const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             if (row == null || row.workEffortTypeEnumId !== 'WetTask') {
+                if (need !== 'check') ec.message.addError(notAvailable())
+                return
+            }
+            // a household's task of no project is there for its people alone, in its own request (HouseholdTasks.js)
+            const homeTasks = ec.resource.script('component://mr-mantle/service/mantle/work/HouseholdTasks.js')
+            householdPartyId = homeTasks.householdOf(row)
+            if (householdPartyId && !homeTasks.allows(row)) {
+                householdPartyId = null
                 if (need !== 'check') ec.message.addError(notAvailable())
                 return
             }
@@ -138,7 +151,7 @@ along with this software (see the LICENSE.md file). If not, see
             isWatcher = roleList.includes('Watcher') || ec.entity.find('mantle.record.RecordFollower')
                     .condition('recordEntityName', 'mantle.work.effort.WorkEffort').condition('recordId', workEffortId)
                     .condition('userId', ec.user.userId).count() > 0
-            canUpdate = isOwner || isAssignee
+            canUpdate = isOwner || isAssignee || !!householdPartyId
             // a task of no project, by the projects rule (Mantle's own checks, WorkAccess.js, and Marble): projects administrator access
             // (ADMIN's by seed), and a holder of
             // PROJECT_MANAGE (never a client contact) when the task is of one of the user's organizations, change it too (an app's
@@ -166,6 +179,7 @@ along with this software (see the LICENSE.md file). If not, see
             const closedProject = row.rootWorkEffortId && ec.entity.find('mantle.work.effort.WorkEffort')
                     .condition('workEffortId', row.rootWorkEffortId).one()?.statusId === 'WeClosed'
             if (closedProject) canUpdate = false
+            canDelete = householdPartyId ? homeTasks.mayDelete(row) : isOwner || canManage || homeTasks.isOwnUnowned(row)
             if (production) {
                 canUpdate = false
                 // and no cost of it: the task roll-up writes the operation's cost at pay rates (F36)
@@ -178,7 +192,7 @@ along with this software (see the LICENSE.md file). If not, see
                 return
             }
             if (need === 'update' && !canUpdate)
-                ec.message.addError(ec.resource.expand('You may not change task ${workEffortId}', '', {workEffortId: workEffortId}))
+                ec.message.addError(ec.resource.expand('You may not change task ${workEffortId}', '', {workEffortId: words.refOf(row)}))
         ]]></script></actions>
     </service>
 
@@ -326,7 +340,8 @@ along with this software (see the LICENSE.md file). If not, see
             user owns or is assigned, outside a project); in a project one who works in it, under a parent one who may change
             the parent. A request it is for (requestId) is one the user sees (WorkAccess.js requireRequest), and a task of no
             project and no organization of its own is then of the request's organization; else it is its own people's. Who makes a
-            restricted or confidential task in a project is its reporter, since only its people and the managers see it.</description>
+            restricted or confidential task in a project is its reporter, since only its people and the managers see it. In a request of HOME a
+            task of no project is private to the person or, with ownerPartyId the household in use, the household's (HouseholdTasks.js).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
             <parameter name="description" allow-html="any"><description>Markdown, so it may have a &lt;: what shows it escapes or
@@ -415,7 +430,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="create" noun="SimpleTask">
         <description>Create a task outside a project. Its parent, when given, is a task (PARENT_NOT_TASK). Called by a person
-            (BOSS Commons' quick create, REST), it is checked as create#Task is (WorkAccess.js requireCreate).</description>
+            (BOSS Commons' quick create, REST), it is checked as create#Task is (WorkAccess.js requireCreate). With the household in use
+            as ownerPartyId it is a task of the household.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
             <parameter name="description" allow-html="any"><description>Markdown, so it may have a &lt;: what shows it escapes or
@@ -1144,6 +1160,32 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/RunSprint -->
+    <service verb="undo" noun="TaskStatus">
+        <description>Takes back the user's own last change of a task's status, within ten minutes of it and when nobody else has changed the
+            task since: back to the status before it, whatever its flow says, with what the change wrote besides (WorkUndo.js: the
+            resolution, the start and completion date, the percent, the next one of a repeating task when nobody touched it, a request that
+            followed it). By who may change the task, as set#TaskStatus. NOTHING_TO_UNDO when the last change is another's, older or taken back
+            already, CHANGED_SINCE when somebody else changed the task, and NOT_UNDONE_HERE for work with services of its own: a purpose
+            of the enumeration group EngTaskOwnService, a production run's or a checklist's. Managed work is refused (MANAGED_WORK).</description>
+        <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="oldStatusId"/>
+            <parameter name="statusId"/>
+            <parameter name="nextWorkEffortId"><description>The next one of a repeating task, which stays as somebody has done something with
+                it; none otherwise</description></parameter>
+        </out-parameters>
+        <actions>
+            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js: get#TaskAccess; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
+            <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <script>({oldStatusId, statusId, nextWorkEffortId} = ec.resource.script('component://mr-mantle/service/mantle/work/WorkUndo.js').undo(workEffortId))</script>
+        </actions>
+    </service>
+
     <service verb="move" noun="Task">
         <description>Moves a task in its project's work item tree (the view-tree of WorkItems and WorkItemDetail's sub-items): under
             parentWorkEffortId (empty for the top level) after previousSiblingId (empty for the first), the parameters the tree
@@ -1177,6 +1219,8 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.message.addError(ec.resource.expand('${parentId} is in another project, so ${workEffortId} cannot go under it', '', {parentId, workEffortId}))
                     return
                 }
+                const apart = ec.resource.script('component://mr-mantle/service/mantle/work/HouseholdTasks.js').parentRefusal(task, parent)
+                if (apart) { ec.message.addError('AUDIENCE_FIXED: ' + apart); return }
                 // the new parent may not be the task or one of its descendants: walk up from the parent, past the user's filters
                 let at = parent
                 for (let guard = 0; at != null && guard < 10000; guard++) {
@@ -1479,8 +1523,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/RepeatTask -->
     <service verb="make" noun="NextRecurringTask">
         <description>The next item of a recurring task, when one is completed or cancelled (skipped; to stop instead, the rule is
-            removed first, set#TaskRecurrence): a copy of it (type, name, description, project, parent, assignees and team,
-            watchers, priority, labels, component, estimate and visibility; not its sprint, time, comments or files), In
+            removed first, set#TaskRecurrence): a copy of it (type, name, description, project, parent, owner, assignees and team,
+            watchers (of a household's task those who are still of it), priority, labels, component, estimate and visibility; not its sprint, time, comments or files), In
             Planning, due on the next date of its series' rule, counted from the series' due date (the first date after this item's
             due whose day has not passed: a late one makes one item, not one for each date missed) or, with
             recurFromCompletion, from the day it was completed; days are those of the rule's time zone, and a start keeps its
@@ -1576,14 +1620,15 @@ along with this software (see the LICENSE.md file). If not, see
             if (task.customFields) ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(newWorkEffortId, () =>
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: newWorkEffortId,
                     customFields: task.customFields}).disableAuthz().call())
-            // its people (assignees, team, watchers, managers; not declined), labels and component
+            // its people (assignees, team, watchers, managers; not declined), labels and component; not who has left the household it is of
+            const {isOutside, carrying} = ec.resource.script('component://mr-mantle/service/mantle/work/HouseholdTasks.js')
             for (const wep of ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId)
                     .conditionDate('fromDate', 'thruDate', null).disableAuthz().list()) {
-                if (['WeptDeclined', 'WeptUnassigned'].includes(wep.statusId)) continue
+                if (['WeptDeclined', 'WeptUnassigned'].includes(wep.statusId) || isOutside(task, wep.partyId)) continue
                 // copied from the task, so no field rule of the first status holds it (WorkFieldRules.js)
-                ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(newWorkEffortId, () =>
+                ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(newWorkEffortId, () => carrying(() =>
                     ec.service.sync().name('mantle.work.WorkEffortServices.add#WorkEffortParty').parameters({workEffortId: newWorkEffortId, partyId: wep.partyId,
-                        roleTypeId: wep.roleTypeId, statusId: wep.statusId}).disableAuthz().call())
+                        roleTypeId: wep.roleTypeId, statusId: wep.statusId}).disableAuthz().call()))
             }
             for (const appl of ec.entity.find('mantle.work.effort.WorkEffortCategoryAppl').condition('workEffortId', workEffortId).disableAuthz().list())
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortCategoryAppl').parameters({workEffortId: newWorkEffortId,
@@ -1592,9 +1637,11 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('workEffortAssocTypeEnumId', 'WeatComponent').conditionDate('fromDate', 'thruDate', null).disableAuthz().list())
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: assoc.workEffortId, toWorkEffortId: newWorkEffortId,
                     workEffortAssocTypeEnumId: 'WeatComponent', fromDate: ec.user.nowTimestamp}).disableAuthz().call()
-            // its followers go with it, whoever they are
+            // its followers go with it, whoever they are, but who has left the household it is of
+            const partyOf = (userId) => ec.entity.find('moqui.security.UserAccount').condition('userId', userId).disableAuthz().one()?.partyId
             for (const follower of ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', 'mantle.work.effort.WorkEffort')
                     .condition('recordId', workEffortId).disableAuthz().list()) {
+                if (isOutside(task, partyOf(follower.userId))) continue
                 const fields = follower.getMap()
                 fields.recordId = newWorkEffortId
                 ec.service.sync().name('create#mantle.record.RecordFollower').parameters(fields).disableAuthz().call()
@@ -1641,16 +1688,21 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="OwnWorkAccess" authenticate="anonymous-all" allow-remote="false">
         <description>What the current user may do with work efforts in an app of their own, for code that names one to them
             (WorkItems.js openable, ownAccess): asked in a scope of the user's own under the first of the work item screens
-            (mantle.record.RecordLinkScreen) they hold, never under the grants of the screen or service that calls.</description>
-        <in-parameters><parameter name="workEffortIds" type="List"/></in-parameters>
+            (mantle.record.RecordLinkScreen) they hold, never under the grants of the screen or service that calls. In a household's request they are asked there, and a
+            home's task of no project by its own rule (get#TaskAccess), as who is in HOME alone holds none of these screens.</description>
+        <in-parameters>
+            <parameter name="workEffortIds" type="List"/>
+            <parameter name="householdPartyId"><description>The household whose work the question is about, for a request with no household,
+                as a phone's: who is in it is asked there</description></parameter>
+        </in-parameters>
         <out-parameters>
             <parameter name="staff" type="Boolean"><description>Whether the user is of the organization: not a client contact, and
                 one who holds a work item screen or works for an internal organization</description></parameter>
-            <parameter name="access" type="Map"><description>By id, {visible, canUpdate}; empty for a user who holds no work item
-                screen</description></parameter>
+            <parameter name="access" type="Map"><description>By id, {visible, canUpdate}; for a user who holds no work item screen
+                only a home's tasks</description></parameter>
         </out-parameters>
         <actions><script>({staff, access} = ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js')
-            .askOwnAccess(workEffortIds || []))</script></actions>
+            .askOwnAccess(workEffortIds || [], householdPartyId))</script></actions>
     </service>
     <service verb="complete" noun="Duplicates" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
         <description>Completes the open duplicates of a completed work item with its resolution, each in a transaction of its own,
@@ -1681,7 +1733,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="notify" noun="WorkItemChanged" authenticate="anonymous-all" allow-remote="false" transaction-timeout="600">
         <description>Tells of the changes that one save, or each of a bulk action or an import (WorkNotices.js together), made to
             work items, on the topic WorkItemChanged: an item's followers whose RecordFollower row has changes on, its assignees
-            and its reporter unless they follow it with changes off, and the topic's subscribers to every notice; not who made
+            and its reporter unless they follow it with changes off, and the topic's subscribers to every notice (of a household's
+            work only followers with changes on, and of no change of its status); not who made
             the change, nor one it assigns (notify#TaskAssigned tells them), nor a client contact. Each gets one notice, with
             the changes they may see of the item, or with the number of the items and the first of them; one who may not open an
             item is told nothing of it. A note written with the changes (WorkNotices.js noted) is quoted to those who may read it,

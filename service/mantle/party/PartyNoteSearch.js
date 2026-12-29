@@ -36,7 +36,8 @@ function documentData(document) {
 }
 // The parties whose staff notes have the term, that the user may see: {partyIds, truncated}. Only the newest noteLimit
 // notes (500) are read and at most partyLimit parties (200) given, with truncated when there were more; a term under 3
-// letters reads none.
+// letters reads none. In a household's request the notes are the household's and of no organization, and one about a person of it, who is
+// known to others at work too, finds nobody (HouseholdContacts.js keepsRecords).
 function notesMatched(text, limits = {}) {
     const none = {partyIds: [], truncated: false}
     const term = String(text || "").trim()
@@ -44,7 +45,7 @@ function notesMatched(text, limits = {}) {
         term.length < 3 ||
         /[:*"()[\]\\]/.test(term) ||
         !ec.user.userId ||
-        ec.user.hasPermission("PROJECT_CLIENT") ||
+        ec.resource.script("component://mr-mantle/service/mantle/Access.js").projectClient() ||
         ec.user.hasPermission("EXTERNAL_USER")
     )
         return none
@@ -53,8 +54,12 @@ function notesMatched(text, limits = {}) {
     if (!admin && !organizations.length) return none
     const noteLimit = limits.noteLimit ?? 500,
         partyLimit = limits.partyLimit ?? 200
+    const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+    const {keepsRecords} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdContacts.js")
+    let found = notes()
+    if (households.mode()) found = found.condition(households.conditionOf(households.here("noteWriterOrganizationPartyId")))
     const events = Array.from(
-        notes()
+        found
             .condition(ec.entity.conditionFactory.makeCondition("body", "contains", term).ignoreCase())
             .selectField("communicationEventId")
             .selectField("partyId")
@@ -73,6 +78,7 @@ function notesMatched(text, limits = {}) {
                 (!row.privateOwnerUserId || row.privateOwnerUserId === ec.user.userId)
         )
         .map(row => row.partyId)
+        .filter(keepsRecords)
     if (visible.length > partyLimit) truncated = true
     return {partyIds: visible.slice(0, partyLimit), truncated}
 }

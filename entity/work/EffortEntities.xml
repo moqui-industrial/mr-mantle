@@ -390,6 +390,11 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Deployment" enumId="WepDeployment" enumTypeId="WorkEffortPurpose"/>
 
             <moqui.basic.Enumeration description="Sub-contracting" enumId="WepSubcontracting" enumTypeId="WorkEffortPurpose"/>
+
+            <!-- the purposes of tasks that an app works by a service of its own and shows by its own today-source, each put here by the app
+                that brings it, as an EnumGroupMember: Today leaves their tasks to that source, and undo#TaskStatus takes none back
+                (service/mantle/work/WorkScope.js ownServicePurposes) -->
+            <moqui.basic.Enumeration description="Tasks worked by a service of their own" enumId="EngTaskOwnService" enumTypeId="EnumGroup"/>
             <moqui.basic.Enumeration description="Phone Call" enumId="WepPhoneCall" enumTypeId="WorkEffortPurpose"/>
             <moqui.basic.Enumeration description="Email" enumId="WepEmail" enumTypeId="WorkEffortPurpose"/>
 
@@ -944,6 +949,18 @@ along with this software (see the LICENSE.md file). If not, see
             <mantle.party.RoleGroupMember roleGroupEnumId="RgpProjectVendor" roleTypeId="Reporter"/>
             <mantle.party.RoleGroupMember roleGroupEnumId="RgpProjectVendor" roleTypeId="Watcher"/>
         </seed-data>
+    </entity>
+    <!-- hemp: mr-mantle:data-statement/Calendar#dj3m0 -->
+    <entity entity-name="WorkEffortSnooze" package="mantle.work.effort" cache="never" generic-access="none">
+        <description>Work that a person put off on a home's Today without a part in it (WorkEffortParty has the date of who has one):
+            a private task that nobody is on, one that anyone can do, or an event of the household's calendar
+            (mantle.work.WorkEffortServices.snooze#UserTodayItem). It says nothing once the person has a part in it.</description>
+        <field name="workEffortId" type="id" is-pk="true"/>
+        <field name="partyId" type="id" is-pk="true"/>
+        <field name="snoozedThruDate" type="date-time" not-null="true"><description>Off this person's Today until this date</description></field>
+        <relationship type="one-nofk" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one-nofk" related="mantle.party.Party" short-alias="party"/>
+        <index name="WE_SNOOZE_PARTY"><index-field name="partyId"/></index>
     </entity>
 
     <entity entity-name="WorkEffortProduct" package="mantle.work.effort" cache="never">

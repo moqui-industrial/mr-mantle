@@ -201,6 +201,29 @@ feature("a person comes in with what their bundle has, and a guest is nobody's s
     }
 })
 
+feature("the name of a person with no account is changed by who may add them, and one with an account changes their own", {
+    when() {
+        const {householdMemberId, partyId} = as("BOB", "add#Member", {
+            organizationPartyId: homes.JONES,
+            firstName: "Naan",
+            memberKindEnumId: "HmkChild",
+            householdBundleId: prefix + "_CHILD"
+        })
+        const rename = (name, member) =>
+            as(name, "rename#Member", {organizationPartyId: homes.JONES, householdMemberId: member, firstName: "Nan", lastName: "Jones"}).error || ""
+        const said = [rename("CAROL", householdMemberId), rename("BOB", householdMemberId), rename("BOB", members.CAROL)]
+        const {firstName, lastName} = rows("mantle.party.Person", {partyId})[0]
+        as("BOB", "end#Member", {organizationPartyId: homes.JONES, householdMemberId, endReason: "x"})
+        return {said, name: [firstName, lastName].join(" ")}
+    },
+    then({said, name}) {
+        said[0].includes("PERMISSION_DENIED")
+        said[1] == ""
+        said[2].includes("NAME_IS_THEIRS")
+        name == "Nan Jones"
+    }
+})
+
 feature("a member manages nothing, and another household's people are not there to be found", {
     expect() {
         as("CAROL", "add#Member", {

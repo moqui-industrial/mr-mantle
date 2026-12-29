@@ -52,7 +52,8 @@ const pathOf = row =>
         .split("?")[0]
         .replace(/^\/q?apps\//, "")
 const isThere = row => ec.screen.pathTarget("", "apps/" + pathOf(row)) != null
-function appIsOn(row) {
+// Whether an app of HOME (its root, as HomeComms) is on for the person in the household in use; with none in use there is nobody to ask
+function isAppOn(appKey) {
     const householdPartyId = access.household()
     if (!householdPartyId) return true
     const member = households.membershipOf(householdPartyId, me())
@@ -61,13 +62,14 @@ function appIsOn(row) {
         Array.from(
             find("mantle.party.HouseholdMemberApp", {
                 householdMemberId: member.householdMemberId,
-                appKey: pathOf(row).split("/")[0]
+                appKey
             })
                 .useCache(false)
                 .list()
         ).some(on => active(on))
     )
 }
+const appIsOn = row => isAppOn(pathOf(row).split("/")[0])
 const mayOpen = row => once(row, "open", () => maps.opens(row) && isThere(row) && appIsOn(row))
 
 // The URL of a row, with the values its template has no place for after it, as a mounted screen reads them
@@ -124,6 +126,11 @@ const SEEN = {
         const row = one(MEMBER, {householdMemberId})
         if (!row || !active(row) || row.organizationPartyId !== access.household()) return false
         return row.partyId === me() || access.hasIn("HOUSEHOLD_VIEW", row.organizationPartyId)
+    },
+    // a person of the household in use, whoever owns their party, as MEMBER has it; anybody else by the rule of a party
+    [PARTY]: partyId => {
+        const member = households.membershipOf(access.household(), partyId)
+        return (!!member && SEEN[MEMBER](member.householdMemberId)) || byLinkInfo(PARTY, partyId)
     },
     [DRIVE]: (driveId, {file, path}) =>
         Number(answer("org.moqui.resource.FileServices.get#DriveAccess", {driveId, path: file || path || null}).level || 0) > 0,
@@ -190,14 +197,22 @@ function householdOf(entity, id) {
     return households.isHousehold(owner) ? owner : null
 }
 // open#Record: a household's record in that household, entered first, for who is in it; in a household's request also a record of no
-// household, such as one's own. Nothing for any other: not for a household the person is not in, nor for a record of theirs that they do
+// household, such as one's own or a file that somebody shares out of their own: in the household in use, else in the first of the person's others
+// where they see it, as the link names none. Nothing for any other: not for a household the person is not in, nor for a record of theirs that they do
 // not see, as for a record that is not there.
 function openRecord({recordEntityName, recordId, parameters}) {
     const [entity, id] = [text(recordEntityName), text(recordId)]
     const route = () => routeOf(entity, id, parameters)
     const home = id ? householdOf(entity, id) : null
-    const found = home ? access.inHousehold(home, route) : households.mode() ? route() : null
+    const found = home ? access.inHousehold(home, route) : id && households.mode() ? route() || elsewhere(route) : null
     return {url: found?.url || null, householdPartyId: found ? home : null}
+}
+function elsewhere(route) {
+    for (const {organizationPartyId} of households.membershipsOf(me())) {
+        const found = organizationPartyId === access.household() ? null : access.inHousehold(organizationPartyId, route)
+        if (found?.url) return found
+    }
+    return null
 }
 // HOME's link to store in a mail, a push or a notice of a record: the transition that opens it, and not a page, as each who has
 // the link may use other apps. It names the record and no household. Null where the app has no such transition.
@@ -214,4 +229,4 @@ function noticeLinks(url, recordEntityName, recordId, parameters) {
     return [url, home].filter(Boolean)
 }
 
-;({page, personPages, sees, householdOf, recordRoute, openRecord, noticeLinks})
+;({page, isAppOn, personPages, sees, householdOf, recordRoute, openRecord, openUrl, noticeLinks})

@@ -119,6 +119,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <parameter name="freeBusyOnly" type="Boolean"/>
                     <parameter name="location"/>
                     <parameter name="ownerPartyId"/>
+                    <parameter name="organizationPartyId"/>
                     <parameter name="ownerName"/>
                 </parameter>
             </parameter>
@@ -370,6 +371,7 @@ along with this software (see the LICENSE.md file). If not, see
             // an event in only because another asked party owns it or is on it (a contact's calendar tab, a REST caller's partyId)
             // is Busy unless the user may open it (check#EventAccess), so naming a party shows no titles, places or organizers
             // of its events (SEC-BOS-108/112, the review of Nov 19, 2026)
+            // In a household's request it is left out: that a person has a thing of their own is told to nobody there.
             const viaOtherParty = (member, workEffort, id) => !member.calendarIds.length && !member.allUsers && !member.resource && !member.project
                     && (member.owner || member.partyRows.length > 0) && !(userPartyId && (workEffort.ownerPartyId === userPartyId
                         || member.partyRows.some((row) => row.partyId === userPartyId))) && !canOpen(id)
@@ -413,9 +415,11 @@ along with this software (see the LICENSE.md file). If not, see
                     calendarZone: calendarId ? calendarRows.get(calendarId)?.timeZone : null, ownerPartyId: workEffort.ownerPartyId,
                     viewerPartyId: userPartyId})
             }
+            const inHousehold = !!ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').mode()
             for (const instance of instances) {
                 const workEffort = instance.workEffort
                 const member = members.get(instance.workEffortId) || members.get(instance.seriesWorkEffortId) || memberOf(instance.workEffortId)
+                if (inHousehold && viaOtherParty(member, workEffort, instance.seriesWorkEffortId || instance.workEffortId)) continue
                 const calendarId = calendarOrder.find((id) => member.calendarIds.includes(id)) || null
                 const freeBusyOnly = (member.calendarIds.length > 0 && member.calendarIds.every((id) => calendarLevel.get(id) === 1)
                         && !member.partyRows.length && !member.owner && !member.allUsers && !member.resource && !member.project)
@@ -438,6 +442,7 @@ along with this software (see the LICENSE.md file). If not, see
                         : formatOf(instance.recurrenceStart)),
                     startMillis: instance.start, endMillis: instance.end ?? null, freeBusyOnly: freeBusyOnly,
                     location: freeBusyOnly ? null : (workEffort.location ?? null), ownerPartyId: freeBusyOnly ? null : (workEffort.ownerPartyId ?? null),
+                    organizationPartyId: freeBusyOnly ? null : (workEffort.organizationPartyId ?? null),
                     ownerName: freeBusyOnly || !workEffort.ownerPartyId ? null : (ownerNames.get(workEffort.ownerPartyId) ?? null),
                     homeZone: freeBusyOnly ? null : homeZoneOf(instance, workEffort, calendarId)})
             }
@@ -2423,6 +2428,9 @@ along with this software (see the LICENSE.md file). If not, see
             approverPartyIdList = []
             conflictList = []
             if (!facilityId === !assetId) { ec.message.addError('Book one meeting room (facilityId) or one piece of equipment (assetId)'); return }
+            // an employer's rooms and equipment, of which a household's request knows nothing
+            if (ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').mode()) {
+                ec.message.addError(ec.l10n.localize('A household has no rooms or equipment to book')); return }
             ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: workEffortId, permission: 'book'}).call()
             if (ec.message.hasError()) return
             const cf = ec.entity.conditionFactory

@@ -7,6 +7,10 @@
 // They are asked for in the apps that open work items (RecordLinkScreen), and one who has none of these in the app the change was
 // made in, which may show more than its user may know: there only the staff on the item are told, and no other item is named.
 //
+// The work of a household is quiet (mr-home plan/design-projects.md HP-NOTICE): nobody is told that something was done, begun, skipped or
+// opened again, a follower neither, and its owner, assignees and reporter are told of its other changes only when they chose to
+// follow them. They are asked in the household's request, in its words (StatusWords.js), wherever they hold a screen for it.
+//
 // A note written together with changes of its item is quoted in the notice of them to a reader who may read it, and its own notice
 // (notify#RecordFollowers) goes to its other followers.
 //
@@ -25,6 +29,8 @@ const {AUDIT, ASSOC, PARTY, changedIn, madeIn, changesOf, onlyRemaining, reader}
 )
 const assignments = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAssigned.js")
 const readers = ec.resource.script("component://mr-mantle/service/mantle/record/RecordReaders.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const {inHousehold} = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const TOPIC = "WorkItemChanged"
 const TOGETHER = TOPIC + "|together"
@@ -34,6 +40,8 @@ const REGISTERED = "registered"
 const MARKED_ROLLBACK = 1
 const SUMMARY = 200
 const FIRST_ITEMS = 5
+// What the work of a household tells nobody: that its status changed, and the resolution that goes with it
+const QUIET = ["statusId", "resolutionEnumId"]
 
 // ===== in the transaction of the change =====
 
@@ -165,9 +173,13 @@ function savedItems(transactionIds, fromDate) {
         .filter(id => items.has(id))
         .map(id => ({item: items.get(id), save: {items: changed.get(id)}}))
 }
+const householdOf = ({organizationPartyId}) => (households.isHousehold(organizationPartyId) ? organizationPartyId : null)
+const followersOf = item => Array.from(find("mantle.record.RecordFollower", {recordEntityName: WORK, recordId: item.workEffortId}).list())
 // Who is told: a follower as their row says; the assignees and the reporter unless their row says no; and the topic's
-// subscribers to every notice. Not who made the change, nor whom it assigns, whom WorkItemAssigned tells.
+// subscribers to every notice. Not who made the change, nor whom it assigns, whom WorkItemAssigned tells. Of a household's
+// work who chose to follow its changes, and nobody else.
 function audience(item, save, authorUserIds) {
+    if (householdOf(item)) return followersWhoChose(item, save, authorUserIds)
     const now = ec.user.nowTimestamp
     const people = Array.from(
         find(PARTY, {workEffortId: item.workEffortId})
@@ -187,7 +199,7 @@ function audience(item, save, authorUserIds) {
     const told = new Set(accounts.map(account => account.userId))
     const topic = find("moqui.security.user.NotificationTopicUser", {topic: TOPIC, allNotifications: "Y"})
     for (const row of topic.selectField("userId").list()) told.add(row.userId)
-    for (const row of find("mantle.record.RecordFollower", {recordEntityName: WORK, recordId: item.workEffortId}).list())
+    for (const row of followersOf(item))
         if (row.notifyChanges === "Y") told.add(row.userId)
         else told.delete(row.userId)
     for (const account of accounts) if (assigned.includes(account.partyId)) told.delete(account.userId)
@@ -203,12 +215,21 @@ function audience(item, save, authorUserIds) {
           )
         : []
 }
+// The followers of a household's item who chose to be told of its changes, but whom the save names on it: they have it in their Today.
+function followersWhoChose(item, save, authorUserIds) {
+    const named = save.items.filter(({row, party}) => party && row.changeOperation === "create").map(({party}) => party.partyId)
+    const partyOf = userId => one("moqui.security.UserAccount", {userId})?.partyId
+    return unique(followersOf(item).filter(row => row.notifyChanges === "Y").map(row => row.userId))
+        .filter(userId => !authorUserIds.includes(userId) && !named.includes(partyOf(userId)))
+}
 // What the signed-in reader is told of an item's save, in the app they are asked in; null for nothing.
 function toldOf({item, save}, app, read) {
     const access = accessOf(item, app.projects)
-    if (!access.visible || (!app.listed && !access.isOwner && !access.isParty)) return null
-    const changeList = changesOf(save, read).map(({fieldName, label, text}) => ({fieldName, label, text}))
-    if (onlyRemaining(changeList)) return null
+    if (!access.visible || (!app.listed && !app.household && !access.isOwner && !access.isParty)) return null
+    const changeList = changesOf(save, read)
+        .map(({fieldName, label, text}) => ({fieldName, label, text}))
+        .filter(({fieldName}) => !app.household || !QUIET.includes(fieldName))
+    if (!changeList.length || onlyRemaining(changeList)) return null
     return {workEffortId: item.workEffortId, workEffortName: item.workEffortName, changeList}
 }
 // Whether the signed-in reader may read a note of an item they may open.
@@ -298,22 +319,33 @@ function tell(saved, notes, accessScreenLocation) {
             itemsFor.get(userId).push(entry)
         }
     const listed = readers.appsOf(WORK)
+    // who holds none of these is asked in HOME, about their household's work alone
+    const ofHomes = readers.appsOf(WORK, true)
     const notices = new Map()
     readers.eachReader(
         Array.from(itemsFor.keys()),
-        listed.concat([readers.screenList(accessScreenLocation)]),
+        listed.concat([readers.screenList(accessScreenLocation)], ofHomes),
         saved.length === 1 ? "work item " + saved[0].item.workEffortId : saved.length + " changed work items",
         (account, screens) => {
-            const app = {listed: listed.includes(screens)}
-            if (app.listed ? !readers.limited() : !employed()) return
-            app.projects = visibleProjects()
-            const read = reader(id => app.listed && mayName(id, app.projects))
-            // an item with a note first, as a notice of many names only the first of them
-            const told = itemsFor
-                .get(account.userId)
-                .map(entry => toldOf(entry, app, read))
-                .filter(item => item)
-                .map(item => (app.listed ? quoting(item, notes) : item))
+            const isListed = listed.includes(screens)
+            const isHomes = ofHomes.includes(screens)
+            const entriesFor = itemsFor.get(account.userId)
+            const toldIn = household => {
+                const app = {listed: isListed, household, projects: visibleProjects()}
+                const read = reader(id => (app.listed || !!household) && mayName(id, app.projects))
+                return entriesFor
+                    .filter(({item}) => householdOf(item) === household)
+                    .map(entry => toldOf(entry, app, read))
+                    .filter(item => item)
+                    .map(item => (app.listed || household ? quoting(item, notes) : item))
+            }
+            // a household's work in its own request, for who is in it; the rest as a business's, for who works for one
+            const told = Array.from(new Set(entriesFor.map(({item}) => householdOf(item))))
+                .flatMap(household => {
+                    if (household) return inHousehold(household, () => toldIn(household)) || []
+                    return !isHomes && (isListed ? readers.limited() : employed()) ? toldIn(null) : []
+                })
+                // an item with a note first, as a notice of many names only the first of them
                 .sort((one, other) => !one.communicationEventId - !other.communicationEventId)
             if (!told.length) return
             const key = JSON.stringify(told)
@@ -332,6 +364,11 @@ function tell(saved, notes, accessScreenLocation) {
                 .directOnly()
                 .message(messageOf(told, authorUserId))
             if (told.length === 1) notice.record(WORK, told[0].workEffortId)
+            // the topic's link is the business's
+            const {openUrl} = ec.resource.script("component://mr-mantle/service/mantle/record/RecordRoutes.js")
+            const [{workEffortId: firstId}] = told
+            const url = householdOf(one(WORK, {workEffortId: firstId})) && openUrl(WORK, firstId)
+            if (url) notice.link(url)
             notice.send()
             toldUserIds.push(...userIds)
             for (const {communicationEventId} of told.slice(0, FIRST_ITEMS))

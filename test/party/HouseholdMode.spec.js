@@ -212,6 +212,49 @@ feature("a household's people are found in it, whoever owns their party, and not
         same(as("BOB", undefined, reach), "BOB,DAN,ERIN")
     }
 })
+feature("a child of two households is found by name in the search of each, whichever owns their party, and nowhere else", {
+    when() {
+        const THIRD = prefix + "_HOME3"
+        system(() => {
+            organization(THIRD, "Miller Household", true)
+            person("NINA", HOME, [HOME])
+            for (const home of [HOME, OTHER_HOME]) member("NINA", home, "HmkChild")
+            for (const [name, home] of [
+                ["LEE", OTHER_HOME],
+                ["MAY", THIRD]
+            ]) {
+                person(name, home, [home])
+                member(name, home, "HmkMember")
+                allow(name, home, "HOUSEHOLD_VIEW")
+            }
+            allow("CAROL", HOME, "HOUSEHOLD_VIEW")
+            // the search index follows on another thread
+            ec.factory.waitWorkerPoolEmpty(600)
+        })
+        // a hit is shown where the person sees the record
+        const finds = (name, household) =>
+            as(name, household, () => {
+                const {results} = ec.service
+                    .sync()
+                    .name("mantle.search.UniversalSearchServices.search#Universal")
+                    .parameters({q: "NINA", entityType: "MantleParty", limit: 50})
+                    .call()
+                const {sees} = ec.resource.script("component://mr-mantle/service/mantle/record/RecordRoutes.js")
+                return [
+                    Array.from(results, row => row.id).includes(id("NINA")),
+                    sees("mantle.party.Party", id("NINA"), {})
+                ].join()
+            })
+        return {
+            homes: [finds("CAROL", HOME), finds("LEE", OTHER_HOME)],
+            others: [finds("MAY", THIRD), finds("ERIN", undefined), finds("BOB", undefined)]
+        }
+    },
+    then({homes, others}) {
+        homes == ["true,true", "true,true"]
+        others == ["false,false", "false,false", "false,false"]
+    }
+})
 feature("a user sees the full names of a business's people in a business, and of the household's in it", {
     expect() {
         const colleagues = () =>

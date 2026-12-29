@@ -443,6 +443,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (!['CalpFreeBusy', 'CalpView', 'CalpEdit', 'CalpManage'].includes(permissionEnumId)) {
                 ec.message.addError(`Unknown calendar permission ${permissionEnumId}`); return }
             const cf = ec.entity.conditionFactory
+            // with whom, and who gives out a link, where households are
+            const sharing = ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdShares.js')
             const now = ec.user.nowTimestamp
             const current = Array.from(ec.entity.find('mantle.work.calendar.CalendarShare').condition('calendarId', calendarId)
                     .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list())
@@ -452,6 +454,9 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!['CalpFreeBusy', 'CalpView'].includes(permissionEnumId)) { ec.message.addError('A publish link gives view or free/busy only'); return }
                 if (!ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').opensFor(calendar.ownerPartyId)) {
                     ec.message.addError(ec.l10n.localize("The account of this calendar's owner is closed, so a link would open nothing. Hand the calendar on first.")); return }
+                // a guarded account's policy (mr-moqui docs/ai/Guarded-Accounts.md), and then the household's right
+                if (ec.resource.script('component://framework/service/org/moqui/agent/AccountPolicy.js').refuses('allowLinks')) return
+                if (!sharing.givesLink(calendar.ownerPartyId)) return
                 const existing = current.find((share) => share.publishToken && !share.userId && !share.userGroupId && !share.partyId)
                 const hash = password == null ? undefined : (String(password) ? ec.user.hashPassword(String(password)) : null)
                 if (existing != null) {
@@ -472,6 +477,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if ([userId, userGroupId, partyId].filter((value) => value).length !== 1) {
                 ec.message.addError('Share a calendar with one user, user group or party'); return }
+            if (!sharing.mayShareWith({userId, userGroupId, partyId}, calendar.ownerPartyId)) return
             if (userId) {
                 const account = ec.entity.find('moqui.security.UserAccount').condition('userId', userId).disableAuthz().one()
                 if (account == null) { ec.message.addError(`User ${userId} not found`); return }

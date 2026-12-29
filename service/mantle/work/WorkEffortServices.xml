@@ -248,7 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="value.workEffortPartyId" from="null"/>
                     <entity-sequenced-id-primary value-field="value"/>
                     <set field="value.workEffortId" from="workEffortId"/>
-                    <entity-create value-field="value"/>
+                    <script>ec.resource.script(workAccess).createCopiedParty(value)</script>
                 </iterate>
             </if>
             <if condition="copyProduct">
@@ -333,7 +333,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="delete" noun="WorkEffort">
         <description>Delete a work effort if it has nothing related to it; one with time on it stays (delete#TimeEntry asks for each
             entry's). Called by a person (not through another Mantle service), one they may change, by the rule of its kind
-            (WorkAccess.js requireChange).</description>
+            (WorkAccess.js requireChange), a household's task by who made it or an organizer (requireDelete).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="parentWorkEffortId"/>
@@ -349,7 +349,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="workEffortId"/></entity-find-one>
             <if condition="!workEffort"><return/></if>
             <!-- who may delete it (WorkAccess.js; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireDelete(workEffortId)"><return/></if>
 
             <!-- what keeps it, past the user's filters: whether or not they find it -->
             <entity-find entity-name="mantle.work.effort.WorkEffort" list="childWorkEfforts" disable-authz="true">
@@ -396,7 +396,8 @@ along with this software (see the LICENSE.md file). If not, see
             requirePartyAdd: the projects rule or BOSS Commons', the owner or an assignee), a project's by one who manages it
             (requireParty: a party they reach, who works for no organization or in the group of organizations they work for),
             a project's milestone or event by one who works in the project, an event of no project by its owner or a party on
-            it. A watcher follows a task through CommunicationServices.follow#Record instead.</description>
+            it. On a household's task only somebody of the household is put (HouseholdTasks.js). A watcher follows a task through
+            CommunicationServices.follow#Record instead.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="partyId" required="true"/>
@@ -680,16 +681,49 @@ along with this software (see the LICENSE.md file). If not, see
             [{service, label, message}]; the rest are returned. The built-in items, records and assignees stand alone the
             same way.
 
+            In a request of a household, and in HOME with none, the day is a home's (HouseholdToday.js; mr-home
+            plan/design-core-apps.md §5): work of the household in use and the person's own of no organization, never a
+            business's or another household's. An event of no organization is whose calendar it is in (WorkScope.js
+            eventsElsewhere), so one of a household's calendar is not on a business's Today either, also for who is on it, unless
+            it is in a calendar of the business or of the person too. Then
+            - the events come from mantle.work.EventServices.get#FullCalendarData: recurring ones are expanded, and those of
+              the household's calendars that the person has on are there whether or not they are on them, each once. One that the
+              calendar shows as Busy is Busy, with no workEffortId;
+            - a task is there by its due date or by the day it is planned for (estimatedStartDate), and dueDate is its due date
+              alone. Only a past due date makes it isLate; overdue has all that is from earlier. One of no organization is there when its
+              owner is the person or lives in the household in use, and not when a colleague made it. The person's own of no organization and
+              no project that nobody is on is there too: its owner has it to do;
+            - record is there only for a record that the person sees in this request, a wiki page only of the household's space or their
+              own notes, and recordName is its name alone;
+            - each item, a source's too, also has itemKey (entity:id, the one identity of the thing; the occurrences of an event
+              share it and differ in instanceStart), appKey (the app whose service alone completes it, Commons here), state
+              (toDo, working, waiting, done or skipped; null for an event) and stateText, group (earlier, today, later or anyone),
+              forPartyIds (whose it is, empty for anybody's), actions (at most three {key, label, needsText} that the person
+              may do now), note (a short caption: its project, the task it is under, or the place), othersSee (whether anybody else
+              sees it) and inHousehold (whether it is the household's and not the person's own). Here the actions are done and start (mantle.work.TaskServices.set#TaskStatus to WeComplete and
+              WeInProgress) and take (add#WorkEffortParty of oneself as the Assignee); undo#TaskStatus takes the first two back;
+            - groupList has every item in its group, the household's tasks of no project that nobody has, for its members and
+              children, in anyone. sourceGroups is empty. A thing that two sources name is there by one of them: the app it is of,
+              by the appKey of the source, else a source before the one here. All of that one's occurrences of an event are there;
+            - each source gets householdPartyId too;
+            - with wholeHousehold a member or child also has the household's tasks that others have, never as late.
+            The tasks of a purpose that has a source and a service of its own (the enumeration group EngTaskOwnService, which the
+            app that brings the purpose adds it to) are left to that source on every Today.
+
             approvalCount: the approvals waiting on the user (mantle.party.PartyServices.count#UserNotifications).
-            countOnly: only the three groups, without records, assignees, sources and approvals (get#ShellCounts).
+            countOnly: only the three groups, without records, assignees, sources and approvals (get#ShellCounts), and of a home's
+            fields group and isLate.
             Another user's Today (a userId or partyId not the current user's) only with authorization disabled.
         </description>
         <in-parameters>
             <parameter name="userId"><description>Default the current user</description></parameter>
             <parameter name="partyId"><description>Default the user's party</description></parameter>
-            <parameter name="sourceServiceNames" type="List"><description>The today-source services: names, or maps with
-                service and label</description></parameter>
+            <parameter name="sourceServiceNames" type="List"><description>The today-source services of the page's suite: names, or
+                maps with the service and label of the shell data (todaySources). For a home the caller adds appKey, the name of the app
+                whose root declares the source, which the shell data has on the app and not on the source: without it no source is
+                known as the owner of what it names, and its items have no appKey but one they give themselves</description></parameter>
             <parameter name="countOnly" type="Boolean" default="false"/>
+            <parameter name="wholeHousehold" type="Boolean" default="false"/>
         </in-parameters>
         <out-parameters>
             <parameter name="overdue" type="List"><parameter name="item" type="Map"/></parameter>
@@ -697,6 +731,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="laterToday" type="List"><parameter name="item" type="Map"/></parameter>
             <parameter name="sourceGroups" type="List"><parameter name="group" type="Map">
                 <parameter name="label"/><parameter name="service"/><parameter name="items" type="List"/></parameter></parameter>
+            <parameter name="groupList" type="List"><description>In a household's request, and in HOME with none, alone</description>
+                <parameter name="group" type="Map"><parameter name="key"/><parameter name="label"/><parameter name="items" type="List"/></parameter></parameter>
             <parameter name="failedSources" type="List"><parameter name="failure" type="Map">
                 <parameter name="service"/><parameter name="label"/><parameter name="message"/></parameter></parameter>
             <parameter name="approvalCount" type="Integer"/>
@@ -778,7 +814,25 @@ along with this software (see the LICENSE.md file). If not, see
             }
             const grouped = {overdue: [], dueToday: [], laterToday: []}
             const items = []
-            const builtIn = attempt(() => {
+            const workScope = ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js')
+            // in a household's request, and in HOME with none, the person's day is a home's, by rules of its own (HouseholdToday.js)
+            const mode = partyId === currentPartyId ? ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').mode() : null
+            const homeToday = mode ? ec.resource.script('component://mr-mantle/service/mantle/work/HouseholdToday.js') : null
+            const homeEntries = []
+            if (homeToday) for (const part of homeToday.dayOf({partyId: partyId, countOnly: countOnly, wholeHousehold: wholeHousehold, day: {now: nowMillis, todayText: todayText,
+                    todayStart: todayStartMillis, tomorrowStart: tomorrowStartMillis, dayStart: dayStart}})) {
+                const read = attempt(part.read)
+                if (read.ok) { homeEntries.push(...read.out); continue }
+                ec.logger.error(`Today of user ${userId} (party ${partyId}): the ${part.label} failed and are left out: ${read.message}`)
+                failedSources.push({service: builtInService, label: ec.l10n.localize(part.label), message: read.message})
+            }
+            for (const entry of homeEntries) {
+                const group = {earlier: 'overdue', today: 'dueToday', later: 'laterToday'}[entry.item.group]
+                if (group) grouped[group].push(entry)
+                // what is Busy has no record and nobody to show
+                if (entry.item.workEffortId) items.push(entry.item)
+            }
+            const builtIn = homeToday ? {ok: true} : attempt(() => {
                 const taskCondition = cf.makeCondition([
                     cf.makeCondition('workEffortTypeEnumId', 'equals', 'WetTask'),
                     cf.makeCondition('statusId', 'not-in', ['WeComplete', 'WeClosed', 'WeCancelled'], true),
@@ -806,14 +860,14 @@ along with this software (see the LICENSE.md file). If not, see
                                 cf.makeCondition([cf.makeCondition('allDayEnd', 'is-null', null),
                                     cf.makeCondition('allDayStart', 'equals', todayDate)], 'and')], 'or')], 'and')], 'or')], 'and')
                 // whatever turns authorization off, as the badge does: a household's work is on Today in that household alone
-                const households = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')
+                const {conditionOf} = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')
                 let find = ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', partyId)
-                        .condition(households.conditionOf(households.here()))
+                        .condition(conditionOf(workScope.onToday()))
                         .condition(cf.makeConditionDate('fromDate', 'thruDate', now))
                         .condition(cf.makeCondition('partyStatusId', 'not-in', ['WeptDeclined', 'WeptUnassigned'], true))
                         .condition(cf.makeCondition([taskCondition, eventCondition], 'or'))
                 for (const field of ['workEffortId', 'workEffortTypeEnumId', 'purposeEnumId', 'workEffortName', 'statusId', 'priority',
-                        'ownerPartyId', 'estimatedStartDate', 'estimatedCompletionDate', 'allDayStart', 'allDayEnd', 'roleTypeId',
+                        'ownerPartyId', 'organizationPartyId', 'estimatedStartDate', 'estimatedCompletionDate', 'allDayStart', 'allDayEnd', 'roleTypeId',
                         'fromDate', 'snoozedThruDate']) find = find.selectField(field)
                 // one entry per work effort: the user may have it in several roles; a snooze is on each of the user's rows
                 const byId = new Map()
@@ -827,6 +881,9 @@ along with this software (see the LICENSE.md file). If not, see
                     const snoozedThru = toMillis(row.snoozedThruDate)
                     if (snoozedThru != null && (entry.snoozedThru == null || snoozedThru > entry.snoozedThru)) entry.snoozedThru = snoozedThru
                 }
+                // an event of a household's calendar is the household's (WorkScope.js eventsElsewhere)
+                for (const id of workScope.eventsElsewhere(Array.from(byId.values()).map((entry) => entry.workEffort)
+                        .filter((workEffort) => workEffort.workEffortTypeEnumId === 'WetEvent'), partyId)) byId.delete(id)
                 // a production run and its operations are not tasks or events here: an app's today-source lists a user's
                 // operations, run through the shop floor (impl-manufacturing F38, F41); plain work has none
                 const runIds = new Set()
@@ -940,6 +997,8 @@ along with this software (see the LICENSE.md file). If not, see
                             const keyField = Object.keys(made.getPrimaryKeys())[0]
                             return ec.entity.find(recordEntityName).condition(keyField, recordId).one()?.[nameField] || null
                         })
+                        // a home names what is of it or of the person, and nothing by an id (HouseholdToday.js)
+                        if (homeToday) return found.ok && found.out && attempt(() => homeToday.namesRecord(recordEntityName, recordId)).out ? found.out : null
                         if (recordEntityName === 'mantle.party.Party') return found.ok && found.out ? found.out : `${typeName} ${recordId}`
                         return found.ok && found.out ? `${typeName} ${recordId} · ${found.out}` : `${typeName} ${recordId}`
                     }
@@ -948,6 +1007,7 @@ along with this software (see the LICENSE.md file). If not, see
                         if (!link) continue
                         const key = `${link.recordEntityName}|${link.recordId}`
                         if (!(key in names)) names[key] = recordName(link.recordEntityName, link.recordId)
+                        if (names[key] == null) continue
                         item.record = {recordEntityName: link.recordEntityName, recordId: link.recordId, recordName: names[key]}
                     }
                 })
@@ -971,7 +1031,8 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     for (const item of items) {
                         const ids = byWorkEffort[item.workEffortId]
-                        if (ids) item.assignees = ids.map((id) => ({partyId: id, name: names[id] || id}))
+                        // a home names nobody by an id
+                        if (ids) item.assignees = ids.filter((id) => !homeToday || names[id]).map((id) => ({partyId: id, name: names[id] || id}))
                                 .sort((left, right) => String(left.name).localeCompare(String(right.name)))
                     }
                 })
@@ -981,6 +1042,7 @@ along with this software (see the LICENSE.md file). If not, see
             // the today-source providers, each in a transaction of its own
             const sourceEntries = sourceServiceNames == null ? [] : (typeof sourceServiceNames === 'string' ?
                     sourceServiceNames.split(',') : Array.from(sourceServiceNames))
+            const homeSources = []
             for (const entry of sourceEntries) {
                 const service = String((entry && typeof entry === 'object' ? entry.service : entry) || '').trim()
                 let label = entry && typeof entry === 'object' && entry.label ? String(entry.label) : null
@@ -991,8 +1053,9 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 const verb = service.substring(service.lastIndexOf('.') + 1).split('#')[0]
                 if (!['get', 'find'].includes(verb)) { fail('A today source must be a get or find service'); continue }
-                const called = attempt(() => ec.service.sync().name(service).parameters({userId: userId, partyId: partyId,
-                        fromDate: todayStart, thruDate: tomorrowStart}).requireNewTransaction(true).call())
+                const called = attempt(() => ec.service.sync().name(service).parameters(Object.assign({userId: userId, partyId: partyId,
+                        fromDate: todayStart, thruDate: tomorrowStart}, mode ? {householdPartyId: mode.householdPartyId} : {}))
+                        .requireNewTransaction(true).call())
                 if (!called.ok) { fail(called.message); continue }
                 const sourceItems = called.out?.items
                 if (sourceItems == null || typeof sourceItems !== 'object' || typeof sourceItems.length !== 'number') {
@@ -1007,7 +1070,16 @@ along with this software (see the LICENSE.md file). If not, see
                         endDate: null, allDay: false, priority: null, statusId: null, assignees: [], record: null, canUpdate: false,
                         hasCallLink: false}, sourceItem, {source: label}))
                 }
-                sourceGroups.push({label: label, service: service, items: groupItems})
+                if (homeToday) homeSources.push({label: label, appKey: entry?.appKey || null, items: groupItems})
+                else sourceGroups.push({label: label, service: service, items: groupItems})
+            }
+            if (homeToday) {
+                groupList = homeToday.merged(homeEntries, homeSources)
+                const shown = new Set(groupList.flatMap((group) => group.items))
+                const own = (list) => list.filter((item) => shown.has(item))
+                overdue = own(overdue)
+                dueToday = own(dueToday)
+                laterToday = own(laterToday)
             }
 
             if (userId) {
@@ -1022,7 +1094,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             Hides a task, activity or event from the current user's Today until snoozedThruDate, tomorrow 09:00 in the
             user's time zone by default, on the user's own WorkEffortParty rows of the work effort in effect now: the work
-            effort's dates and every other party's Today stay as they are. unsnooze shows it again. (An empty
+            effort's dates and every other party's Today stay as they are. What is on a home's Today with no such row, as a
+            private task that nobody is on or an event of the household's calendar, is put off by a row of WorkEffortSnooze,
+            which gives the user no part in it and counts only until they have one. unsnooze shows it again. (An empty
             snoozedThruDate takes the default, as any blank parameter does, so unsnooze is its own flag.)
             Mark done and Reschedule are mantle.work.TaskServices.update#Task with statusId WeComplete or
             estimatedCompletionDate.
@@ -1042,9 +1116,21 @@ along with this software (see the LICENSE.md file). If not, see
             const partyId = ec.user.userAccount?.partyId
             if (!partyId) { ec.message.addError('Snoozing an item needs a user with a party'); return }
             const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
+            const isHome = !!ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').mode()
+            // on a home's Today who declined work, or was taken off it, has no part in it
             const rows = Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId)
                     .condition('partyId', partyId).condition(cf.makeConditionDate('fromDate', 'thruDate', ec.user.nowTimestamp)).list())
-            if (rows.length === 0) { ec.message.addError(`You are not on ${workEffortId}, so it is not on your Today`); return }
+                    .filter((row) => !isHome || !['WeptDeclined', 'WeptUnassigned'].includes(row.statusId))
+            const SNOOZE = 'mantle.work.effort.WorkEffortSnooze'
+            const putOff = () => ec.entity.find(SNOOZE).condition({workEffortId, partyId})
+            if (unsnooze) updatedCount = Number(putOff().deleteAll())
+            else if (rows.length === 0) {
+                const day = isHome ? ec.service.sync().name('mantle.work.WorkEffortServices.get#UserTodayItems').call() : null
+                if (!Array.from(day?.groupList || []).some((group) => Array.from(group.items).some((item) => item.workEffortId === workEffortId))) {
+                    ec.message.addError(isHome ? ec.l10n.localize('This is not on your Today') : `You are not on ${workEffortId}, so it is not on your Today`)
+                    return
+                }
+            }
             let thruMillis = null
             if (!unsnooze) {
                 thruMillis = toMillis(snoozedThruDate)
@@ -1062,6 +1148,10 @@ along with this software (see the LICENSE.md file). If not, see
                 row.snoozedThruDate = snoozedThruDate
                 row.update()
                 updatedCount++
+            }
+            if (!unsnooze && rows.length === 0) {
+                ec.entity.makeValue(SNOOZE).setAll({workEffortId, partyId, snoozedThruDate}).createOrUpdate()
+                updatedCount = 1
             }
         ]]></script></actions>
     </service>

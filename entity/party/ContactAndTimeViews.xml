@@ -91,6 +91,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PCM" name="partyId"/>
         <!-- for the filters of a household's records, only compared -->
         <alias entity-alias="REL" name="relToPartyId" field="toPartyId" default-select="false"/>
+        <alias entity-alias="REL" name="relFromPartyId" field="fromPartyId" default-select="false"/>
+        <alias entity-alias="REL" name="relationshipTypeEnumId" default-select="false"/>
         <alias entity-alias="PCM" name="contactMechPurposeId"/>
         <alias entity-alias="PCM" name="fromDate"/>
         <alias entity-alias="PCM" name="thruDate"/>

@@ -209,6 +209,7 @@
             "excludePusherApprovals",
             "requiredStatusContexts",
             "allowedMergeMethods",
+            "protectedPaths",
             "operationId"
         ]
     },

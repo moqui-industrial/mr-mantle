@@ -361,6 +361,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (!['CbpView', 'CbpEdit', 'CbpManage'].includes(permissionEnumId)) {
                 ec.message.addError(`Unknown contact book permission ${permissionEnumId}`); return }
             if (!userId === !userGroupId) { ec.message.addError('Share a contact book with a user or a user group'); return }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdShares.js')
+                    .mayShareWith({userId, userGroupId}, access.contactBook?.organizationPartyId)) return
             if (userId && ec.entity.find('moqui.security.UserAccount').condition('userId', userId).one() == null) {
                 ec.message.addError(`User ${userId} not found`); return }
             if (userGroupId && ec.entity.find('moqui.security.UserGroup').condition('userGroupId', userGroupId).one() == null) {
@@ -455,15 +457,18 @@ along with this software (see the LICENSE.md file). If not, see
                 if (group == null || group.contactBookId !== contactBookId) {
                     ec.message.addError(`Group ${groupId} is not in contact book ${contactBookId}`); return }
             }
+            const home = ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdContacts.js')
+            const atHome = home.isHome()
             const skip = (id, why) => {
                 failedPartyIdList.push(id)
                 ec.logger.warn(`Contact book ${contactBookId}: party ${id} not added: ${why}`)
-                ec.message.addMessage(`Party ${id} not added: ${why}`, 'warning')
+                ec.message.addMessage(atHome ? ec.resource.expand('${name} was not added', '', {name: home.refOf(id)}) : `Party ${id} not added: ${why}`, 'warning')
             }
             for (const id of partyIds.sort()) {
                 // the party as the user may see it: the entity filters, and a personal contact only for its owner
                 const party = ec.entity.find('mantle.party.Party').condition('partyId', id).forUpdate(true).one()
-                if (party == null || party.mergedToPartyId || (party.privateOwnerUserId && party.privateOwnerUserId !== userId)) { skip(id, 'not found'); continue }
+                if (party == null || party.mergedToPartyId || (party.privateOwnerUserId && party.privateOwnerUserId !== userId)
+                        || (atHome && !home.kindsOf([party]).size)) { skip(id, 'not found'); continue }
                 if (party.privateOwnerUserId && !access.isPersonal) {
                     skip(id, 'it is a personal contact; link it to the directory before adding it to a shared book'); continue }
                 const now = ec.user.nowTimestamp
@@ -489,7 +494,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="remove" noun="ContactBookParties">
         <description>Needs edit permission. Ends (thruDate now) the parties' current membership of the book and removes them
             from its groups. An explicit membership ID or former key selects only that period. A scheduled period
-            can be cancelled without removing the current member from its groups.</description>
+            can be cancelled without removing the current member from its groups. In a household's request a contact that it shares stays
+            in its book until it is deleted.</description>
         <in-parameters>
             <parameter name="contactBookId" required="true"/>
             <parameter name="partyIdList" type="List"><parameter name="partyId"/></parameter>
@@ -507,6 +513,12 @@ along with this software (see the LICENSE.md file). If not, see
             const textList = (value) => value == null ? [] : (typeof value === 'string' ? value.split(',') : Array.from(value))
                     .map((item) => String(item).trim()).filter((item) => item)
             const partyIds = Array.from(new Set(textList(partyIdList).concat(textList(partyId))))
+            const home = ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdContacts.js')
+            if (home.isHome()) {
+                const selected = contactBookPartyId ? ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookPartyId', contactBookPartyId).one()?.partyId : null
+                if (partyIds.concat(selected || []).some((id) => home.staysInBook(contactBookId, id))) {
+                    ec.message.addError(ec.l10n.localize('A contact that the household shares stays in its book: delete it instead')); return }
+            }
             const result = ec.resource.script('component://mr-mantle/service/mantle/party/BookMemberships.js')
                     .remove(contactBookId, partyIds, contactBookPartyId, fromDate)
             removedCount = result.count
@@ -890,7 +902,8 @@ along with this software (see the LICENSE.md file). If not, see
             relationship), organizationPartyId (for a person), jobTitle (the relationship's name), and the lists emails
             [{emailAddress, contactMechPurposeId}], phones [{countryCode, areaCode, contactNumber, contactMechPurposeId}],
             addresses [{address1, address2, unitNumber, city, stateProvinceGeoId, postalCode, countryGeoId, contactMechPurposeId}]
-            and websites [{webAddress, contactMechPurposeId}].
+            and websites [{webAddress, contactMechPurposeId}]. In a household's request a new party that is not personal is one of the
+            contacts the household shares (HouseholdContacts.js), made by who may change them, and only such a one, or one's own, is changed.
         </description>
         <in-parameters>
             <parameter name="contact" type="Map" required="true"/>
@@ -916,8 +929,15 @@ along with this software (see the LICENSE.md file). If not, see
             const isOrg = c.partyTypeEnumId === 'PtyOrganization'
             if (privateOwnerUserId && privateOwnerUserId !== userId) { ec.message.addError('A personal contact belongs to the current user'); return }
 
+            // the household that a shared contact is of, in its request
+            const home = ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdContacts.js')
+            const atHome = home.isHome()
+            if (atHome && (partyId ? !home.kindOf(partyId) : !privateOwnerUserId && !home.mayEdit())) {
+                ec.message.addError(ec.l10n.localize(partyId ? 'This contact is not available' : "You may not change the household's contacts")); return }
+            const shared = (personal) => atHome && !personal ? {ownerPartyId: home.household()} : {}
+
             if (!partyId) {
-                const common = {privateOwnerUserId: privateOwnerUserId || null, comments: text(c.comments), roleTypeId: roleTypeId || null}
+                const common = {...shared(privateOwnerUserId), privateOwnerUserId: privateOwnerUserId || null, comments: text(c.comments), roleTypeId: roleTypeId || null}
                 if (isOrg) {
                     if (!text(c.organizationName)) { ec.message.addError('An organization needs a name'); return }
                     partyId = call('mantle.party.PartyServices.create#Organization', Object.assign({organizationName: text(c.organizationName)}, common)).partyId
@@ -929,7 +949,7 @@ along with this software (see the LICENSE.md file). If not, see
                         partyId = call('mantle.party.PartyServices.create#Person', Object.assign(person, common)).partyId
                     } else {
                         // create#Person needs both names; a personal contact often has one ("Mom"), so as it does, by parts
-                        partyId = call('create#mantle.party.Party', {partyTypeEnumId: 'PtyPerson', privateOwnerUserId: common.privateOwnerUserId,
+                        partyId = call('create#mantle.party.Party', {...shared(privateOwnerUserId), partyTypeEnumId: 'PtyPerson', privateOwnerUserId: common.privateOwnerUserId,
                             comments: common.comments}).partyId
                         if (ec.message.hasError()) return
                         call('create#mantle.party.Person', Object.assign({partyId: partyId}, person))
@@ -939,7 +959,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (ec.message.hasError()) return
                 created = true
                 changed = true
-            } else if (updateData) {
+            } else if (updateData && (!atHome || home.mayChange(home.kindOf(partyId)))) {
                 // fill the fields the party does not have
                 const party = ec.entity.find('mantle.party.Party').condition('partyId', partyId).one()
                 if (party == null) { ec.message.addError(`Party ${partyId} not found`); return }
@@ -971,12 +991,14 @@ along with this software (see the LICENSE.md file). If not, see
                             .condition(cf.makeCondition('organizationName', 'equals', text(c.organizationName), false, true))
                             .condition(cf.makeCondition('disabled', 'not-equals', 'Y', true)).orderBy('partyId').list())
                             .filter((org) => !org.privateOwnerUserId || org.privateOwnerUserId === userId)
+                            // of a contact the household shares one that it shares too
+                            .filter((org) => !atHome || (home.kindOf(org.partyId) && (!org.privateOwnerUserId || home.kindOf(partyId) === 'mine')))
                     // a directory organization first, else the user's own
                     const org = found.find((candidate) => !candidate.privateOwnerUserId) || found[0]
                     if (org != null) orgId = org.partyId
                     else {
                         const person = ec.entity.find('mantle.party.Party').condition('partyId', partyId).one()
-                        orgId = call('mantle.party.PartyServices.create#Organization', {organizationName: text(c.organizationName),
+                        orgId = call('mantle.party.PartyServices.create#Organization', {...shared(person?.privateOwnerUserId), organizationName: text(c.organizationName),
                             privateOwnerUserId: person?.privateOwnerUserId || null}).partyId
                         if (ec.message.hasError()) return
                     }
@@ -1108,7 +1130,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             Makes one of the current user's personal contacts a directory party: with targetPartyId it is merged into that
             directory party (mantle.party.DuplicateServices.merge#Parties, which moves its book memberships and the rest),
-            else its privateOwnerUserId is cleared, with roleTypeId added when given.
+            else its privateOwnerUserId is cleared, with roleTypeId added when given. A household has no directory: there one's own contact is
+            shared by a copy (HouseholdContacts.js share), and stays its owner's.
         </description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
@@ -1122,6 +1145,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             merged = false
             const userId = ec.user.userId
+            const home = ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdContacts.js')
+            if (home.isHome()) {
+                ec.message.addError(ec.l10n.localize('This contact is not available')); return }
             const party = ec.entity.find('mantle.party.Party').condition('partyId', partyId).one()
             if (party == null || !userId || party.privateOwnerUserId !== userId) { ec.message.addError(`Personal contact ${partyId} not found`); return }
             if (targetPartyId) {
@@ -1145,7 +1171,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="delete" noun="Contact">
         <description>
             Deletes a contact as the current user may. A personal contact is its owner's to delete (another user's is "not
-            found"). A directory party needs the CONTACT_ADMIN permission (the ADMIN group has it) and is never the user's own
+            found"). A contact that a household shares is deleted in its request by who may change them (HouseholdContacts.js).
+            A directory party needs the CONTACT_ADMIN permission (the ADMIN group has it) and is never the user's own
             party, a party with a user account or an internal organization (OrgInternal); that is user and organization
             setup, not a contact. A party no business row refers to is removed with its own rows: its person or organization,
             roles, relationships to others, contact mechanism links (the ContactMech rows stay, as other records may name them),
@@ -1173,9 +1200,15 @@ along with this software (see the LICENSE.md file). If not, see
             const cf = ec.entity.conditionFactory
             // the party as the user may see it: the entity filters, and a personal contact only its owner's
             const party = ec.entity.find('mantle.party.Party').condition('partyId', partyId).one()
+            const home = ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdContacts.js')
+            if (home.isHome()) {
+                const kind = party == null || party.disabled === 'Y' ? null : home.kindsOf([party]).get(partyId)
+                if (!home.mayChange(kind)) { ec.message.addError(ec.resource.expand(kind ? 'You may not delete ${name}' : 'This contact is not available', '',
+                    {name: home.refOf(partyId)})); return }
+            }
             if (party == null || (party.privateOwnerUserId && party.privateOwnerUserId !== userId)) { ec.message.addError(`Contact ${partyId} not found`); return }
             if (party.disabled === 'Y') { ec.message.addError(`Contact ${partyId} was already deleted or merged`); return }
-            if (!party.privateOwnerUserId) {
+            if (!party.privateOwnerUserId && !home.isHome()) {
                 if (!ec.resource.script('component://mr-mantle/service/mantle/Access.js').holds('CONTACT_ADMIN')) { ec.message.addError(`You may not delete contact ${partyId}`); return }
                 if (ec.user.userAccount?.partyId === partyId) { ec.message.addError('You cannot delete your own party'); return }
             }
@@ -1246,7 +1279,8 @@ along with this software (see the LICENSE.md file). If not, see
                     const error = String(err && err.message ? err.message : err).trim()
                     ec.message.clearErrors()
                     ec.logger.warn(`Contact ${id} not deleted for ${ec.user.username}: ${error}`)
-                    ec.message.addMessage(`Contact ${id} not deleted: ${error}`, 'warning')
+                    const home = ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdContacts.js')
+                    ec.message.addMessage(home.isHome() ? error : `Contact ${id} not deleted: ${error}`, 'warning')
                     failedPartyIdList.push(id)
                     failureList.push({partyId: id, error: error})
                 }

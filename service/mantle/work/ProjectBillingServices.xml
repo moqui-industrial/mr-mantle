@@ -49,7 +49,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script><![CDATA[
             const money = !!ec.service.sync().name('mantle.work.ProjectBillingServices.check#Money').parameters({need: 'none'}).call()?.managesMoney
-            const payroll = !!ec.user.userId && !ec.user.hasPermission('PROJECT_CLIENT') && ec.user.hasPermission('PAYROLL_VIEW')
+            const payroll = !!ec.user.userId && !ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient() && ec.user.hasPermission('PAYROLL_VIEW')
             client = money
             worker = money || payroll
             cost = money || payroll

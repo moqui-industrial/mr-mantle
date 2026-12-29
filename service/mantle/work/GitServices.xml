@@ -1153,7 +1153,7 @@ along with this software (see the LICENSE.md file). If not, see
             const mr = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().one()
             const access = mr ? ec.service.sync().name('org.moqui.git.GitServices.get#GitRepositoryAccess').parameters({repositoryId: mr.repositoryId}).call() : null
             // a client contact (PROJECT_CLIENT) only views a shared repository: review comments are the team's notes (impl-projects.md P10b)
-            if (!mr || !access?.canView || !ec.user.userId || ec.user.hasPermission('PROJECT_CLIENT')) {
+            if (!mr || !access?.canView || !ec.user.userId || ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient()) {
                 ec.message.addError(ec.resource.expand('Merge request ${mergeRequestId} not found', '', {mergeRequestId})); return }
             const text = String(body || '').trim()
             if (!text) { ec.message.addError(ec.l10n.localize('A comment needs some text')); return }
@@ -1233,7 +1233,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             const mr = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().one()
             const access = mr ? ec.service.sync().name('org.moqui.git.GitServices.get#GitRepositoryAccess').parameters({repositoryId: mr.repositoryId}).call() : null
-            if (!mr || !access?.canView || ec.user.hasPermission('PROJECT_CLIENT')) {
+            if (!mr || !access?.canView || ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient()) {
                 ec.message.addError(ec.resource.expand('Merge request ${mergeRequestId} not found', '', {mergeRequestId})); return }
             if (oldLine == null && newLine == null) { ec.message.addError(ec.l10n.localize('A review comment is on an old or a new line')); return }
             const filed = ec.entity.find('mantle.party.communication.CommunicationEventRecord').condition({communicationEventId,
@@ -1271,7 +1271,7 @@ along with this software (see the LICENSE.md file). If not, see
             const anchor = rootCommEventId ? ec.entity.find('mantle.party.communication.CommunicationEventGitAnchor').condition('communicationEventId', rootCommEventId).disableAuthz().one() : null
             const mr = anchor ? ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', anchor.mergeRequestId).disableAuthz().one() : null
             const access = mr ? ec.service.sync().name('org.moqui.git.GitServices.get#GitRepositoryAccess').parameters({repositoryId: mr.repositoryId}).call() : null
-            if (!access?.canView || !ec.user.userId || ec.user.hasPermission('PROJECT_CLIENT')) {
+            if (!access?.canView || !ec.user.userId || ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient()) {
                 ec.message.addError(ec.resource.expand('Review thread ${communicationEventId} not found', '', {communicationEventId})); return }
             const settled = ec.service.sync().name('mantle.smithy.SmithyReviewServices.settle#ReviewThread').parameters({mergeRequestId: mr.mergeRequestId,
                 threadId: rootCommEventId, resolved: resolved !== false}).disableAuthz().call()
@@ -1302,7 +1302,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (!mr || !access?.canView) { ec.message.addError(ec.resource.expand('Merge request ${mergeRequestId} not found', '', {mergeRequestId})); return }
             // a client contact (PROJECT_CLIENT) who views a shared repository reads its diffs, never the team's review threads
             // (Comments, as a note; impl-projects.md P10b)
-            if (ec.user.hasPermission('PROJECT_CLIENT')) return
+            if (ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient()) return
             let find = ec.entity.find('mantle.party.communication.CommunicationEventGitAnchor').condition('mergeRequestId', mergeRequestId).disableAuthz()
             if (path) find = find.condition('path', path)
             const names = {}
@@ -1389,7 +1389,7 @@ along with this software (see the LICENSE.md file). If not, see
             // a hidden merge request is its author's alone (its text waits for a moderator)
             if (mr.hiddenDate && mr.authorUserId !== ec.user.userId) { notFound(); return }
             // a client contact (PROJECT_CLIENT) views a shared repository's diffs, never the team's review threads
-            const client = ec.user.hasPermission('PROJECT_CLIENT')
+            const client = ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient()
             if (operation !== 'find' && (!ec.user.userId || client)) { notFound(); return }
             // a thread named by the path is one of this merge request's: its first comment (the one with the anchor; of a
             // post, itself or the post it answers; of a Comment event, its root) is anchored on it

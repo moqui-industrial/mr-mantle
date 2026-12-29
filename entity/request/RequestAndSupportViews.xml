@@ -195,6 +195,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="RQP" name="roleTypeId"/>
         <alias entity-alias="RQP" name="fromDate"/>
         <alias entity-alias="RQP" name="thruDate"/>
+        <alias entity-alias="REQ" name="senderVerified" default-select="false"/>
         <!-- Request visibility fields, excluded from default selects. -->
         <alias entity-alias="REQ" name="reqOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false" is-pk="false"/>

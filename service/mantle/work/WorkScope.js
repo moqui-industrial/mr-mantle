@@ -6,7 +6,8 @@
 // authorization off: they cannot themselves depend on the find. CC0.
 const base = "component://mr-mantle/service/mantle/"
 const access = ec.resource.script(base + "Access.js")
-const {find} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {find, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const households = ec.resource.script(base + "party/Households.js")
 const WORK = "mantle.work.effort.WorkEffort"
 const PARTY = "mantle.work.effort.WorkEffortParty"
 const ISSUE = "mantle.smithy.SmithyIssue"
@@ -21,26 +22,30 @@ const visibleProjects = () =>
 
 // Who sees work marked for all users (WevAllUsers): the people of its organization, and everyone only when it has none, as the
 // holidays and a person's own event. The filter, the calendar, check#EventAccess and the look-ups all ask here. A project so
-// marked is its organizations' people's (get#VisibleProjectInfo).
+// marked is its organizations' people's (get#VisibleProjectInfo). In a request of HOME everyone's is what nobody owns, as the holidays: an event
+// that somebody marked so at work is not every household's. One's own and those of the household's calendars are found by other rules.
 const SHARED = "WevAllUsers"
+const everyones = () => ({organizationPartyId: null, ...(households.mode() ? {ownerPartyId: null} : {})})
 // orgIds: null for an administrator limited to none.
 function allUsersMap(orgIds) {
     const shared = {visibilityEnumId: SHARED}
-    return orgIds == null ? shared : all(shared, any({organizationPartyId: null}, {organizationPartyId: orgIds}))
+    return orgIds == null ? shared : all(shared, any(everyones(), {organizationPartyId: orgIds}))
 }
-// The same for a service, by the user's own organizations: condition() for its find of work, sees(row) for one row.
+// The same for a service, by the user's own organizations: condition() for its find of work, sees(row) for one row. The row is to have been read with
+// organizationPartyId and ownerPartyId: without them it would be taken for nobody's, and so for everybody's.
 function allUsers() {
     const scope = ec.user.userId ? ec.resource.script(base + "work/ProjectScope.js").scope() : {all: true}
     const every = scope.all
     // of those marked in a household, its own people's alone
-    const {foreign, ids: homeIds} = ec.resource.script(base + "party/Households.js")
+    const {foreign, ids: homeIds} = households
     const homes = homeIds().filter(foreign)
     const orgIds = Array.from(scope.orgIds || [])
+    const open = everyones()
     return {
         condition() {
             const cf = ec.entity.conditionFactory
             const shared = cf.makeCondition("visibilityEnumId", "equals", SHARED)
-            const none = cf.makeCondition("organizationPartyId", "is-null", null)
+            const none = households.conditionOf(open)
             if (every)
                 return homes.length
                     ? cf.makeCondition(shared, "and", cf.makeCondition(none, "or", cf.makeCondition("organizationPartyId", "not-in", homes)))
@@ -49,7 +54,9 @@ function allUsers() {
             return cf.makeCondition(shared, "and", theirs)
         },
         sees: row =>
-            row?.visibilityEnumId === SHARED && ((every && !homes.includes(row.organizationPartyId)) || !row.organizationPartyId || orgIds.includes(row.organizationPartyId))
+            row?.visibilityEnumId === SHARED && ((every && !homes.includes(row.organizationPartyId)) ||
+                Object.keys(open).every(field => !row[field]) ||
+                orgIds.includes(row.organizationPartyId))
     }
 }
 
@@ -106,9 +113,25 @@ function hiddenItems() {
     }
 }
 
+// An event in the household's calendar is everybody's there, on it or not, and is found by them with its files and comments: most name no
+// organization, so the calendar says it. An occurrence changed on its own is in the calendar of its series. Null for a guest and in a business's request.
+function householdEvents() {
+    const now = households.mode()
+    if (!now || !households.inside(now)) return null
+    const {calendarId} = find("mantle.party.HouseholdProfile", {organizationPartyId: now.householdPartyId}).useCache(true).one() || {}
+    if (!calendarId) return null
+    const inCalendar = field => ({
+        _exists: "mantle.work.calendar.CalendarWorkEffort",
+        _on: {[field]: "workEffortId"},
+        _where: all({calendarId}, except("viewOnly", ["Y"]))
+    })
+    const occurrence = {_exists: WORK + "RecurrenceInstance", _on: {workEffortId: "workEffortId"}, _where: inCalendar("seriesWorkEffortId")}
+    return all(households.here(), any(inCalendar("workEffortId"), occurrence))
+}
+
 // The work a user finds: that of the organizations; the projects of others they see, with the items get#VisibleProjectInfo gives;
 // what they own or have a part in, itself or the work order or run it is a step of, where it is shown (a household's in that
-// household, party/Households.js here); and work of no project that is marked for all
+// household, party/Households.js here); in a household's request the events of its calendar; and work of no project that is marked for all
 // users (allUsersMap).
 function filterMap(organizationIds) {
     const info = visibleProjects()
@@ -125,8 +148,7 @@ function filterMap(organizationIds) {
         if (others.length) found.push({workEffortId: others}, all({rootWorkEffortId: others}, itemsMap(info)))
     }
     if (partyId) {
-        const {here} = ec.resource.script(base + "party/Households.js")
-        const own = all(here(), any(
+        const own = all(households.here(), any(
             {ownerPartyId: partyId},
             mine(partyId),
             {
@@ -139,6 +161,8 @@ function filterMap(organizationIds) {
         const {selection} = ec.resource.script(base + "work/ProjectScope.js").scope()
         found.push(selection ? all({organizationPartyId: null}, own) : own)
     }
+    const events = householdEvents()
+    if (events) found.push(events)
     const hidden = hiddenItems()
     return hidden.length ? all(any(...found), except("workEffortId", hidden)) : any(...found)
 }
@@ -163,4 +187,82 @@ function timeEntryMap(organizationIds) {
     ]
     return partyId ? any(...found, all({timesheetId: null}, {workEffortId: null}, {partyId})) : any(...found)
 }
-;({filterMap, writeMap, timesheetMap, timeEntryMap, itemsMap, allUsers})
+
+// ----- Today (WorkEffortServices.xml get#UserTodayItems) -----
+// What the Today of a request has of a person's work. The page and the badge ask here, as the badge counts with authorization off, where
+// no filter keeps a household's work and a business's apart.
+//
+// The purposes of tasks that an app works by a service of its own and shows by its own today-source: the members of this enumeration
+// group, each put there by the app that brings the purpose. WorkUndo.js asks too.
+const OWN_SERVICE = "EngTaskOwnService"
+const ownServicePurposes = () =>
+    Array.from(find("moqui.basic.EnumGroupMember", {enumGroupEnumId: OWN_SERVICE}).useCache(true).list(), row => row.enumId)
+// As a condition of the find of tasks: those of the organizations the request may know and of none, and no task of such a purpose
+function onToday() {
+    const purposes = ownServicePurposes()
+    const parts = [households.here(), ofHome(), purposes.length ? except("purposeEnumId", purposes) : {}]
+    return all(...parts.filter(part => Object.keys(part).length))
+}
+// In a home a task that names no organization is there by who owns it: the person, somebody who lives in the household in use, or nobody. One
+// that a colleague made at work and gave to them names none either, and is not
+function ofHome() {
+    const now = households.mode()
+    if (!now) return {}
+    const own = unique([ec.user.userAccount?.partyId, ...(now.householdPartyId ? households.peopleOf(now.householdPartyId) : [])])
+    return any({organizationPartyId: null, _comp: "is-not-null"}, {ownerPartyId: null}, {ownerPartyId: own})
+}
+// The calendars that events are in, a map of the event's id to [{calendarId, ownerPartyId, onlySeen}]: an occurrence changed on its own is in
+// those of its series. onlySeen: put there to be seen by somebody who may not change the event, so it is not that calendar's.
+function calendarsOf(workEffortIds) {
+    const events = unique(workEffortIds)
+    if (!events.length) return new Map()
+    const series = new Map(
+        Array.from(find(WORK + "RecurrenceInstance").condition("workEffortId", "in", events).list(), row => [
+            row.workEffortId,
+            row.seriesWorkEffortId
+        ])
+    )
+    const links = Array.from(
+        find("mantle.work.calendar.CalendarWorkEffort")
+            .condition("workEffortId", "in", unique(events.concat(...series.values())))
+            .selectField("calendarId,workEffortId,viewOnly")
+            .list()
+    )
+    const owners = new Map()
+    if (links.length)
+        for (const {calendarId, ownerPartyId} of find("mantle.work.calendar.Calendar")
+            .condition("calendarId", "in", unique(links.map(row => row.calendarId)))
+            .selectField("calendarId,ownerPartyId")
+            .list())
+            owners.set(calendarId, ownerPartyId)
+    const isIn = id => link => link.workEffortId === id || link.workEffortId === series.get(id)
+    const entry = ({calendarId, viewOnly}) => ({calendarId, ownerPartyId: owners.get(calendarId) || null, onlySeen: viewOnly === "Y"})
+    return new Map(events.map(id => [id, links.filter(isIn(id)).map(entry)]))
+}
+// Most events have no organization, and the calendar says whose they are: one in a household's calendar is the household's, on its Today and on no
+// business's, and in HOME one in a business's calendar or another household's is not shown. One that is also in a calendar of the
+// request's own organization, or in one of the person's own, is theirs here as well. Of these events (rows) the ids of those that are not
+// shown; none on a server with no household.
+function eventsElsewhere(rows, partyId, calendars = null) {
+    const now = households.mode()
+    const open = Array.from(rows).filter(row => !row.organizationPartyId)
+    if (!open.length || (!now && !households.ids().length)) return []
+    const businesses = now ? [] : households.businessIds()
+    const isHere = ({ownerPartyId}) =>
+        ownerPartyId === partyId || (now ? !!ownerPartyId && ownerPartyId === now.householdPartyId : businesses.includes(ownerPartyId))
+    const isApart = ({ownerPartyId, onlySeen}) => !onlySeen && households.elsewhere(ownerPartyId)
+    const ids = open.map(row => row.workEffortId)
+    const found = calendars || calendarsOf(ids)
+    return ids.filter(id => {
+        const list = found.get(id) || []
+        return list.some(isApart) && !list.some(isHere)
+    })
+}
+// Of the events of get#FullCalendarData those that a page of the request shows beside its calendar: a list of the next days, the meetings
+// (IronStone's home page and Comms)
+function eventsHere(events, partyId) {
+    const list = Array.from(events || [])
+    const apart = new Set(eventsElsewhere(list, partyId))
+    return list.filter(({workEffortId, organizationPartyId}) => !apart.has(workEffortId) && !households.elsewhere(organizationPartyId))
+}
+;({filterMap, writeMap, timesheetMap, timeEntryMap, itemsMap, allUsers, onToday, ownServicePurposes, calendarsOf, eventsElsewhere, eventsHere})

@@ -262,16 +262,10 @@ function quoteView(q) {
 }
 
 // ===== the operations =====
-// find#CustomerQuotes: a signed-in account's issued quotes of the customers it acts for at the organization (the latest issue of
-// each), newest first; state open or all. Drafts, templates, other customers and unissued quotes are absent; the count obeys the
-// same filter. Never a bearer link's.
-function findCustomerQuotes(p) {
-    const organizationPartyId = served(p.siteId)
-    if (!ec.user.userId) signInRequired()
-    const customers = actingFor(organizationPartyId)
-    const limit = Math.min(Math.max(Number(p.limit) || 20, 1), LIST_CAP)
-    const offset = Math.max(Number(p.cursor) || 0, 0)
-    if (!customers.length) return {quoteList: [], count: 0, nextCursor: null, actingFor: 0}
+// The issued quotes of these customers at the organization, each by its latest issue, newest first ({order, part, issue, response,
+// state}); with a state, those in it alone. The one filter of the list and of every count beside it.
+function quotesOf(organizationPartyId, customers, wanted = null) {
+    if (!customers.length) return []
     const found = Array.from(
         find(ISSUE)
             .condition("organizationPartyId", organizationPartyId)
@@ -282,7 +276,7 @@ function findCustomerQuotes(p) {
     )
     const latest = new Map()
     for (const issue of found) if (!latest.has(issue.orderId)) latest.set(issue.orderId, issue)
-    const all = []
+    const quotes = []
     for (const issue of latest.values()) {
         const order = one(ORDER, {orderId: issue.orderId})
         const part = order ? salesPart(order.orderId, organizationPartyId, issue.customerPartyId) : null
@@ -290,20 +284,32 @@ function findCustomerQuotes(p) {
         const q = {order, part, issue, response: issues.responseOf(issue.salesQuoteIssueId)}
         // P13 review: a quote revised past its latest issue and not yet sent again is not listed (its total is unissued work)
         if (!q.response && !issuedAsIs(issue, order)) continue
-        const state = stateOf(q)
-        if (p.state === "open" && state !== "open") continue
-        all.push({
-            orderId: order.orderId,
-            name: order.orderName || "",
-            customerName: customers.length > 1 ? partyName(issue.customerPartyId) : "",
-            issuedText: dayText(issue.issuedDate),
-            validThruText: dayText(issue.validThruDate),
-            totalText: changedSinceAccepted(q) ? "" : issues.offerOf(order).totalText,
-            state,
-            stateText: L(stateTexts[state])
-        })
+        q.state = stateOf(q)
+        if (!wanted || q.state === wanted) quotes.push(q)
     }
-    const page = all.slice(offset, offset + limit)
+    return quotes
+}
+// find#CustomerQuotes: a signed-in account's issued quotes of the customers it acts for at the organization (the latest issue of
+// each), newest first; state open or all. Drafts, templates, other customers and unissued quotes are absent; the count obeys the
+// same filter. Never a bearer link's.
+function findCustomerQuotes(p) {
+    const organizationPartyId = served(p.siteId)
+    if (!ec.user.userId) signInRequired()
+    const customers = actingFor(organizationPartyId)
+    const limit = Math.min(Math.max(Number(p.limit) || 20, 1), LIST_CAP)
+    const offset = Math.max(Number(p.cursor) || 0, 0)
+    if (!customers.length) return {quoteList: [], count: 0, nextCursor: null, actingFor: 0}
+    const all = quotesOf(organizationPartyId, customers, p.state === "open" ? "open" : null)
+    const page = all.slice(offset, offset + limit).map(q => ({
+        orderId: q.order.orderId,
+        name: q.order.orderName || "",
+        customerName: customers.length > 1 ? partyName(q.issue.customerPartyId) : "",
+        issuedText: dayText(q.issue.issuedDate),
+        validThruText: dayText(q.issue.validThruDate),
+        totalText: changedSinceAccepted(q) ? "" : issues.offerOf(q.order).totalText,
+        state: q.state,
+        stateText: L(stateTexts[q.state])
+    }))
     return {
         quoteList: page,
         count: all.length,
@@ -414,7 +420,7 @@ function accountCard(p) {
     if (!ec.user.userId) signInRequired()
     const customers = actingFor(organizationPartyId)
     if (!customers.length) return null
-    const open = findCustomerQuotes({siteId: p.siteId, state: "open", limit: LIST_CAP}).count
+    const open = quotesOf(organizationPartyId, customers, "open").length
     const url = apps().pageUrl(p.siteId, "sales", "/CustomerQuotes")
     // P17: the open orders (not completed) and My orders
     const openOrders = findCustomerOrders({siteId: p.siteId, state: "open", limit: 1}).count
@@ -431,6 +437,14 @@ function accountCard(p) {
             {text: L("My orders"), url: ordersUrl}
         ]
     }
+}
+// get#PortalCounts: how many quotes wait for an answer of the customers the account acts for; null for an account that acts for
+// none.
+function portalCounts(p) {
+    const organizationPartyId = served(p.siteId)
+    if (!ec.user.userId) signInRequired()
+    const customers = actingFor(organizationPartyId)
+    return {counts: customers.length ? {quotes: quotesOf(organizationPartyId, customers, "open").length} : null}
 }
 
 // ===== P17: a customer's orders (impl-sales P17; design-sales §10 CustomerOrders, CustomerOrder; SAL-R01, F42, F48) =====
@@ -815,6 +829,7 @@ const operations = {
     respondCustomerQuote,
     appReadiness,
     accountCard,
+    portalCounts,
     // P17
     findCustomerOrders,
     getCustomerOrder,

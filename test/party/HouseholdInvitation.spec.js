@@ -215,6 +215,46 @@ feature("who adds people invites them, after saying who they are, and gives what
     }
 })
 
+feature("a permission that bundles start with later on keeps no organizer from inviting, and a member gives what they hold", {
+    when() {
+        const {token} = invited("BOB", "JONES", newPerson("Max", "Member", "MEMBER"))
+        return rolledBack(() => {
+            const jones = {organizationPartyId: homes.JONES}
+            const later = id("LATER")
+            make("moqui.security.UserPermission", {userPermissionId: later, description: "Household spec later"})
+            for (const bundle of ["ORGANIZER", "MEMBER"])
+                make("mantle.party.HouseholdBundlePermission", {householdBundleId: id(bundle), userPermissionId: later})
+            // Carol may add people, and organizes nothing
+            make("mantle.party.OrganizationPermission", {
+                ...jones,
+                userId: id("CAROL"),
+                partyId: id("CAROL"),
+                userPermissionId: "HOUSEHOLD_MEMBER_MANAGE",
+                fromDate: 0
+            })
+            const invite = bundle => as("BOB", "invite#Person", {...jones, ...newPerson("New", "Member", bundle)}).error || ""
+            const mayPlace = (name, ...userPermissionIds) => {
+                ec.user.internalLoginUser(id(name))
+                const answer = Household().mayPlace(homes.JONES, "HmkMember", userPermissionIds)
+                login("john.doe")
+                return answer
+            }
+            return {
+                step: summary(token).step,
+                byBob: ["MEMBER", "ORGANIZER"].map(invite).join(),
+                byCarol: [mayPlace("CAROL", "HOUSEHOLD_VIEW"), mayPlace("CAROL", "HOUSEHOLD_VIEW", later)].join(),
+                holds: names(held("JONES", id("BOB"))).includes("LATER")
+            }
+        })
+    },
+    then({step, byBob, byCarol, holds}) {
+        step == "invitation"
+        byBob == ","
+        byCarol == "true,false"
+        holds == false
+    }
+})
+
 feature("a new person reads what they are given, makes one account and is in the household by it", {
     when() {
         links.dan = invited("BOB", "JONES", {...newPerson("Dan", "Member", "MEMBER"), message: "Come in"})
@@ -461,7 +501,8 @@ feature("what an invitation gives is asked of who invited again, as it is accept
     },
     then({before, changes, locked, still}) {
         before == true && still == "invitation" && locked == "invitation,done"
-        changes.join(" ") == Array(5).fill("spent,INVITATION_SPENT").join(" ")
+        // an organizer gives what their own bundle starts with now, before they hold it too
+        changes.join(" ") == [...Array(4).fill("spent,INVITATION_SPENT"), "invitation,"].join(" ")
     }
 })
 

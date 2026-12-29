@@ -14,13 +14,15 @@
 // left out of it (WorkItems.js openable), and a change with nothing left to show is no part of the history.
 //
 // Not inert: what the user may see is asked for each call.
-const {find, one, unique, toMillis, blank, enumText, statusText} = ec.resource.script(
+const {find, one, unique, toMillis, blank, enumText} = ec.resource.script(
     "component://framework/service/org/moqui/ScriptLib.js"
 )
 const {WORK, itemOf, openable} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {dateText} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {nameOf: statusName, isHome} = ec.resource.script("component://mr-mantle/service/mantle/work/StatusWords.js")
 const {LEAD} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkComponents.js")
 const customs = ec.resource.script("component://mr-mantle/service/mantle/work/WorkCustomFields.js")
+const {nameHere} = ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdTasks.js")
 const AUDIT = "moqui.entity.EntityAuditLog"
 const TIME = "mantle.work.time.TimeEntry"
 const ASSOC = WORK + "Assoc"
@@ -60,6 +62,8 @@ const RECORDED = [
     "rootWorkEffortId"
 ]
 const FIRST_VALUE = ["resolutionEnumId", "parentWorkEffortId"]
+// logged by record for a change to be taken back (WorkUndo.js), and shown in no entry and told in no notice
+const UNSHOWN = ["percentComplete"]
 // a link by its type: [field and label with the item as workEffortId, field and label with it as toWorkEffortId]
 const LINKS = {
     WeatDependsOn: [
@@ -115,16 +119,16 @@ const ROW_LISTS = new RegExp(
 
 function auditText(field, value) {
     if (value == null || value === "") return null
-    if (FIELDS[field][1] === "date") return new Date(toMillis(value)).toISOString()
+    if (FIELDS[field]?.[1] === "date") return new Date(toMillis(value)).toISOString()
     return String(value).slice(0, TEXT_LIMIT)
 }
 // The audit rows of a work item's update for the fields its entity does not log, as one change of the log.
 function record(workEffortId, before, after) {
     const changes = []
-    for (const field of RECORDED.concat(FIRST_VALUE)) {
+    for (const field of RECORDED.concat(FIRST_VALUE, UNSHOWN)) {
         const [oldValue, newValue] = [before[field], after[field]].map(value => (value == null ? "" : String(value)))
         if (oldValue === newValue || (FIRST_VALUE.includes(field) && oldValue !== "")) continue
-        if (FIELDS[field][1] === "date" && toMillis(before[field]) === toMillis(after[field])) continue
+        if (FIELDS[field]?.[1] === "date" && toMillis(before[field]) === toMillis(after[field])) continue
         changes.push(field)
     }
     if (!changes.length || !itemOf(workEffortId)) return
@@ -350,9 +354,12 @@ function reader(visible) {
                     ? id + (row.workEffortName ? " " + row.workEffortName : "")
                     : row.workEffortName || id
             }),
-        // a party under the user's own filters; one they may not see, or another user's private contact, is not named
+        // a party under the user's own filters; one they may not see, or another user's private contact, is not named. In a household's
+        // request who left it keeps their name
         party: id =>
             known("party|" + id, () => {
+                const here = nameHere(id)
+                if (here) return here
                 const row = ec.entity.find("mantle.party.PartyDetail").condition("partyId", id).one()
                 if (!row || (row.privateOwnerUserId && row.privateOwnerUserId !== ec.user.userId)) return L("Someone")
                 return row.organizationName || [row.firstName, row.lastName].filter(Boolean).join(" ") || id
@@ -370,7 +377,7 @@ function reader(visible) {
         value(kind, value) {
             if (value == null || value === "") return null
             if (kind === "enum") return L(enumText(value))
-            if (kind === "status") return L(statusText(value))
+            if (kind === "status") return statusName(value)
             if (kind === "date") return dateText(Date.parse(String(value)))
             if (kind === "number") return ec.l10n.format(toDecimal(value), "#,##0.##")
             if (kind === "party") return this.party(value)
@@ -394,6 +401,8 @@ function fieldChange(field, items, read) {
         custom ? customs.textOf(custom, value) || null : read.value(kind, value)
     )
     if (oldText == null && newText == null) return null
+    // two statuses that a home has one word for
+    if (kind === "status" && oldText === newText && isHome()) return null
     return {
         fieldName: field,
         label: L(label),

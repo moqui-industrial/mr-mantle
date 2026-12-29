@@ -371,6 +371,10 @@ function rfqOfQuote(orderId) {
     const link = rows("mantle.request.RequestItemOrder", {orderId})[0]
     return link ? one("mantle.request.Request", {requestId: link.requestId}) : null
 }
+// What waits for the supplier: a quote asked for and not given yet, and an order not acknowledged at the revision the supplier has.
+const quoteWaits = order => order.statusId === "OrderRequested"
+const isAcknowledged = (part, revision) => Number(part.acknowledgedRevision ?? 0) === revision
+const orderWaits = (order, part, revision) => acknowledgeStatuses.includes(order.statusId) && !isAcknowledged(part, revision)
 function quoteDoc(order, token) {
     const rfq = rfqOfQuote(order.orderId)
     const due = rfq?.responseRequiredDate || null
@@ -379,14 +383,9 @@ function quoteDoc(order, token) {
         orderId: order.orderId,
         reference: rfq ? "Request for quotation " + rfq.requestId : "Quote " + order.orderId,
         title: rfq?.requestName || order.orderName || null,
-        stateText:
-            order.statusId === "OrderRequested"
-                ? due && ms(due) < Date.now()
-                    ? "Response late"
-                    : "Quote requested"
-                : "Quote sent",
+        stateText: quoteWaits(order) ? (due && ms(due) < Date.now() ? "Response late" : "Quote requested") : "Quote sent",
         dueText: day(due),
-        actionText: order.statusId === "OrderRequested" ? "Answer" : "View",
+        actionText: quoteWaits(order) ? "Answer" : "View",
         path: docPath("quote", order.orderId, token)
     }
 }
@@ -432,7 +431,7 @@ function orderDoc(order, part, token, linkRevision = null) {
             actionText: "View",
             path: docPath("order", order.orderId, token)
         }
-    const acknowledged = Number(part.acknowledgedRevision ?? 0) === revision
+    const waits = orderWaits(order, part, revision)
     return {
         kind: "order",
         orderId: order.orderId,
@@ -441,13 +440,13 @@ function orderDoc(order, part, token, linkRevision = null) {
         stateText:
             order.statusId === "OrderCompleted"
                 ? "Completed"
-                : acknowledged
+                : isAcknowledged(part, revision)
                   ? outcomeTexts[part.acknowledgementEnumId] || "Acknowledged"
-                  : acknowledgeStatuses.includes(order.statusId)
+                  : waits
                     ? "To acknowledge"
                     : "Placed",
         dueText: day(part.estimatedDeliveryDate),
-        actionText: acknowledged || !acknowledgeStatuses.includes(order.statusId) ? "View" : "Acknowledge",
+        actionText: waits ? "Acknowledge" : "View",
         path: docPath("order", order.orderId, token)
     }
 }
@@ -455,6 +454,47 @@ function contactOf(organizationPartyId) {
     return {
         organizationName: partyName(organizationPartyId),
         emailAddress: documents().recipientsOf(organizationPartyId)[0] || null
+    }
+}
+// The quotes asked of these suppliers and the purchase orders sent to them ({kind, order, part}), the latest change first: the one
+// filter of the page's documents and of every count beside it.
+function documentsOf(organizationPartyId, suppliers) {
+    if (!suppliers.length) return []
+    const parts = Array.from(
+        find(PART)
+            .condition("customerPartyId", organizationPartyId)
+            .condition("vendorPartyId", "in", suppliers)
+            .condition("statusId", "in", quoteStatuses.concat(orderListStatuses))
+            .orderBy("-lastUpdatedStamp,-orderId")
+            .limit(100)
+            .list()
+    )
+    const found = []
+    for (const part of parts) {
+        const order = one(ORDER, {orderId: part.orderId})
+        if (!order) continue
+        if (quoteStatuses.includes(order.statusId)) {
+            if (quoteSent(order)) found.push({kind: "quote", order, part})
+        } else if (orderListStatuses.includes(order.statusId)) found.push({kind: "order", order, part})
+    }
+    return found
+}
+const signInToDocuments = () => fail("AuthenticationRequired", "Sign in to see your documents")
+// get#PortalCounts: how many quotes and orders wait for an answer of the suppliers the contact was invited for; null for an
+// account that is no supplier's contact.
+function portalCounts(p) {
+    const organizationPartyId = served(p.siteId)
+    if (!ec.user.userId) signInToDocuments()
+    const suppliers = access.contactParties(organizationPartyId, "supplier")
+    if (!suppliers.length) return {counts: null}
+    const found = documentsOf(organizationPartyId, suppliers)
+    return {
+        counts: {
+            quotes: found.filter(row => row.kind === "quote" && quoteWaits(row.order)).length,
+            orders: found.filter(
+                ({kind, order, part}) => kind === "order" && orderWaits(order, part, supplierRevisionOf(order, part))
+            ).length
+        }
     }
 }
 // get#SupplierHome: a link's one record, or the documents of the suppliers the signed-in contact was invited for: requested
@@ -488,27 +528,13 @@ function getSupplierHome(p) {
             billList: []
         }
     }
-    if (!ec.user.userId) fail("AuthenticationRequired", "Sign in to see your documents")
+    if (!ec.user.userId) signInToDocuments()
     const suppliers = access.contactParties(organizationPartyId, "supplier")
-    const documentList = [],
-        billList = []
+    const documentList = documentsOf(organizationPartyId, suppliers).map(({kind, order, part}) =>
+        kind === "quote" ? quoteDoc(order, null) : orderDoc(order, part, null)
+    )
+    const billList = []
     if (suppliers.length) {
-        const parts = Array.from(
-            find(PART)
-                .condition("customerPartyId", organizationPartyId)
-                .condition("vendorPartyId", "in", suppliers)
-                .condition("statusId", "in", quoteStatuses.concat(orderListStatuses))
-                .orderBy("-lastUpdatedStamp,-orderId")
-                .limit(100)
-                .list()
-        )
-        for (const part of parts) {
-            const order = one(ORDER, {orderId: part.orderId})
-            if (!order) continue
-            if (quoteStatuses.includes(order.statusId)) {
-                if (quoteSent(order)) documentList.push(quoteDoc(order, null))
-            } else if (orderListStatuses.includes(order.statusId)) documentList.push(orderDoc(order, part, null))
-        }
         for (const row of Array.from(
             find("mantle.account.invoice.SupplierBillSubmission")
                 .condition("organizationPartyId", organizationPartyId)
@@ -1134,6 +1160,7 @@ function reportDropShipDelivery(p) {
 
 const operations = {
     getSupplierHome,
+    portalCounts,
     getQuoteInvitation,
     saveQuoteResponse,
     submitQuoteResponse,
