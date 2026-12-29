@@ -326,9 +326,25 @@ feature(
             })
             const unissued = page("SPT_BUYER", "get#CustomerQuote", {orderId: revisedOrderId})
             const listAfter = page("SPT_BUYER", "find#CustomerQuotes", {})
-            return {draft, other, list, open, outsider, otherQuote, own, reproposed, unissued, listAfter, revisedOrderId}
+            // get#PortalCounts beside the open list, with one more quote sent
+            const counted = () => ({
+                counts: page("SPT_BUYER", "get#PortalCounts", {}).counts,
+                open: page("SPT_BUYER", "find#CustomerQuotes", {state: "open", limit: 50}).quoteList.length
+            })
+            const before = counted()
+            issued()
+            const after = counted()
+            const noContact = page("SPT_OUTSIDER", "get#PortalCounts", {})
+            const visitor = page(null, "get#PortalCounts", {})
+            const counts = {before, after, noContact, visitor}
+            return {draft, other, list, open, outsider, otherQuote, own, reproposed, unissued, listAfter, revisedOrderId, counts}
         },
-        then({draft, other, list, open, outsider, otherQuote, own, reproposed, unissued, listAfter, revisedOrderId}) {
+        then({draft, other, list, open, outsider, otherQuote, own, reproposed, unissued, listAfter, revisedOrderId, counts}) {
+            // the number is that of the open list: no revised and unsent quote, no answered one, no other customer's
+            JSON.stringify(counts.before.counts) == JSON.stringify({quotes: counts.before.open})
+            counts.after.counts.quotes == counts.after.open && counts.after.open == counts.before.open + 1
+            counts.after.open < listAfter.count + 1
+            counts.noContact.counts === null && counts.visitor.kind == "AuthenticationRequired"
             list.count >= 1 && list.quoteList.some(row => row.orderId == shared.accepted && row.state == "accepted")
             !list.quoteList.some(row => row.orderId == draft || row.orderId == other.orderId)
             !list.quoteList.some(row => row.orderId == revisedOrderId)

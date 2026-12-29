@@ -638,12 +638,13 @@ function findCustomerCases(p) {
     const query = text(p.query)?.toLowerCase() || null
     const state = ["open", "resolved", "all"].includes(p.statusCategory) ? p.statusCategory : "all"
     const pg = listPage(p, ["cases", query, state, blank(p.customerPartyId) ? null : String(p.customerPartyId)])
-    const userPartyId = ec.user.userAccount?.partyId
-    // each case of the chosen customers, with the customer it is listed for
+    // each case the account reads for the chosen customers, with the customer it is listed for
+    const found = casesOf(organizationPartyId, chosen)
+    const listed = found ? Array.from(found.selectField("requestId").selectField("partyId").distinct(true).list()) : []
     const customerOf = new Map()
     for (const customer of chosen)
-        for (const link of rows("mantle.request.RequestParty", {partyId: customer.partyId, roleTypeId: "Customer"}))
-            if (!customerOf.has(link.requestId) && lib.active(link)) customerOf.set(link.requestId, customer)
+        for (const row of listed)
+            if (row.partyId === customer.partyId && !customerOf.has(row.requestId)) customerOf.set(row.requestId, customer)
     const caseList = []
     let nextCursor = null
     if (customerOf.size) {
@@ -658,17 +659,7 @@ function findCustomerCases(p) {
             if (!pg.isAfter(updatedMs, request.requestId)) continue
             const profile = one(PROFILE, {requestId: request.requestId})
             if (!profile) continue
-            const parties = cases.partiesOf(request.requestId)
-            if (request.organizationPartyId !== organizationPartyId) continue
-            // a public form's case waits for its address to confirm it (SEC-PSS-87, caseFor)
-            if (request.senderVerified === "N") continue
             const customer = customerOf.get(request.requestId)
-            // a contact sees a colleague's case only as a customer administrator (the self account is the customer)
-            const own =
-                customer.administrator ||
-                request.filedByPartyId === userPartyId ||
-                parties.some(row => row.partyId === userPartyId && ["Reporter", "Customer"].includes(row.roleTypeId))
-            if (!own) continue
             if (state === "open" && !openStatuses.includes(request.statusId)) continue
             if (state === "resolved" && openStatuses.includes(request.statusId)) continue
             if (
@@ -1243,11 +1234,12 @@ function caseLink(p) {
         .caseLink(p.requestId, p.validDays || 60)
 }
 
-// How many open cases the account finds in its list (findCustomerCases), in one join: the organization's, by their current Customer
-// party, less a public form's case its sender has not confirmed (SEC-PSS-87), and no request that is no case, as one for a quote. A
-// contact counts a customer's cases as they may read them: every one as its administrator, else those they filed or are on.
-function openCaseCount(organizationPartyId, acting) {
-    if (!acting.length) return 0
+// The cases the account reads for the customers it acts for, in one join (null for no customer): the organization's, by their current
+// Customer party, less a public form's case its sender has not confirmed (SEC-PSS-87, caseFor), and no request that is no case, as
+// one for a quote. A contact reads every case of a customer as its administrator (as the customer's own account does), else those
+// they filed or are on. The one filter of the list and of every count beside it.
+function casesOf(organizationPartyId, acting) {
+    if (!acting.length) return null
     const cf = ec.entity.conditionFactory,
         partyId = ec.user.userAccount?.partyId,
         ids = list => list.map(row => row.partyId)
@@ -1260,12 +1252,11 @@ function openCaseCount(organizationPartyId, acting) {
         seen.push(cf.makeCondition("reqFiledByPartyId", "equals", partyId))
         if (on.length) seen.push(cf.makeCondition("requestId", "in", on))
     }
-    if (!seen.length) return 0
+    if (!seen.length) return null
     return find("mantle.request.support.CaseRequestParty")
         .condition({reqOrganizationPartyId: organizationPartyId, roleTypeId: "Customer"})
         .condition("partyId", "in", ids(acting))
         .conditionDate("fromDate", "thruDate", now())
-        .condition("statusId", "in", openStatuses)
         .condition(
             cf.makeCondition(
                 [cf.makeCondition("senderVerified", "equals", null), cf.makeCondition("senderVerified", "not-equals", "N")],
@@ -1273,10 +1264,27 @@ function openCaseCount(organizationPartyId, acting) {
             )
         )
         .condition(cf.makeCondition(seen, "or"))
-        .selectField("requestId")
-        .distinct(true)
-        .count()
 }
+// How many of them are open, as the list's open ones.
+function openCaseCount(organizationPartyId, acting) {
+    const found = casesOf(organizationPartyId, acting)
+    return found ? Number(found.condition("statusId", "in", openStatuses).selectField("requestId").distinct(true).count()) : 0
+}
+// The returns of these customers to the organization, less one still being written: the one filter of CustomerReturns'
+// findCustomerReturns and of every count beside it. Open is one not completed or cancelled.
+const returnsOf = (organizationPartyId, customers) =>
+    find("mantle.order.return.ReturnHeader")
+        .condition("vendorPartyId", organizationPartyId)
+        .condition("customerPartyId", "in", customers)
+        .condition("statusId", "not-equals", "ReturnCreated")
+const openReturnCount = (organizationPartyId, customers) =>
+    customers.length
+        ? Number(
+              returnsOf(organizationPartyId, customers)
+                  .condition("statusId", "not-in", ["ReturnCompleted", "ReturnCancelled"])
+                  .count()
+          )
+        : 0
 
 // The PASS Account hub's Support card (Shop P6, F6): the signed-in account's open cases and returns with the organization
 // the site's Support app serves.
@@ -1286,14 +1294,7 @@ function accountCard(p) {
     const acting = actingFor(organizationPartyId),
         customers = acting.map(row => row.partyId)
     const openCases = openCaseCount(organizationPartyId, acting)
-    const returns = customers.length
-        ? find("mantle.order.return.ReturnHeader")
-              .condition("customerPartyId", "in", customers)
-              .condition("vendorPartyId", organizationPartyId)
-              // one being written is in no list of theirs yet (CustomerReturns' findCustomerReturns)
-              .condition("statusId", "not-in", ["ReturnCreated", "ReturnCompleted", "ReturnCancelled"])
-              .count()
-        : 0
+    const returns = openReturnCount(organizationPartyId, customers)
     return {
         title: "Support",
         lines: [
@@ -1308,8 +1309,27 @@ function accountCard(p) {
     }
 }
 
+// get#PortalCounts: how many cases and returns are open of the customers the account acts for; null for an account that acts for
+// none.
+function portalCounts(p) {
+    const organizationPartyId = served(p.siteId)
+    if (!ec.user.userId) signInRequired()
+    const acting = actingFor(organizationPartyId)
+    if (!acting.length) return {counts: null}
+    return {
+        counts: {
+            cases: openCaseCount(organizationPartyId, acting),
+            returns: openReturnCount(
+                organizationPartyId,
+                acting.map(row => row.partyId)
+            )
+        }
+    }
+}
+
 const operations = {
     accountCard,
+    portalCounts,
     getSupportHome,
     getCustomerArticle,
     rateArticle,
@@ -1336,6 +1356,7 @@ const internalOperations = new Set(["saveSetting", "getSetting", "caseLink"])
     customerValues,
     served,
     actingFor,
+    returnsOf,
     // Shop P6 (F27): a guest's order link beside the account's customers
     askers,
     offeredQueues,

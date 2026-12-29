@@ -43,6 +43,7 @@ function run(username, service, parameters) {
 }
 const services = {
     getSupplierHome: "get#SupplierHome",
+    getPortalCounts: "get#PortalCounts",
     getQuoteInvitation: "get#QuoteInvitation",
     saveQuoteResponse: "save#QuoteResponse",
     submitQuoteResponse: "submit#QuoteResponse",
@@ -157,7 +158,7 @@ function publicSite(id, target, hostname) {
     })
 }
 // a sent purchase order from a supplier, revision 1, with one line of 10 at 5.00 needed by Dec 1
-function purchaseOrder(orderId, supplierPartyId) {
+function purchaseOrder(orderId, supplierPartyId, customerPartyId = org) {
     call("create#mantle.order.OrderHeader", {
         orderId,
         orderName: "Portal spec order",
@@ -171,7 +172,7 @@ function purchaseOrder(orderId, supplierPartyId) {
         orderId,
         orderPartSeqId: "01",
         vendorPartyId: supplierPartyId,
-        customerPartyId: org,
+        customerPartyId,
         statusId: "OrderSent",
         partTotal: 50
     })
@@ -589,6 +590,27 @@ feature("A signed-in contact sees only its supplier's documents; a cancel revoke
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         const competitorQuote = page("getQuoteInvitation", {orderId: state.quoteB}, state.contact)
+        // get#PortalCounts beside the home's documents that wait: the draft quote is not counted until it is sent, nor another
+        // buyer's order; an order acknowledged drops out
+        const counted = () => {
+            const {documentList} = page("getSupplierHome", {}, state.contact),
+                waiting = documentList.filter(doc => doc.actionText !== "View")
+            const {counts} = page("getPortalCounts", {}, state.contact)
+            const of = kind => waiting.filter(doc => doc.kind === kind).length
+            return {counts, listed: {quotes: of("quote"), orders: of("order")}, ids: documentList.map(doc => doc.orderId)}
+        }
+        purchaseOrder(prefix + "_PO_C", supplierA)
+        purchaseOrder(prefix + "_PO_OTHER", supplierA, otherOrg)
+        const counts = [counted()]
+        capability("Quote", unsentId, "QuoteResponse", token("QUOTE_SENT"), supplierA)
+        const acknowledged = page(
+            "acknowledgePurchaseOrder",
+            {orderId: prefix + "_PO_C", operationId: key(), orderRevision: 1, outcome: "accept"},
+            state.contact
+        )
+        counts.push(counted())
+        const noContact = page("getPortalCounts", {}, state.reader)
+        const countsOfNobody = page("getPortalCounts", {})
         // F118 (P17 review): a revision the buyer applied waits for its approval: Acknowledge is not offered, and an
         // acknowledgement is refused as a conflict in the supplier's terms
         // the hold as apply#PurchaseRevision leaves it (a direct write: the status flow has no Sent to Held)
@@ -644,7 +666,11 @@ feature("A signed-in contact sees only its supplier's documents; a cancel revoke
             heldAcknowledged,
             heldBill,
             partly,
-            reported
+            reported,
+            counts,
+            acknowledged,
+            noContact,
+            countsOfNobody
         }
     },
     then({
@@ -660,8 +686,18 @@ feature("A signed-in contact sees only its supplier's documents; a cancel revoke
         heldAcknowledged,
         heldBill,
         partly,
-        reported
+        reported,
+        counts,
+        acknowledged,
+        noContact,
+        countsOfNobody
     }) {
+        counts.every(({counts: found, listed}) => JSON.stringify(found) === JSON.stringify(listed))
+        counts.every(({ids}) => ids.includes(prefix + "_PO_C") && !ids.includes(prefix + "_PO_OTHER"))
+        acknowledged.errorKind == null
+        counts[1].counts.quotes === counts[0].counts.quotes + 1
+        counts[1].counts.orders === counts[0].counts.orders - 1
+        noContact.counts === null && countsOfNobody.errorKind === "AuthenticationRequired"
         reported.errorKind == null
         reported.alreadyApplied == false
         partly.lines[0].quantityText === "6"

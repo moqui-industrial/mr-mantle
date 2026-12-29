@@ -407,10 +407,22 @@ feature("a contact files and sees its own cases, an administrator the customer's
             requestName: "A quote for ten"
         }).requestId
         svc("create#mantle.request.RequestParty", {requestId: quote, partyId: customer, roleTypeId: "Customer", fromDate: since})
-        // the open cases on the Account hub's card beside those in the list
+        // and an open case of the customer with another organization
+        party(prefix + "_ORG_B", "Support Portal Other Co", "OrgInternal", "PtyOrganization", "_NA_")
+        const elsewhere = svc("create#mantle.request.Request", {
+            requestTypeEnumId: "RqtSupport",
+            statusId: "ReqSubmitted",
+            organizationPartyId: prefix + "_ORG_B",
+            requestName: "Another organization's"
+        }).requestId
+        svc("create#mantle.request.RequestParty", {requestId: elsewhere, partyId: customer, roleTypeId: "Customer", fromDate: since})
+        if (!one("mantle.request.support.CaseProfile", {requestId: elsewhere}))
+            svc("create#mantle.request.support.CaseProfile", {requestId: elsewhere})
+        // the open cases on the Account hub's card and of get#PortalCounts (none for who acts for nobody) beside those in the list
         const counted = who => [
             Number(String(page(who, S + "get#AccountCard", {}).lines[0]).split(" ")[0]),
-            page(who, S + "find#CustomerCases", {statusCategory: "open"}).caseList.length
+            page(who, S + "find#CustomerCases", {statusCategory: "open"}).caseList.length,
+            page(who, S + "get#PortalCounts", {}).counts
         ]
         Object.assign(state, {filed: filed.requestId, colleague, other})
         return {
@@ -423,6 +435,8 @@ feature("a contact files and sees its own cases, an administrator the customer's
             self: ids(page(state.self, S + "find#CustomerCases", {})),
             unverified: page(state.unverified, S + "find#CustomerCases", {}),
             counts: [state.contact, state.boss, state.self, state.outsider].map(counted),
+            visitorCounts: page(null, S + "get#PortalCounts", {}).kind,
+            elsewhere,
             ownId: own.requestId,
             colleagueAsContact: page(state.contact, S + "get#CustomerCase", {requestId: colleague}).kind,
             colleagueAsBoss: page(state.boss, S + "get#CustomerCase", {requestId: colleague}).case?.requestId,
@@ -442,12 +456,14 @@ feature("a contact files and sees its own cases, an administrator the customer's
         r.contact.includes(r.filed.requestId)
         !r.contact.includes(state.colleague)
         r.boss.includes(r.filed.requestId) && r.boss.includes(state.colleague)
-        !r.boss.includes(state.other)
+        !r.boss.includes(state.other) && !r.boss.includes(r.elsewhere)
         r.outsider.caseList.length === 0 && r.outsider.customers.length === 0
         r.self.length === 1 && r.self[0] === r.ownId
         r.unverified.customers.length === 0
         // the card counts what the list shows: a contact is not told how many cases a colleague has
         r.counts.every(([card, list]) => card === list)
+        r.counts.slice(0, 3).every(([, list, counts]) => counts.cases === list && Object.keys(counts).join() === "cases,returns")
+        r.counts[3][2] === null && r.visitorCounts === "AuthenticationRequired"
         r.counts[0][0] < r.counts[1][0]
         r.colleagueAsContact === "NotFound"
         r.colleagueAsBoss === state.colleague
@@ -863,6 +879,16 @@ feature("a return of a shipped order's eligible lines is requested, read through
         const byLink = page(null, R + "get#CustomerReturn", {token: rma})
         const outsider = page(state.outsider, R + "get#CustomerReturn", {returnId: requested.returnId})
         const listed = page(state.boss, R + "find#CustomerReturns", {})
+        // beside it one still being written, which neither the list nor the number has
+        svc("create#mantle.order.return.ReturnHeader", {
+            returnId: prefix + "_WRITING",
+            statusId: "ReturnCreated",
+            customerPartyId: customer,
+            vendorPartyId: org,
+            entryDate: ec.user.nowTimestamp
+        })
+        const open = page(state.boss, S + "get#PortalCounts", {}).counts.returns
+        const relisted = page(state.boss, R + "find#CustomerReturns", {}).returnList.length
         const withdrawn = page(null, R + "withdraw#CustomerReturn", {
             token: rma,
             expectedRevision: byLink.return.revision,
@@ -877,6 +903,9 @@ feature("a return of a shipped order's eligible lines is requested, read through
             byLink,
             outsider,
             listed,
+            open,
+            relisted,
+            openAfter: page(state.boss, S + "get#PortalCounts", {}).counts.returns,
             withdrawn,
             after: one("mantle.order.return.ReturnHeader", {returnId: requested.returnId})
         }
@@ -896,6 +925,8 @@ feature("a return of a shipped order's eligible lines is requested, read through
         r.byLink.via === "token"
         r.outsider.kind === "NotFound"
         r.listed.returnList.some(row => row.returnId === r.requested.returnId)
+        // the number of open returns: the one asked for, and none once it is withdrawn
+        r.open === 1 && r.relisted === r.listed.returnList.length && r.openAfter === 0
         r.withdrawn.alreadyApplied === false
         r.after.statusId === "ReturnCancelled"
     }

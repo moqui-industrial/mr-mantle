@@ -298,26 +298,33 @@ function getInvoice(p) {
         capabilities: {canPay: !!gatewayId && toDecimal(view.due).compare(0) > 0, canShare: checked.via === "contact"}
     }
 }
-// The invoices of the customers the signed-in user is a Billing contact of, from the organization the site serves.
-function findInvoices(p) {
-    const organizationPartyId = served(p.siteId, "billing")
-    if (!ec.user.userId) fail("AuthenticationRequired", "Sign in to see your invoices")
-    // Shop P6 (R-SHP-W06): the account's own party through the self relationship beside its contact grants
+// The customers of the organization the signed-in account reads the invoices of: those it is a Billing contact of and (Shop P6,
+// R-SHP-W06) its own party through the self relationship.
+function billedParties(organizationPartyId) {
     const own = ec.user.userAccount?.partyId
-    const parties = access
+    return access
         .contactParties(organizationPartyId, "billing")
         .concat(own && access.selfOf(own) ? [own] : [])
         .filter((partyId, index, all) => all.indexOf(partyId) === index)
+}
+// The issued invoices of the organization to these customers: the one filter of the list and of every count beside it.
+const invoicesOf = (organizationPartyId, parties) =>
+    find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "receivable"})
+        .condition("fromPartyId", organizationPartyId)
+        .condition("toPartyId", "in", parties)
+        .condition("statusId", "in", issued)
+// How many of them are still to be paid (invoiceView's Open).
+const openInvoiceCount = (organizationPartyId, parties) =>
+    Number(invoicesOf(organizationPartyId, parties).condition("unpaidTotal", "greater-than", 0).count())
+const signInToInvoices = () => fail("AuthenticationRequired", "Sign in to see your invoices")
+// The invoices of the customers the signed-in user is a Billing contact of, from the organization the site serves.
+function findInvoices(p) {
+    const organizationPartyId = served(p.siteId, "billing")
+    if (!ec.user.userId) signInToInvoices()
+    const parties = billedParties(organizationPartyId)
     if (!parties.length) return {invoiceList: []}
     const list = Array.from(
-        find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "receivable"})
-            .condition("fromPartyId", organizationPartyId)
-            .condition("toPartyId", "in", parties)
-            .condition("statusId", "in", issued)
-            .orderBy("-invoiceDate")
-            .orderBy("invoiceId")
-            .limit(50)
-            .list()
+        invoicesOf(organizationPartyId, parties).orderBy("-invoiceDate").orderBy("invoiceId").limit(50).list()
     )
     return {
         invoiceList: list.map(row => {
@@ -695,17 +702,28 @@ function appReadiness(p) {
 // The PASS Account hub's Billing card (Shop P6, F6): the open invoices the signed-in account reaches (its contacts' and its
 // own through the self relationship).
 function accountCard(p) {
-    const list = findInvoices(p).invoiceList
-    const open = list.filter(row => row.statusText !== "Paid")
+    const organizationPartyId = served(p.siteId, "billing")
+    if (!ec.user.userId) signInToInvoices()
+    const parties = billedParties(organizationPartyId)
+    const all = parties.length ? Number(invoicesOf(organizationPartyId, parties).count()) : 0
     return {
         title: "Invoices",
-        lines: [list.length ? open.length + " open of " + list.length : "No invoices"],
+        lines: [all ? openInvoiceCount(organizationPartyId, parties) + " open of " + all : "No invoices"],
         url: apps.pageUrl(p.siteId, "billing", "/Invoices")
     }
+}
+// get#PortalCounts: how many invoices wait to be paid by the customers the account acts for; null for an account that acts for
+// none.
+function portalCounts(p) {
+    const organizationPartyId = served(p.siteId, "billing")
+    if (!ec.user.userId) signInToInvoices()
+    const parties = billedParties(organizationPartyId)
+    return {counts: parties.length ? {invoices: openInvoiceCount(organizationPartyId, parties)} : null}
 }
 
 const operations = {
     accountCard,
+    portalCounts,
     beginPayment,
     resolvePending,
     // Billing's refresh never touches another purpose's attempt (X9)

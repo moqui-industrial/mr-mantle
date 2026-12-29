@@ -185,10 +185,9 @@ function findCustomerReturns(p) {
     let nextCursor = null
     const headers = chosen.length
         ? Array.from(
-              find(HEADER, {vendorPartyId: organizationPartyId})
-                  .condition(
-                      "customerPartyId",
-                      "in",
+              s
+                  .returnsOf(
+                      organizationPartyId,
                       chosen.map(row => row.partyId)
                   )
                   .orderBy("-entryDate,-returnId")
@@ -196,7 +195,6 @@ function findCustomerReturns(p) {
           )
         : []
     for (const header of headers) {
-        if (header.statusId === "ReturnCreated") continue
         const enteredMs = Number(ms(header.entryDate) || 0)
         if (!pg.isAfter(enteredMs, header.returnId)) continue
         const row = Object.assign(returnRow(header), {customerName: names.get(header.customerPartyId) || ""})
