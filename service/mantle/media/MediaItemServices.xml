@@ -16,14 +16,15 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="open" noun="MediaFile" allow-remote="false" read-only="true" transaction="ignore">
         <description>Where the bytes of a file of Media are for the current user, whatever household the request is of, for the route /apps/mediaFile: the
-            original, or with size (320, 960 or 2048) a picture of it, to be shown or, with download, to be saved. revision is the file's
-            contentTag, which its address names, and has to be what the storage has there now. Answers location, with checksum, fileSize, fileName and inline for
+            original, or with size (320, 960 or 2048) a picture of it, to be shown or, with download, to be saved. revision is what
+            MediaBytes.js revisionOf(file) says (the file's contentTag, or a digest of it), which its address names; the file has to be what the storage has there now. Answers location, with checksum, fileSize, fileName and inline for
             ec.web.sendPinnedResourceResponse. With reasonCode there is nothing to send: notFound, for one that is not there and one that is not theirs
             alike, changed, for another revision than the file has, in the catalog or in its storage, busy, for a picture that is to be asked for again in a second
             or two, as others are drawn first, or for a copy that is being made, or noCopy, below. It has no transaction, so that no connection is held while a picture is drawn. A file whose storage keeps versions needs its versionName. The original of a photo takes the right to download. Who is not to see where a photo
-            was taken has a copy without its metadata, and so of a video, or of sound but MP3: that copy is made by the media helper at the first ask, in some seconds for a
-            film, while the answer is busy. noCopy says that the file is theirs to play but that none can be made (no helper, a file too large or of a
-            kind that no copy is made of), which a page may tell. The caller sends the location with authorization disabled.</description>
+            was taken has a copy without its metadata, and so of a video or a sound: that copy is made by the media helper at the first ask, in some seconds for a
+            film, while the answer is busy. The title, artist, album and track of music stay in it, as the catalog shows them. noCopy says that the file is
+            theirs to play but that none can be made (no helper, a file too large or of a kind that no copy is made of), or that it is a text, as subtitles,
+            with coordinates in it, which a page may tell. A PDF or an EPUB is sent as it is. The caller sends the location with authorization disabled.</description>
         <in-parameters>
             <parameter name="mediaFileId"/>
             <parameter name="revision"/>

@@ -5,9 +5,12 @@
 //
 // The original of a photo is a download. Sound, a film, a book and subtitles are played or read from theirs, with no right to download. Who is not to
 // see where a photo was taken has a copy that says nothing of it, made once and kept with the variants of the framework (media@variant-location). Who is not to
-// see where a film was made, or a sound (but MP3, whose tags have no field for a place), has a copy too, which the media helper makes on the first ask and
-// the framework keeps (media/plain-copies): until it is there they are to ask again, and where none can be made there is nothing for them. A smaller picture
-// is drawn anew, and says nothing either. CC0 plus patent grant.
+// see where a film or a sound was made has a copy too, which the media helper makes on the first ask and the framework keeps (media/plain-copies): until it is
+// there they are to ask again, and where none can be made there is nothing for them. A smaller picture is drawn anew, and says nothing either. Text is read
+// for coordinates, as a drone writes them into the subtitles of its film, and not sent with them. A PDF and an EPUB are sent as they are.
+//
+// The address and the ETag of a file on a disk have a digest of its tag, which is its size and the time it was changed. Pages take it from revisionOf.
+// CC0 plus patent grant.
 const {one, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const {uncheckedProbe} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -28,8 +31,13 @@ const NOT_THERE = {reasonCode: "notFound"}
 const NO_COPY = {reasonCode: "noCopy"}
 const BUSY = {reasonCode: "busy"}
 const CHANGED = {reasonCode: "changed"}
-// What of theirs is sent as it is to who is not to see the place
-const SAYS_NO_PLACE = /^text\/|^audio\/mpeg$|^application\/(pdf|epub\+zip)$/
+// What of theirs is sent as it is to who is not to see the place. A PDF and an EPUB may name an author, a program and dates, and have pictures with
+// metadata of their own: they are books here, and a copy of one without is not made
+const BOOK = /^application\/(pdf|epub\+zip)$/
+// The most of a text that is read for a place; a larger one is not sent
+const TEXT_MOST = 4 * 1024 * 1024
+// Two numbers one after another with three digits or more after the point, as in [latitude: 48.8577] [longitude: 2.2950]
+const COORDINATES = /(?<![\d.])\d{1,3}\.\d{3,}(?![\d.])[^\d.]+\d{1,3}\.\d{3,}(?![\d.])/
 
 const locationOf = ({driveId, path}) => {
     const root = one("moqui.resource.ResourceDrive", {driveId})?.rootLocation
@@ -47,6 +55,9 @@ function changeOf({mediaFileId, contentTag, versionName}, location) {
         return NOT_THERE
     }
 }
+// What an address of the file has as its revision
+const revisionOf = ({contentTag}) =>
+    /^disk-/.test(contentTag || "") ? "file-" + ec.resource.digestText(contentTag).slice(0, 32) : contentTag
 const nameOf = path => path.slice(path.lastIndexOf("/") + 1)
 const renamed = (name, contentType) => {
     const extension = EXTENSIONS[contentType] || PLAYED[contentType]
@@ -61,7 +72,7 @@ function open({mediaFileId, revision, size, download}) {
     if (!found?.level || (download && !found.mayDownload)) return NOT_THERE
     const location = locationOf(file)
     if (!location || !file.contentTag) return NOT_THERE
-    if (text(revision) !== file.contentTag) return CHANGED
+    if (text(revision) !== revisionOf(file)) return CHANGED
     const change = changeOf(file, location)
     if (change) return change
     const asked = {file, location, inline: !download}
@@ -76,8 +87,10 @@ function original({file, location, inline}, found) {
     if (file.fileRoleEnumId === "MfrSidecar" && !found.givesOriginal) return NOT_THERE
     if (!found.seesPlace) {
         if (isImage) return withoutMetadata({file, location, inline})
-        if (/^(video|audio)\//.test(kind) && !SAYS_NO_PLACE.test(kind)) return played({file, location, inline})
-        if (!SAYS_NO_PLACE.test(kind)) return NOT_THERE
+        if (/^(video|audio)\//.test(kind)) return played({file, location, inline})
+        if (/^text\//.test(kind)) {
+            if (saysPlace(file, location)) return NO_COPY
+        } else if (!BOOK.test(kind)) return NOT_THERE
     }
     return {
         location: file.versionName ? location + "#" + file.versionName : location,
@@ -86,6 +99,13 @@ function original({file, location, inline}, found) {
         fileName: nameOf(file.path),
         inline
     }
+}
+
+// Whether a text has coordinates in it, or is not read
+function saysPlace(file, location) {
+    if (!(Number(file.fileSize) <= TEXT_MOST)) return true
+    const words = attempt(() => ec.resource.getLocationReference(location).getText(file.versionName), file)
+    return words == null || COORDINATES.test(words)
 }
 
 // ----- made of the original -----
@@ -168,4 +188,4 @@ function attempt(work, file) {
     }
 }
 
-;({open})
+;({open, revisionOf})
