@@ -258,16 +258,14 @@ function ensureParty() {
         true,
     )
     if (account.partyId) return account.partyId
-    const person = ec.service
-        .sync()
-        .throwOnError(true)
-        .name('mantle.party.PartyServices.create#Person')
-        .parameters({ firstName: 'Community', lastName: 'member' })
-        .call()
-    if (!person.partyId)
-        fail('Unavailable', 'Account membership is not available')
-    update(account, { partyId: person.partyId })
-    return person.partyId
+    // as the guest of a checkout: one name that is nobody's and no last name, so nothing takes it for theirs (a parcel, a duplicate, the village)
+    const party = ec.entity.makeValue('mantle.party.Party')
+    party.setAll({ partyTypeEnumId: 'PtyPerson', disabled: 'N' }).setSequencedIdPrimary()
+    party.create()
+    const { partyId } = party
+    create('mantle.party.Person', { partyId, firstName: 'Community member' })
+    update(account, { partyId })
+    return partyId
 }
 function readingBoundary(root, siteId, contactListId) {
     const partyId = me()

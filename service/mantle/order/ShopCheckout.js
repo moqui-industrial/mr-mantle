@@ -680,7 +680,8 @@ function beginCheckout(p) {
         accountCheckout: account ? "Y" : "N",
         policyJson: JSON.stringify(policy),
         contactEmail: account?.emailAddress || null,
-        contactName: person ? [person.firstName, person.lastName].filter(Boolean).join(" ") || null : null,
+        // a person made for the account has one name that is nobody's (ensureParty of Forum.js): they type their own
+        contactName: person?.firstName && person.lastName ? person.firstName + " " + person.lastName : null,
         expireDate: new Date(nowMs() + limits.checkoutDays * 86400000),
         createdDate: ec.user.nowTimestamp
     })

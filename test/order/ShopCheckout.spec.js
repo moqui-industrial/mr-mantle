@@ -1053,7 +1053,16 @@ feature("a signed-in buyer's own checkout gets its payment form by reference and
             }
         }
         const own = asBuyer(CART + "add#CartItem", {productId: ids.book, quantity: "1"}).result.token
-        asBuyer(CHECKOUT + "begin#Checkout", {token: own})
+        // the name of their person is there to begin with, but not that of one which was made for an account that joined a site
+        const person = name => system(() => call("update#mantle.party.Person", {partyId: "EX_JOHN_DOE", ...name})),
+            contactOf = () => asBuyer(CHECKOUT + "begin#Checkout", {token: own}).result.checkout.contact,
+            [{firstName, lastName}] = system(() => list("mantle.party.Person", {partyId: "EX_JOHN_DOE"}))
+        person({firstName: "Community member", lastName: null})
+        const nobodys = contactOf(),
+            unnamed = asBuyer(CHECKOUT + "set#CheckoutContact", {token: own}).result
+        person({firstName, lastName})
+        system(() => ec.entity.find("mantle.order.StoreCheckout").condition("storeCheckoutId", checkoutRow(own).storeCheckoutId).deleteAll())
+        const named = contactOf()
         asBuyer(CHECKOUT + "set#CheckoutContact", {token: own, name: "John Doe"})
         asBuyer(CHECKOUT + "select#Payment", {token: own, paymentOptionId: "PiCreditCard"})
         system(() =>
@@ -1068,9 +1077,13 @@ feature("a signed-in buyer's own checkout gets its payment form by reference and
         // with this requester's payment calls used up, a resume asks the provider no more
         const resumed = withConf("mantle@shop-payment-calls", "1", () => checkout("resume#Checkout", {reference, key}))
         login("john.doe")
-        return {submitted, account, visitor, resumed}
+        return {submitted, account, visitor, resumed, nobodys, unnamed, named}
     },
-    then({submitted, account, visitor, resumed}) {
+    then({submitted, account, visitor, resumed, nobodys, unnamed, named}) {
+        nobodys.name == "" && nobodys.done == false
+        // they are asked for one
+        unnamed == null
+        named.name == "John Doe" && named.done == true
         submitted.result.checkout.state == "paymentPending"
         account.result.formUrl == "https://test.authorize.net/payment/payment"
         visitor.error.includes("NOT_AVAILABLE")

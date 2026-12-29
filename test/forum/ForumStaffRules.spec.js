@@ -278,7 +278,7 @@ feature("an account that has no person yet, as the Register page makes it, joins
             const out = op(userId, "joinSite"),
                 {partyId} = lib.row("moqui.security.UserAccount", {userId}),
                 person = partyId && lib.row("mantle.party.Person", {partyId})
-            return {...out, partyId, name: person && [person.firstName, person.lastName].join(" ")}
+            return {...out, partyId, name: person && [person.firstName, person.lastName]}
         }
         const joined = join("FSR_NEW"),
             open = join("FSR_NEWOPEN", {unconfirmed: true})
@@ -287,7 +287,8 @@ feature("an account that has no person yet, as the Register page makes it, joins
     },
     then({joined, member, open}) {
         joined.state == "active"
-        joined.name == "Community member"
+        // one name that is nobody's: none that a parcel, the village or a search for duplicates takes for theirs
+        assert.deepEqual(joined.name, ["Community member", null])
         member == "PspActive"
         open.kind == "Unauthorized"
         open.partyId == null
