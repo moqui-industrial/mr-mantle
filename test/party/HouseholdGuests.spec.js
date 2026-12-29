@@ -516,9 +516,10 @@ feature("what is of the business, a public room and a finished task are not to i
             make("mantle.work.calendar.CalendarWorkEffort", {calendarId: things.calendar, workEffortId: site})
             return {works, site, meeting: event("Meeting", works, id("BOB"))}
         })
+        // at work: a household's request makes none
         const open = as(
             "BOB",
-            HOME,
+            undefined,
             () => call(CHAT + "create#Room", {roomTypeEnumId: "CrtPublic", roomName: "Everybody"}).chatRoomId
         )
         const done = system(() =>
