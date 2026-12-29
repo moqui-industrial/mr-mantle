@@ -5024,7 +5024,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
     <service verb="make" noun="RecordNotificationMessage">
-        <description>The message of a mention or follower notification: the record, its name in words with its id, the
+        <description>The message of a mention or follower notification: the record, its name in words with its id, or a task's own name, the
             author's name, the subject, and a summary (the subject, or the start of the body as text).</description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
@@ -5038,9 +5038,12 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             let recordTypeName = recordEntityName.substring(recordEntityName.lastIndexOf('.') + 1)
             try { recordTypeName = ec.entity.makeValue(recordEntityName).getEntityNamePretty() } catch (err) { /* the short name */ }
+            // a task by what it is called: send#RecordNotices names the record only to who may open it
+            const task = recordEntityName === 'mantle.work.effort.WorkEffort' ? ec.entity.find(recordEntityName).condition('workEffortId', recordId).disableAuthz().one() : null
+            const taskName = task?.workEffortTypeEnumId === 'WetTask' ? task.workEffortName : null
             const author = authorUserId ? ec.entity.find('moqui.security.UserAccount').condition('userId', authorUserId).disableAuthz().one() : null
             const text = body ? StringUtilities.stripTags(String(body), ' ').replace(/\s+/g, ' ').trim() : ''
-            message = {recordEntityName: recordEntityName, recordId: recordId, recordName: `${recordTypeName} ${recordId}`,
+            message = {recordEntityName: recordEntityName, recordId: recordId, recordName: taskName || `${recordTypeName} ${recordId}`,
                 communicationEventId: communicationEventId ?? null, authorUserId: authorUserId ?? null,
                 authorName: author ? (author.userFullName || author.username) : 'Someone', subject: subject ?? null,
                 summary: subject || (text.length > 120 ? text.substring(0, 117) + '...' : text)}

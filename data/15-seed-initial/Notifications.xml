@@ -186,7 +186,7 @@
         only the fields an element has). -->
     <moqui.security.user.NotificationTopic topic="WikiPageReview" emailTemplateId="NOTIFICATION"/>
     <moqui.security.user.NotificationTopic topic="WikiPageReviewDecision" emailTemplateId="NOTIFICATION"/>
-    <!-- a file or folder shared with the user: fileName, location, authorUserId, authorName -->
+    <!-- a file or folder shared with the user: fileName, authorUserId, authorName -->
     <moqui.security.user.NotificationTopic topic="FileShare" description="File Shared with You" typeString="info"
             showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${authorName} shared ${fileName} with you" linkTemplate=""/>
