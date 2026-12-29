@@ -44,13 +44,15 @@ function listOf({mediaLibraryId, isFavorite, kind, year, addedByUserId}) {
     const types = {photo: ["MitPhoto"], video: ["MitVideo"]}[text(kind)] || ["MitPhoto", "MitVideo"]
     conditions.push(where("itemTypeEnumId", "in", types))
     if (text(mediaLibraryId)) conditions.push(where("mediaLibraryId", "equals", text(mediaLibraryId)))
-    if (text(addedByUserId)) conditions.push(where("addedByUserId", "equals", text(addedByUserId)))
+    // who added something is told to who has its library
+    if (text(addedByUserId)) conditions.push(where("addedByUserId", "equals", text(addedByUserId)), inLibraries(ask))
     const isMarked = yes(isFavorite)
     if (isMarked) conditions.push(marked())
     const its = /^\d{4}$/.test(text(year)) ? text(year) : null
     if (its) conditions.push(where("takenDay", "between", [its + "-01-01", its + "-12-31"]))
     return {ask, isMarked, narrow: query => conditions.reduce((found, condition) => found.condition(condition), query)}
 }
+const inLibraries = ask => where("mediaLibraryId", "in", Array.from(ask.libraries().keys()))
 const marked = () => factory().makeConditionExists(MARK, {mediaItemId: "mediaItemId"}, {userId: ec.user.userId, isFavorite: "Y"})
 // The days of a group: a month as 2026-07, or those with none
 function inGroup(query, groupId) {
@@ -181,7 +183,7 @@ const isLeap = year => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
 const uniqueRows = rows => Array.from(new Map(rows.map(row => [row.mediaItemId, row])).values())
 
 // ----- get#MediaTimelineChoices -----
-// By what a list may be narrowed: the libraries, the years and who added something
+// By what a list may be narrowed: the libraries, the years that have something, and who added something to a library that the person has
 function choices(parameters) {
     const list = listOf({mediaLibraryId: parameters.mediaLibraryId})
     if (!list) return {libraryList: [], yearList: [], addedByList: []}
@@ -193,9 +195,12 @@ function choices(parameters) {
         // one of which the person sees some items alone is not named to them
         libraryName: list.ask.libraries().has(mediaLibraryId) ? libraryName : null
     }))
-    const {firstDay, lastDay} = extent(list)
-    const yearList = firstDay ? range(Number(firstDay.slice(0, 4)), Number(lastDay.slice(0, 4))).reverse() : []
-    const accounts = readIn("moqui.security.UserAccount", "userId", grouped(list, "addedByUserId").filter(Boolean))
+    const days = grouped(list, "takenDay").filter(day => day != null)
+    const yearList = Array.from(new Set(days.map(day => calendarDateText(day).slice(0, 4))))
+        .sort()
+        .reverse()
+    const adderIds = grouped(list, "addedByUserId", inLibraries(list.ask)).filter(Boolean)
+    const accounts = readIn("moqui.security.UserAccount", "userId", adderIds)
     const addedByList = accounts.map(({userId, partyId, userFullName, username}) => ({
         userId,
         name: (partyId && partyName(partyId, {stored: true})) || userFullName || username || userId
@@ -203,30 +208,18 @@ function choices(parameters) {
     const byName = field => (left, right) => String(left[field]).localeCompare(String(right[field]))
     return {
         libraryList: libraryList.filter(row => row.libraryName).sort(byName("libraryName")),
-        yearList: yearList.map(String),
+        yearList,
         addedByList: addedByList.sort(byName("name"))
     }
 }
-const grouped = (list, field) => Array.from(list.narrow(find(ITEM)).selectField(field).distinct(true).list(), row => row[field])
-const range = (from, to) => Array.from({length: to - from + 1}, (_, index) => from + index)
-function extent(list) {
-    const ofOrder = order =>
-        Array.from(
-            list
-                .narrow(find(ITEM))
-                .condition("takenDay", "is-not-null", null)
-                .selectField("takenDay")
-                .orderBy(order)
-                .limit(1)
-                .list(),
-            row => calendarDateText(row.takenDay)
-        )[0]
-    return {firstDay: ofOrder("takenDay"), lastDay: ofOrder("-takenDay")}
+function grouped(list, field, condition) {
+    const query = list.narrow(find(ITEM)).selectField(field).distinct(true)
+    return Array.from((condition ? query.condition(condition) : query).list(), row => row[field])
 }
 
 // ----- items as a page shows them -----
 // Of rows of items that the person sees: what each is, and the files that a page has an address for, {mediaFileId, revision}: pictureFile, videoFile, motionFile, and
-// originalFile where the person may download it
+// originalFile where the person may download it. For who may take it away shownList says what was shown (MediaItems.js asShown)
 function shown(rows, ask) {
     const ids = rows.map(row => row.mediaItemId)
     const editions = groupedBy(readIn(EDITION, "mediaItemId", ids), "mediaItemId")
@@ -293,6 +286,12 @@ function shown(rows, ask) {
             isUnreadable: !!main && main.workStepEnumId === "MwsUnreadable",
             missingDate: main ? null : (row.missingDate ?? null),
             mayChange,
+            shownList: mayChange
+                ? its
+                      .flatMap(edition => ofEdition.get(edition.mediaEditionId) || [])
+                      .filter(file => ["MfilPresent", "MfilMissing"].includes(file.statusId))
+                      .map(file => ({...addressed(file), statusId: file.statusId}))
+                : [],
             mayTrash: mayChange && !!main && sources.get(main.mediaSourceId)?.canWrite === "Y"
         }
     })

@@ -3,10 +3,11 @@
 // library does all of it, and who adds to it takes away, moves and joins what they added themselves. Each service asks that itself, whatever the
 // authorization, and an item that somebody may not see is not there for them. What Files does is done as the system then, as the drives of libraries have no
 // member. CC0 plus patent grant.
-const {text, unique, rowsIn, uncheckedCall} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, toMillis, unique, rowsIn, uncheckedCall} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {find, one, rows, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
+const {revisionOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBytes.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
 const changes = ec.resource.script("component://mr-mantle/service/mantle/media/MediaChanges.js")
@@ -24,8 +25,9 @@ const missing = () => denied("RECORD_UNAVAILABLE", L("That is not available"))
 // ----- who may -----
 // Whether who has a level in its library may change, move and take away an item: who manages it, and who added it and may add to it still
 const mayTakeOf = (row, level) => level >= MANAGE || (level >= CONTRIBUTE && row.addedByUserId === ec.user.userId)
-// The items of a list, each of which the user manages, or added and may still add to its library. An album brings its tracks along
-function itemsFor(mediaItemIdList, {withTracks = true} = {}) {
+// The items of a list, each of which the user manages, or added and may still add to its library. An album brings its tracks along. isPart: those alone of which
+// that is so, instead of an error for the others, as for what is taken back
+function itemsFor(mediaItemIdList, {withTracks = true, isPart = false} = {}) {
     const ids = unique(Array.from(mediaItemIdList || [], text).filter(Boolean))
     if (!ids.length) denied("ITEM_REQUIRED", L("Choose something first"))
     if (ids.length > MOST_ITEMS) denied("TOO_MANY", says("Choose ${count} at the most", {count: MOST_ITEMS}))
@@ -41,8 +43,10 @@ function itemsFor(mediaItemIdList, {withTracks = true} = {}) {
             all.map(row => row.mediaLibraryId)
         ).map(row => [row.mediaLibraryId, ask.library(row)])
     )
-    if (items.length < ids.length || items.some(row => grants.get(row.mediaItemId).level < VIEW)) missing()
+    const isSeen = row => grants.get(row.mediaItemId).level >= VIEW
     const mayTake = row => mayTakeOf(row, (libraries.get(row.mediaLibraryId) || media.NOTHING).level)
+    if (isPart) return all.filter(row => isSeen(row) && mayTake(row))
+    if (items.length < ids.length || !items.every(isSeen)) missing()
     if (!all.every(mayTake)) denied("PERMISSION_DENIED", L("Who manages the library does that, or who added it"))
     return all
 }
@@ -73,14 +77,16 @@ function held(mediaFileIds) {
         Array.from(find(FILE).condition("mediaFileId", "in", some).orderByKey().forUpdate(true).list())
     )
 }
-// Of what a page showed, {mediaFileId, contentTag, statusId} of each, the files that are now as they were then: {files, changedCount}. A file may have another one in its
+// Of what a page showed, {mediaFileId, statusId} of each with its contentTag, or its revision as an address has it (MediaBytes.js), the files that are now as they were then: {files, changedCount}. A file may have another one in its
 // place since, and one that was not found may be there again
 function asShown(shownList) {
     const shown = new Map(Array.from(shownList || [], row => [text(row.mediaFileId), row]).filter(([id]) => id))
     const places = placesOf()
     const isAs = file => {
-        const {contentTag, statusId} = shown.get(file.mediaFileId)
-        if ((file.contentTag || "") !== text(contentTag) || (statusId && file.statusId !== statusId)) return false
+        const {contentTag, revision, statusId} = shown.get(file.mediaFileId)
+        const isSame =
+            revision === undefined ? (file.contentTag || "") === text(contentTag) : text(revisionOf(file)) === text(revision)
+        if (!isSame || (statusId && file.statusId !== statusId)) return false
         return file.statusId !== "MfilMissing" || !isBack(file, places)
     }
     const files = held(Array.from(shown.keys())).filter(isAs)
@@ -106,18 +112,25 @@ function mustBeAsShown(shownList) {
 }
 
 // ----- out of the library, and back -----
-// remove#MediaItem: the files stay where they are, and a scan does not add them again
+// remove#MediaItem: the files stay where they are, and a scan does not add them again. undoList: when each was removed, by which it is told from one that was put
+// back and removed again meanwhile
 function remove({mediaItemIdList, shownList}) {
     const items = itemsFor(mediaItemIdList)
-    asSystem(() => {
+    const asked = new Set(Array.from(mediaItemIdList, text))
+    const going = items.filter(item => !item.removedDate && asked.has(item.mediaItemId)).map(item => item.mediaItemId)
+    const undoList = asSystem(() => {
         mustBeOf(items, mustBeAsShown(shownList))
         for (const item of items) catalog.write(item, {removedDate: item.removedDate || now()})
         for (const {file} of filesOf(items))
             if (["MfilPresent", "MfilMissing"].includes(file.statusId))
                 file.setAll({statusId: "MfilLeftOut", missingDate: null, keptDate: null, nextWorkDate: null}).update()
         catalog.settleAlbums(items.map(item => item.parentItemId))
+        return readIn(ITEM, "mediaItemId", going).map(item => ({
+            mediaItemId: item.mediaItemId,
+            removedTime: toMillis(item.removedDate)
+        }))
     })
-    return {removedCount: items.length}
+    return {removedCount: items.length, undoList}
 }
 // What was shown is of the items that are acted on
 function mustBeOf(items, shown) {
@@ -125,9 +138,24 @@ function mustBeOf(items, shown) {
     const ids = new Set(filesOf(items).map(({file}) => file.mediaFileId))
     if (!shown.every(file => ids.has(file.mediaFileId))) denied("FILE_CHANGED", L(CHANGED))
 }
+// Of an undoList the ids of the items that are still as that change left them, and that the user may change: by nowOf, a map of what each item is now, and of what
+// its row of the list says
+function leftAs(backList, nowOf, saidOf) {
+    const rowOf = new Map(Array.from(backList, row => [text(row.mediaItemId), row]))
+    const items = itemsFor(Array.from(rowOf.keys()), {withTracks: false, isPart: true})
+    const states = nowOf(items)
+    return items.map(item => item.mediaItemId).filter(id => !!states.get(id) && states.get(id) === saidOf(rowOf.get(id)))
+}
 // restore#MediaItem. trashedCount: of its files, those that are in the trash meanwhile, which restore#MediaOriginal brings back
-function restore({mediaItemIdList}) {
-    const items = itemsFor(mediaItemIdList)
+function restore({mediaItemIdList, backList}) {
+    if (!backList) return putBack(itemsFor(mediaItemIdList))
+    const removedTimes = items => new Map(items.map(item => [item.mediaItemId, toMillis(item.removedDate)]))
+    const ids = leftAs(backList, removedTimes, row => Number(row.removedTime))
+    const out = ids.length ? putBack(itemsFor(ids)) : {restoredCount: 0, trashedCount: 0}
+    const back = readIn(ITEM, "mediaItemId", ids).filter(item => !item.removedDate)
+    return {...out, leftCount: Array.from(backList).length - back.length}
+}
+function putBack(items) {
     return asSystem(() => {
         const places = placesOf()
         for (const {file} of filesOf(items)) {
@@ -172,6 +200,7 @@ function writable(place) {
 // trash#MediaOriginal: the files go to the trash of their drive, all of an item's, and it leaves the library. keptFile: the copy that a page named as the one that stays
 function trash({mediaItemIdList, shownList, keptFile}) {
     const items = itemsFor(mediaItemIdList)
+    const asked = new Set(Array.from(mediaItemIdList, text))
     const userId = ec.user.userId
     return asSystem(() => {
         const places = placesOf()
@@ -194,8 +223,16 @@ function trash({mediaItemIdList, shownList, keptFile}) {
             const there = some.filter(file => catalog.fileThere(places.locationOf(file)))
             if (there.length) trashedCount += trashPaths(driveId, there, userId)
         }
-        return {trashedCount}
+        return {trashedCount, undoList: trashOf(items.filter(item => asked.has(item.mediaItemId)))}
     })
+}
+// The items of which something is in the trash, with what: {mediaItemId, trashIdList}
+function trashOf(items) {
+    const ofItem = groupBy(
+        filesOf(items).filter(({file}) => file.statusId === "MfilTrashed" && file.trashId),
+        ({item}) => item.mediaItemId
+    )
+    return Array.from(ofItem, ([mediaItemId, some]) => ({mediaItemId, trashIdList: some.map(({file}) => file.trashId)}))
 }
 // The copy that stays: a file of the same library that is there now with the content that was shown, which is that of every file that goes. All are held, so that of two
 // presses that each keep the other's file the second is refused
@@ -257,8 +294,18 @@ function inTrash(items, trashIdList) {
     return files
 }
 // restore#MediaOriginal: back to where they were, and into the library as soon as that is committed (MediaChanges.js)
-function restoreOriginal({mediaItemIdList, trashIdList}) {
-    const items = itemsFor(mediaItemIdList)
+function restoreOriginal({mediaItemIdList, trashIdList, backList}) {
+    if (!backList) return outOfTrash(itemsFor(mediaItemIdList), trashIdList)
+    const keyOf = trashIds =>
+        Array.from(trashIds || [], text)
+            .sort()
+            .join()
+    const inTrashNow = items => new Map(trashOf(items).map(row => [row.mediaItemId, keyOf(row.trashIdList)]))
+    const ids = leftAs(backList, inTrashNow, row => keyOf(row.trashIdList))
+    const out = ids.length ? outOfTrash(itemsFor(ids), null) : {restoredCount: 0}
+    return {...out, leftCount: Array.from(backList).length - ids.length}
+}
+function outOfTrash(items, trashIdList) {
     return asSystem(() => {
         const files = inTrash(items, trashIdList)
         const places = placesOf()
@@ -318,7 +365,7 @@ function separateEdition({mediaEditionId}) {
         const place = catalog.placeOf(one(SOURCE, {mediaSourceId: files[0].mediaSourceId}))
         const title = type === "MitBook" ? item.title : names.stemOf(names.nameOf(files[0].path))
         const work = {place, addedByUserId: item.addedByUserId}
-        const day = type === "MitBook" ? {} : grouping.dayOf(files[0])
+        const day = type === "MitBook" ? {} : grouping.dayAt(place, files[0])
         const own = grouping.addItem(work, files[0], type, title, {...day, heldFields: "editions"})
         if (type === "MitBook")
             for (const link of rows(M + "MediaItemCreator", {mediaItemId: item.mediaItemId})) {

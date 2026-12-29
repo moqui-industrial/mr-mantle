@@ -112,10 +112,29 @@ function whose(place, row) {
 // Changes the row while it is of the content that was read; one that changed meanwhile is due again already
 function keepWork(row, values, state) {
     apart(() => {
+        // an item is held before its files, as by who changes it
+        if (isNowOther(row, values)) itemOf(row)
         const [held] = Array.from(find(FILE, {mediaFileId: row.mediaFileId}).forUpdate(true).list())
-        if (held && held.contentTag === row.contentTag && held.workStepEnumId === row.workStepEnumId) held.setAll(values).update()
+        if (!held || held.contentTag !== row.contentTag || held.workStepEnumId !== row.workStepEnumId) return
+        held.setAll(values).update()
+        tellReadable(row, held)
     })
     return state
+}
+// The item says how many of its files cannot be read, and is changed by it: a page of photos has its month anew (MediaTimeline.js)
+const cannotRead = row => row.workStepEnumId === "MwsUnreadable"
+const isNowOther = (row, {workStepEnumId}) =>
+    !!workStepEnumId && row.fileRoleEnumId === "MfrContent" && cannotRead(row) !== cannotRead({workStepEnumId})
+function itemOf({mediaEditionId}) {
+    const [edition] = rowsIn(EDITION, "mediaEditionId", [mediaEditionId].filter(Boolean))
+    return edition ? lockItem(edition.mediaItemId) : null
+}
+function tellReadable(before, after) {
+    const item = isNowOther(before, after) ? itemOf(after) : null
+    if (!item) return
+    const editionIds = rows(EDITION, {mediaItemId: item.mediaItemId}).map(row => row.mediaEditionId)
+    const conditions = {fileRoleEnumId: "MfrContent", workStepEnumId: "MwsUnreadable"}
+    write(item, {unreadableCount: rowsIn(FILE, "mediaEditionId", editionIds, conditions).length || null})
 }
 // One that could not be read before, and that is tried again: its pictures too, when its details were read this time (workMessage stays until all is done)
 const isRetry = row => row.workStepEnumId === "MwsUnreadable" || !!row.workMessage
@@ -207,6 +226,7 @@ function details(place, row) {
         const kept = find(FILE, {mediaFileId: row.mediaFileId}).one()
         const hasPicture = isSaid && !!out.info?.coverArt && isCover(kept)
         kept.setAll({quickTag, ...next, ...(hasPicture ? toPictures : {})}).update()
+        tellReadable(row, kept)
     })
     return isFailed ? "failed" : "done"
 }
@@ -263,7 +283,7 @@ function exposureOf({aperture, exposureSeconds, iso, focalLength35, focalLength}
     )
 }
 
-function ofPhoto({file, edition, item, out}) {
+function ofPhoto({place, file, edition, item, out}) {
     // of a raw file beside its photo the photo speaks for both
     if (edition.editionTypeEnumId !== "MetOriginal" || item.itemTypeEnumId !== "MitPhoto") return
     // so does one photo for others of its name
@@ -276,7 +296,7 @@ function ofPhoto({file, edition, item, out}) {
         takenDate: out.takenDate || null,
         takenSourceEnumId: "MtsCamera"
     }
-    setTaken(item, camera || times.dayOf(file))
+    setTaken(item, camera || times.dayOf(file, {item, zone: times.zoneAt(place)}))
     setPlace(item, number(out.latitude), number(out.longitude))
     setDetails(item, {
         width: out.width ?? null,
@@ -294,7 +314,7 @@ function ofPhoto({file, edition, item, out}) {
 function ofVideo({place, file, edition, item, out}) {
     if (!["MetOriginal", "MetMotion"].includes(edition.editionTypeEnumId)) return
     const tags = times.tagsOf(out)
-    const day = times.videoDay(file, tags)
+    const day = times.videoDay(file, tags, {item, zone: times.zoneAt(place)})
     let own = item
     if (edition.editionTypeEnumId === "MetMotion") {
         own = grouping.partVideo(place, file, edition, item, {

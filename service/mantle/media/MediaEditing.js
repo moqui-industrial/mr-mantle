@@ -42,6 +42,7 @@ function get({mediaItemId}) {
             lensName: row.lensName ?? null,
             exposureText: row.exposureText ?? null,
             takenZone: row.takenZone ?? null,
+            isZoneAssumed: item.isVideo && row.takenSourceEnumId === "MtsCamera" && !!row.takenDate && !row.takenZone,
             addedDate: row.addedDate ?? null,
             addedByName: library ? nameOf(row.addedByUserId) : null,
             libraryName: library?.row.libraryName ?? null,
@@ -121,13 +122,15 @@ function idsOf(mediaItemIdList) {
 }
 
 // ----- set#MediaItemUser -----
-// Favorites of the user, of items that they see. changedIdList: those that were not as they are now, for who takes it back
-function mark({mediaItemIdList, isFavorite}) {
-    const ids = idsOf(mediaItemIdList)
+// Favorites of the user, of items that they see. changedIdList: those that were not as they are now, for who takes it back; then isUndo leaves out what the user
+// does not see any more, and says how many (leftCount)
+function mark({mediaItemIdList, isFavorite, isUndo}) {
+    const asked = idsOf(mediaItemIdList)
     const ask = media.reader()
     if (!ask) missing()
-    const grants = ask.itemsById(ids)
-    if (ids.some(id => (grants.get(id) || media.NOTHING).level < VIEW)) missing()
+    const grants = ask.itemsById(asked)
+    const ids = asked.filter(id => (grants.get(id) || media.NOTHING).level >= VIEW)
+    if (ids.length < asked.length && !yes(isUndo)) missing()
     const userId = ec.user.userId
     const value = yes(isFavorite) ? "Y" : "N"
     const known = new Map(readIn(MARK, "mediaItemId", ids, {userId}).map(row => [row.mediaItemId, row]))
@@ -135,7 +138,7 @@ function mark({mediaItemIdList, isFavorite}) {
     for (const mediaItemId of changed.sort())
         // two presses at once make one row
         uncheckedCall("store#" + MARK, {userId, mediaItemId, isFavorite: value})
-    return {changedIdList: changed}
+    return {changedIdList: changed, leftCount: asked.length - ids.length}
 }
 
 // ----- update#MediaItem -----
@@ -162,22 +165,30 @@ const isReal = day => {
     return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day
 }
 // it may be tomorrow where a photo was taken
-const lastDay = () => new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)
+const lastTime = () => Date.now() + 2 * 86400000
+const lastDay = () => new Date(lastTime()).toISOString().slice(0, 10)
 function timeFrom(value) {
     const found = /^(\d{1,2}):(\d\d)(?::(\d\d))?$/.exec(text(value))
     const [hours, minutes, seconds] = found ? found.slice(1).map(part => Number(part || 0)) : []
     if (!found || hours > 23 || minutes > 59 || seconds > 59) denied("TIME_UNKNOWN", L("Give a time as 18:30"))
     return [hours, minutes, seconds].map(twoDigits).join(":")
 }
+// A clock may have been ahead by years: a change towards the days there are is taken even where it does not reach them, and none away from them is
+const FIRST_TIME = Date.UTC(1800, 0, 1)
+function mustBeDays(time, minutes) {
+    if (minutes < 0 ? time < FIRST_TIME : time > lastTime())
+        denied("DAY_UNKNOWN", L("That would give a day that there has not been, or one long before there were photos"))
+    return new Date(time).toISOString()
+}
 // A time of the clock some minutes on; of an item with a day alone, whole days on
 function shifted({takenDay, takenLocal, takenZone}, minutes) {
     const day = calendarDateText(takenDay)
     if (!takenLocal) {
         const on = new Date(day + "T00:00:00Z").getTime() + Math.round(minutes / 1440) * 86400000
-        return takenAs(new Date(on).toISOString().slice(0, 10), null, takenZone)
+        return takenAs(mustBeDays(on, minutes).slice(0, 10), null, takenZone)
     }
     const at = new Date(String(takenLocal).slice(0, 19) + "Z").getTime() + minutes * 60000
-    const local = new Date(at).toISOString().slice(0, 19)
+    const local = mustBeDays(at, minutes).slice(0, 19)
     return takenAs(local.slice(0, 10), local, takenZone)
 }
 // For each what it is to be, or null for one that has no day to go by
@@ -201,96 +212,156 @@ function takenOf(row, parameters) {
     return takenAs(day, time ? day + "T" + time : null, row.takenZone)
 }
 const FILE_FIELDS = ["title", "description", "takenDay"]
+const MARKS = {title: ["title"], description: ["description"], takenDay: ["takenDay", "takenDate"]}
+// The items, held, and of each the file that speaks for it
+const lockedItems = ids => Array.from(find(ITEM).condition("mediaItemId", "in", ids).orderByKey().forUpdate(true).list())
+function speakersOf(items) {
+    const speakers = new Map()
+    for (const {file, edition, item} of filesOf(items)) {
+        const isMain = edition.editionTypeEnumId === "MetOriginal" && file.fileRoleEnumId === "MfrContent"
+        if (isMain && !speakers.has(item.mediaItemId)) speakers.set(item.mediaItemId, file)
+    }
+    return speakers
+}
+// Values to an item, those of names held against its files, or given to them again
+function writeTo(item, values, {holds = [], frees = []}) {
+    const held = new Set(heldOf(item))
+    for (const name of frees) for (const mark of MARKS[name]) held.delete(mark)
+    for (const name of holds) held.add(name)
+    catalog.write(item, {...values, heldFields: Array.from(held).join(",") || null})
+}
+// The file says the rest as soon as it is read again
+function readAgain(mediaFileIds) {
+    const ids = unique(mediaFileIds).sort()
+    for (const file of rowsIn(FILE, "mediaFileId", ids))
+        if (file.statusId === "MfilPresent") file.setAll(catalog.withWork("MwsDetails")).update()
+    readSoon(ids)
+}
+
 function update(parameters) {
-    const backList = Array.from(parameters.backList || [])
-    const chosen = backList.length ? backList.map(row => row.mediaItemId) : parameters.mediaItemIdList
-    const ids = itemsFor(chosen, {withTracks: false}).map(row => row.mediaItemId)
+    const {backList} = parameters
+    if (backList && Array.from(backList).length) return takeBack(Array.from(backList))
+    const ids = itemsFor(parameters.mediaItemIdList, {withTracks: false}).map(row => row.mediaItemId)
     const ofFile = unique(Array.from(parameters.fileFieldList || [], text))
     if (ofFile.some(name => !FILE_FIELDS.includes(name))) denied("FIELD_UNKNOWN", L("That is not available"))
     if (given(parameters, "title") && ids.length > 1) denied("ONE_TITLE", L("Give one photo a title at a time"))
-    const back = new Map(backList.map(row => [text(row.mediaItemId), row]))
-    const out = asSystem(() => {
-        const items = Array.from(find(ITEM).condition("mediaItemId", "in", ids).orderByKey().forUpdate(true).list())
+    return asSystem(() => {
+        const items = lockedItems(ids)
         const undoList = []
-        const again = new Set()
-        const content = new Map()
-        for (const {file, edition, item} of ofFile.length || backList.length ? filesOf(items) : [])
-            if (
-                edition.editionTypeEnumId === "MetOriginal" &&
-                file.fileRoleEnumId === "MfrContent" &&
-                !content.has(item.mediaItemId)
-            )
-                content.set(item.mediaItemId, file)
-        const changedIds = new Set()
+        const again = []
+        let changedCount = 0
+        const speakers = ofFile.length ? speakersOf(items) : new Map()
         for (const item of items) {
-            const isDated = DATED.includes(item.itemTypeEnumId)
+            const was = statesOf(item)
             const values = {}
-            const held = new Set(heldOf(item))
-            const file = content.get(item.mediaItemId)
+            const holds = []
             if (given(parameters, "title")) {
                 const title = names.clip(parameters.title)
                 if (!title) denied("TITLE_REQUIRED", L("Give it a title"))
                 Object.assign(values, {title, sortTitle: names.sortable(title)})
-                held.add("title")
+                holds.push("title")
             }
             if (given(parameters, "description")) {
                 values.description = text(parameters.description).slice(0, 4000) || null
-                held.add("description")
+                holds.push("description")
             }
-            const before = back.get(item.mediaItemId)
-            const taken = !isDated ? null : before ? takenBack(before, item) : takenOf(item, parameters)
+            const taken = DATED.includes(item.itemTypeEnumId) ? takenOf(item, parameters) : null
             if (taken) {
-                undoList.push(undoOf(item))
                 Object.assign(values, taken)
-                held.add("takenDay")
+                holds.push("takenDay")
             }
-            const free = before?.isOfFile === true || before?.isOfFile === "true" ? ofFile.concat("takenDay") : ofFile
-            for (const name of file ? free : []) {
-                held.delete(name)
-                if (name === "takenDay") held.delete("takenDate")
-                Object.assign(values, wordOf(name, file, taken))
-                again.add(file.mediaFileId)
-            }
-            const heldFields = Array.from(held).join(",") || null
-            const isOther = Object.keys(values).length > 0
-            if (isOther) {
-                catalog.write(item, {...values, heldFields})
-                changedIds.add(item.mediaItemId)
-            }
+            const file = speakers.get(item.mediaItemId)
+            const frees = file ? ofFile.filter(name => name !== "takenDay" || DATED.includes(item.itemTypeEnumId)) : []
+            for (const name of frees) Object.assign(values, wordOf(name, file, item))
+            if (frees.length) again.push(file.mediaFileId)
+            if (!Object.keys(values).length) continue
+            writeTo(item, values, {holds: holds.filter(name => !frees.includes(name)), frees})
+            changedCount++
+            const now = statesOf(item)
+            const others = FILE_FIELDS.filter(name => !isSameState(was[name], now[name]))
+            const partOf = states => Object.fromEntries(others.map(name => [name, states[name]]))
+            if (others.length) undoList.push({mediaItemId: item.mediaItemId, was: partOf(was), now: partOf(now)})
         }
-        // the file says the rest as soon as it is read again
-        for (const file of rowsOf(again))
-            if (file.statusId === "MfilPresent") file.setAll(catalog.withWork("MwsDetails")).update()
-        readSoon(Array.from(again))
-        return {changedCount: changedIds.size, undoList}
+        readAgain(again)
+        return {changedCount, leftCount: 0, undoList}
     })
-    return out
 }
-const rowsOf = ids => rowsIn(FILE, "mediaFileId", Array.from(ids).sort())
-// What a day was before, for update#MediaItem's backList: isOfFile when nobody had said it
-const undoOf = item => ({
-    mediaItemId: item.mediaItemId,
-    takenDay: item.takenDay == null ? null : calendarDateText(item.takenDay),
-    takenLocal: item.takenLocal ?? null,
-    isOfFile: !["takenDay", "takenDate"].some(name => heldOf(item).has(name))
-})
-function takenBack({takenDay, takenLocal}, item) {
-    const day = text(takenDay) ? dayFrom(takenDay) : null
-    const local = text(takenLocal)
-    const isLocal = day && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?$/.test(local) && local.startsWith(day)
-    return takenAs(day, isLocal ? local : null, day ? item.takenZone : null)
+
+// ----- what is taken back -----
+// What is said of an item, by field: {value, isOfFile}, of a day with the clock's time and the zone. isOfFile when nobody said it: then it may be another as
+// soon as the file is read again, and is the same word still
+function statesOf(item) {
+    const held = heldOf(item)
+    const isOfFile = name => !MARKS[name].some(mark => held.has(mark))
+    return {
+        title: {value: item.title ?? null, isOfFile: isOfFile("title")},
+        description: {value: item.description ?? null, isOfFile: isOfFile("description")},
+        takenDay: {
+            value: item.takenDay == null ? null : calendarDateText(item.takenDay),
+            local: item.takenLocal ?? null,
+            zone: item.takenZone ?? null,
+            isOfFile: isOfFile("takenDay")
+        }
+    }
+}
+const PARTS = ["value", "local", "zone"]
+const isSameState = (one, other) =>
+    yes(one.isOfFile) === yes(other.isOfFile) && (yes(one.isOfFile) || PARTS.every(part => text(one[part]) === text(other[part])))
+// An undoList: each field as it was, where it is still as that change left it. What somebody corrected since stays, as does an item that is not there any more or
+// not the user's to change, and is counted (leftCount)
+function takeBack(backList) {
+    const rowOf = new Map(backList.map(row => [text(row.mediaItemId), row]))
+    const ids = itemsFor(Array.from(rowOf.keys()), {withTracks: false, isPart: true}).map(row => row.mediaItemId)
+    return asSystem(() => {
+        const items = ids.length ? lockedItems(ids) : []
+        const speakers = speakersOf(items)
+        const again = []
+        let changedCount = 0
+        let wholeCount = 0
+        for (const item of items) {
+            const {was, now} = rowOf.get(item.mediaItemId)
+            const states = statesOf(item)
+            const asked = FILE_FIELDS.filter(name => was?.[name] && now?.[name])
+            const due = asked.filter(name => isSameState(states[name], now[name]))
+            if (due.length === asked.length) wholeCount++
+            if (!due.length) continue
+            const file = speakers.get(item.mediaItemId)
+            const frees = due.filter(name => file && yes(was[name].isOfFile))
+            const holds = due.filter(name => !frees.includes(name))
+            const values = Object.assign({}, ...due.map(name => valuesOf(name, was[name])))
+            if (frees.includes("takenDay")) values.takenSourceEnumId = "MtsFile"
+            writeTo(item, values, {holds, frees})
+            if (frees.length) again.push(file.mediaFileId)
+            changedCount++
+        }
+        readAgain(again)
+        return {changedCount, leftCount: rowOf.size - wholeCount, undoList: []}
+    })
+}
+function valuesOf(name, {value, local, zone}) {
+    if (name === "title") {
+        const title = names.clip(value)
+        return title ? {title, sortTitle: names.sortable(title)} : {}
+    }
+    if (name === "description") return {description: text(value).slice(0, 4000) || null}
+    // any day there is: a camera's clock may have been ahead, and its day is to be what it was
+    const day = text(value)
+    if (day && (!/^\d{4}-\d\d-\d\d$/.test(day) || day.startsWith("0000") || !isReal(day)))
+        denied("DAY_UNKNOWN", L("Give a day that there was"))
+    const isLocal = day && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?$/.test(text(local)) && text(local).startsWith(day)
+    const isZone = isLocal && /^[+-]\d\d:\d\d$/.test(text(zone))
+    return takenAs(day || null, isLocal ? text(local) : null, isZone ? text(zone) : null)
 }
 // What a file says by its name alone, until it is read again
-function wordOf(name, file, taken) {
+function wordOf(name, file, item) {
     if (name === "title") {
         const title = names.stemOf(names.nameOf(file.path))
         return {title, sortTitle: names.sortable(title)}
     }
     if (name === "description") return {description: null}
-    return taken
-        ? {...taken, takenSourceEnumId: "MtsFile"}
-        : {takenDate: null, takenZone: null, takenLocal: null, ...times.dayOf(file)}
+    return {takenDate: null, takenZone: null, takenLocal: null, ...times.dayOf(file, {item, zone: zoneFor(file)})}
 }
+const zoneFor = ({mediaSourceId}) => times.zoneAt(catalog.placeOf(one(M + "MediaSource", {mediaSourceId})))
 // A few are read before the answer, and the rest when the next minute begins
 const READ_NOW = 10
 function readSoon(mediaFileIdList) {

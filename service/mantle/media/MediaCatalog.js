@@ -297,7 +297,7 @@ function refresh(row, file, contentOf, out) {
 // with the address of the content that is there
 function forgetPicture(editionIds) {
     const itemIds = readIn(EDITION, "mediaEditionId", editionIds).map(edition => edition.mediaItemId)
-    for (const item of readIn(ITEM, "mediaItemId", itemIds)) write(item, {placeholder: null})
+    for (const item of readIn(ITEM, "mediaItemId", itemIds)) write(item, {placeholder: null, unreadableCount: null})
 }
 
 // ----- who sees an item beside its library -----

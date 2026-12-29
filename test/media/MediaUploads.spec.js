@@ -4,6 +4,7 @@ const prefix = "MPUP"
 const {HOME, GROUP, id, system, as, people, share, libraryOf, by, M} = ec.resource
     .script("component://mr-mantle/test/media/MediaFixture.js")
     .fixture({prefix, call, login})
+const {one, rows} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const [L, I, U] = ["MediaLibraryServices.", "MediaItemServices.", "org.moqui.resource.UploadServices."]
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 const code = answer => /\b([A-Z]+_[A-Z_]+):/.exec(answer.error || "")?.[1] || answer.error || null
@@ -160,5 +161,52 @@ feature("a photo that the library has is told, and stays until the person says t
         restored == 1
         left == [true]
         silent == null
+    }
+})
+
+feature("a photo with no day of its own has that of its person's clock, and the file read again says the same", {
+    when() {
+        const zoneOf = zone =>
+            system(() =>
+                one("moqui.security.UserAccount", {userId: id("BOB")})
+                    .setAll({timeZone: zone})
+                    .update()
+            )
+        zoneOf("Pacific/Kiritimati")
+        const {mediaItemId} = upload("BOB", "Own", "island.png", "island", {modifiedDate: Date.UTC(2019, 4, 6, 12)})
+        const day = () => by("BOB", HOME, I + "get#MediaItem", {mediaItemId}).item.takenDay
+        const first = day()
+        zoneOf(null)
+        const editionIds = rows(M + "MediaEdition", {mediaItemId}).map(row => row.mediaEditionId)
+        const [file] = rows(M + "MediaFile", {mediaEditionId: editionIds[0]})
+        const read = system(() => {
+            one(M + "MediaFile", {mediaFileId: file.mediaFileId})
+                .setAll({workStepEnumId: "MwsDetails", nextWorkDate: ec.user.nowTimestamp})
+                .update()
+            return call(M + "MediaWorkServices.read#MediaDetails", {mediaFileIdList: [file.mediaFileId]})
+        })
+        return {
+            first,
+            isRead: !read?.error && one(M + "MediaFile", {mediaFileId: file.mediaFileId}).workStepEnumId !== "MwsDetails",
+            again: day()
+        }
+    },
+    then({first, isRead, again}) {
+        first == "2019-05-07"
+        isRead == true
+        again == "2019-05-07"
+    }
+})
+
+feature("a copy that is not the person's is answered as one that is not there", {
+    when() {
+        const mine = upload("CAROL", "Family", "own.png", "own").mediaItemId
+        const bobs = upload("BOB", "Own", "secret.png", "secret").mediaItemId
+        const settle = (mediaItemId, sameItemId) =>
+            by("CAROL", HOME, I + "settle#MediaCopies", {copyList: [{mediaItemId, sameItemId}]}).failedList[0].message
+        return {isAlike: [settle(mine, bobs) === settle(mine, "MPUP_NONE"), settle(bobs, mine) === settle("MPUP_NONE", mine)]}
+    },
+    then({isAlike}) {
+        isAlike == [true, true]
     }
 })

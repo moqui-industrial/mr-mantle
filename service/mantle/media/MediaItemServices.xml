@@ -81,7 +81,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="itemList" type="List"><description>{mediaItemId, mediaLibraryId (empty for one that is seen without its library), isVideo, title, description, takenDay, takenLocal, takenSourceEnumId,
-                width, height, durationMs, placeholder, isFavorite (of the user), isRaw, isUnreadable, missingDate, mayChange, mayTrash}, and {mediaFileId, revision} of the files that /apps/mediaFile is asked for:
+                width, height, durationMs, placeholder, isFavorite (of the user), isRaw, isUnreadable, missingDate, mayChange, mayTrash, shownList (for who may change it:
+                its files, as remove#MediaItem and trash#MediaOriginal take them)}, and {mediaFileId, revision} of the files that /apps/mediaFile is asked for:
                 pictureFile, videoFile, motionFile, and originalFile where the user may download it</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaTimeline.js').items(context))</script></actions>
@@ -132,7 +133,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>What there is to say of an item that the current user sees; an error for one that is not there, was removed or is not theirs to see, alike. Where it was taken is get#MediaPlaces, and who can see it get#MediaAudience.</description>
         <in-parameters><parameter name="mediaItemId" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="item" type="Map"><description>As get#MediaTimelineItems has it, with itemTypeEnumId, cameraName, lensName, exposureText, takenZone, addedDate, addedByName and libraryName (for who has the
+            <parameter name="item" type="Map"><description>As get#MediaTimelineItems has it, with itemTypeEnumId, cameraName, lensName, exposureText, takenZone, isZoneAssumed (of a video that says the instant alone, whose day is by the zone
+                of who added it or of the library), addedDate, addedByName and libraryName (for who has the
                 library), and heldFieldList (for who may change it: which of title, description and takenDay a person said)</description></parameter>
             <parameter name="mayDownload" type="Boolean"/>
             <parameter name="seesPlace" type="Boolean"/>
@@ -154,8 +156,12 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="mediaItemIdList" type="List" required="true"><description>1000 at the most</description></parameter>
             <parameter name="isFavorite" type="Boolean" required="true"/>
+            <parameter name="isUndo" type="Boolean"><description>Leave out what the user does not see any more, instead of an error</description></parameter>
         </in-parameters>
-        <out-parameters><parameter name="changedIdList" type="List"><description>Those that were otherwise before, to take it back</description></parameter></out-parameters>
+        <out-parameters>
+            <parameter name="changedIdList" type="List"><description>Those that were otherwise before, to take it back</description></parameter>
+            <parameter name="leftCount" type="Integer"><description>With isUndo, those that were left out</description></parameter>
+        </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaEditing.js').mark(context))</script></actions>
     </service>
     <service verb="update" noun="MediaItem" allow-remote="false">
@@ -168,11 +174,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="takenTime"><description>The clock's time there, 18:30 or 18:30:05; empty for none</description></parameter>
             <parameter name="shiftMinutes"><description>Instead of a day: each so much later, or less than 0 earlier, as for a camera whose clock was wrong</description></parameter>
             <parameter name="fileFieldList" type="List"><description>Of title, description and takenDay those to be as the file says again</description></parameter>
-            <parameter name="backList" type="List"><description>An undoList, to have the days as they were</description></parameter>
+            <parameter name="backList" type="List"><description>An undoList, to have what is said as it was, alone: a field that somebody changed since stays, as does an item that is not there any more or not the user's to change</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="changedCount" type="Integer"/>
-            <parameter name="undoList" type="List"><description>Of a change of days, what each was: {mediaItemId, takenDay, takenLocal, isOfFile}</description></parameter>
+            <parameter name="leftCount" type="Integer"><description>With backList, the items of which something stays as it is now</description></parameter>
+            <parameter name="undoList" type="List"><description>What was changed of each: {mediaItemId, was, now}, both a map by field of {value, isOfFile}, of takenDay with local and zone too</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaEditing.js').update(context))</script></actions>
     </service>
@@ -213,21 +220,24 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Take items out of a library, for who manages their library, or who added them and may add to it still. Their files stay where they are, and a scan does not add them again.</description>
         <in-parameters>
             <parameter name="mediaItemIdList" type="List" required="true"><description>An album brings its tracks along</description></parameter>
-            <parameter name="shownList" type="List"><description>What the page showed, {mediaFileId, contentTag, statusId} of each file: refused when one of them is another now</description></parameter>
+            <parameter name="shownList" type="List"><description>What the page showed, {mediaFileId, contentTag, statusId} of each file, or with the revision of its address for the contentTag: refused when one of them is another now</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="removedCount" type="Integer"/>
+            <parameter name="undoList" type="List"><description>Of those that were in the library {mediaItemId, removedTime}, for restore#MediaItem</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').remove(context))</script></actions>
     </service>
     <service verb="restore" noun="MediaItem" allow-remote="false">
         <description>Put items back that were taken out of a library, for who manages their library, or who added them and may add to it still.</description>
         <in-parameters>
-            <parameter name="mediaItemIdList" type="List" required="true"><description>An album brings its tracks along</description></parameter>
+            <parameter name="mediaItemIdList" type="List"><description>An album brings its tracks along; not with backList</description></parameter>
+            <parameter name="backList" type="List"><description>An undoList of remove#MediaItem: what is not as that left it, or not the user's to change any more, stays as it is</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="restoredCount" type="Integer"><description>Files of theirs that are in the library again</description></parameter>
             <parameter name="trashedCount" type="Integer"><description>Files of theirs that are in the trash, and stay there</description></parameter>
+            <parameter name="leftCount" type="Integer"><description>With backList, the items that stay as they are</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').restore(context))</script></actions>
     </service>
@@ -253,23 +263,26 @@ along with this software (see the LICENSE.md file). If not, see
             its subtitles, and the item leaves the library.</description>
         <in-parameters>
             <parameter name="mediaItemIdList" type="List" required="true"><description>An album brings its tracks along</description></parameter>
-            <parameter name="shownList" type="List"><description>What the page showed, {mediaFileId, contentTag, statusId} of each file: refused when one of them is another now</description></parameter>
+            <parameter name="shownList" type="List"><description>What the page showed, {mediaFileId, contentTag, statusId} of each file, or with the revision of its address for the contentTag: refused when one of them is another now</description></parameter>
             <parameter name="keptFile" type="Map"><description>{mediaFileId, contentTag} of the copy that stays, as get#MediaProblems lists files that are the same: refused unless it is
                 there now, in the same library, with the content of every file that goes</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="trashedCount" type="Integer"/>
+            <parameter name="undoList" type="List"><description>{mediaItemId, trashIdList}, for restore#MediaOriginal</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').trash(context))</script></actions>
     </service>
     <service verb="restore" noun="MediaOriginal" allow-remote="false">
         <description>Bring the files of items back from the trash, for who may put them there. The items are in the library again as they were.</description>
         <in-parameters>
-            <parameter name="mediaItemIdList" type="List" required="true"><description>An album brings its tracks along</description></parameter>
+            <parameter name="mediaItemIdList" type="List"><description>An album brings its tracks along; not with backList</description></parameter>
             <parameter name="trashIdList" type="List"><description>What the page showed, the trashIdList of a row of get#MediaRemoved: refused unless these are the files in the trash now</description></parameter>
+            <parameter name="backList" type="List"><description>An undoList of trash#MediaOriginal: an item of which other files are in the trash now, or that is not the user's to change any more, stays as it is</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="restoredCount" type="Integer"/>
+            <parameter name="leftCount" type="Integer"><description>With backList, the items that stay as they are</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').restoreOriginal(context))</script></actions>
     </service>

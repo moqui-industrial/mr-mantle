@@ -14,7 +14,7 @@ const households = ec.resource.script("component://mr-mantle/service/mantle/part
 const changes = ec.resource.script("component://mr-mantle/service/mantle/media/MediaChanges.js")
 const times = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
 const {hashFile} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaUpkeep.js")
-const {mayTakeOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaItems.js")
+const {itemsFor, mayTakeOf, missing} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaItems.js")
 const {libraryFor} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLibraries.js")
 const {LIBRARY, SOURCE, ITEM, EDITION, FILE, asSystem, join, readIn} = catalog
 const {CONTRIBUTE} = media
@@ -22,7 +22,6 @@ const KINDS = ["photo", "raw", "video"]
 // the libraries that photos go to
 const OF_PHOTOS = ["MlkPhotos", "MlkMixed"]
 const L = words => ec.l10n.localize(words)
-const says = (words, values) => ec.resource.expand(L(words), "", values)
 
 // The parts of a file come to an address of the shell, which names no household, and the file is put in its place there: the library is found then among all
 // that the person adds to, as at the address of a picture. The page that begins an upload names those of its own household
@@ -61,7 +60,7 @@ function libraries() {
     }
 }
 
-// target#MediaUpload
+// target#MediaUpload. A refusal says no name, as it is in the log; the page has the name beside it
 function target({target: asked, fileName, modifiedDate}) {
     const library = libraryOf(asked)
     if (library.closedDate || !OF_PHOTOS.includes(library.mediaKindEnumId))
@@ -69,7 +68,7 @@ function target({target: asked, fileName, modifiedDate}) {
     // the name alone, with nothing that hides it
     const given = names.nameOf(text(fileName).replace(/\\/g, "/")).replace(/^[.\s]+/, "")
     if (!KINDS.includes(names.typeOf(given)?.kind))
-        denied("NOT_A_PHOTO", says("${name} is no photo or video that can be shown here", {name: given || L("This file")}))
+        denied("NOT_A_PHOTO", L("This file is no photo or video that can be shown here"))
     // cover.jpg would be the picture of its folder
     const name = names.kindIn(library.mediaKindEnumId, given) === "cover" ? "photo_" + given : given
     const source = uploadSource(library)
@@ -77,7 +76,7 @@ function target({target: asked, fileName, modifiedDate}) {
     const day = names.dateIn(name)?.takenDay || ec.l10n.format(modifiedDate ?? ec.user.nowTimestamp, "yyyy-MM-dd")
     const folder = day.slice(0, 7).replace("-", "/")
     if (names.leftOutBy(source.excludePatterns)(folder + "/" + name))
-        denied("LEFT_OUT", says("That library leaves out files with a name as ${name}", {name}))
+        denied("LEFT_OUT", L("That library leaves out files with a name like this one"))
     return {
         driveId: source.driveId,
         path: join(source.path || "", folder),
@@ -91,7 +90,8 @@ function target({target: asked, fileName, modifiedDate}) {
 // written#MediaUpload: the file is in the catalog as soon as its drive has it (MediaChanges.js follow), or it is taken there now
 function written({target: asked, driveId, path, contentHash, modifiedDate}) {
     const {mediaLibraryId} = libraryOf(asked)
-    const userId = ec.user.userId
+    // the person's own zone, not that of the system
+    const {userId, timeZone: zone} = ec.user
     const file = asSystem(() => {
         const known = () => find(FILE, {driveId, pathHash: catalog.digest(path)}).one()
         let row = known()
@@ -114,7 +114,8 @@ function written({target: asked, driveId, path, contentHash, modifiedDate}) {
     // a scan finds the file, when nothing else did
     if (!item) return {more: {mediaItemId: null}}
     asSystem(() => {
-        if (item.takenSourceEnumId === "MtsFile" && !catalog.heldOf(item).has("takenDay")) catalog.write(item, times.dayOf(file))
+        if (item.takenSourceEnumId === "MtsFile" && !catalog.heldOf(item).has("takenDay"))
+            catalog.write(item, times.dayOf(file, {zone}))
     })
     return {
         more: {
@@ -184,8 +185,11 @@ function settle({copyList}) {
 }
 const ITEMS = "mantle.media.MediaItemServices."
 function settleOne(mediaItemId, sameItemId) {
-    const [same] = sameItemId ? readIn(ITEM, "mediaItemId", [sameItemId]) : []
-    if (!same || !mediaItemId || same.mediaItemId === mediaItemId) denied("RECORD_UNAVAILABLE", L("That is not available"))
+    // what is not theirs is answered as what is not there, before anything is said of its files
+    const seen = media.reader()?.itemsById([mediaItemId, sameItemId].filter(Boolean))
+    if (mediaItemId === sameItemId || [mediaItemId, sameItemId].some(id => !(seen?.get(id)?.level >= media.VIEW))) missing()
+    itemsFor([mediaItemId], {withTracks: false})
+    const [same] = readIn(ITEM, "mediaItemId", [sameItemId])
     if (same.removedDate) uncheckedCall(ITEMS + "restore#MediaItem", {mediaItemIdList: [sameItemId]})
     const editions = readIn(EDITION, "mediaItemId", [sameItemId]).map(row => row.mediaEditionId)
     const going = readIn(EDITION, "mediaItemId", [mediaItemId]).map(row => row.mediaEditionId)

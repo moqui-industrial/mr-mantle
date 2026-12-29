@@ -4,6 +4,7 @@
 const prefix = "MPTL"
 const {HOME, OTHER, GROUP, id, system, make, people, library, share, item, source, file, libraryOf, itemOf, collectionOf, by, M} =
     ec.resource.script("component://mr-mantle/test/media/MediaFixture.js").fixture({prefix, call, login})
+const {one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const I = "MediaItemServices."
 const short = value => value.substring(prefix.length + 1)
 const code = answer => /\b([A-Z]+_[A-Z_]+):/.exec(answer.error || "")?.[1] || answer.error || null
@@ -209,5 +210,102 @@ feature("who manages the library or added a photo corrects it, and may take the 
         isOther == true
         isSame == true
         wrong == ["DAY_UNKNOWN", "TIME_UNKNOWN"]
+    }
+})
+
+feature("who added a photo is told to who has its library alone, and a year is one that has something", {
+    when() {
+        const choices = who => by(who, HOME, I + "get#MediaTimelineChoices")
+        update("BOB", ["ICE"], {takenDay: "2019-02-03"})
+        return {
+            names: ["SAM", "DAN"].map(who => Array.from(choices(who).addedByList, row => short(row.userId)).sort()),
+            byBob: ["SAM", "DAN"].map(who => months(who, {addedByUserId: id("BOB")})),
+            years: Array.from(choices("BOB").yearList)
+        }
+    },
+    then({names, byBob, years}) {
+        names == [["BOB", "CAROL"], []]
+        byBob == ["2026-07 4", ""]
+        years == ["2026", "2025", "2019"]
+    }
+})
+
+feature("the day of a camera whose clock was ahead is corrected and taken back, and none goes to a day that there is not", {
+    when() {
+        const [takenDay, minutes] = ["2091-03-01", -65 * 365 * 1440]
+        system(() => {
+            const taken = {takenDay, takenLocal: takenDay + "T10:00:00", takenSourceEnumId: "MtsCamera"}
+            item("AHEAD", "BOBS", {mediaSourceId: id("BOBS"), addedByUserId: id("BOB"), ...taken})
+        })
+        const day = () => get("BOB", "AHEAD").item.takenDay
+        const further = code(update("BOB", ["AHEAD"], {shiftMinutes: 1440}))
+        const {undoList} = update("BOB", ["AHEAD"], {shiftMinutes: minutes})
+        const corrected = day()
+        const {changedCount} = by("BOB", HOME, I + "update#MediaItem", {backList: undoList})
+        return {further, corrected, changedCount, again: day()}
+    },
+    then({further, corrected, changedCount, again}) {
+        further == "DAY_UNKNOWN"
+        corrected == "2026-03-17"
+        changedCount == 1
+        again == "2091-03-01"
+    }
+})
+
+feature("an undo leaves what somebody corrected since, and says how many", {
+    when() {
+        const undo = (service, backList) => by("BOB", HOME, I + service, {backList})
+        const titleOf = name => get("BOB", name).item.title
+        const dayOf = name => get("BOB", name).item.takenDay
+        const days = update("BOB", ["LAKE", "SHORE"], {takenDay: "2026-07-06"})
+        update("BOB", ["LAKE"], {takenDay: "2026-07-07"})
+        const daysBack = undo("update#MediaItem", days.undoList)
+        const words = update("CAROL", ["DAWN"], {title: "First light"})
+        update("BOB", ["DAWN"], {title: "Morning"})
+        const wordsBack = by("CAROL", HOME, I + "update#MediaItem", {backList: words.undoList})
+        const removed = by("BOB", HOME, I + "remove#MediaItem", {mediaItemIdList: [id("SHORE"), id("SCAN")]})
+        by("BOB", HOME, I + "restore#MediaItem", {mediaItemIdList: [id("SCAN")]})
+        const removedBack = undo("restore#MediaItem", removed.undoList)
+        return {
+            days: [daysBack.changedCount, daysBack.leftCount, dayOf("LAKE"), dayOf("SHORE")],
+            words: [wordsBack.changedCount, wordsBack.leftCount, titleOf("DAWN")],
+            removed: [removed.undoList.length, removedBack.leftCount]
+        }
+    },
+    then({days, words, removed}) {
+        days == [1, 1, "2026-07-07", "2026-07-04"]
+        words == [0, 1, "Morning"]
+        removed == [2, 1]
+    }
+})
+
+feature("a page that shows another content than there is takes nothing away", {
+    when() {
+        const shown = Array.from(by("BOB", HOME, I + "get#MediaItemList", {mediaItemIdList: [id("BOAT")]}).itemList)[0].shownList
+        const remove = () => by("BOB", HOME, I + "remove#MediaItem", {mediaItemIdList: [id("BOAT")], shownList: shown})
+        system(() =>
+            one(M + "MediaFile", {mediaFileId: shown[0].mediaFileId})
+                .setAll({contentTag: "tag-other"})
+                .update()
+        )
+        const stale = code(remove())
+        const isThere = !get("BOB", "BOAT").error
+        system(() =>
+            one(M + "MediaFile", {mediaFileId: shown[0].mediaFileId})
+                .setAll({contentTag: "tag-BOAT"})
+                .update()
+        )
+        return {
+            stale,
+            isThere,
+            removedCount: remove().removedCount,
+            toSam: by("SAM", HOME, I + "get#MediaItemList", {mediaItemIdList: [id("LAKE")]}).itemList[0].shownList.length
+        }
+    },
+    then({stale, isThere, removedCount, toSam}) {
+        stale == "FILE_CHANGED"
+        isThere == true
+        removedCount == 1
+        toSam == 0
     }
 })

@@ -7,7 +7,7 @@
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
-const {dayOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
+const {dayOf, zoneAt} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
 const {find, rows, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {M, ITEM, EDITION, FILE, now, digest, make, readIn, withWork, firstStep, heldOf} = catalog
 const {folderOf, nameOf, extensionOf, plain, clip} = names
@@ -273,9 +273,11 @@ function added(work, item, editionType = "MetOriginal") {
     work.itemCount++
     return {mediaItemId: item.mediaItemId, mediaEditionId: addEdition(item.mediaItemId, editionType), item}
 }
-const addPhoto = (work, row) => added(work, addItem(work, row, "MitPhoto", names.stemOf(nameOf(row.path)), dayOf(row)))
+const dayAt = (place, row) => dayOf(row, {zone: zoneAt(place)})
+const addPhoto = (work, row) =>
+    added(work, addItem(work, row, "MitPhoto", names.stemOf(nameOf(row.path)), dayAt(work.place, row)))
 function addVideo(work, row) {
-    const day = dayOf(row)
+    const day = dayAt(work.place, row)
     const isFilm = work.place.library.mediaKindEnumId === "MlkVideos" && day.takenSourceEnumId !== "MtsName"
     const {title, releaseYear} = isFilm ? names.filmOf(row.path) : {title: names.stemOf(nameOf(row.path)), releaseYear: null}
     return added(work, addItem(work, row, "MitVideo", title, {...day, releaseYear}))
@@ -291,7 +293,7 @@ function isNoFilm({durationMs, takenLocal}, item) {
 function partVideo(place, fileRow, edition, item, said) {
     if (edition.editionTypeEnumId !== "MetMotion" || isHeld(item) || !isNoFilm(said, item)) return null
     const work = {place, addedByUserId: item.addedByUserId, itemCount: 0}
-    const own = addItem(work, fileRow, "MitVideo", names.stemOf(nameOf(fileRow.path)), dayOf(fileRow))
+    const own = addItem(work, fileRow, "MitVideo", names.stemOf(nameOf(fileRow.path)), dayAt(place, fileRow))
     edition.setAll({mediaItemId: own.mediaItemId, editionTypeEnumId: "MetOriginal", sequenceNum: 1}).update()
     return own
 }
@@ -577,7 +579,7 @@ function placeCovers(work) {
     dropEmpty,
     setCreators,
     setTags,
-    dayOf,
+    dayAt,
     addItem,
     isHeld,
     waitingCovers

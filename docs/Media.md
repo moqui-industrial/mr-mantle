@@ -134,12 +134,22 @@ a month of 100,000 photos costs what one of 1,000 does.
 - `get#MediaTimelineItems`: some items of a month by their place in it, in one order, by `takenDay`, `takenLocal` and `mediaItemId`, newest
   first. Each file is `{mediaFileId, revision}` for `/apps/mediaFile`, the `revision` from `revisionOf` of `MediaBytes.js`; `originalFile`
   only where the user may have the original.
+- `get#MediaTimelineChoices`: by what the list may be narrowed. Who added an item is told, and asked for by `addedByUserId`, of the
+  libraries that the user has alone: who sees one shared photo does not learn whose it is by it.
 - `get#MediaTimelinePlace`: where one item is in that list, for a page that opens at it.
 
 `MediaEditing.js` has one item with its details, and what is done with up to 1000 at once: `set#MediaItemUser` for the user's own favorites
 and `update#MediaItem`, which writes the catalog and never the file. What a person corrects is held (`heldFields`); `fileFieldList` gives a
-field back to the file, which is read again after the commit, or by the job where they are many. `undoList` of a change of dates, given back
-as `backList`, takes it back. All items are changed or none.
+field back to the file, which is read again after the commit, or by the job where they are many. All items are changed or none.
+
+What a change answers as `undoList`, given back as `backList`, takes it back: of `update#MediaItem` to itself, of `remove#MediaItem` to
+`restore#MediaItem`, and of `trash#MediaOriginal` to `restore#MediaOriginal`. It says what each item was made by that change. One that
+is another now, as somebody corrected or removed it since, stays, and `leftCount` counts those. A list row has a `shownList` for who may
+change the item, which `remove#MediaItem` and `trash#MediaOriginal` take, so that a page shown before a change takes nothing else away.
+
+A clock's time of an instant is told by the zone of the person who adds a file from a page, else that of the library's owner or household,
+else the server's (`MediaTimes.js`). It stays when the same content is read again. A video that says the instant and no zone has its day so
+too, and `get#MediaItem` answers `isZoneAssumed`.
 
 A page adds photos with the framework's uploads ([Uploads](https://github.com/moqui/mr-moqui/blob/master/docs/data/Uploads.md)), whose
 `start#Upload` names `target#MediaUpload` and `written#MediaUpload` (`MediaUploads.js`) and the target `{mediaLibraryId}`. A file goes to
