@@ -13,17 +13,31 @@ caller's right itself, whatever the authorization and the row filters.
 | --- | --- |
 | Make a library of their own | To be signed in |
 | Make one of a household | `MEDIA_LIBRARY_ADD` there; they get an `MshManage` share |
-| Offer a folder of a drive to a household | To run the server (`ADMIN`, or `ADMIN_OVERVIEW_VIEW`) and to manage the drive |
+| Offer a folder of a disk of the server (`diskRoot`), or of a drive, to a household | To run the server (`ADMIN`, or `ADMIN_OVERVIEW_VIEW`), and for a drive to manage it |
+| End an offer | To run the server, and for one of a person's drive to manage that drive |
 | Connect an offered folder | To manage the library, and `MEDIA_SOURCE_USE` in its household |
 | Connect a folder of a drive | To manage the library and the folder, since the library's shares then open its files |
 | Look for changes | To add to the library |
+| End a share | To manage the library, to have made the share, or to be the person it names; the last that lets somebody of a household manage its library stays |
 | Remove, trash, move, join, separate | To manage the library, or to have added the item and still add to the library |
 | Delete for good, Problems | To manage the library |
+
+A folder of a `disk-root` is offered by a drive that `offer#MediaSource` makes for that folder. It has no owner and no members, so nobody has it in
+Files, and every operator may end the offer.
 
 No two sources in use have a file in common, on whatever drive. `remove#MediaSource` and `close#MediaLibrary` touch no file and keep
 the rows for 30 days: connecting the same folder again, or `reopen#MediaLibrary`, brings the items back as they were. A source whose offer ended, or
 whose connector has the folder no more, keeps it from nobody: connecting the folder disconnects that source, and the same library has it back as it was.
 Where only a part of that folder was connected, its `statusMessage` says until when connecting the rest brings the other items back.
+
+What a page shows comes from read services, which say no more than their caller may know:
+
+| Service | For |
+| --- | --- |
+| `get#MediaLibraries`, `get#MediaLibrary` | Who has the library. Its folders and counts of files are for who adds to it, who can see it for who manages it |
+| `get#MediaProblems`, `find#LibraryFiles` | Who manages the library: what waits for an answer, and a file to answer with |
+| `get#StorageFolders`, `get#MediaStorage` | Who runs the server: folders to offer, never those in an offered one, and the offers with counts of files and bytes, no library and no title |
+| `get#OfferedFolders`, `check#MediaFolder` | Who would connect a folder: what is in an offer, and whether `add#MediaSource` would take it |
 
 ## People who come and go
 

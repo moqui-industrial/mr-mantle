@@ -4,6 +4,7 @@
 // hemp: mr-mantle:process/RunLongWork
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, ms, denied, uncheckedCall} = lib
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const RUN = "mantle.record.BackgroundRun"
 const SHOWN_MILLIS = 60 * 60000
 const expand = (template, values) => ec.resource.expand(template, "", values)
@@ -380,7 +381,9 @@ function tell(run, done, problems = false) {
             problems: !!problems,
             title: ec.l10n.localize(kindOf(run.runKind).title),
             runKind: run.runKind,
-            recordKey: run.recordKey
+            recordKey: run.recordKey,
+            // the household it was asked for in, whose app a link opens; none for one whose server stopped, as somebody else ends it
+            organizationPartyId: run.userId === ec.user.userId ? households.mode()?.householdPartyId || null : null
         })
         .record(RUN, run.backgroundRunId)
         .send()

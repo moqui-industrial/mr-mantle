@@ -65,12 +65,20 @@ function told(problemKind, files, more = () => ({})) {
             title: item?.title || names.nameOf(file.path),
             path: file.path,
             fileSize: file.fileSize,
+            // for its picture (/apps/mediaFile), and what may be done with it
+            contentTag: file.contentTag,
+            itemTypeEnumId: item?.itemTypeEnumId || null,
+            isWholeMissing: !!item?.missingDate,
             ...more(file)
         }
     })
 }
 const listOf = (query, most) => Array.from(query.limit(most).list())
 function missingFiles(ids, most) {
+    const files = listOf(missingQuery(ids).orderBy("-missingDate,mediaFileId"), most)
+    return told("missing", files, ({missingDate}) => ({missingDate}))
+}
+function missingQuery(ids) {
     const query = ofSources(ids, {statusId: "MfilMissing", fileRoleEnumId: "MfrContent", keptDate: null})
     // one whose place another has is asked of with that one (unclearFiles)
     const asked = listOf(
@@ -85,22 +93,25 @@ function missingFiles(ids, most) {
             "not-in",
             asked.map(row => row.insteadOfFileId)
         )
-    return told("missing", listOf(query.orderBy("-missingDate,mediaFileId"), most), ({missingDate}) => ({missingDate}))
+    return query
 }
+const unreadableQuery = ids => ofSources(ids, {statusId: "MfilPresent", workStepEnumId: "MwsUnreadable", keptDate: null})
 function unreadableFiles(ids, most) {
-    const query = ofSources(ids, {statusId: "MfilPresent", workStepEnumId: "MwsUnreadable", keptDate: null})
-    return told("unreadable", listOf(query.orderBy("-modifiedDate,mediaFileId"), most), ({workMessage, nextWorkDate}) => ({
-        message: workMessage ? L(workMessage) : null,
-        nextWorkDate
-    }))
+    return told(
+        "unreadable",
+        listOf(unreadableQuery(ids).orderBy("-modifiedDate,mediaFileId"), most),
+        ({workMessage, nextWorkDate}) => ({
+            message: workMessage ? L(workMessage) : null,
+            nextWorkDate
+        })
+    )
 }
 // A new file with each that it may have been. A file is known by its content, so those have the same one; or it is in the place of a photo that others are shown, and
 // may be that one, edited (isReplaced)
+const unclearQuery = ids =>
+    ofSources(ids, {statusId: "MfilPresent", workStepEnumId: "MwsUnclear", keptDate: null, nextWorkDate: null})
 function unclearFiles(ids, most) {
-    const files = listOf(
-        ofSources(ids, {statusId: "MfilPresent", workStepEnumId: "MwsUnclear", keptDate: null, nextWorkDate: null}).orderByKey(),
-        most
-    )
+    const files = listOf(unclearQuery(ids).orderByKey(), most)
     return told("unclear", files, file => {
         const candidateList = told("missing", candidatesOf(file, ids), ({missingDate}) => ({missingDate}))
         if (!moves.insteadOf(file)) return {isReplaced: false, message: null, candidateList}
@@ -152,6 +163,35 @@ function sameFiles(ids, most, {mediaLibraryId}) {
         .filter(same => same.some(file => !file.keptDate))
         .slice(0, most)
         .map(same => ({problemKind: "duplicate", fileSize: same[0].fileSize, fileList: told("duplicate", same)}))
+}
+// find#LibraryFiles: files that are there, by a part of their path, to say which of them is one that was not found; with no term those of its name
+function libraryFiles({mediaLibraryId, term, mediaFileId}) {
+    const library = libraryFor(mediaLibraryId, MANAGE)
+    return asSystem(() => {
+        const ids = rows(SOURCE, {mediaLibraryId: library.mediaLibraryId})
+            .filter(row => row.statusId !== "MsoDisconnected")
+            .map(row => row.mediaSourceId)
+        const known = text(mediaFileId) ? one(FILE, {mediaFileId: text(mediaFileId)}) : null
+        const isOwn = known && ids.includes(known.mediaSourceId)
+        const wanted = text(term).trim() || (isOwn ? names.nameOf(known.path) : "")
+        if (!ids.length || !wanted) return {fileList: []}
+        const query = ofSources(ids, {statusId: "MfilPresent", fileRoleEnumId: "MfrContent"})
+            .condition(ec.entity.conditionFactory.makeCondition("path", "contains", wanted).ignoreCase())
+            .orderBy("path,mediaFileId")
+        return {fileList: listOf(query, 30).map(({mediaFileId, path}) => ({mediaFileId, path}))}
+    })
+}
+// How many files of these sources wait for an answer, for a page of many libraries: without the ones that are the same, which harm nothing
+function counts(sources) {
+    const ids = sources.map(row => row.mediaSourceId)
+    const count = query => (ids.length ? query(ids).count() : 0)
+    return {
+        missingCount: count(missingQuery),
+        unclearCount: count(unclearQuery),
+        unreadableCount:
+            count(unreadableQuery) +
+            sources.reduce((sum, {scanProblems}) => sum + (scanProblems ? JSON.parse(scanProblems).length : 0), 0)
+    }
 }
 // keep#MediaProblems: files whose problem is left as it is, until their state changes. One that nobody says what it was is a new one
 function keep({mediaFileIdList}) {
@@ -245,4 +285,4 @@ const isAlike = (left, right) =>
     (left.contentTag === right.contentTag && catalog.namesContent(left.contentTag)) ||
     (!!left.quickTag && left.quickTag === right.quickTag)
 
-;({problems, keep, settle})
+;({problems, libraryFiles, counts, keep, settle})

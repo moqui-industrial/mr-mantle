@@ -46,6 +46,40 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaLibraries.js').createLibrary(context))</script></actions>
     </service>
+    <service verb="get" noun="MediaLibraries" allow-remote="false" read-only="true">
+        <description>The libraries that the user has here: their own, those of the household in use that are shared with them, and what somebody else shared of their own; one
+            that was closed is there for who manages it. Who adds to a library is told of its folders too, and who manages it of what waits for an answer and
+            of who sees it.</description>
+        <in-parameters>
+            <parameter name="withSizes" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="libraryList" type="List"><description>{mediaLibraryId, libraryName, description, mediaKindEnumId, kindText, organizationPartyId, isMine, ownerName (of somebody
+                else's own), level (1 view, 2 contribute, 3 manage), permissionEnumId, mayDownload, seesPlace, showLocation, closedDate, itemCount (albums and not their
+                tracks)}; from 2 with sourceCount, awayCount, pausedCount and scanCount; of 3 with missingCount, unclearCount, unreadableCount,
+                audienceEnumId and audienceText (get#MediaAudience); and withSizes with fileCount and fileBytes</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaViews.js').libraries(context))</script></actions>
+    </service>
+    <service verb="get" noun="MediaLibrary" allow-remote="false" read-only="true">
+        <description>One library for who sees it, with its folders for who adds to it. For who manages it also with those that were taken away in the last 30 days and with what
+            waits for an answer. The place of a folder that the operator offered is its name alone.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="mediaSourceId"><description>One of its folders, in place of mediaLibraryId</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="library" type="Map"><description>As of get#MediaLibraries, without the counts of its folders</description></parameter>
+            <parameter name="sourceList" type="List"><description>{mediaSourceId, storageKind (home, homeHistory and diskHistory, a drive that Media made for the library; offer; drive, one
+                of Files), driveId, placeName, isMine, ownerName, path, mediaSourceOfferId, offerThruDate, isOnDisk, statusId, isOpen, statusMessage, isEmpty (confirm#EmptySource),
+                isRunning, isUnderWay, seenCount, lastSeenCount, fileCount, fileBytes, lastScanDate, nextScanDate, scanEveryMinutes, excludePatterns, canWrite, mayWrite, isUpload,
+                disconnectedDate, goneDate}</description></parameter>
+            <parameter name="problems" type="Map"><description>{missingCount, unclearCount, unreadableCount}</description></parameter>
+            <parameter name="waitingCount" type="Integer"><description>New files whose details and pictures are still to come</description></parameter>
+            <parameter name="helperCount" type="Integer"><description>Those that wait for the media helper, which this server has not</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaViews.js').library(context))</script></actions>
+    </service>
     <service verb="update" noun="MediaLibrary" allow-remote="false">
         <description>Change a library, for who manages it. What is not given stays. Another kind has its folders looked through again; what is in the library already stays.</description>
         <in-parameters>
@@ -78,12 +112,13 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaLibraries.js').reopenLibrary(context))</script></actions>
     </service>
     <service verb="offer" noun="MediaSource" allow-remote="false">
-        <description>Offer a folder of a drive to one household, for who runs this server (the ADMIN group, or ADMIN_OVERVIEW_VIEW) and manages the drive: a shared one, also of a
-            folder of the server (disk://). It opens no file to anybody: who has MEDIA_SOURCE_USE in the household may connect it to a library there. A
+        <description>Offer a folder to one household, for who runs this server (the ADMIN group, or ADMIN_OVERVIEW_VIEW): one of a shared drive that they manage (driveId), or one
+            below a root of the server that the conf names (diskRoot, a resource-facade/disk-root), for which a drive is made that nobody has in Files. It opens no file to anybody: who has MEDIA_SOURCE_USE in the household may connect it to a library there. A
             folder is offered to one household at a time.</description>
         <in-parameters>
-            <parameter name="driveId" required="true"/>
-            <parameter name="path"><description>Empty for the whole drive</description></parameter>
+            <parameter name="driveId"/>
+            <parameter name="diskRoot"><description>In place of driveId</description></parameter>
+            <parameter name="path"><description>Empty for the whole of it</description></parameter>
             <parameter name="label" required="true"><description>What the household is told that it is; the drive and the path are not said</description></parameter>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="canWrite" type="Boolean" default="false"><description>Whether files may be added, moved and put in the trash there</description></parameter>
@@ -111,12 +146,51 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaLibraries.js').offers(context))</script></actions>
     </service>
+    <service verb="get" noun="OfferedFolders" allow-remote="false" read-only="true">
+        <description>The folders in what was offered to a household, at a path of it, for who has MEDIA_SOURCE_USE there: to connect a part of it.</description>
+        <in-parameters>
+            <parameter name="mediaSourceOfferId" required="true"/>
+            <parameter name="path"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="folderList" type="List"><description>{name, path}, 200 at the most</description></parameter>
+            <parameter name="hasMore" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaStorage.js').offeredFolders(context))</script></actions>
+    </service>
+    <service verb="get" noun="MediaStorage" allow-remote="false" read-only="true">
+        <description>The storage of this server for Media, for who runs it (as offer#MediaSource): the roots that the conf names, the drives that they may offer, and the
+            offers in effect to any household. It names no library, no item and no folder below an offered one.</description>
+        <out-parameters>
+            <parameter name="rootList" type="List"><description>{diskRoot, readOnly, available, totalBytes, availableBytes}, without their paths</description></parameter>
+            <parameter name="driveList" type="List"><description>{driveId, driveName}</description></parameter>
+            <parameter name="offerList" type="List"><description>{mediaSourceOfferId, label, organizationPartyId, householdName, isOfServer, placeName (the root and the folder, or the
+                drive and the folder), canWrite, readOnly, available, fromDate, thruDate, isConnected, awayCount, fileCount, fileBytes, mayEnd}</description></parameter>
+            <parameter name="householdList" type="List"><description>{organizationPartyId, householdName}</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaStorage.js').storage())</script></actions>
+    </service>
+    <service verb="get" noun="StorageFolders" allow-remote="false" read-only="true">
+        <description>The folders at a path below a root of the server, or in a drive, that may be offered, for who runs the server. In a folder that is offered nothing is
+            listed: that is its household's.</description>
+        <in-parameters>
+            <parameter name="diskRoot"/>
+            <parameter name="driveId"/>
+            <parameter name="path"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="folderList" type="List"><description>{name, path, isOffered}, 200 at the most</description></parameter>
+            <parameter name="hasMore" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaStorage.js').folders(context))</script></actions>
+    </service>
     <service verb="add" noun="MediaSource" allow-remote="false">
         <description>Connect a folder to a library, for who manages the library: one that the operator offered to its household (mediaSourceOfferId, with MEDIA_SOURCE_USE; path is from the
             offer's folder), or a folder of a drive that the user manages in Files, since the shares of the library open its files. No folder is in two sources, nor one within the other. The one
             that was removed here before is connected again with all that the library knew of it. A scan of it starts in a minute.</description>
         <in-parameters>
             <parameter name="mediaLibraryId" required="true"/>
+            <parameter name="mediaSourceId"><description>One of the library's own that was removed, to connect again as it was; nothing else names the folder then</description></parameter>
             <parameter name="mediaSourceOfferId"/>
             <parameter name="driveId"/>
             <parameter name="path"/>
@@ -128,6 +202,20 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="mediaSourceId"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaLibraries.js').addSource(context))</script></actions>
+    </service>
+    <service verb="check" noun="MediaFolder" allow-remote="false" read-only="true">
+        <description>Whether add#MediaSource would take a folder, for the steps that make a library: the same refusals, for one that was offered to the household (organizationPartyId) or
+            one of a drive that the user manages, and nothing is written. That a folder is in a library already is said, and not whose.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="mediaSourceOfferId"/>
+            <parameter name="driveId"/>
+            <parameter name="path"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="canWrite" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaLibraries.js').checkFolder(context))</script></actions>
     </service>
     <service verb="update" noun="MediaSource" allow-remote="false">
         <description>Change how a folder of a library is used, for who manages the library. What is not given stays. While it is paused it is not looked through.</description>

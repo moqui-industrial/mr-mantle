@@ -258,6 +258,14 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="fileCount" entity-alias="FIL" field="mediaFileId" function="count" type="number-integer"/>
         <alias name="hashCount" entity-alias="FIL" field="contentHash" function="count" type="number-integer"/>
     </view-entity>
+    <view-entity entity-name="MediaSourceFileCount" package="mantle.media" generic-access="none">
+        <description>How many files of a source are in each state, and what they take, for the pages of a library and of the storage that is offered.</description>
+        <member-entity entity-alias="FIL" entity-name="mantle.media.MediaFile"/>
+        <alias name="mediaSourceId" entity-alias="FIL"/>
+        <alias name="statusId" entity-alias="FIL"/>
+        <alias name="fileCount" entity-alias="FIL" field="mediaFileId" function="count" type="number-integer"/>
+        <alias name="fileBytes" entity-alias="FIL" field="fileSize" function="sum" type="number-integer"/>
+    </view-entity>
     <view-entity entity-name="MediaItemFile" package="mantle.media" generic-access="none">
         <description>Items with their files, to find those whose files are of another source than they are.</description>
         <member-entity entity-alias="FIL" entity-name="mantle.media.MediaFile"/>

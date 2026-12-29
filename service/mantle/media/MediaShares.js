@@ -150,7 +150,18 @@ function end({mediaShareId}) {
         const ask = media.reader()
         if (!managesAll(shareable(row, ask), ask)) missing()
     }
+    keepManager(row)
     endRow(row)
+}
+// A library of a household is somebody's to manage who lives there, so the last share that says so stays; two that end at once wait for each other
+function keepManager({mediaShareId, mediaLibraryId, permissionEnumId}) {
+    if (!mediaLibraryId || permissionEnumId !== PERMISSIONS[MANAGE]) return
+    const {organizationPartyId} = find(KINDS.library.entity, {mediaLibraryId}).forNoKeyUpdate(true).one() || {}
+    if (!organizationPartyId) return
+    const lives = share => !!share.userGroupId || LIVES_THERE.includes(kindIn(organizationPartyId, share.userId))
+    const others = currentShares({mediaLibraryId, permissionEnumId}).filter(share => share.mediaShareId !== mediaShareId)
+    if (!others.some(lives))
+        denied("LAST_MANAGER", L("Nobody else manages this library. Let somebody of the household manage it first, or close it"))
 }
 
 // ----- lists of shares -----
@@ -261,14 +272,17 @@ function audience(parameters) {
     const fileShareList = fileShares.filter(({share}) => share.isLink === "Y" || knows(share)).map(({row}) => row)
     const hasOthers = own.length < all.length || fileShareList.length < fileShares.length || drives.some(drive => drive.hasOthers)
     const home = shareList.find(share => share.withKind === "household")
-    const isChosen = hasOthers || shareList.length > 0 || driveList.length > 0 || fileShareList.length > 0
+    // who made a library of the household has it by a share of their own
+    const isWithMe = shareList.some(share => share.userId === ec.user.userId)
+    const isChosen =
+        hasOthers || shareList.some(share => share.userId !== ec.user.userId) || driveList.length > 0 || fileShareList.length > 0
     return {
         audienceEnumId: home ? "HhaHousehold" : isChosen ? "HhaChosen" : "HhaPrivate",
         audienceText: home
             ? says("Everyone in ${householdName}", {householdName: home.withName})
             : isChosen
               ? L("People who were chosen")
-              : ownerUserId === ec.user.userId
+              : isWithMe || ownerUserId === ec.user.userId
                 ? L("Only you")
                 : L("Nobody yet"),
         ownerUserId,
