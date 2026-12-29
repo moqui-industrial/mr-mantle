@@ -23,6 +23,7 @@ caller's right itself, whatever the authorization and the row filters.
 No two sources in use have a file in common, on whatever drive. `remove#MediaSource` and `close#MediaLibrary` touch no file and keep
 the rows for 30 days: connecting the same folder again, or `reopen#MediaLibrary`, brings the items back as they were. A source whose offer ended, or
 whose connector has the folder no more, keeps it from nobody: connecting the folder disconnects that source, and the same library has it back as it was.
+Where only a part of that folder was connected, its `statusMessage` says until when connecting the rest brings the other items back.
 
 ## A scan
 
@@ -30,7 +31,7 @@ whose connector has the folder no more, keeps it from nobody: connecting the fol
 
 1. It walks the folder with `ec.resource.walkChanges`, 500 files a transaction, with the place kept in `MediaSource.scanCursor`. A scan
    that was cut off goes on there. On git it goes by the commits since `scannedVersionName`, which stays behind while a file could not
-   be read or kept.
+   be kept, or over 200 could not be read. A name that cannot be read holds nothing up.
 2. After the walk, new files with the content of a file that is gone take that one's row, so the item, its collections and
    everybody's place in it stay (`MediaMoves.js`). Content is the storage's hash, else `quickTag`. With several candidates
    nobody guesses: the file waits as `MwsUnclear` for `settle#MediaFile`.
@@ -44,6 +45,14 @@ Other content at the path of an item's file may be an edit, or files that were r
 own, and the known file keeps its tags and gives up the place (its `pathHash` is not that of its `path`), so nobody gets the new content
 by a share of the old item. Then files that moved, also in a row or in a circle, have their place. Content that no other file of the
 library has is an edit: the item keeps the file, and its details are read again. Content of another known file leaves the item missing.
+
+A photo or video of a photo or mixed library that others are shown, by a share of the item or by a collection, is not guessed when a scan
+finds the change. The new file is an edit when it was taken at the same second as the camera said of the item, and nobody corrected the
+date. Else it waits as `MwsUnclear` in no item, with the known file in `insteadOfFileId`, and the known one is missing, so the share shows
+neither. `get#MediaProblems` lists it with `isReplaced` and a message. `settle#MediaFile` answers one, or many at once with
+`mediaFileIdList` and `isSame`: the same photo, edited, which keeps its shares and albums, or a new one. A scan reads the time of 50 such
+files at the most, and `drain_MediaWork_frequent` that of the rest, which wait meanwhile and are not listed yet. A change by Files or
+WebDAV is an edit at once, as they tell of a deletion.
 
 A folder that cannot be read, or that is empty while the catalog has files in it, makes the source `MsoUnavailable` and marks
 nothing. `confirm#EmptySource` says that it is empty indeed, for the next scan alone. A folder in the source that is there and empty on a
@@ -65,8 +74,10 @@ of files and folders are all that is known of videos and sound, and the files wa
 
 Details come from what a person corrected (`MediaItem.heldFields`), then the file, then its name and folders. `takenDay` is the day where the
 photo was taken, never shifted by a zone; `takenLocal` orders a day. What was joined or separated by hand has `editions` in
-`heldFields`, and scans leave it. A video beside a photo of its name joins it as its motion when it is known to last 10 seconds or less and nobody
-has marked, shared or watched it.
+`heldFields`, and scans leave it. A video that is new together with the photo of its name is its motion, until its details say otherwise. One that
+comes later is a video of its own, and joins the photo when it is known to last 10 seconds or less and nobody has marked, shared or
+watched it. Nothing joins by its name a photo that others are shown, as two cameras use one name. An audiobook whose files all say
+another title is that book still, with its shares and everybody's places.
 
 | Job | Does |
 | --- | --- |

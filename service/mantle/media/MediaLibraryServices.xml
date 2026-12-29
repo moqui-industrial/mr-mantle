@@ -164,6 +164,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="changedCount" type="Integer"/>
             <parameter name="movedCount" type="Integer"/>
             <parameter name="unclearCount" type="Integer"/>
+            <parameter name="replacedCount" type="Integer"><description>New files in the place of a photo or a video that is shared, which wait for settle#MediaFile</description></parameter>
             <parameter name="missingCount" type="Integer"/>
             <parameter name="problemCount" type="Integer"/>
             <parameter name="emptyCount" type="Integer"><description>Folders that are there with none of their files, which confirm#EmptySource settles</description></parameter>

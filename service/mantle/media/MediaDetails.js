@@ -5,18 +5,17 @@
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
+const times = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
+const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
 const scans = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScan.js")
 const {find, one, rows, rowsIn, toMillis, uncheckedProbe} = ec.resource.script(
     "component://framework/service/org/moqui/ScriptLib.js"
 )
 const {M, ITEM, EDITION, FILE, SOURCE, now, apart, join, heldOf, write} = catalog
-const SERVICES = "org.moqui.media.MediaServices."
 const CLAIM = 20
 const MINUTE = 60000
 const LEASE_MILLIS = 15 * MINUTE
 const later = millis => new Date(Date.now() + millis)
-// Reasons of the moment, which say nothing of the file
-const NOT_NOW = ["busy", "timeout", "memory", "stuck", "crashed", "refused"]
 const MOST_NOT_NOW = 6
 const CANNOT = {
     photo: "This photo could not be read",
@@ -29,7 +28,7 @@ const CANNOT = {
 }
 
 // ----- the queue -----
-const STEPS = ["MwsDetails", "MwsPictures", "MwsUnreadable"]
+const STEPS = ["MwsUnclear", "MwsDetails", "MwsPictures", "MwsUnreadable"]
 // Sources whose storage is not there for this server, whose files wait
 function sourcesAway() {
     const list = Array.from(find(SOURCE).selectField("mediaSourceId,driveId,path,mediaLibraryId,statusId").orderByKey().list())
@@ -81,22 +80,28 @@ function workOn(row, places) {
         const place = places.get(mediaSourceId)
         if (!place.library || place.library.closedDate || !ec.resource.getStorageStatus(place.location).available)
             return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "away")
-        if (!isAsKnown(place, row)) return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "changed")
+        if (!catalog.isAsKnown(place, row)) return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "changed")
+        if (row.workStepEnumId === "MwsUnclear") return whose(place, row)
         return row.workStepEnumId === "MwsPictures" ? pictures(place, row) : details(place, row)
     } catch (error) {
         ec.logger.warn(`Media file ${mediaFileId} could not be worked on: ${catalog.told(error)}`)
+        if (row.workStepEnumId === "MwsUnclear") return keepWork(row, {nextWorkDate: null}, "failed")
         return failed(row, names.typeOf(row.path)?.kind)
     }
 }
-// Whether the file has the content that the catalog knows it by. Else a scan says first what became of it, and nothing of what is there now is told of its item.
-// Storage that keeps versions reads the one that is known
-function isAsKnown({root}, {path, contentTag, versionName}) {
-    if (versionName) return true
-    try {
-        return catalog.fileAt(join(root, path))?.tag === contentTag
-    } catch {
-        return false
-    }
+// Another content in the place of a photo that is shared, whose time the scan had no time to read (MediaMoves.js settleChanged). It is that photo, edited, or
+// a person is asked now (nextWorkDate is empty)
+function whose(place, row) {
+    const known = moves.insteadOf(row)
+    const [edition] = known ? rowsIn(EDITION, "mediaEditionId", [known.mediaEditionId]) : []
+    const item = edition && one(ITEM, {mediaItemId: edition.mediaItemId})
+    const isSame = item ? times.isSameTaken(place, item, row) : false
+    const count = (Number(row.workFailCount) || 0) + 1
+    if (isSame == null && count <= MOST_NOT_NOW)
+        return keepWork(row, {workFailCount: count, nextWorkDate: later(count * 2 * MINUTE)}, "waiting")
+    if (isSame) moves.edited(place, [row])
+    else keepWork(row, {nextWorkDate: null, workFailCount: 0}, "done")
+    return "done"
 }
 // Changes the row while it is of the content that was read; one that changed meanwhile is due again already
 function keepWork(row, values, state) {
@@ -127,21 +132,12 @@ function notNow(row, kind) {
     if (isRetry(row) || count > MOST_NOT_NOW) return failed(row, kind)
     return keepWork(row, {workFailCount: count, nextWorkDate: later(count * 2 * MINUTE)}, "waiting")
 }
-const asked = (service, place, row, values = {}) =>
-    uncheckedProbe(SERVICES + service, {
-        location: join(place.root, row.path),
-        versionName: row.versionName || null,
-        ...values
-    }) || {
-        reasonCode: "failed"
-    }
-
 // ----- pictures -----
 function pictures(place, row) {
-    const out = asked("make#DerivedPictures", place, row, {contentTag: row.contentTag, sizeList: [320]})
+    const out = times.ask("make#DerivedPictures", place, row, {contentTag: row.contentTag, sizeList: [320]})
     const kind = names.typeOf(row.path)?.kind
     if (out.reasonCode === "busy") return keepWork(row, {nextWorkDate: later(2 * MINUTE)}, "waiting")
-    if (NOT_NOW.includes(out.reasonCode)) return notNow(row, kind)
+    if (times.NOT_NOW.includes(out.reasonCode)) return notNow(row, kind)
     if (out.reasonCode === "notAvailable") return keepWork(row, {nextWorkDate: null}, "waiting")
     // a photo that cannot be drawn cannot be read; of a film or a book it is only its picture that there is not
     if (out.reasonCode && ["photo", "cover"].includes(kind) && out.reasonCode !== "unsupported") return failed(row, kind)
@@ -171,10 +167,10 @@ function details(place, row) {
     const reader = READERS[kind]
     if (!reader || !row.mediaEditionId) return keepWork(row, {...catalog.withWork("MwsDone"), nextWorkDate: null}, "done")
     const isRead = kind !== "book"
-    const out = isRead ? asked(["photo", "raw"].includes(kind) ? "read#ImageInfo" : "probe#Media", place, row) : {}
-    if (NOT_NOW.includes(out.reasonCode)) return notNow(row, kind)
+    const out = isRead ? times.ask(["photo", "raw"].includes(kind) ? "read#ImageInfo" : "probe#Media", place, row) : {}
+    if (times.NOT_NOW.includes(out.reasonCode)) return notNow(row, kind)
     // written while it was read
-    if (isRead && !isAsKnown(place, row)) return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "changed")
+    if (isRead && !catalog.isAsKnown(place, row)) return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "changed")
     const isWaiting = out.reasonCode === "notAvailable"
     // a camera's raw file that nothing here reads is no fault of the file
     const isFailed = !!out.reasonCode && !isWaiting && !(kind === "raw" && out.reasonCode === "unsupported")
@@ -255,7 +251,7 @@ function ofPhoto({file, edition, item, out}) {
         takenDate: out.takenDate || null,
         takenSourceEnumId: "MtsCamera"
     }
-    setTaken(item, camera || grouping.dayOf(file))
+    setTaken(item, camera || times.dayOf(file))
     setPlace(item, number(out.latitude), number(out.longitude))
     setDetails(item, {
         width: out.width ?? null,
@@ -267,34 +263,10 @@ function ofPhoto({file, edition, item, out}) {
     grouping.setTags(item, "MttKeyword", Array.from(out.keywordList || []))
 }
 
-// The tags that the helper read, by their names in lower case and without the _ that some have (album_artist, creation_time)
-const tagsOf = out =>
-    Object.fromEntries(Object.entries(out.info?.tags || {}).map(([name, value]) => [name.replace(/_/g, "").toLowerCase(), value]))
-
-// The time that a video says: 2026-07-04T18:30:05+0200 of a phone, with its zone, else the instant alone, which this server's zone has as a day
-function videoDay(file, tags) {
-    const said = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)(?:\.\d+)?([+-]\d\d):?(\d\d)$/.exec(
-        tags["com.apple.quicktime.creationdate"] || ""
-    )
-    if (said) {
-        const [, takenDay, time, hours, minutes] = said
-        const [takenLocal, takenZone] = [takenDay + "T" + time, hours + ":" + minutes]
-        return {takenDay, takenLocal, takenZone, takenDate: new Date(takenLocal + takenZone), takenSourceEnumId: "MtsCamera"}
-    }
-    const instant = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(tags.creationtime || "")
-        ? new Date(tags.creationtime)
-        : null
-    const named = names.dateIn(file.path)
-    // a camera with no clock says 1904 or 1970
-    if (!instant || instant.getTime() < Date.UTC(1990, 0, 1)) return grouping.dayOf(file)
-    if (named) return {...named, takenDate: instant, takenSourceEnumId: "MtsName"}
-    const takenLocal = ec.l10n.format(instant, "yyyy-MM-dd'T'HH:mm:ss")
-    return {takenDay: takenLocal.slice(0, 10), takenLocal, takenDate: instant, takenSourceEnumId: "MtsCamera"}
-}
 function ofVideo({place, file, edition, item, out}) {
     if (!["MetOriginal", "MetMotion"].includes(edition.editionTypeEnumId)) return
-    const tags = tagsOf(out)
-    const day = videoDay(file, tags)
+    const tags = times.tagsOf(out)
+    const day = times.videoDay(file, tags)
     let own = item
     if (edition.editionTypeEnumId === "MetMotion") {
         own = grouping.partVideo(place, file, edition, item, {
@@ -330,7 +302,7 @@ const firstNumber = value => (/^\s*(\d{1,4})/.exec(String(value ?? "")) ? Number
 const yearOf = value => (/(?:^|\D)((?:1[5-9]|20)\d\d)(?:\D|$)/.exec(String(value ?? "")) || [])[1] || null
 function ofSound(work) {
     const {place, file, edition, item, out} = work
-    const tags = tagsOf(out)
+    const tags = times.tagsOf(out)
     if (item.itemTypeEnumId === "MitTrack") ofSong(work, tags)
     if (item.itemTypeEnumId !== "MitBook") return
     const book = grouping.placePart(place, file, edition, item, {
@@ -383,7 +355,7 @@ function keepChapters(file, out) {
     const durationMs = Number(out.durationMs)
     const list = said.length
         ? said
-        : [{startMs: 0, endMs: durationMs, title: tagsOf(out).title || names.stemOf(names.nameOf(file.path))}]
+        : [{startMs: 0, endMs: durationMs, title: times.tagsOf(out).title || names.stemOf(names.nameOf(file.path))}]
     for (const [index, chapter] of list.entries())
         ec.entity
             .makeValue(CHAPTER)
@@ -409,7 +381,7 @@ function keepChapters(file, out) {
 // ----- by day -----
 // Files that wait for the media helper, once this server has one
 function requeueWaiting() {
-    const status = uncheckedProbe(SERVICES + "get#MediaStatus", {})?.status
+    const status = uncheckedProbe("org.moqui.media.MediaServices.get#MediaStatus", {})?.status
     if (status?.state !== "ready") return 0
     let count = 0
     for (;;) {
@@ -428,4 +400,4 @@ function requeueWaiting() {
     }
 }
 
-;({drain, requeueWaiting, tagsOf, videoDay})
+;({drain, requeueWaiting})

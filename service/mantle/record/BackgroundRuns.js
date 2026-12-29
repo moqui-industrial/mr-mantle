@@ -231,11 +231,19 @@ const kinds = {
                       out.unclearCount
                           ? expand("Moved, and it is unclear from where: ${count}", {count: out.unclearCount})
                           : null,
+                      out.replacedCount
+                          ? expand("Another picture is in the place of one that is shared: ${count}", {count: out.replacedCount})
+                          : null,
                       out.problemCount ? expand("Could not be read: ${count}", {count: out.problemCount}) : null,
                       out.emptyCount ? expand("Folders that are empty now: ${count}", {count: out.emptyCount}) : null,
                       out.isDone ? null : ec.l10n.localize("The rest goes on by itself")
                   ],
-            problems: out.reasonCode === "unavailable" || out.unclearCount > 0 || out.problemCount > 0 || out.emptyCount > 0
+            problems:
+                out.reasonCode === "unavailable" ||
+                out.unclearCount > 0 ||
+                out.replacedCount > 0 ||
+                out.problemCount > 0 ||
+                out.emptyCount > 0
         }),
         lost: "What it had found was kept, and the next look for changes goes on from there."
     },

@@ -8,6 +8,14 @@ const {id, system, people, library, share, source, by, M} = ec.resource
 const DISK = "runtime://tmp/spec-media-scan"
 const DISK_ROOT = "disk://specmedia/"
 const S = "MediaLibraryServices."
+// a png of two pixels whose EXIF says when it was taken
+const PHOTO =
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAvmVYSWZJSSoACAAAAAMAEgEDAAEAAAAGAAAAaYcEAAEAAAAyAAAA" +
+    "JYgEAAEAAABYAAAAAAAAAAEAA5ACABQAAABEAAAAAAAAADIwMjY6MDc6MDQgMTg6MzA6MDUABAABAAIAAgAAAE4AAAACAAUAAwAA" +
+    "AI4AAAADAAIAAgAAAFcAAAAEAAUAAwAAAKYAAAAAAAAADAAAAAEAAAAeAAAAAQAAAAAAAAABAAAALQAAAAEAAAAPAAAAAQAAAAAA" +
+    "AAABAAAAvyrubAAAAA1JREFUeJxjOCEHBCcAByMCCeRYiDkAAAAASUVORK5CYII="
+const TIME = "2026:07:04 18:30:05"
+const EXIF_TIME = 109
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const rows = (entityName, conditions) =>
     Array.from(
@@ -89,7 +97,7 @@ feature("what names say: kinds, the day, songs, books and what is left out", {
 
 feature("the time that a video says: with its zone, else the instant, and nothing of a camera with no clock", {
     when() {
-        const details = ec.resource.script("component://mr-mantle/service/mantle/media/MediaDetails.js")
+        const details = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
         const file = {path: "IMG_1.mov", modifiedDate: null}
         const said = (tags, path = file.path) => {
             const day = details.videoDay({...file, path}, details.tagsOf({info: {tags}}))
@@ -276,6 +284,122 @@ feature("a short video is the motion of the photo of its name once its length is
     }
 })
 
+feature(
+    "a video that comes after its photo is one of its own until it is known to be short, and never part of a photo that is shared",
+    {
+        when() {
+            const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
+            const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
+            const names = ["alone", "shown"]
+            for (const name of names) write(`after/${name}.jpg`, "photo " + name)
+            scan()
+            system(() => share({mediaItemId: itemOf("after/shown.jpg").mediaItemId}, "CAROL"))
+            for (const name of names) for (const type of ["mov", "dng"]) write(`after/${name}.${type}`, type + name)
+            scan()
+            const isOne = type =>
+                names.map(name => itemOf(`after/${name}.${type}`).mediaItemId === itemOf(`after/${name}.jpg`).mediaItemId)
+            const before = isOne("mov")
+            for (const name of names)
+                system(() => {
+                    const row = fileAt(`after/${name}.mov`)
+                    const item = itemOf(row.path)
+                    item.setAll({durationMs: 2500}).update()
+                    const [edition] = rows("MediaEdition", {mediaEditionId: row.mediaEditionId})
+                    grouping.joinFilm(catalog.placeOf(sourceRow()), row, edition, item)
+                })
+            return {before, after: isOne("mov"), raw: isOne("dng")}
+        },
+        then({before, after, raw}) {
+            before == [false, false]
+            after == [true, false]
+            raw == [true, false]
+        }
+    }
+)
+
+feature(
+    "another picture in the place of a shared one waits for who manages the library, and is shown to nobody by that share meanwhile",
+    {
+        when() {
+            const put = (name, time, more) => {
+                const text = StringUtilities.base64Decode(PHOTO)
+                const bytes = Uint8Array.from([...text, ...Array.from(more, character => character.charCodeAt(0))])
+                Array.from(time).forEach((character, index) => (bytes[EXIF_TIME + index] = character.charCodeAt(0)))
+                ec.resource.getLocationReference(`${DISK}/shown/${name}.png`).putBytes(bytes)
+            }
+            const all = ["edited", "kept1", "kept2", "new1", "new2", "late", "own"]
+            for (const name of all) put(name, TIME, name)
+            scan()
+            const known = Object.fromEntries(all.map(name => [name, itemOf(`shown/${name}.png`).mediaItemId]))
+            const item = name => system(() => rows("MediaItem", {mediaItemId: known[name]})[0])
+            system(() => {
+                for (const name of all)
+                    item(name).setAll({takenLocal: "2026-07-04T18:30:05", takenSourceEnumId: "MtsCamera"}).update()
+                item("late").setAll({heldFields: "takenDay"}).update()
+                for (const name of all.slice(0, 6)) share({mediaItemId: known[name]}, "CAROL")
+            })
+            // the same second is the same photo, unless a person said when it was taken
+            for (const name of ["edited", "late"]) put(name, TIME, name + ", cropped")
+            for (const name of ["kept1", "kept2", "new1", "new2", "own"]) put(name, "2026:07:05 10:00:00", name + ", another")
+            const out = scan()
+            const sees = name => {
+                const [file] = files().filter(row => row.path === `shown/${name}.png` && row.statusId === "MfilPresent")
+                return by("CAROL", null, "MediaAccessServices.get#MediaAccess", {mediaFileId: file.mediaFileId}).level
+            }
+            const seen = all.map(sees)
+            // nothing changed since, and they wait still
+            const again = scan()
+            const problems = () =>
+                by("BOB", null, "MediaItemServices.get#MediaProblems", {mediaLibraryId: id("PHOTOS"), problemKind: "unclear"})
+                    .problemList
+            const list = problems()
+            const idOf = name => list.find(row => row.path === `shown/${name}.png`).mediaFileId
+            const answer = (who, isSame, ...some) =>
+                by(who, null, "MediaItemServices.settle#MediaFile", {mediaFileIdList: some.map(idOf), isSame})
+            const refused = answer("CAROL", true, "kept1").error
+            // one whose time is read by the work on files
+            system(() => {
+                item("late").setAll({heldFields: null}).update()
+                fileAt("shown/late.png")
+                    .setAll({nextWorkDate: new Date(Date.now() - 1000)})
+                    .update()
+                call("mantle.media.MediaWorkServices.drain#MediaWork", {mostSeconds: 20})
+            })
+            const settled = [
+                answer("BOB", true, "kept1", "kept2").settledCount,
+                answer("BOB", false, "new1", "new2").settledCount
+            ]
+            return {
+                counts: [out, again].map(({changedCount, newCount, replacedCount}) =>
+                    [changedCount, newCount, replacedCount].join()
+                ),
+                seen,
+                list: list.length,
+                told: list.find(row => row.path === "shown/new1.png"),
+                known: known.new1,
+                refused,
+                settled,
+                isSame: all.map(name => itemOf(`shown/${name}.png`)?.mediaItemId === known[name]),
+                after: all.map(sees),
+                left: [problems().length, item("new1").missingDate != null, item("kept1").missingDate]
+            }
+        },
+        then({counts, seen, list, told, known, refused, settled, isSame, after, left}) {
+            counts == ["2,0,5", "0,0,5"]
+            seen == [1, 0, 0, 0, 0, 0, 0]
+            list == 5
+            told.isReplaced == true
+            told.message == "Another picture is in the place of new1"
+            told.candidateList[0].mediaItemId == known
+            refused.includes("RECORD_UNAVAILABLE") == true
+            settled == [2, 2]
+            isSame == [true, true, true, false, false, true, true]
+            after == [1, 1, 1, 0, 0, 1, 0]
+            left == [0, true, null]
+        }
+    }
+)
+
 feature("two that moved with one content are not guessed: who manages the library says which was which", {
     when() {
         write("twins/a.jpg", "twins")
@@ -380,7 +504,7 @@ feature("a folder that is there and empty keeps its files, until who manages the
 feature("an empty folder with files in the catalog is unavailable, until who manages the library says that it is empty", {
     when() {
         const there = files().filter(row => row.statusId === "MfilPresent").length
-        const folders = ["trips", "barns", "copies", "later", "drafts", "row", "film"]
+        const folders = ["trips", "barns", "copies", "later", "drafts", "row", "film", "after", "shown"]
         change(set => folders.reduce((all, folder) => all.delete(folder), set))
         const out = scan()
         const first = {
@@ -423,14 +547,20 @@ feature("a file that was left out stays so where it moved, and another one that 
         // with no scan between
         write("later/z.jpg", "a new photo with an old name")
         const out = scan()
-        return {
-            moved,
-            newCount: out.newCount,
-            status: statusOf("later/z.jpg"),
-            isOther: itemOf("later/z.jpg")?.mediaItemId !== item.mediaItemId
-        }
+        const found = {status: statusOf("later/z.jpg"), isOther: itemOf("later/z.jpg")?.mediaItemId !== item.mediaItemId}
+        // and not where files are left out since
+        const leaveOut = excludePatterns =>
+            by("BOB", null, S + "update#MediaSource", {mediaSourceId: id("DISK"), excludePatterns})
+        by("BOB", null, "MediaItemServices.remove#MediaItem", {mediaItemIdList: [itemOf("later/z.jpg").mediaItemId]})
+        leaveOut("drafts\nlater")
+        write("later/z.jpg", "a new photo with an old name, cropped")
+        const last = scan()
+        leaveOut("drafts")
+        change(set => set.delete("later/z.jpg"))
+        return {moved, newCount: out.newCount, ...found, stays: [last.newCount, statusOf("later/z.jpg")]}
     },
-    then({moved, newCount, status, isOther}) {
+    then({moved, newCount, status, isOther, stays}) {
+        stays == [0, null]
         moved == "MfilLeftOut"
         newCount == 1
         status == "MfilPresent"

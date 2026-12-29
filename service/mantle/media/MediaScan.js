@@ -18,6 +18,7 @@ const MOST_PROBLEMS = 200
 const MINUTE = 60000
 const setting = (name, least) => Math.max(least, Number(ec.factory.getConfValue("mantle/media-library@" + name)) || 0)
 const LOST = "SCAN_CLAIM_LOST"
+const NOT_KEPT = "It could not be kept"
 const TEXTS = {
     away: "This storage is not available here",
     empty: "The folder is empty, or its disk is not connected",
@@ -191,7 +192,7 @@ function take(run, page) {
                 counted(catalog.takeFiles(place, [file], {hold: hold([file], false)}))
             } catch (error) {
                 if (error.code === LOST) throw error
-                run.problems.push({path: file.path, isFolder: false, reason: "It could not be kept"})
+                run.problems.push({path: file.path, isFolder: false, reason: NOT_KEPT})
                 ec.logger.error(`Media source ${place.source.mediaSourceId}: a file could not be kept: ${catalog.told(error)}`)
             }
         keep(run, {...cursor, ...countsOf(run), scanProblems: problemsText(run)})
@@ -416,13 +417,16 @@ function runScan(run) {
     const goOn = {beat: () => beat(run)}
     run.moved = 0
     run.unclear = 0
+    run.replaced = 0
     if (hasBare(mediaSourceId)) {
-        const {movedCount, unclearCount} = moves.settle(place, {problems: run.problems, witness, ...goOn})
-        Object.assign(run, {moved: movedCount, unclear: unclearCount})
+        const {movedCount, unclearCount, replacedCount} = moves.settle(place, {problems: run.problems, witness, ...goOn})
+        Object.assign(run, {moved: movedCount, unclear: unclearCount, replaced: replacedCount})
     }
     // of what has another content now, all that did not move
-    const {changedCount, missingCount} = moves.settleChanged(place, goOn)
+    const {changedCount, missingCount, replacedCount} = moves.settleChanged(place, {...goOn, isScan: true})
     run.edited = changedCount
+    run.asked = replacedCount
+    run.replaced += replacedCount
     run.missing = missingCount + markGone(withoutEmpty(run, gone))
     // what somebody uploaded meanwhile may belong to what the scan found
     place.isFresh = place.isFresh && Number(find(FILE, {driveId: source.driveId}).count()) === run.added
@@ -434,10 +438,11 @@ function runScan(run) {
 const hasBare = mediaSourceId => moves.bareFiles({mediaSourceId}).selectField("mediaFileId").limit(1).list().length > 0
 const answered = run => ({
     seenCount: run.seen,
-    newCount: Math.max(0, run.added - (run.moved || 0) - (run.edited || 0)),
+    newCount: Math.max(0, run.added - (run.moved || 0) - (run.edited || 0) - (run.asked || 0)),
     changedCount: run.changed + (run.edited || 0),
     movedCount: run.moved || 0,
     unclearCount: run.unclear || 0,
+    replacedCount: run.replaced || 0,
     missingCount: run.missing || 0,
     problemCount: run.problems.length,
     emptyCount: run.empty.length
@@ -459,8 +464,10 @@ function finish(run, row) {
         ...usedUp(run, row),
         statusMessage: null
     }
-    // the next scan goes by the commits since, and would not see again what this one could not read or keep, or did not mark for that
-    if (run.place.isGit && !run.problems.length) values.scannedVersionName = run.place.versionName || row.scannedVersionName
+    // the next scan goes by the commits since, and would not see again what this one could not keep, or did not mark as missing for so many problems. A name that no
+    // storage of ours can read stays so, and holds nothing up
+    const isBehind = run.problems.length > MOST_PROBLEMS || run.problems.some(problem => problem.reason === NOT_KEPT)
+    if (run.place.isGit && !isBehind) values.scannedVersionName = run.place.versionName || row.scannedVersionName
     if (run.isWholeTree) values.lastSeenCount = run.seen
     if (row.statusId === "MsoUnavailable") values.statusId = "MsoActive"
     row.setAll(values).update()

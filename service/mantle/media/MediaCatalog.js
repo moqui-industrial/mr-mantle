@@ -1,7 +1,9 @@
 // The rows of Media's catalog as its services change them together (mr-home plan/design-media.md §3, §4): the files of a source as the storage has
 // them now, the state of an item by its files, and an item that goes or becomes part of another. Who asks for a change is asked by the services
 // (MediaLibraries.js, MediaItems.js); what is here runs as the system (asSystem) and checks nobody. CC0 plus patent grant.
-const {find, one, rows, rowsIn, unique, textOrNull} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {find, one, rows, rowsIn, unique, textOrNull, toMillis} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
 const {calendarDateText} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const {isConnected} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
@@ -84,6 +86,17 @@ function fileThere(location) {
     }
 }
 
+// Whether the file has the content that the catalog knows it by. Else a scan says first what became of it, and nothing of what is there now is told of its item.
+// Storage that keeps versions reads the one that is known
+function isAsKnown({root}, {path, contentTag, versionName}) {
+    if (versionName) return true
+    try {
+        return fileAt(join(root, path))?.tag === contentTag
+    } catch {
+        return false
+    }
+}
+
 // ----- what a content is known by -----
 const WINDOW = 65536
 // The SHA-256 of the size, the first 64 KiB and the last; null for a file that cannot be read
@@ -115,7 +128,7 @@ const namesContent = tag => /^(sha256|git)-/.test(tag || "")
 // ----- the files of a source -----
 const FIELDS =
     "mediaFileId,mediaSourceId,driveId,mediaEditionId,fileRoleEnumId,path,pathHash,contentTag,versionName,fileSize,modifiedDate,quickTag," +
-    "contentHash,statusId,workStepEnumId,trashId"
+    "contentHash,statusId,workStepEnumId,trashId,insteadOfFileId"
 const withWork = step => ({workStepEnumId: step, nextWorkDate: step ? now() : null, workFailCount: 0, workMessage: null})
 // The first step of the work on a file by its role; one with no item yet has none
 const firstStep = role => (role === "MfrContent" ? "MwsDetails" : role === "MfrCover" ? "MwsPictures" : null)
@@ -214,15 +227,17 @@ function takeFiles(place, files, {hold = work => apart(work)} = {}) {
             }
             const isKept = !!row && (!!row.mediaEditionId || row.statusId !== "MfilPresent")
             const isDisplaced = isKept && !hasContent(row, file, quickTag)
+            // what was in the library stays in it, also where files are left out since
+            const wasPresent = isDisplaced && row.statusId === "MfilPresent"
             if (isDisplaced) {
                 vacate(row)
-                if (row.statusId === "MfilPresent") out.displacedIds.push(row.mediaFileId)
+                if (wasPresent) out.displacedIds.push(row.mediaFileId)
                 row = null
             }
             if (row) {
                 refresh(row, file, contentOf, out)
                 out.present.push(file.path)
-            } else if (isDisplaced || isWanted(file.path)) {
+            } else if (wasPresent || isWanted(file.path)) {
                 const values = {mediaSourceId, driveId, ...placed(file.path), ...contentOf(file), statusId: "MfilPresent"}
                 out.newIds.push(make(FILE, values).mediaFileId)
                 out.present.push(file.path)
@@ -257,8 +272,34 @@ function refresh(row, file, contentOf, out) {
         if (row.mediaEditionId) out.back.push({mediaEditionId: row.mediaEditionId})
     }
     if (isChanged && row.mediaEditionId) Object.assign(values, withWork(firstStep(row.fileRoleEnumId)), {keptDate: null})
+    // whose place it has is looked at again
+    if (isChanged && row.insteadOfFileId) Object.assign(values, {nextWorkDate: now(), workFailCount: 0})
     if (isChanged && !isBack) out.changed++
     if (Object.keys(values).length) row.setAll(values).update()
+}
+
+// ----- who sees an item beside its library -----
+// Those of items that a share of their own opens, or a collection that is shared or somebody else's than of who put them there
+function shownBeside(itemIds) {
+    const SHARE = M + "MediaShare"
+    const isLive = row => !row.thruDate || toMillis(row.thruDate) > Date.now()
+    const links = readIn(M + "MediaCollectionItem", "mediaItemId", itemIds)
+    const collectionIds = links.map(link => link.mediaCollectionId)
+    const shared = new Set(
+        readIn(SHARE, "mediaCollectionId", collectionIds)
+            .filter(isLive)
+            .map(row => row.mediaCollectionId)
+    )
+    const owners = new Map(
+        readIn(M + "MediaCollection", "mediaCollectionId", collectionIds).map(row => [row.mediaCollectionId, row.ownerUserId])
+    )
+    const isOpen = link => shared.has(link.mediaCollectionId) || owners.get(link.mediaCollectionId) !== link.addedByUserId
+    return new Set(
+        readIn(SHARE, "mediaItemId", itemIds)
+            .filter(isLive)
+            .concat(links.filter(isOpen))
+            .map(row => row.mediaItemId)
+    )
 }
 
 // ----- the state of items, by their files -----
@@ -549,7 +590,9 @@ const holding = (item, ...fields) => Array.from(new Set([...heldOf(item), ...fie
     isAbsent,
     isThere,
     fileThere,
+    isAsKnown,
     isConnected,
+    shownBeside,
     quickTagOf,
     hashOf,
     namesContent,

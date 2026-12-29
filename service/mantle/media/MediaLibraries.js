@@ -184,7 +184,15 @@ function around(location) {
 const overlapping = location => around(location).filter(catalog.isConnected)
 // Somebody else has the folder now: sources there that count no more are disconnected, so that none of them comes back beside the new one by itself
 function giveUp(location) {
-    for (const source of around(location)) if (!catalog.isConnected(source)) takeAway(source)
+    for (const source of around(location))
+        if (!catalog.isConnected(source)) {
+            takeAway(source)
+            // which may be of more than the folder that somebody has now. The library is not told who
+            const until = ec.l10n.format(new Date(nowMillis() + 30 * DAY * 60000), "yyyy-MM-dd")
+            const words =
+                "This folder, or a part of it, was connected anew. Connect the rest of it until ${until} to have its items back"
+            update(SOURCE, {mediaSourceId: source.mediaSourceId, statusMessage: ec.resource.expand(words, "", {until})})
+        }
 }
 // A folder of a drive as a source has it, or a refusal; the storage has to be there
 function folderAt(driveRow, asked, isTopFree = true) {
@@ -373,6 +381,7 @@ function disconnect({mediaSourceId}, disconnectedDate = now()) {
         mediaSourceId,
         statusId: "MsoDisconnected",
         disconnectedDate,
+        statusMessage: null,
         nextScanDate: null,
         scanCursor: null,
         scanClaimKey: null

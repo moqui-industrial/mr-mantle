@@ -175,7 +175,7 @@ feature("a folder whose offer ended is free: for another household, and by a new
         const film = rows("MediaFile", {mediaSourceId: at.source}).find(row => row.fileRoleEnumId === "MfrContent")
         const theirs = offer(OTHER, "films")
         const smith = add("ERIN", OTHER, at.smith, theirs)
-        const given = sourceOf(at.source).statusId
+        const given = [sourceOf(at.source).statusId, /until \d{4}-\d\d-\d\d/.test(sourceOf(at.source).statusMessage)].join()
         by("FRANK", undefined, L + "end#MediaSourceOffer", {mediaSourceOfferId: theirs})
         const again = add("BOB", HOME, at.films, offer(HOME, "films"))
         const opened = level("BOB", HOME, film.mediaFileId)
@@ -196,7 +196,7 @@ feature("a folder whose offer ended is free: for another household, and by a new
     },
     then({smith, given, isSame, levels}) {
         smith == null
-        given == "MsoDisconnected"
+        given == "MsoDisconnected,true"
         isSame == true
         levels == [3, 1, 1]
     }

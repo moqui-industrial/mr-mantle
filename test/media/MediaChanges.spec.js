@@ -433,50 +433,58 @@ feature("a book's EPUB and PDF are one item, two books are joined and separated 
     }
 })
 
-feature("an audiobook whose files say another title is that book, with everybody's place in it and what they marked", {
-    when() {
-        const [catalog, grouping] = ["MediaCatalog", "MediaGrouping"].map(name =>
-            ec.resource.script(`component://mr-mantle/service/mantle/media/${name}.js`)
-        )
-        const paths = ["Wind/1.mp3", "Wind/2.mp3"]
-        for (const path of paths) write("Books", path, path)
-        const row = (entityName, conditions) => rows(entityName, conditions)[0]
-        const tell = title => {
-            for (const path of paths)
-                system(() => {
-                    const file = fileAt("Books", path)
-                    const edition = row("MediaEdition", {mediaEditionId: file.mediaEditionId})
-                    const place = catalog.placeOf(row("MediaSource", {mediaSourceId: at.Books.mediaSourceId}))
-                    grouping.placePart(place, file, edition, itemOf(edition.mediaItemId), {title})
-                })
-            return itemAt("Books", paths[0])
+feature(
+    "an audiobook whose files say another title is that book still, with its shares, everybody's place in it and what they marked",
+    {
+        when() {
+            const [catalog, grouping] = ["MediaCatalog", "MediaGrouping"].map(name =>
+                ec.resource.script(`component://mr-mantle/service/mantle/media/${name}.js`)
+            )
+            const paths = ["Wind/1.mp3", "Wind/2.mp3"]
+            for (const path of paths) write("Books", path, path)
+            const row = (entityName, conditions) => rows(entityName, conditions)[0]
+            const tell = title => {
+                for (const path of paths)
+                    system(() => {
+                        const file = fileAt("Books", path)
+                        const edition = row("MediaEdition", {mediaEditionId: file.mediaEditionId})
+                        const place = catalog.placeOf(row("MediaSource", {mediaSourceId: at.Books.mediaSourceId}))
+                        grouping.placePart(place, file, edition, itemOf(edition.mediaItemId), {title})
+                    })
+                return itemAt("Books", paths[0])
+            }
+            const first = tell("The Wind")
+            const {mediaEditionId, mediaFileId} = fileAt("Books", paths[1])
+            system(() => {
+                const make = (entityName, values) =>
+                    ec.entity
+                        .makeValue(M + entityName)
+                        .setAll({userId: id("BOB"), ...values})
+                        .create()
+                make("MediaItemUser", {mediaItemId: first.mediaItemId, isFavorite: "Y"})
+                make("MediaProgress", {mediaEditionId, mediaFileId, offsetMs: 5000})
+                share({mediaItemId: first.mediaItemId}, "CAROL")
+            })
+            const second = tell("The Winds")
+            const now = fileAt("Books", paths[1]).mediaEditionId
+            return {
+                titles: [first.title, second.title],
+                isOne: itemAt("Books", paths[1]).mediaItemId === second.mediaItemId,
+                isSame: second.mediaItemId === first.mediaItemId,
+                level: by("CAROL", null, "MediaAccessServices.get#MediaAccess", {mediaItemId: second.mediaItemId}).level,
+                books: rows("MediaItem", {mediaLibraryId: at.Books.mediaLibraryId, title: "The Winds"}).length,
+                favorite: row("MediaItemUser", {mediaItemId: second.mediaItemId})?.isFavorite,
+                place: Number(row("MediaProgress", {mediaEditionId: now})?.offsetMs)
+            }
+        },
+        then({titles, isOne, isSame, level, books, favorite, place}) {
+            titles == ["The Wind", "The Winds"]
+            isOne == true
+            isSame == true
+            level == 1
+            books == 1
+            favorite == "Y"
+            place == 5000
         }
-        const first = tell("The Wind")
-        const {mediaEditionId, mediaFileId} = fileAt("Books", paths[1])
-        system(() => {
-            const make = (entityName, values) =>
-                ec.entity
-                    .makeValue(M + entityName)
-                    .setAll({userId: id("BOB"), ...values})
-                    .create()
-            make("MediaItemUser", {mediaItemId: first.mediaItemId, isFavorite: "Y"})
-            make("MediaProgress", {mediaEditionId, mediaFileId, offsetMs: 5000})
-        })
-        const second = tell("The Winds")
-        const now = fileAt("Books", paths[1]).mediaEditionId
-        return {
-            titles: [first.title, second.title],
-            isOne: itemAt("Books", paths[1]).mediaItemId === second.mediaItemId,
-            left: itemOf(first.mediaItemId),
-            favorite: row("MediaItemUser", {mediaItemId: second.mediaItemId})?.isFavorite,
-            place: Number(row("MediaProgress", {mediaEditionId: now})?.offsetMs)
-        }
-    },
-    then({titles, isOne, left, favorite, place}) {
-        titles == ["The Wind", "The Winds"]
-        isOne == true
-        left == null
-        favorite == "Y"
-        place == 5000
     }
-})
+)

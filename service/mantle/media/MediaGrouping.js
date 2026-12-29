@@ -7,6 +7,7 @@
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
+const {dayOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
 const {find, rows, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {M, ITEM, EDITION, FILE, now, digest, make, readIn, withWork, firstStep, heldOf} = catalog
 const {folderOf, nameOf, extensionOf, plain, clip} = names
@@ -37,14 +38,6 @@ function addItem(work, row, itemTypeEnumId, title, values = {}) {
 }
 const attach = (row, mediaEditionId, fileRoleEnumId = "MfrContent", values = {}) =>
     row.setAll({mediaEditionId, fileRoleEnumId, ...withWork(firstStep(fileRoleEnumId)), ...values}).update()
-// The day of a photo or a video before its details are read, and where they say none
-function dayOf(row) {
-    const named = names.dateIn(row.path)
-    if (named) return {...named, takenSourceEnumId: "MtsName", takenDate: null, takenZone: null}
-    if (!row.modifiedDate) return {}
-    const takenLocal = ec.l10n.format(row.modifiedDate, "yyyy-MM-dd'T'HH:mm:ss")
-    return {takenDay: takenLocal.slice(0, 10), takenLocal, takenSourceEnumId: "MtsFile", takenDate: null, takenZone: null}
-}
 
 // ----- what names say -----
 // New files of a source, those that share a name in one go. ids: only these. Answers {itemCount}
@@ -164,39 +157,45 @@ function settleName(work, files, known) {
 }
 
 // ----- photos and videos -----
-// Photos, raw files and videos of one name: a photo with its motion video and its raw file is one item. Answers the edition that others go beside
+// Photos, raw files and videos of one name: a photo with its motion video and its raw file is one item. Two cameras use one name too, so what comes later is no
+// part of an item that others are shown (shownBeside), and a video joins a photo that was there before only once its details fit (joinFilm). Answers the
+// edition that others go beside
 function pictures(work, of, known) {
     const kindOf = ({row}) => names.typeOf(row.path)?.kind
     const own = known.filter(({item, edition}) => item && edition.editionTypeEnumId === "MetOriginal")
     const free = own.filter(({item}) => !isHeld(item) && !item.removedDate)
     const photo = free.find(part => kindOf(part) === "photo")
     const raw = free.find(part => kindOf(part) === "raw")
+    const isShown = part => catalog.shownBeside([part.item.mediaItemId]).size > 0
+    const isRawFree = !!raw && !isShown(raw)
     const video = free.find(part => kindOf(part) === "video")
     const rank = row => (FIRST.indexOf(extensionOf(row.path)) + 1 || FIRST.length + 1) + row.path
     const photos = of.photo.sort((left, right) => (rank(left) < rank(right) ? -1 : 1))
     let main = photo
         ? {mediaItemId: photo.item.mediaItemId, mediaEditionId: photo.edition.mediaEditionId, item: photo.item}
         : null
-    const isNewMain = !main && photos.length > 0
+    let isNewMain = false
     for (const row of photos) {
-        if (!main && raw) {
+        if (!main && isRawFree) {
             // the camera's raw file was there first: the photo is what is shown
             const {item, edition} = raw
             edition.setAll({editionTypeEnumId: "MetAlternate", editionName: "Raw", sequenceNum: 2}).update()
             main = {mediaItemId: item.mediaItemId, mediaEditionId: addEdition(item.mediaItemId, "MetOriginal"), item}
         } else {
             const made = addPhoto(work, row)
-            if (!main) main = made
-            else {
+            if (!main) {
+                main = made
+            } else {
                 attach(row, made.mediaEditionId)
                 continue
             }
         }
         attach(row, main.mediaEditionId)
+        isNewMain = true
     }
-    let rawMain = main
+    let rawMain = photo && of.raw.length && isShown(photo) ? null : main
     for (const row of of.raw) {
-        const beside = rawMain || (raw ? {mediaItemId: raw.item.mediaItemId} : null)
+        const beside = rawMain || (isRawFree ? {mediaItemId: raw.item.mediaItemId} : null)
         if (beside) attach(row, addEdition(beside.mediaItemId, "MetAlternate", {editionName: "Raw", sequenceNum: 2}))
         else {
             rawMain = addPhoto(work, row)
@@ -204,7 +203,7 @@ function pictures(work, of, known) {
         }
     }
     const hasMotion = main && hasFilm(main.mediaItemId)
-    const isMotion = row => !!main && !hasMotion && of.video.length === 1 && !video && MOTION.includes(extensionOf(row.path))
+    const isMotion = row => isNewMain && !hasMotion && of.video.length === 1 && !video && MOTION.includes(extensionOf(row.path))
     let film = null
     for (const row of of.video) {
         if (isMotion(row)) {
@@ -252,7 +251,8 @@ function asFilm(photoItem, {row, edition, item}) {
     const said = {durationMs, takenLocal: takenSourceEnumId === "MtsCamera" && takenZone ? takenLocal : null}
     const isAlone = item.itemTypeEnumId === "MitVideo" && rows(EDITION, {mediaItemId: item.mediaItemId}).length === 1
     if (!isAlone || !MOTION.includes(extensionOf(row.path)) || !(Number(durationMs) > 0)) return false
-    if (isNoFilm(said, photoItem) || isUsed(item)) return false
+    // nobody sees the video by its photo who did not see it
+    if (isNoFilm(said, photoItem) || isUsed(item) || catalog.shownBeside([photoItem.mediaItemId]).size) return false
     catalog.mergeItem(item.mediaItemId, photoItem.mediaItemId)
     const [kept] = rowsIn(EDITION, "mediaEditionId", [edition.mediaEditionId])
     kept.setAll({editionTypeEnumId: "MetMotion", sequenceNum: 3}).update()
@@ -407,7 +407,10 @@ function addBook(work, row) {
     const book = bookBy(work.place, key)
     // two files of one kind and title are two books
     const isFree = book && !rows(EDITION, {mediaItemId: book.mediaItemId, editionTypeEnumId: type}).length
-    if (isFree) return attach(row, addEdition(book.mediaItemId, type, {sequenceNum: 2}))
+    if (isFree) {
+        notAllOf(book, null)
+        return attach(row, addEdition(book.mediaItemId, type, {sequenceNum: 2}))
+    }
     const made = added(work, addItem(work, row, "MitBook", title, {groupKey: book ? null : key}), type)
     if (author) setCreators(made.item, "McroAuthor", [author])
     attach(row, made.mediaEditionId)
@@ -423,12 +426,17 @@ function addPart(work, row) {
     work.audiobooks.add(mediaEditionId)
     return book
 }
-// The audiobook edition of the book of a title in the folder of a file, made when there is none
-function audiobookOf(work, row, title, author, isTold) {
+// A book that the files of one other book made (fromItemId) has a file that was not of that
+function notAllOf(book, fromItemId) {
+    if (book.fromItemId && book.fromItemId !== fromItemId) book.setAll({fromItemId: null}).update()
+}
+// The audiobook edition of the book of a title in the folder of a file, made when there is none. fromItemId: the book that the file is of until now
+function audiobookOf(work, row, title, author, isTold, fromItemId = null) {
     const key = bookKey(row.path, title)
     const found = bookBy(work.place, key)
-    const book = found || addItem(work, row, "MitBook", title, {groupKey: (isTold ? "" : "~") + key})
-    if (!found) {
+    const book = found || addItem(work, row, "MitBook", title, {groupKey: (isTold ? "" : "~") + key, fromItemId})
+    if (found) notAllOf(found, fromItemId)
+    else {
         work.itemCount++
         if (author) setCreators(book, "McroAuthor", [author])
     }
@@ -437,8 +445,8 @@ function audiobookOf(work, row, title, author, isTold) {
     return {book, mediaEditionId}
 }
 // The book that the tags of a sound file name. The first file that says a title gives it to the book that its folder's name made; a file of another title in
-// that folder is of another book. A book that is all of this one file only has another name; one whose files all went to another book goes there with what people
-// did with it
+// that folder is of another book. A book whose files all say the same other title is that book still, with its shares and all that people did with it: once the last
+// of them says so it has the edition that the others made. One whose files went to a book that has more goes there with what people did, but no share
 function placePart(place, fileRow, edition, item, {title, author}) {
     const told = clip(title)
     if (!told || isHeld(item)) return item
@@ -449,24 +457,28 @@ function placePart(place, fileRow, edition, item, {title, author}) {
     const isAlone = rows(EDITION, {mediaItemId: item.mediaItemId}).length === 1
     const isWhole =
         !other && isAlone && rows(FILE, {mediaEditionId: edition.mediaEditionId, fileRoleEnumId: "MfrContent"}).length === 1
-    if (isWhole || (isByName && (!other || other.mediaItemId === item.mediaItemId))) {
+    const rename = () => {
+        const [kept] = rowsIn(ITEM, "mediaItemId", [item.mediaItemId])
         const values = {groupKey: key}
         if (!heldOf(item).has("title")) Object.assign(values, {title: told, sortTitle: names.sortable(told)})
-        item.setAll(values).update()
-        if (author) setCreators(item, "McroAuthor", [author])
-        return item
+        kept.setAll(values).update()
+        if (author) setCreators(kept, "McroAuthor", [author])
+        return kept
     }
+    if (isWhole || (isByName && (!other || other.mediaItemId === item.mediaItemId))) return rename()
     const work = {place, addedByUserId: item.addedByUserId, itemCount: 0}
-    const {book, mediaEditionId} = audiobookOf(work, fileRow, told, author, true)
+    const {book, mediaEditionId} = audiobookOf(work, fileRow, told, author, true, item.mediaItemId)
     fileRow.setAll({mediaEditionId}).update()
     for (const id of [edition.mediaEditionId, mediaEditionId]) orderParts(id)
-    if (!rows(FILE, {mediaEditionId: edition.mediaEditionId}).length) {
-        catalog.movePlaces(edition.mediaEditionId, mediaEditionId)
-        if (isAlone) catalog.mergeItem(item.mediaItemId, book.mediaItemId)
-        dropEmpty(rowsIn(EDITION, "mediaEditionId", [edition.mediaEditionId])[0])
-    }
-    return book
+    if (rows(FILE, {mediaEditionId: edition.mediaEditionId}).length) return book
+    catalog.movePlaces(edition.mediaEditionId, mediaEditionId)
+    const isSameBook = isAlone && book.fromItemId === item.mediaItemId && !isHeld(book) && !isShared(book)
+    if (isSameBook) catalog.mergeItem(book.mediaItemId, item.mediaItemId)
+    else if (isAlone) catalog.mergeItem(item.mediaItemId, book.mediaItemId)
+    dropEmpty(rowsIn(EDITION, "mediaEditionId", [edition.mediaEditionId])[0])
+    return isSameBook ? rename() : book
 }
+const isShared = ({mediaItemId}) => rows(M + "MediaShare", {mediaItemId}).length > 0
 // An edition that no file is of any more, with its item when that has nothing else
 function dropEmpty({mediaEditionId, mediaItemId}) {
     if (rows(FILE, {mediaEditionId}).length) return

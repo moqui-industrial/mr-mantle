@@ -72,6 +72,19 @@ function told(problemKind, files, more = () => ({})) {
 const listOf = (query, most) => Array.from(query.limit(most).list())
 function missingFiles(ids, most) {
     const query = ofSources(ids, {statusId: "MfilMissing", fileRoleEnumId: "MfrContent", keptDate: null})
+    // one whose place another has is asked of with that one (unclearFiles)
+    const asked = listOf(
+        ofSources(ids, {workStepEnumId: "MwsUnclear"})
+            .condition("insteadOfFileId", "is-not-null", null)
+            .selectField("insteadOfFileId"),
+        1000
+    )
+    if (asked.length)
+        query.condition(
+            "mediaFileId",
+            "not-in",
+            asked.map(row => row.insteadOfFileId)
+        )
     return told("missing", listOf(query.orderBy("-missingDate,mediaFileId"), most), ({missingDate}) => ({missingDate}))
 }
 function unreadableFiles(ids, most) {
@@ -81,17 +94,29 @@ function unreadableFiles(ids, most) {
         nextWorkDate
     }))
 }
-// A new file with each that it may have been. A file is known by its content, so those have the same one
+// A new file with each that it may have been. A file is known by its content, so those have the same one; or it is in the place of a photo that others are shown, and
+// may be that one, edited (isReplaced)
 function unclearFiles(ids, most) {
     const files = listOf(
-        ofSources(ids, {statusId: "MfilPresent", workStepEnumId: "MwsUnclear", keptDate: null}).orderByKey(),
+        ofSources(ids, {statusId: "MfilPresent", workStepEnumId: "MwsUnclear", keptDate: null, nextWorkDate: null}).orderByKey(),
         most
     )
-    return told("unclear", files, file => ({
-        candidateList: told("missing", candidatesOf(file, ids), ({missingDate}) => ({missingDate}))
-    }))
+    return told("unclear", files, file => {
+        const candidateList = told("missing", candidatesOf(file, ids), ({missingDate}) => ({missingDate}))
+        if (!moves.insteadOf(file)) return {isReplaced: false, message: null, candidateList}
+        const words =
+            names.typeOf(file.path)?.kind === "video"
+                ? "Another video is in the place of ${title}"
+                : "Another picture is in the place of ${title}"
+        return {isReplaced: true, message: ec.resource.expand(words, "", {title: candidateList[0].title}), candidateList}
+    })
 }
 function candidatesOf(file, ids) {
+    const replaced = moves.insteadOf(file)
+    const alike = alikeFiles(file, ids).filter(row => row.mediaFileId !== replaced?.mediaFileId)
+    return replaced ? [replaced, ...alike] : alike
+}
+function alikeFiles(file, ids) {
     const places = placesOf()
     const quickTag = file.quickTag || catalog.quickTagOf(places.locationOf(file), Number(file.fileSize) || 0)
     const isSame = row =>
@@ -147,14 +172,15 @@ function keep({mediaFileIdList}) {
     return {}
 }
 function asNew(place, files) {
-    for (const file of files) file.setAll({workStepEnumId: null, keptDate: null}).update()
+    for (const file of files) file.setAll(moves.ANSWERED).update()
     // in this transaction, whose change of the files no other sees yet
     const ids = files.map(file => file.mediaFileId)
     grouping.group(place, {ids, isInside: true})
 }
 // settle#MediaFile: a file is one that the library had and that is gone (knownMediaFileId), whose item it is from now on with all that people did with it; or
-// it is a new one
-function settle({mediaFileId, knownMediaFileId}) {
+// it is a new one. With mediaFileIdList one answer for many that are in the place of a photo: each is that one, edited (isSame), or a new one
+function settle({mediaFileId, knownMediaFileId, mediaFileIdList, isSame}) {
+    if (mediaFileIdList) return settleReplaced(unique(Array.from(mediaFileIdList, text).filter(Boolean)), isSame)
     const {file, edition, item} = fileFor(mediaFileId)
     const source = one(SOURCE, {mediaSourceId: file.mediaSourceId})
     const library = libraryFor(source.mediaLibraryId, MANAGE)
@@ -187,6 +213,31 @@ function settle({mediaFileId, knownMediaFileId}) {
         asNew(place, [file])
         const made = one(FILE, {mediaFileId: file.mediaFileId})
         return {mediaItemId: made.mediaEditionId ? one(EDITION, {mediaEditionId: made.mediaEditionId}).mediaItemId : null}
+    })
+}
+const MOST_FILES = 1000
+function settleReplaced(ids, isSame) {
+    if (ids.length > MOST_FILES) denied("TOO_MANY", ec.resource.expand("Choose ${count} at the most", "", {count: MOST_FILES}))
+    if (isSame == null) denied("ANSWER_REQUIRED", L("Say whether they are the same, edited, or new ones"))
+    const files = readIn(FILE, "mediaFileId", ids)
+    if (!files.length || files.length < ids.length) missing()
+    const bySource = groupBy(files, file => file.mediaSourceId)
+    const places = readIn(SOURCE, "mediaSourceId", Array.from(bySource.keys())).map(source => catalog.placeOf(source))
+    for (const mediaLibraryId of unique(places.map(place => place.source.mediaLibraryId))) libraryFor(mediaLibraryId, MANAGE)
+    return asSystem(() => {
+        let settledCount = 0
+        for (const place of places) {
+            // those that nobody answered meanwhile
+            const open = bySource
+                .get(place.source.mediaSourceId)
+                .filter(file => moves.isBare(file) && file.workStepEnumId === "MwsUnclear" && moves.insteadOf(file))
+            if (isSame) settledCount += moves.edited(place, open, true)
+            else if (open.length) {
+                asNew(place, open)
+                settledCount += open.length
+            }
+        }
+        return {settledCount}
     })
 }
 // Whether two rows are known to have one content

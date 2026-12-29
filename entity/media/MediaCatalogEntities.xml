@@ -45,6 +45,8 @@ along with this software (see the LICENSE.md file). If not, see
             MediaServices.make#DerivedPictures answers them.</description></field>
         <field name="groupKey" type="text-medium"><description>The SHA-256 of what its files agree on, by which a scan finds the album or the book that
             a further file is of (MediaGrouping.js).</description></field>
+        <field name="fromItemId" type="id"><description>Of a book that the tags of sound files made: the book that all of its files were of. Empty once another
+            file is of it.</description></field>
         <field name="heldFields" type="text-medium" enable-audit-log="true"><description>The names of the fields that a person corrected, comma
             separated, which a scan leaves alone. editions is among them when somebody joined or separated what the item is made
             of: no file then joins or leaves it by itself.</description></field>
@@ -168,6 +170,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id" not-null="true"/>
         <field name="missingDate" type="date-time"/>
         <field name="trashId" type="id"><description>The moqui.resource.ResourceTrash that it went to the trash with, itself or its folder.</description></field>
+        <field name="insteadOfFileId" type="id"><description>Of a new file that waits (MwsUnclear) in the place of one of an item that others are shown: that one, which is
+            missing until somebody says whether this is the same photo, edited, or another. While nextWorkDate is set its time is still to be
+            read, and nobody is asked.</description></field>
         <field name="keptDate" type="date-time"><description>When somebody said to leave it as it is, so that it is in no list of
             problems until its state changes.</description></field>
         <field name="workStepEnumId" type="id"/>
@@ -191,6 +196,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="MEDIA_FILE_QUICK"><index-field name="quickTag"/></index>
         <index name="MEDIA_FILE_TAG"><index-field name="contentTag"/></index>
         <index name="MEDIA_FILE_NAME"><index-field name="driveId"/><index-field name="nameHash"/></index>
+        <index name="MEDIA_FILE_INSTEAD"><index-field name="insteadOfFileId"/></index>
         <index name="MEDIA_FILE_TRASH"><index-field name="trashId"/></index>
         <index name="MEDIA_FILE_SIZE"><index-field name="fileSize"/><index-field name="mediaSourceId"/></index>
         <index name="MEDIA_FILE_WORK"><index-field name="workStepEnumId"/><index-field name="modifiedDate"/><econdition field-name="nextWorkDate" operator="is-not-null"/></index>
@@ -205,7 +211,8 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="MwsPictures" description="Make pictures" sequenceNum="2" enumTypeId="MediaWorkStep"/>
             <moqui.basic.Enumeration enumId="MwsDone" description="Done" sequenceNum="3" enumTypeId="MediaWorkStep"/>
             <moqui.basic.Enumeration enumId="MwsUnreadable" description="Cannot be read" sequenceNum="4" enumTypeId="MediaWorkStep"/>
-            <!-- it has the content of several files that are gone, or several have that of one: a person says which it was -->
+            <!-- it has the content of several files that are gone, or several have that of one, or it has the place of a photo that others are shown: a person says
+                which it was -->
             <moqui.basic.Enumeration enumId="MwsUnclear" description="Moved, and it is unclear from where" sequenceNum="5" enumTypeId="MediaWorkStep"/>
             <moqui.basic.StatusType statusTypeId="MediaFile" description="Media file"/>
             <moqui.basic.StatusItem statusId="MfilPresent" statusTypeId="MediaFile" description="Present" sequenceNum="1"/>
