@@ -146,7 +146,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="problemList" type="List"><description>{problemKind, mediaFileId, mediaSourceId, mediaItemId, title, path, fileSize}, with missingDate, message and nextWorkDate, or candidateList (of unclear: the files that it may be);
                 of duplicate {problemKind, fileSize, fileList}</description></parameter>
-            <parameter name="unreadList" type="List"><description>{mediaSourceId, path, isFolder, reason} of what the last scans could not read, where nothing is taken for deleted</description></parameter>
+            <parameter name="unreadList" type="List"><description>{mediaSourceId, path, isFolder, isEmpty, reason} of what the last scans could not read, where nothing is taken for deleted. isEmpty: a folder that is there with none of its files, which confirm#EmptySource settles</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProblems.js').problems(context))</script></actions>
     </service>
@@ -163,7 +163,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProblems.js').settle(context))</script></actions>
     </service>
     <service verb="keep" noun="MediaProblems" allow-remote="false">
-        <description>Leave files as they are, for who manages their library: they are in no list of problems until their state changes.</description>
+        <description>Leave files as they are, for who manages their library: they are in no list of problems until their state changes. An unclear one is a new file from then on.</description>
         <in-parameters>
             <parameter name="mediaFileIdList" type="List" required="true"/>
         </in-parameters>

@@ -157,7 +157,10 @@ function reopenLibrary({mediaLibraryId}) {
         source => toMillis(source.disconnectedDate) === toMillis(library.closedDate)
     )
     const back = own.filter(source => !overlapping(locationOf(source)).length)
-    for (const source of back) reconnect(source, {})
+    for (const source of back) {
+        giveUp(locationOf(source))
+        reconnect(source, {})
+    }
     return {reconnectedCount: back.length, leftCount: own.length - back.length}
 }
 
@@ -165,8 +168,8 @@ function reopenLibrary({mediaLibraryId}) {
 const locationOf = ({driveId, path}) => join(String(one(DRIVE, {driveId})?.rootLocation || "").replace(/\/+$/, ""), path || "")
 // Two that connect folders at once wait for each other: one row that both lock, as their folders may be of two drives
 const lockFolders = () => find("moqui.basic.StatusItem", {statusId: "MsoActive"}).forNoKeyUpdate(true).one()
-// The sources in use whose folder is this one, in it or around it, whatever drive they are by
-function overlapping(location) {
+// The sources whose folder is this one, in it or around it, whatever drive they are by, that nobody disconnected
+function around(location) {
     const roots = new Map()
     const rootOf = driveId => {
         if (!roots.has(driveId)) roots.set(driveId, locationOf({driveId}))
@@ -176,6 +179,12 @@ function overlapping(location) {
         const other = join(rootOf(source.driveId), source.path || "")
         return other === location || covers(other, location) || covers(location, other)
     })
+}
+// Those that count. One whose offer ended, or whose connector has the folder no more, keeps it from nobody
+const overlapping = location => around(location).filter(catalog.isConnected)
+// Somebody else has the folder now: sources there that count no more are disconnected, so that none of them comes back beside the new one by itself
+function giveUp(location) {
+    for (const source of around(location)) if (!catalog.isConnected(source)) takeAway(source)
 }
 // A folder of a drive as a source has it, or a refusal; the storage has to be there
 function folderAt(driveRow, asked, isTopFree = true) {
@@ -321,7 +330,11 @@ function connect(library, {driveId, path, canWrite, mediaSourceOfferId = null, .
     // whose it is, is not said
     if (overlapping(location).length)
         denied("SOURCE_OVERLAPS", L("That folder, one in it or one around it is in a library already"))
-    const [before] = rows(SOURCE, {mediaLibraryId, driveId, statusId: "MsoDisconnected"}).filter(row => (row.path || "") === path)
+    giveUp(location)
+    const latest = row => toMillis(row.disconnectedDate) || 0
+    const [before] = rows(SOURCE, {mediaLibraryId, driveId, statusId: "MsoDisconnected"})
+        .filter(row => (row.path || "") === path)
+        .sort((left, right) => latest(right) - latest(left))
     const values = {connectedByUserId: ec.user.userId, mediaSourceOfferId, canWrite: canWrite ? "Y" : "N", ...chosen}
     const isDisk = location.startsWith("disk:")
     const mediaSourceId = before
@@ -336,7 +349,8 @@ function connect(library, {driveId, path, canWrite, mediaSourceOfferId = null, .
               nextScanDate: now(),
               ...values
           }).mediaSourceId
-    if (canWrite && !library.uploadSourceId) update(LIBRARY, {mediaLibraryId, uploadSourceId: mediaSourceId})
+    if (canWrite && !one(LIBRARY, {mediaLibraryId}).uploadSourceId)
+        update(LIBRARY, {mediaLibraryId, uploadSourceId: mediaSourceId})
     return mediaSourceId
 }
 function reconnect({mediaSourceId}, values) {
@@ -348,6 +362,8 @@ function reconnect({mediaSourceId}, values) {
         statusMessage: null,
         scannedVersionName: null,
         scanCursor: null,
+        emptyConfirmedDate: null,
+        emptyPaths: null,
         nextScanDate: now()
     })
     return mediaSourceId
@@ -397,16 +413,19 @@ function mayWrite(source) {
 }
 // remove#MediaSource
 function removeSource({mediaSourceId}) {
-    const {source, library} = sourceFor(mediaSourceId)
+    const {source} = sourceFor(mediaSourceId)
     if (source.statusId === "MsoDisconnected") return {}
-    disconnect(source)
-    if (library.uploadSourceId === source.mediaSourceId) {
-        const other = rows(SOURCE, {mediaLibraryId: library.mediaLibraryId, canWrite: "Y"}).find(
-            row => row.statusId !== "MsoDisconnected"
-        )
-        update(LIBRARY, {mediaLibraryId: library.mediaLibraryId, uploadSourceId: other?.mediaSourceId || null})
-    }
+    takeAway(source)
+    // what has files in another folder of the library too is there still
+    asSystem(() => catalog.rehome(source.mediaLibraryId))
     return {}
+}
+function takeAway(source) {
+    const {mediaLibraryId, mediaSourceId} = source
+    disconnect(source)
+    if (one(LIBRARY, {mediaLibraryId})?.uploadSourceId !== mediaSourceId) return
+    const other = rows(SOURCE, {mediaLibraryId, canWrite: "Y"}).find(row => row.statusId !== "MsoDisconnected")
+    update(LIBRARY, {mediaLibraryId, uploadSourceId: other?.mediaSourceId || null})
 }
 
 // ----- scans that a person asks for -----
@@ -423,10 +442,21 @@ function scanSource(parameters) {
     const {mediaSourceId} = checkScan(parameters)
     return asSystem(() => scans.scan(mediaSourceId))
 }
-// confirm#EmptySource: goes for the next scan alone
-function confirmEmpty({mediaSourceId}) {
+// confirm#EmptySource: goes for the next scan alone. With a path it is of a folder in the source, as get#MediaProblems lists it
+function confirmEmpty({mediaSourceId, path}) {
     const {source} = sourceFor(mediaSourceId)
-    if (source.statusId !== "MsoUnavailable") denied("SOURCE_AVAILABLE", L("The folder is not taken for empty"))
+    if (text(path)) {
+        const folder = pathWithin(path)
+        const waits = (source.scanProblems ? JSON.parse(source.scanProblems) : []).some(row => row.isEmpty && row.path === folder)
+        if (!waits) denied("SOURCE_AVAILABLE", L("The folder is not taken for empty"))
+        const paths = (source.emptyPaths ? JSON.parse(source.emptyPaths) : []).filter(other => other !== folder)
+        const emptyPaths = JSON.stringify(paths.concat(folder))
+        update(SOURCE, {mediaSourceId: source.mediaSourceId, emptyPaths, nextScanDate: now()})
+        return {}
+    }
+    // not one whose storage is away, or whose offer ended
+    if (source.statusId !== "MsoUnavailable" || source.statusMessage !== scans.TEXTS.empty)
+        denied("SOURCE_AVAILABLE", L("The folder is not taken for empty"))
     update(SOURCE, {mediaSourceId: source.mediaSourceId, emptyConfirmedDate: now(), nextScanDate: now()})
     return {}
 }

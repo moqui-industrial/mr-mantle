@@ -166,13 +166,15 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="unclearCount" type="Integer"/>
             <parameter name="missingCount" type="Integer"/>
             <parameter name="problemCount" type="Integer"/>
+            <parameter name="emptyCount" type="Integer"><description>Folders that are there with none of their files, which confirm#EmptySource settles</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaLibraries.js').scanSource(context))</script></actions>
     </service>
     <service verb="confirm" noun="EmptySource" allow-remote="false">
-        <description>Say that a folder which is taken for unavailable is empty indeed, for who manages the library: the next scan goes by that and marks its files as missing.</description>
+        <description>Say that a folder which is taken for unavailable is empty indeed, for who manages the library: the next scan, and that alone, goes by it and marks its files as missing.</description>
         <in-parameters>
             <parameter name="mediaSourceId" required="true"/>
+            <parameter name="path"><description>A folder in it, as get#MediaProblems lists it with isEmpty; the whole when empty</description></parameter>
         </in-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaLibraries.js').confirmEmpty(context))</script></actions>
     </service>

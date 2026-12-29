@@ -250,6 +250,19 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="fileCount" entity-alias="FIL" field="mediaFileId" function="count" type="number-integer"/>
         <alias name="hashCount" entity-alias="FIL" field="contentHash" function="count" type="number-integer"/>
     </view-entity>
+    <view-entity entity-name="MediaItemFile" package="mantle.media" generic-access="none">
+        <description>Items with their files, to find those whose files are of another source than they are.</description>
+        <member-entity entity-alias="FIL" entity-name="mantle.media.MediaFile"/>
+        <member-entity entity-alias="EDT" entity-name="mantle.media.MediaEdition" join-from-alias="FIL">
+            <key-map field-name="mediaEditionId"/></member-entity>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem" join-from-alias="EDT">
+            <key-map field-name="mediaItemId"/></member-entity>
+        <alias name="mediaItemId" entity-alias="ITM"/>
+        <alias name="itemSourceId" entity-alias="ITM" field="mediaSourceId"/>
+        <alias name="fileSourceId" entity-alias="FIL" field="mediaSourceId"/>
+        <alias name="statusId" entity-alias="FIL"/>
+        <alias name="fileRoleEnumId" entity-alias="FIL"/>
+    </view-entity>
     <entity entity-name="MediaChapter" package="mantle.media" generic-access="read">
         <description>A chapter of an audiobook, by its part and the times in it, or of an EPUB, by the place its table of contents names.</description>
         <field name="mediaEditionId" type="id" is-pk="true"/>

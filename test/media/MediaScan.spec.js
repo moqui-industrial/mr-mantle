@@ -2,10 +2,11 @@
 // plan/design-media.md §4): what is new, changed, moved, copied and gone, and what is not marked when the storage may be away. Bob has a library of photos of
 // his own on a disk-root in the runtime. Run: ./moq test mr-mantle --spec MediaScan
 const prefix = "MSN"
-const {id, system, people, library, source, by, M} = ec.resource
+const {id, system, people, library, share, source, by, M} = ec.resource
     .script("component://mr-mantle/test/media/MediaFixture.js")
     .fixture({prefix, call, login})
 const DISK = "runtime://tmp/spec-media-scan"
+const DISK_ROOT = "disk://specmedia/"
 const S = "MediaLibraryServices."
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const rows = (entityName, conditions) =>
@@ -196,6 +197,85 @@ feature("a file that moved keeps its item, a copy is a new one, a changed one is
     }
 })
 
+feature(
+    "files that were renamed in a row or in a circle keep each its item, and who was shown one photo sees no other at its old place",
+    {
+        when() {
+            const paths = ["row/1.jpg", "row/2.jpg", "row/3.jpg", "row/a.jpg", "row/b.jpg"]
+            for (const path of paths) write(path, "photo " + path)
+            scan()
+            const known = paths.map(path => itemOf(path).mediaItemId)
+            system(() => share({mediaItemId: known[1]}, "CAROL", "View", {mayDownload: "Y", showLocation: "Y"}))
+            const opens = path => {
+                const out = by("CAROL", null, "MediaAccessServices.get#PathAccess", {driveId: id("DRIVE"), path: path})
+                return out.level ?? out.error
+            }
+            const before = opens("row/2.jpg")
+            change(set => set.move("row/3.jpg", "row/4.jpg").move("row/a.jpg", "row/c.jpg"))
+            change(set => set.move("row/2.jpg", "row/3.jpg").move("row/b.jpg", "row/a.jpg"))
+            change(set => set.move("row/1.jpg", "row/2.jpg").move("row/c.jpg", "row/b.jpg"))
+            const changed = opens("row/2.jpg")
+            // what a scan had written that was cut off
+            const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
+            const found = path => ({...catalog.fileAt(DISK_ROOT + path), path})
+            system(() => catalog.takeFiles(catalog.placeOf(sourceRow()), ["row/2.jpg", "row/3.jpg", "row/a.jpg"].map(found)))
+            const half = ["row/2.jpg", "row/3.jpg"].map(opens)
+            const out = scan()
+            const now = ["row/2.jpg", "row/3.jpg", "row/4.jpg", "row/b.jpg", "row/a.jpg"].map(path => itemOf(path)?.mediaItemId)
+            write("row/4.jpg", "photo row/4.jpg, cropped")
+            const next = scan()
+            return {
+                opened: [before, changed, ...half, ...["row/2.jpg", "row/3.jpg"].map(opens)],
+                moved: [out.movedCount, out.missingCount, out.unclearCount].join(),
+                isSame: now.join() === known.join(),
+                edited: [next.newCount, next.changedCount, itemOf("row/4.jpg").mediaItemId === known[2]].join()
+            }
+        },
+        then({opened, moved, isSame, edited}) {
+            opened == [1, 0, 0, 0, 0, 1]
+            moved == "5,0,0"
+            isSame == true
+            edited == "0,1,true"
+        }
+    }
+)
+
+feature("a short video is the motion of the photo of its name once its length is known, and not when somebody marked it", {
+    when() {
+        for (const name of ["short", "marked", "unread"]) write(`film/${name}.mov`, "film " + name)
+        write("film/gone.jpg", "a photo that goes")
+        scan()
+        const videos = ["short", "marked", "unread"].map(name => itemOf(`film/${name}.mov`))
+        system(() => {
+            for (const item of videos.slice(0, 2)) item.setAll({durationMs: 2500}).update()
+            const {mediaItemId} = videos[1]
+            ec.entity
+                .makeValue(M + "MediaItemUser")
+                .setAll({mediaItemId, userId: id("BOB"), isFavorite: "Y"})
+                .create()
+        })
+        for (const name of ["short", "marked", "unread"]) write(`film/${name}.jpg`, "photo " + name)
+        // beside a photo that is gone it is an item of its own
+        change(set => set.delete("film/gone.jpg"))
+        write("film/gone.dng", "another, as the camera saw it")
+        scan()
+        const isOne = name => itemOf(`film/${name}.mov`).mediaItemId === itemOf(`film/${name}.jpg`).mediaItemId
+        const old = files().find(row => row.path === "film/gone.jpg")
+        return {
+            joined: ["short", "marked", "unread"].map(isOne),
+            raw: [
+                old.statusId,
+                fileAt("film/gone.dng").mediaEditionId !== old.mediaEditionId,
+                itemOf("film/gone.dng").missingDate
+            ]
+        }
+    },
+    then({joined, raw}) {
+        joined == [true, false, false]
+        raw == ["MfilMissing", true, null]
+    }
+})
+
 feature("two that moved with one content are not guessed: who manages the library says which was which", {
     when() {
         write("twins/a.jpg", "twins")
@@ -261,10 +341,46 @@ feature("a file that cannot be read has its row and a plain reason, and is tried
     }
 })
 
+feature("a folder that is there and empty keeps its files, until who manages the library says that it is empty", {
+    when() {
+        const problems = () => by("BOB", null, "MediaItemServices.get#MediaProblems", {mediaLibraryId: id("PHOTOS")}).unreadList
+        const confirm = (name, path) => by(name, null, S + "confirm#EmptySource", {mediaSourceId: id("DISK"), path}).error || null
+        const state = () => files().find(row => row.path === "copies/IMG_2.jpg").statusId
+        change(set => set.delete("copies/IMG_2.jpg"))
+        const out = scan()
+        const first = [out.emptyCount, out.missingCount, state()].join()
+        const [problem] = problems()
+        write("copies/IMG_2.jpg", "the hill")
+        scan()
+        const back = [problems().length, state()].join()
+        const early = confirm("BOB", "copies")
+        change(set => set.delete("copies/IMG_2.jpg"))
+        scan()
+        const errors = [confirm("CAROL", "copies"), confirm("BOB", "trips"), confirm("BOB", null), confirm("BOB", "copies")]
+        const next = scan()
+        return {
+            first,
+            problem: [problem.path, problem.isEmpty, problem.reason].join(),
+            back,
+            refused: [early, ...errors].map(error => /[A-Z]+_[A-Z]+/.exec(error || "")?.[0] || null),
+            next: [next.emptyCount, next.missingCount, state()].join(),
+            isUsedUp: sourceRow().emptyPaths == null
+        }
+    },
+    then({first, problem, back, refused, next, isUsedUp}) {
+        first == "1,0,MfilPresent"
+        problem == "copies,true,This folder is empty. Is a disk not connected?"
+        back == "0,MfilPresent"
+        refused == ["SOURCE_AVAILABLE", "RECORD_UNAVAILABLE", "SOURCE_AVAILABLE", "SOURCE_AVAILABLE", null]
+        next == "0,1,MfilMissing"
+        isUsedUp == true
+    }
+})
+
 feature("an empty folder with files in the catalog is unavailable, until who manages the library says that it is empty", {
     when() {
         const there = files().filter(row => row.statusId === "MfilPresent").length
-        const folders = ["trips", "barns", "copies", "later", "drafts"]
+        const folders = ["trips", "barns", "copies", "later", "drafts", "row", "film"]
         change(set => folders.reduce((all, folder) => all.delete(folder), set))
         const out = scan()
         const first = {
@@ -280,10 +396,12 @@ feature("an empty folder with files in the catalog is unavailable, until who man
             refused,
             next,
             status: sourceRow().statusId,
+            isUsedUp: sourceRow().emptyConfirmedDate == null,
             present: files().filter(row => row.statusId === "MfilPresent").length
         }
     },
-    then({first, refused, next, status, present}) {
+    then({first, refused, next, status, isUsedUp, present}) {
+        isUsedUp == true
         first == {reason: "unavailable", status: "MsoUnavailable", present: true}
         refused.includes("RECORD_UNAVAILABLE") == true
         next.isDone == true
@@ -302,8 +420,7 @@ feature("a file that was left out stays so where it moved, and another one that 
         change(set => set.move("later/x.jpg", "later/z.jpg"))
         scan()
         const moved = statusOf("later/z.jpg")
-        change(set => set.delete("later/z.jpg"))
-        scan()
+        // with no scan between
         write("later/z.jpg", "a new photo with an old name")
         const out = scan()
         return {

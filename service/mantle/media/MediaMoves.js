@@ -2,7 +2,9 @@
 // is gone takes that one's row, so that its item, its collections and everybody's place in it stay. Content is compared by the storage's own hash, else by the
 // quick tag, within the library alone. Where several files are gone, or several are new, with one content, those with the same name are the same, then the
 // one that is left of each; of any other nobody guesses, and each new one waits as MwsUnclear for somebody to say (MediaProblems.js). It waits too while the
-// storage that has the known file is not there, since a copy of it cannot be told from a move then. Runs as the system. CC0 plus patent grant.
+// storage that has the known file is not there, since a copy of it cannot be told from a move then. A file of an item with another content at its path is one of
+// those that are gone (MediaCatalog.js takeFiles), so that files that were renamed in a row, or in a circle, each keep their item; what no move explains was
+// edited in place (settleChanged). Runs as the system. CC0 plus patent grant.
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const {find, rows, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -41,7 +43,7 @@ function placesOf(sources, problems, witness) {
     }
     return row => {
         // another file has its place
-        if (row.pathHash !== digest(row.path)) return "gone"
+        if (!catalog.hasPlace(row)) return "gone"
         const place = placeOf(row.mediaSourceId)
         if (place.source.statusId === "MsoDisconnected") return "gone"
         if (problems.some(problem => covers(problem.path, row.path))) return "unknown"
@@ -116,9 +118,30 @@ function again(row) {
 // The new files of the slice with the known ones that have the same content and are gone, a class for each content: {fresh, gone, unknown}, with the
 // new files of that content that are not of the slice too
 function classesOf(place, asked, sourceIds, stateOf) {
-    const same = alikeRows(place, asked, sourceIds)
+    const {bySize, isSame} = comparing(place, asked, sourceIds)
+    const classes = []
+    const taken = new Set()
+    for (const row of asked) {
+        if (taken.has(row.mediaFileId)) continue
+        const {bare = [], known = []} = bySize.get(Number(row.fileSize)) || {}
+        if (!known.length) continue
+        const alike = known.filter(other => isSame(row, other)).map(other => ({row: other, state: stateOf(other)}))
+        const away = alike.filter(({state}) => state !== "there")
+        if (!away.length) continue
+        const fresh = bare.filter(other => other.mediaFileId === row.mediaFileId || isSame(row, other))
+        for (const other of fresh) taken.add(other.mediaFileId)
+        classes.push({
+            fresh,
+            gone: away.filter(({state}) => state === "gone").map(({row}) => row),
+            unknown: away.filter(({state}) => state === "unknown").map(({row}) => row)
+        })
+    }
+    return classes
+}
+// The files of the library that may have the content of these new ones, by their size, and whether two have one content
+function comparing(place, asked, sourceIds) {
     const bySize = new Map()
-    for (const row of same) {
+    for (const row of alikeRows(place, asked, sourceIds)) {
         const size = Number(row.fileSize)
         if (!bySize.has(size)) bySize.set(size, {bare: [], known: []})
         bySize.get(size)[isBare(row) ? "bare" : "known"].push(row)
@@ -140,24 +163,7 @@ function classesOf(place, asked, sourceIds, stateOf) {
         const knownTag = right.quickTag || (isBare(right) ? quickTag(right) : null)
         return !!knownTag && quickTag(left) === knownTag
     }
-    const classes = []
-    const taken = new Set()
-    for (const row of asked) {
-        if (taken.has(row.mediaFileId)) continue
-        const {bare = [], known = []} = bySize.get(Number(row.fileSize)) || {}
-        if (!known.length) continue
-        const alike = known.filter(other => isSame(row, other)).map(other => ({row: other, state: stateOf(other)}))
-        const away = alike.filter(({state}) => state !== "there")
-        if (!away.length) continue
-        const fresh = bare.filter(other => other.mediaFileId === row.mediaFileId || isSame(row, other))
-        for (const other of fresh) taken.add(other.mediaFileId)
-        classes.push({
-            fresh,
-            gone: away.filter(({state}) => state === "gone").map(({row}) => row),
-            unknown: away.filter(({state}) => state === "unknown").map(({row}) => row)
-        })
-    }
-    return classes
+    return {bySize, isSame}
 }
 
 // The files of the library that may have the content of these: by the hashes and tags that they have, and by the size alone of one that has no quick tag yet
@@ -223,8 +229,73 @@ function settleClass({fresh, gone, unknown}, out, done) {
         if ((row.workStepEnumId || null) !== step) row.setAll({workStepEnumId: step}).update()
     }
 }
-// A known file is at the place of a new one: the new row goes, and the known one has its place and content
-function take(known, row) {
+// Files of items whose place has another content since (MediaCatalog.js takeFiles), once settle has given those that moved theirs. The new content at the path is
+// the file's own when it is nobody else's: it was edited in place, and is read again. When it is that of another file that the library knows, there or not, it is
+// not this item's to show, and the file is Missing. ids: only these. Answers {changedCount, missingCount}
+function settleChanged(place, {ids = null, beat = () => {}} = {}) {
+    const {mediaSourceId, mediaLibraryId, driveId} = place.source
+    const out = {changedCount: 0, missingCount: 0}
+    const isWanted = catalog.wanting(place)
+    let sourceIds = null
+    let last = null
+    for (;;) {
+        const query = find(FILE, {driveId, folderHash: null, mediaSourceId, statusId: "MfilPresent"})
+        query.condition("mediaEditionId", "is-not-null", null)
+        if (last) query.condition("mediaFileId", "greater", last)
+        if (ids) query.condition("mediaFileId", "in", ids)
+        const slice = Array.from(query.orderBy("mediaFileId").limit(PAGE).selectField(FIELDS).list())
+        if (!slice.length) return out
+        last = slice.at(-1).mediaFileId
+        beat()
+        const pathHashes = slice.map(row => digest(row.path))
+        const theirs = readIn(FILE, "pathHash", pathHashes, {driveId, mediaSourceId}).filter(isBare)
+        sourceIds = sourceIds || rows(SOURCE, {mediaLibraryId}).map(row => row.mediaSourceId)
+        const asked = theirs.filter(row => Number(row.fileSize) > 0)
+        const {bySize, isSame} = comparing(place, asked, sourceIds)
+        const isKnown = row =>
+            (bySize.get(Number(row.fileSize))?.known || []).some(
+                other => other.fileRoleEnumId === "MfrContent" && isSame(row, other)
+            )
+        const others = new Set(asked.filter(isKnown).map(row => row.mediaFileId))
+        holdingLibrary(mediaLibraryId, () => {
+            const newAt = new Map(
+                readIn(
+                    FILE,
+                    "mediaFileId",
+                    theirs.map(row => row.mediaFileId)
+                )
+                    .filter(isBare)
+                    .map(row => [row.pathHash, row])
+            )
+            const editionIds = []
+            for (const known of readIn(
+                FILE,
+                "mediaFileId",
+                slice.map(row => row.mediaFileId)
+            )) {
+                if (known.statusId !== "MfilPresent" || catalog.hasPlace(known)) continue
+                const row = newAt.get(digest(known.path))
+                const isOwn =
+                    row && (known.fileRoleEnumId !== "MfrContent" || !(row.workStepEnumId || others.has(row.mediaFileId)))
+                if (isOwn) {
+                    newAt.delete(row.pathHash)
+                    take(known, row, {isEdit: true})
+                    out.changedCount++
+                    continue
+                }
+                known.setAll({statusId: "MfilMissing", missingDate: catalog.now(), keptDate: null}).update()
+                editionIds.push(known.mediaEditionId)
+                out.missingCount++
+                // it was in the library before its folder was left out
+                if (row && !isWanted(row.path)) row.delete()
+            }
+            catalog.settleItems(readIn(EDITION, "mediaEditionId", editionIds).map(edition => edition.mediaItemId))
+        })
+        if (slice.length < PAGE) return out
+    }
+}
+// A known file is at the place of a new one: the new row goes, and the known one has its place and content. isEdit: another content than it had, which is read
+function take(known, row, {isEdit = false} = {}) {
     const values = {}
     for (const name of [
         "mediaSourceId",
@@ -237,8 +308,9 @@ function take(known, row) {
         "contentHash"
     ])
         values[name] = row[name] ?? null
-    values.contentHash = values.contentHash || known.contentHash || null
-    values.quickTag = row.quickTag || known.quickTag || null
+    const same = isEdit ? {} : known
+    values.contentHash = values.contentHash || same.contentHash || null
+    values.quickTag = row.quickTag || same.quickTag || null
     const wasTrashed = known.statusId === "MfilTrashed"
     row.delete()
     const [kept] = rowsIn(FILE, "mediaFileId", [known.mediaFileId])
@@ -248,7 +320,8 @@ function take(known, row) {
         statusId: kept.statusId === "MfilLeftOut" ? "MfilLeftOut" : "MfilPresent",
         missingDate: null,
         trashId: null,
-        keptDate: null
+        keptDate: null,
+        ...workOf(kept, isEdit)
     }).update()
     const [edition] = kept.mediaEditionId ? rowsIn(EDITION, "mediaEditionId", [kept.mediaEditionId]) : []
     if (!edition) return
@@ -256,5 +329,10 @@ function take(known, row) {
     if (item && kept.fileRoleEnumId === "MfrContent") catalog.write(item, {mediaSourceId: kept.mediaSourceId})
     catalog.settleItems([edition.mediaItemId], {isBack: wasTrashed})
 }
+// Work that waited while the file was not in its place is due
+function workOf({fileRoleEnumId, workStepEnumId}, isEdit) {
+    if (isEdit) return catalog.withWork(catalog.firstStep(fileRoleEnumId))
+    return ["MwsDetails", "MwsPictures"].includes(workStepEnumId) ? {nextWorkDate: catalog.now()} : {}
+}
 
-;({settle, take, bareFiles, isBare, holdingLibrary, placesOf})
+;({settle, settleChanged, take, bareFiles, isBare, holdingLibrary, placesOf})

@@ -1,7 +1,7 @@
 // Items of Media that move to another library or folder (mr-home plan/design-media.md §9; MediaItemServices.xml move#MediaItems): each on its own is copied and
 // compared, and has the copies before the old files go. The ids stay, and with them its collections, shares, links and everybody's places. Who may, is asked
 // by MediaItems.js. CC0 plus patent grant.
-const {yes, text, rowsIn, uncheckedCall} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {yes, text, rowsIn, toMillis, uncheckedCall} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {find, one, rows, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
@@ -11,7 +11,7 @@ const {itemsFor, filesOf, placesOf, writable, groupBy, missing} = ec.resource.sc
     "component://mr-mantle/service/mantle/media/MediaItems.js"
 )
 const quota = ec.resource.script("component://framework/service/org/moqui/resource/DriveQuota.js")
-const {M, SOURCE, ITEM, FILE, asSystem, apart, join, covers, readIn} = catalog
+const {M, SOURCE, ITEM, EDITION, FILE, asSystem, apart, join, covers, readIn} = catalog
 const FILES = "org.moqui.resource.FileServices."
 const TRASH = "moqui.resource.ResourceTrash"
 const L = words => ec.l10n.localize(words)
@@ -98,6 +98,7 @@ function moveItem(item, place, {keepOriginals, userId, albumIds}) {
     // what follows is committed step by step, so the copies are too, whatever becomes of a transaction of the caller
     const kept = work =>
         ec.transaction.isTransactionInPlace() ? ec.transaction.runRequireNew(3600, "The copies were not kept", work) : work()
+    const startedAt = Date.now()
     const copies = files.length ? kept(() => copyFiles(files, paths, places, place)) : []
     let leftIds = null
     const drop = () => {
@@ -111,7 +112,7 @@ function moveItem(item, place, {keepOriginals, userId, albumIds}) {
     try {
         leftIds = apart(() => {
             for (const file of all) if (!files.includes(file)) file.delete()
-            return relink(item, copies, place, albumIds)
+            return relink(item, copies, place, {albumIds, startedAt})
         })
     } catch (error) {
         kept(drop)
@@ -201,9 +202,17 @@ function copyFiles(files, paths, places, place) {
         for (const stream of streams) stream.close()
     }
 }
+// Whether a row is of the copy alone: part of nothing yet, or of its content and of no item that was there before it
+function isOfCopy(row, tag, startedAt) {
+    if (row.statusId === "MfilPresent" && !row.mediaEditionId && !row.fileRoleEnumId) return true
+    if (row.statusId !== "MfilPresent" || row.contentTag !== tag) return false
+    const [edition] = row.mediaEditionId ? rowsIn(EDITION, "mediaEditionId", [row.mediaEditionId]) : []
+    const [item] = edition ? rowsIn(ITEM, "mediaItemId", [edition.mediaItemId]) : []
+    return !item || toMillis(item.addedDate) >= startedAt
+}
 // The item has the copies: the same rows of its files, at their new place. Answers the rows that say of the originals that they are out of their library, by the
 // file that was moved
-function relink(item, copies, place, albumIds) {
+function relink(item, copies, place, {albumIds, startedAt}) {
     const target = place.source
     const leftIds = new Map()
     const isOtherLibrary = item.mediaLibraryId !== target.mediaLibraryId
@@ -224,10 +233,9 @@ function relink(item, copies, place, albumIds) {
             pathHash
         } = file
         const values = catalog.placed(path)
-        // a scan may have seen the copy already
         for (const other of rowsIn(FILE, "pathHash", [values.pathHash], {driveId: target.driveId}))
-            // or have made an item of it, which is this one's copy: nothing was there a moment ago
-            other.statusId === "MfilPresent" ? catalog.dropFiles([other]) : catalog.vacate(other)
+            // a scan may have seen the copy already, and have made an item of it. Any other file that the catalog has there was renamed since, with its item
+            isOfCopy(other, tag, startedAt) ? catalog.dropFiles([other]) : catalog.replaced(other)
         row.setAll({
             ...values,
             mediaSourceId: target.mediaSourceId,

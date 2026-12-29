@@ -2109,7 +2109,7 @@ enumerations, statuses and the permissions `MEDIA_LIBRARY_ADD`, `MEDIA_SOURCE_US
   checked its caller works in it with `ec.artifactExecution.runAsSystem`.
 - **Scans and jobs** ([Media](Media.md)). `data/10-seed/MediaJobs.xml` has four new jobs, which start with the seed data: `scan_MediaSources_frequent` and `drain_MediaWork_frequent` each minute,
   `hash_MediaFiles_daily` and `clean_MediaCatalog_daily` at night. With no library each costs a find. Their limits are the new element `media-library` within `mantle` in `MoquiConf.xml`.
-- **Rules on Files.** `index#DriveFiles`, `move#DriveMetadata` and `remove#DriveMetadata` have a service ECA each (`service/Media.secas.xml`), and a push to a drive's repository a git ECA. On a server with no
+- **Rules on Files.** `index#DriveFiles`, `move#DriveMetadata`, `remove#DriveMetadata`, `trash#Resource` and `trash#Location` have a service ECA each (`service/Media.secas.xml`), and a push to a drive's repository a git ECA. On a server with no
   library they cost one look into the cache. Code of your own that writes into a drive past `FileServices` calls `index#DriveFiles` after it, or its files wait for the daily scan.
-- **New fields.** `MediaItem` has `takenLocal`, `placeholder`, `groupKey` and `missingDate`, `MediaFile` has `nameHash`, `trashId` and `keptDate`, and `MediaSource` has the scan's claim and problems. The index
+- **New fields.** `MediaItem` has `takenLocal`, `placeholder`, `groupKey` and `missingDate`, `MediaFile` has `nameHash`, `trashId` and `keptDate`, and `MediaSource` has the scan's claim and problems, and `emptyPaths`. The index
   `MEDIA_ITEM_TAKEN` is on `takenLocal` in place of `takenDate`, and `MEDIA_FILE_WORK` on the step and the file's date: on a database with the earlier ones drop both, and the table check makes them again.

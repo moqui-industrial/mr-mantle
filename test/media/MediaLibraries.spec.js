@@ -2,7 +2,7 @@
 // mr-home plan/design-media.md §4): the operator's offer of a folder of the server to one household, no folder in two sources, an offer that ended, a library
 // that is closed and opened again. Run: ./moq test mr-mantle --spec MediaLibraries
 const prefix = "MLI"
-const {HOME, OTHER, id, system, as, people, allow, by, M} = ec.resource
+const {HOME, OTHER, id, system, as, people, allow, share, by, M} = ec.resource
     .script("component://mr-mantle/test/media/MediaFixture.js")
     .fixture({prefix, call, login})
 const [L, W] = ["MediaLibraryServices.", "mantle.media.MediaWorkServices."]
@@ -162,6 +162,43 @@ feature("an offer that ended opens no file, and its folder is unavailable with n
         after == 0
         next == "unavailable"
         state == "MsoUnavailable,MfilPresent"
+    }
+})
+
+feature("a folder whose offer ended is free: for another household, and by a new offer for its library, which has it as it was", {
+    when() {
+        const offer = (organizationPartyId, path) =>
+            by("FRANK", undefined, L + "offer#MediaSource", {driveId: id("DISK"), label: "Films", organizationPartyId, path})
+                .mediaSourceOfferId
+        const add = (who, home, mediaLibraryId, mediaSourceOfferId, path) =>
+            by(who, home, L + "add#MediaSource", {mediaLibraryId, mediaSourceOfferId, path})
+        const film = rows("MediaFile", {mediaSourceId: at.source}).find(row => row.fileRoleEnumId === "MfrContent")
+        const theirs = offer(OTHER, "films")
+        const smith = add("ERIN", OTHER, at.smith, theirs)
+        const given = sourceOf(at.source).statusId
+        by("FRANK", undefined, L + "end#MediaSourceOffer", {mediaSourceOfferId: theirs})
+        const again = add("BOB", HOME, at.films, offer(HOME, "films"))
+        const opened = level("BOB", HOME, film.mediaFileId)
+        // by the folder around it, and with who sees the library alone
+        system(() => share({mediaLibraryId: at.films}, "CAROL"))
+        by("BOB", HOME, L + "remove#MediaSource", {mediaSourceId: at.source})
+        const around = add("BOB", HOME, at.films, offer(HOME, ""))
+        scan(around.mediaSourceId)
+        const seen = level("CAROL", HOME, film.mediaFileId)
+        // an item that a scan before left with the folder that was taken away
+        const [edition] = rows("MediaEdition", {mediaEditionId: film.mediaEditionId})
+        const {mediaItemId} = edition
+        system(() => call("update#" + M + "MediaItem", {mediaItemId, mediaSourceId: at.source}))
+        scan(around.mediaSourceId)
+        const repaired = level("CAROL", HOME, film.mediaFileId)
+        by("BOB", HOME, L + "remove#MediaSource", {mediaSourceId: around.mediaSourceId})
+        return {smith: code(smith), given, isSame: again.mediaSourceId === at.source, levels: [opened, seen, repaired]}
+    },
+    then({smith, given, isSame, levels}) {
+        smith == null
+        given == "MsoDisconnected"
+        isSame == true
+        levels == [3, 1, 1]
     }
 })
 

@@ -390,15 +390,26 @@ function places({mediaItemIdList}) {
 // ----- a path of a drive -----
 // Whether there is any library on the server: with none a check of a drive costs this look into the cache
 const anyLibrary = () => find(LIBRARY).selectField("mediaLibraryId").limit(1).useCache(true).list().length > 0
-// get#PathAccess: view for a file of the catalog that a share lets the person have as it is, else none
+// get#PathAccess: view for a file of the catalog that a share lets the person have as it is, else none. While the storage has another content at the path than
+// the catalog knows, nobody has said yet whose that is, so the share opens it when a scan has
 function pathAccess({driveId, path, userId}) {
     const none = {level: 0, permissionEnumId: null, mediaFileId: null}
     const clean = ec.resource.script("component://framework/service/org/moqui/resource/DrivePaths.js").pathWithin(path)
     if (!driveId || !clean || !anyLibrary()) return none
     const file = find(FILE, {driveId, pathHash: ec.resource.digestText(clean)}).one()
     const ask = file && readerFor({userId, everywhere: !households.mode()})
-    const isOpen = !!ask && (ask.files([file]).get(file.mediaFileId) || NOTHING).givesOriginal
+    const isOpen = !!ask && (ask.files([file]).get(file.mediaFileId) || NOTHING).givesOriginal && !isOther(file, clean)
     return isOpen ? {level: VIEW, permissionEnumId: PERMISSIONS[VIEW], mediaFileId: file.mediaFileId} : none
+}
+
+function isOther({driveId, contentTag}, path) {
+    const root = String(one("moqui.resource.ResourceDrive", {driveId})?.rootLocation || "").replace(/\/+$/, "")
+    try {
+        const there = ec.resource.getContentAddress(root + "/" + path)
+        return !!there && there.tag !== contentTag
+    } catch {
+        return true
+    }
 }
 
 ;({isConnected, reader, access, places, pathAccess, levelOf, PERMISSIONS, VIEW, CONTRIBUTE, MANAGE, NOTHING})

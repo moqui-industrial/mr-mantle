@@ -62,8 +62,10 @@ function drain({mostSeconds = null} = {}) {
         let isBusy = false
         for (const row of out.files) {
             if (Date.now() > until + MINUTE) break
-            const state = workOn(row, places)
-            out[state + "Count"]++
+            const state = away.includes(row.mediaSourceId) ? "away" : workOn(row, places)
+            // one disk that is not there stops no other source: its files wait, and the next claims are without them
+            if (state === "away" && !away.includes(row.mediaSourceId)) away.push(row.mediaSourceId)
+            out[(["away", "changed"].includes(state) ? "waiting" : state) + "Count"]++
             isBusy = isBusy || state === "waiting"
         }
         // the helper has enough to do
@@ -78,11 +80,22 @@ function workOn(row, places) {
         if (!places.has(mediaSourceId)) places.set(mediaSourceId, catalog.placeOf(one(SOURCE, {mediaSourceId})))
         const place = places.get(mediaSourceId)
         if (!place.library || place.library.closedDate || !ec.resource.getStorageStatus(place.location).available)
-            return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "waiting")
+            return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "away")
+        if (!isAsKnown(place, row)) return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "changed")
         return row.workStepEnumId === "MwsPictures" ? pictures(place, row) : details(place, row)
     } catch (error) {
         ec.logger.warn(`Media file ${mediaFileId} could not be worked on: ${catalog.told(error)}`)
         return failed(row, names.typeOf(row.path)?.kind)
+    }
+}
+// Whether the file has the content that the catalog knows it by. Else a scan says first what became of it, and nothing of what is there now is told of its item.
+// Storage that keeps versions reads the one that is known
+function isAsKnown({root}, {path, contentTag, versionName}) {
+    if (versionName) return true
+    try {
+        return catalog.fileAt(join(root, path))?.tag === contentTag
+    } catch {
+        return false
     }
 }
 // Changes the row while it is of the content that was read; one that changed meanwhile is due again already
@@ -93,9 +106,11 @@ function keepWork(row, values, state) {
     })
     return state
 }
+// One that could not be read before, and that is tried again: its pictures too, when its details were read this time (workMessage stays until all is done)
+const isRetry = row => row.workStepEnumId === "MwsUnreadable" || !!row.workMessage
 // After a day, a week and a month, and then only when it changes
 function failure(row, kind) {
-    const isFirst = row.workStepEnumId !== "MwsUnreadable"
+    const isFirst = !isRetry(row)
     const count = isFirst ? 0 : (Number(row.workFailCount) || 0) + 1
     const days = [1, 7, 30][count]
     return {
@@ -109,7 +124,7 @@ const failed = (row, kind) => keepWork(row, failure(row, kind), "failed")
 // Busy, or the helper stopped: soon again, and after a few times as one that cannot be read
 function notNow(row, kind) {
     const count = (Number(row.workFailCount) || 0) + 1
-    if (row.workStepEnumId === "MwsUnreadable" || count > MOST_NOT_NOW) return failed(row, kind)
+    if (isRetry(row) || count > MOST_NOT_NOW) return failed(row, kind)
     return keepWork(row, {workFailCount: count, nextWorkDate: later(count * 2 * MINUTE)}, "waiting")
 }
 const asked = (service, place, row, values = {}) =>
@@ -158,17 +173,25 @@ function details(place, row) {
     const isRead = kind !== "book"
     const out = isRead ? asked(["photo", "raw"].includes(kind) ? "read#ImageInfo" : "probe#Media", place, row) : {}
     if (NOT_NOW.includes(out.reasonCode)) return notNow(row, kind)
+    // written while it was read
+    if (isRead && !isAsKnown(place, row)) return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "changed")
     const isWaiting = out.reasonCode === "notAvailable"
     // a camera's raw file that nothing here reads is no fault of the file
     const isFailed = !!out.reasonCode && !isWaiting && !(kind === "raw" && out.reasonCode === "unsupported")
     const isPictured = kind === "photo" || kind === "video"
     // of storage with its own hash the quick tag is read now, to know the file by where it has none
     const quickTag = row.quickTag || catalog.quickTagOf(join(place.root, row.path), Number(row.fileSize) || 0)
+    const toPictures = {
+        ...catalog.withWork("MwsPictures"),
+        ...(isRetry(row) ? {workFailCount: row.workFailCount ?? 0, workMessage: row.workMessage} : {})
+    }
     const next = isFailed
         ? failure(row, kind)
         : isWaiting
           ? {nextWorkDate: null}
-          : {...catalog.withWork(isPictured ? "MwsPictures" : "MwsDone"), ...(isPictured ? {} : {nextWorkDate: null})}
+          : isPictured
+            ? toPictures
+            : {...catalog.withWork("MwsDone"), nextWorkDate: null}
     apart(() => {
         find(catalog.LIBRARY, {mediaLibraryId: place.library.mediaLibraryId}).forNoKeyUpdate(true).one()
         const file = find(FILE, {mediaFileId: row.mediaFileId}).forUpdate(true).one()
@@ -181,7 +204,7 @@ function details(place, row) {
             reader({place, file, edition, item, out: out.reasonCode ? {} : out})
         const kept = find(FILE, {mediaFileId: row.mediaFileId}).one()
         const hasPicture = isSaid && !!out.info?.coverArt && isCover(kept)
-        kept.setAll({quickTag, ...next, ...(hasPicture ? catalog.withWork("MwsPictures") : {})}).update()
+        kept.setAll({quickTag, ...next, ...(hasPicture ? toPictures : {})}).update()
     })
     return isFailed ? "failed" : "done"
 }
@@ -295,6 +318,8 @@ function ofVideo({place, file, edition, item, out}) {
         title: title || undefined,
         sortTitle: title ? names.sortable(title) : undefined
     })
+    if (edition.editionTypeEnumId === "MetOriginal")
+        grouping.joinFilm(place, file, edition, rowsIn(ITEM, "mediaItemId", [own.mediaItemId])[0])
 }
 
 const listed = value =>

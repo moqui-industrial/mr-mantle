@@ -1,6 +1,6 @@
 // What Files and git do with a drive that a source of Media is on, known at once and not at the next scan (mr-home plan/design-media.md §4; Media.secas.xml and
 // Media.gitecas.xml): a file that is renamed or moved keeps its item, one that goes to the trash takes it out of the library and one that comes back brings it
-// back, and one that is written is found. The rules on the drive's services only note what was done (noteFiles, noteMove, noteGone) and cost one look into the cache
+// back, and one that is written is found. The rules on the drive's services only note what was done (noteFiles, noteMove, noteTrash, noteGone) and cost one look into the cache
 // on a server with no library; the catalog is changed after the commit, in a transaction of its own (follow), so that nothing here stops a change of a drive.
 // What is many files is left to a scan, which finds the same. Runs as the system. CC0 plus patent grant.
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
@@ -8,11 +8,12 @@ const names = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
 const scans = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScan.js")
-const {find, one, rows, rowsIn, unique, uncheckedProbe} = ec.resource.script(
+const {find, one, rows, rowsIn, unique, toMillis, uncheckedProbe} = ec.resource.script(
     "component://framework/service/org/moqui/ScriptLib.js"
 )
 const {pathWithin} = ec.resource.script("component://framework/service/org/moqui/resource/DrivePaths.js")
-const {SOURCE, FILE, EDITION, ITEM, LIBRARY, now, apart, join, covers, asSystem, readIn} = catalog
+const {SOURCE, FILE, EDITION, LIBRARY, apart, join, covers, asSystem, readIn} = catalog
+const TRASH = "moqui.resource.ResourceTrash"
 const FOLLOW = "mantle.media.MediaWorkServices.follow#DriveChange"
 // More files than this are for a scan
 const MOST_FILES = 1000
@@ -56,6 +57,13 @@ const noteMove = quietly(({driveId, fromPath, toPath}) => {
     const [from, to] = [pathWithin(fromPath), pathWithin(toPath)]
     if (from && to) note(driveId, {kind: "move", fromPath: from, toPath: to})
 })
+// trash#Resource and trash#Location: what of it is in the trash, by the item of the trash that they made
+const noteTrash = quietly(({driveId, trashIds}) => {
+    const ids = unique(Array.from(trashIds || []).filter(Boolean))
+    if (!driveId || !ids.length || !anyLibrary()) return
+    const pathList = readIn(TRASH, "trashId", ids, {driveId}).map(row => row.path)
+    if (pathList.length) note(driveId, {kind: "trash", pathList, trashIds: ids})
+})
 // remove#DriveMetadata: something of the trash was deleted for good
 const noteGone = quietly(({driveId, path, trashId}) => {
     if (trashId) note(driveId, {kind: "gone", path: pathWithin(path), trashId})
@@ -89,6 +97,7 @@ function follow({driveId, change, userId}) {
         const sources = sourcesOf(driveId)
         if (change.kind === "gone") return gone(change)
         if (change.kind === "move") return moved(driveId, change)
+        if (change.kind === "trash") return inTrash(driveId, Array.from(change.trashIds))
         const [removed, written] = [change.removePathList, change.pathList].map(list => Array.from(list || []))
         for (const source of sources) {
             const own = removed.filter(path => touches(source, path))
@@ -167,7 +176,12 @@ function movedFiles(driveId, sources, files, renamed) {
     for (const old of files) {
         const file = one(FILE, {mediaFileId: old.mediaFileId})
         const source = byId.get(file?.mediaSourceId)
-        if (!source || file.path !== old.path || file.pathHash !== catalog.digest(file.path)) continue
+        if (!source || file.path !== old.path) continue
+        if (!catalog.hasPlace(file)) {
+            // one whose new content is looked at still goes with the folder of that
+            if (file.statusId === "MfilPresent") file.setAll({path: renamed(file.path)}).update()
+            continue
+        }
         const path = renamed(file.path)
         const target = sources.find(row => row.mediaLibraryId === source.mediaLibraryId && covers(row.path || "", path))
         // out of the library's reach: its files there are gone
@@ -175,25 +189,16 @@ function movedFiles(driveId, sources, files, renamed) {
         // another one that the catalog has there is the storage's no more
         const values = catalog.placed(path)
         for (const other of rowsIn(FILE, "pathHash", [values.pathHash], {driveId}))
-            if (other.mediaFileId !== file.mediaFileId) moves.isBare(other) ? other.delete() : replaced(other)
+            if (other.mediaFileId !== file.mediaFileId) moves.isBare(other) ? other.delete() : catalog.replaced(other)
         file.setAll({...values, mediaSourceId: target.mediaSourceId}).update()
-        if (target !== source && file.mediaEditionId) itemsMoved.set(file.mediaEditionId, target.mediaSourceId)
+        if (target === source || file.fileRoleEnumId !== "MfrContent") continue
+        const ids = itemsMoved.get(target.mediaSourceId) || []
+        itemsMoved.set(target.mediaSourceId, ids.concat(file.mediaEditionId))
     }
-    for (const edition of readIn(EDITION, "mediaEditionId", Array.from(itemsMoved.keys())))
-        one(ITEM, {mediaItemId: edition.mediaItemId})
-            ?.setAll({mediaSourceId: itemsMoved.get(edition.mediaEditionId)})
-            .update()
-}
-// A file whose place another one has now
-function replaced(file) {
-    catalog.vacate(file)
-    if (file.statusId !== "MfilPresent") return
-    file.setAll({statusId: "MfilMissing", missingDate: now(), keptDate: null}).update()
-    const [edition] = rowsIn(EDITION, "mediaEditionId", [file.mediaEditionId])
-    if (edition) catalog.settleItems([edition.mediaItemId])
+    for (const [mediaSourceId, editionIds] of itemsMoved) catalog.itemsFollow(editionIds, mediaSourceId)
 }
 
-// Gone from their paths: in the trash, which a restore undoes, or Missing
+// Gone from their paths: Missing, until inTrash says that they are in the trash
 function taken(source, paths, isMany) {
     if (!paths.length) return
     if (isMany) return scans.ask([source.mediaSourceId])
@@ -204,12 +209,7 @@ function taken(source, paths, isMany) {
         if (found.length > MOST_FILES) return scans.ask([mediaSourceId])
         const gone = found.filter(row => catalog.isAbsent(join(place.root, row.path)))
         if (!gone.length) continue
-        const trash = trashOf(driveId, path)
-        if (trash) {
-            apart(() => trashed(gone, trash.trashId))
-            // one that was left out stays so, wherever it comes back
-            scans.markGone(gone.filter(row => row.statusId === "MfilLeftOut"))
-        } else if (
+        if (
             catalog.isThere(
                 place,
                 gone.map(row => row.path)
@@ -219,15 +219,24 @@ function taken(source, paths, isMany) {
         else scans.ask([mediaSourceId])
     }
 }
-const TRASH = "moqui.resource.ResourceTrash"
-// The item of the trash that a path is in: itself, or a folder above it
-function trashOf(driveId, path) {
-    const parts = path.split("/")
-    const above = parts.map((_, index) => parts.slice(0, index + 1).join("/"))
-    const [found] = Array.from(
-        find(TRASH, {driveId}).condition("path", "in", above).orderBy("-trashedDate,-trashId").limit(1).list()
-    )
-    return found || null
+// The files that went to the trash with items of it, by those very ones: an earlier item of the same path is not where a file is that somebody deleted or moved to another
+// drive since. A restore undoes it. One that was left out stays so, wherever it comes back
+function inTrash(driveId, trashIds) {
+    for (const {trashId, path, trashedDate} of readIn(TRASH, "trashId", trashIds, {driveId})) {
+        const gone = filesAt(driveId, path, ["MfilPresent", "MfilMissing"])
+        // those are Missing until they are restored
+        if (gone.length > MOST_FILES) continue
+        // what was missing before went to no trash
+        const isGone = row =>
+            catalog.hasPlace(row) && (row.statusId === "MfilPresent" || toMillis(row.missingDate) >= toMillis(trashedDate))
+        const places = new Map()
+        const locationOf = ({mediaSourceId, path}) => {
+            if (!places.has(mediaSourceId)) places.set(mediaSourceId, catalog.placeOf(one(SOURCE, {mediaSourceId})).root)
+            return join(places.get(mediaSourceId), path)
+        }
+        const files = gone.filter(row => isGone(row) && catalog.isAbsent(locationOf(row)))
+        if (files.length) apart(() => trashed(files, trashId, ["MfilPresent", "MfilMissing"]))
+    }
 }
 function trashed(files, trashId, statusIds = ["MfilPresent"]) {
     const editionIds = []
@@ -258,9 +267,11 @@ function arrived(source, paths, userId, isMany) {
             find(SOURCE, {mediaSourceId}).forUpdate(true).one()
             work()
         })
-    const ids = catalog.slices(files, 500).flatMap(part => catalog.takeFiles(place, part, {hold}).newIds)
+    const all = catalog.slices(files, 500).map(part => catalog.takeFiles(place, part, {hold}))
+    const [ids, changedIds] = [all.flatMap(out => out.newIds), all.flatMap(out => out.displacedIds)]
     if (!ids.length) return
     moves.settle(place, {ids})
+    if (changedIds.length) moves.settleChanged(place, {ids: changedIds})
     grouping.group(place, {ids, addedByUserId: userId || null})
 }
 // The files at paths of the storage and under them that are in the source's folder, or null for more than are looked at here
@@ -280,7 +291,7 @@ function filesUnder(place, paths) {
             place.versionName = page.versionName || null
         }
     }
-    const files = Array.from(found.values()).filter(file => !names.nameOf(file.path).startsWith("."))
+    const files = Array.from(found.values()).filter(file => !file.path.split("/").some(part => part.startsWith(".")))
     // the storage does not know yet which commit it is of
     if (files.length > MOST_FILES || (isGit && files.some(file => !file.versionName && !place.versionName))) return null
     return files
@@ -319,4 +330,4 @@ function removePictures({mediaFileId, contentTag, versionName}, location) {
     }
 }
 
-;({noteFiles, noteMove, noteGone, notePush, follow, trashed, arrived})
+;({noteFiles, noteMove, noteTrash, noteGone, notePush, follow, trashed, arrived})

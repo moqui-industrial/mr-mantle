@@ -87,7 +87,9 @@ function restore({mediaItemIdList}) {
             if (file.statusId !== "MfilLeftOut") continue
             const step = file.workStepEnumId
             file.setAll({statusId: "MfilPresent", nextWorkDate: step && step !== "MwsDone" ? now() : null}).update()
-            if (catalog.isAbsent(places.locationOf(file))) file.setAll({statusId: "MfilMissing", missingDate: now()}).update()
+            // what is at its path may be another file since
+            if (!catalog.hasPlace(file) || catalog.isAbsent(places.locationOf(file)))
+                file.setAll({statusId: "MfilMissing", missingDate: now()}).update()
         }
         const kept = filesOf(items).filter(({file}) => file.statusId !== "MfilTrashed")
         const withFiles = new Set(kept.map(({item}) => item.mediaItemId))

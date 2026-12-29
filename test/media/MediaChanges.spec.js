@@ -234,6 +234,58 @@ feature("an item moves to another library with its id, and its file is copied, c
     }
 })
 
+feature("a file that was renamed on the disk since the last scan keeps its item when another one moves to its old place", {
+    when() {
+        write("Photos", "2027/lake.jpg", "another lake")
+        write("Family", "2027/lake.jpg", "the family's lake")
+        const [mine, theirs] = ["Photos", "Family"].map(name => itemAt(name, "2027/lake.jpg"))
+        // not by Files, which would tell it
+        system(() =>
+            ec.resource
+                .makeChangeSet(root("Family").location.replace(/\/$/, ""))
+                .move("2027/lake.jpg", "2027/pond.jpg")
+                .commit(null)
+        )
+        const out = act("move#MediaItems", mine, {mediaSourceId: at.Family.mediaSourceId})
+        by("BOB", HOME, L + "scan#MediaSource", {mediaSourceId: at.Family.mediaSourceId})
+        return {
+            out: [out.movedCount, out.failureList?.length, out.error].join(),
+            same: [
+                itemAt("Family", "2027/lake.jpg")?.mediaItemId === mine.mediaItemId,
+                itemAt("Family", "2027/pond.jpg")?.mediaItemId === theirs.mediaItemId
+            ]
+        }
+    },
+    then({out, same}) {
+        out == "1,0,"
+        same == [true, true]
+    }
+})
+
+feature("a file that is deleted is in the trash by its own deletion alone, whatever of its name is there", {
+    when() {
+        const {driveId, path, location} = root("Photos")
+        const full = path + "/twice.jpg"
+        write("Photos", "twice.jpg", "the first")
+        files("trash#Resource", {driveId, pathList: [full]})
+        const first = fileAt("Photos", "twice.jpg")
+        write("Photos", "twice.jpg", "the second")
+        const second = rows("MediaFile", {mediaSourceId: at.Photos.mediaSourceId}).find(
+            row => row.path === full && row.statusId === "MfilPresent"
+        )
+        system(() => {
+            ec.resource.makeChangeSet(location).delete("twice.jpg").commit(null)
+            uncheckedCall(F + "index#DriveFiles", {driveId, removePathList: [full]})
+        })
+        const now = [first, second].map(({mediaFileId}) => rows("MediaFile", {mediaFileId})[0])
+        return {states: now.map(row => row.statusId), trash: now.map(row => !!row.trashId)}
+    },
+    then({states, trash}) {
+        states == ["MfilTrashed", "MfilMissing"]
+        trash == [true, false]
+    }
+})
+
 feature("commits to a git drive ask for a scan, which goes by them: what moved keeps its item, and what was deleted is missing", {
     when() {
         const {mediaSourceId} = at.Kept
@@ -265,10 +317,25 @@ feature("commits to a git drive ask for a scan, which goes by them: what moved k
             gone: fileAt("Kept", "a/two.jpg").statusId,
             stays: fileAt("Kept", "three.jpg").statusId,
             version: !!fileAt("Kept", "b/first.jpg").versionName,
-            again: scan()
+            again: scan(),
+            replaced: replaced()
+        }
+        // the branch is another one than the last scan read, and one run is not enough for it
+        function replaced() {
+            setConf("mantle/media-library@scan-seconds", "0")
+            system(() =>
+                call("update#" + M + "MediaSource", {
+                    mediaSourceId,
+                    scannedVersionName: "0123456789012345678901234567890123456789"
+                })
+            )
+            const runs = [scan(), !!rows("MediaSource", {mediaSourceId})[0].scannedVersionName, scan()]
+            setConf("mantle/media-library@scan-seconds", "900")
+            return [...runs, !!rows("MediaSource", {mediaSourceId})[0].scannedVersionName]
         }
     },
-    then({empty, asked, first, second, same, gone, stays, version, again}) {
+    then({empty, asked, first, second, same, gone, stays, version, again, replaced}) {
+        replaced == ["0,0,0,0,", false, "2,0,0,0,", true]
         empty == "0,0,0,0,"
         asked == [false, true]
         first == "3,3,0,0,"
@@ -363,5 +430,53 @@ feature("a book's EPUB and PDF are one item, two books are joined and separated 
         together == true
         apart == true
         held == "editions"
+    }
+})
+
+feature("an audiobook whose files say another title is that book, with everybody's place in it and what they marked", {
+    when() {
+        const [catalog, grouping] = ["MediaCatalog", "MediaGrouping"].map(name =>
+            ec.resource.script(`component://mr-mantle/service/mantle/media/${name}.js`)
+        )
+        const paths = ["Wind/1.mp3", "Wind/2.mp3"]
+        for (const path of paths) write("Books", path, path)
+        const row = (entityName, conditions) => rows(entityName, conditions)[0]
+        const tell = title => {
+            for (const path of paths)
+                system(() => {
+                    const file = fileAt("Books", path)
+                    const edition = row("MediaEdition", {mediaEditionId: file.mediaEditionId})
+                    const place = catalog.placeOf(row("MediaSource", {mediaSourceId: at.Books.mediaSourceId}))
+                    grouping.placePart(place, file, edition, itemOf(edition.mediaItemId), {title})
+                })
+            return itemAt("Books", paths[0])
+        }
+        const first = tell("The Wind")
+        const {mediaEditionId, mediaFileId} = fileAt("Books", paths[1])
+        system(() => {
+            const make = (entityName, values) =>
+                ec.entity
+                    .makeValue(M + entityName)
+                    .setAll({userId: id("BOB"), ...values})
+                    .create()
+            make("MediaItemUser", {mediaItemId: first.mediaItemId, isFavorite: "Y"})
+            make("MediaProgress", {mediaEditionId, mediaFileId, offsetMs: 5000})
+        })
+        const second = tell("The Winds")
+        const now = fileAt("Books", paths[1]).mediaEditionId
+        return {
+            titles: [first.title, second.title],
+            isOne: itemAt("Books", paths[1]).mediaItemId === second.mediaItemId,
+            left: itemOf(first.mediaItemId),
+            favorite: row("MediaItemUser", {mediaItemId: second.mediaItemId})?.isFavorite,
+            place: Number(row("MediaProgress", {mediaEditionId: now})?.offsetMs)
+        }
+    },
+    then({titles, isOne, left, favorite, place}) {
+        titles == ["The Wind", "The Winds"]
+        isOne == true
+        left == null
+        favorite == "Y"
+        place == 5000
     }
 })

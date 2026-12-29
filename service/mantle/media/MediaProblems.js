@@ -27,11 +27,12 @@ function problems({mediaLibraryId, problemKind, limit}) {
         const ids = sources.map(row => row.mediaSourceId)
         const problemList = ids.length ? kinds.flatMap(kind => PROBLEMS[kind](ids, most, library)) : []
         const unreadList = sources.flatMap(({mediaSourceId, scanProblems}) =>
-            (scanProblems ? JSON.parse(scanProblems) : []).map(({path, isFolder, reason}) => ({
+            (scanProblems ? JSON.parse(scanProblems) : []).map(({path, isFolder, isEmpty, reason}) => ({
                 mediaSourceId,
                 path,
                 isFolder,
-                reason
+                isEmpty: !!isEmpty,
+                reason: isEmpty ? L(reason) : reason
             }))
         )
         return {problemList, unreadList: unreadList.slice(0, most)}
@@ -127,7 +128,7 @@ function sameFiles(ids, most, {mediaLibraryId}) {
         .slice(0, most)
         .map(same => ({problemKind: "duplicate", fileSize: same[0].fileSize, fileList: told("duplicate", same)}))
 }
-// keep#MediaProblems: files whose problem is left as it is, until their state changes
+// keep#MediaProblems: files whose problem is left as it is, until their state changes. One that nobody says what it was is a new one
 function keep({mediaFileIdList}) {
     const files = readIn(FILE, "mediaFileId", Array.from(mediaFileIdList || [], text))
     if (!files.length) missing()
@@ -137,10 +138,19 @@ function keep({mediaFileIdList}) {
         files.map(file => file.mediaSourceId)
     )
     for (const mediaLibraryId of unique(sources.map(row => row.mediaLibraryId))) libraryFor(mediaLibraryId, MANAGE)
+    const isUnclear = file => file.statusId === "MfilPresent" && file.workStepEnumId === "MwsUnclear"
     asSystem(() => {
-        for (const file of files) file.setAll({keptDate: now()}).update()
+        for (const file of files.filter(file => !isUnclear(file))) file.setAll({keptDate: now()}).update()
+        for (const [mediaSourceId, some] of groupBy(files.filter(isUnclear), file => file.mediaSourceId))
+            asNew(catalog.placeOf(one(SOURCE, {mediaSourceId})), some)
     })
     return {}
+}
+function asNew(place, files) {
+    for (const file of files) file.setAll({workStepEnumId: null, keptDate: null}).update()
+    // in this transaction, whose change of the files no other sees yet
+    const ids = files.map(file => file.mediaFileId)
+    grouping.group(place, {ids, isInside: true})
 }
 // settle#MediaFile: a file is one that the library had and that is gone (knownMediaFileId), whose item it is from now on with all that people did with it; or
 // it is a new one
@@ -155,31 +165,33 @@ function settle({mediaFileId, knownMediaFileId}) {
         if (known) {
             const isOfLibrary = one(SOURCE, {mediaSourceId: known.file.mediaSourceId}).mediaLibraryId === library.mediaLibraryId
             if (!isOfLibrary || !known.edition || known.file.mediaFileId === file.mediaFileId) missing()
-            const isThere =
-                known.file.pathHash === catalog.digest(known.file.path) && catalog.fileThere(placesOf().locationOf(known.file))
+            const isThere = catalog.hasPlace(known.file) && catalog.fileThere(placesOf().locationOf(known.file))
             if (isThere) denied("FILE_THERE", L("That file is where it was, so this is another one"))
             const isOther = !!item && item.mediaItemId !== known.item.mediaItemId
             if (isOther && filesOf([item]).length > 1) denied("ITEM_HAS_MORE", L("It has other files too. Join the two instead"))
             // what people did with it since goes along
             if (isOther) catalog.mergeItem(item.mediaItemId, known.item.mediaItemId)
-            const [content, itsOwn] = [known.file.contentTag, rowsIn(FILE, "mediaFileId", [file.mediaFileId])[0]]
-            moves.take(rowsIn(FILE, "mediaFileId", [known.file.mediaFileId])[0], itsOwn)
-            if (edition && edition.mediaEditionId !== known.edition.mediaEditionId)
+            const itsOwn = rowsIn(FILE, "mediaFileId", [file.mediaFileId])[0]
+            moves.take(rowsIn(FILE, "mediaFileId", [known.file.mediaFileId])[0], itsOwn, {isEdit: !isAlike(known.file, itsOwn)})
+            if (edition && edition.mediaEditionId !== known.edition.mediaEditionId) {
+                if (!rows(FILE, {mediaEditionId: edition.mediaEditionId}).length)
+                    catalog.movePlaces(edition.mediaEditionId, known.edition.mediaEditionId)
                 grouping.dropEmpty(rowsIn(EDITION, "mediaEditionId", [edition.mediaEditionId])[0])
+            }
             const kept = one(FILE, {mediaFileId: known.file.mediaFileId})
             if (kept.statusId === "MfilLeftOut") kept.setAll({statusId: "MfilPresent"}).update()
-            if (kept.contentTag !== content) kept.setAll(catalog.withWork(catalog.firstStep(kept.fileRoleEnumId))).update()
             catalog.settleItems([known.item.mediaItemId], {isBack: true})
             return {mediaItemId: known.item.mediaItemId}
         }
         if (file.workStepEnumId !== "MwsUnclear") return {mediaItemId: item?.mediaItemId || null}
-        file.setAll({workStepEnumId: null, keptDate: null}).update()
-        groupInside(place, [file.mediaFileId])
+        asNew(place, [file])
         const made = one(FILE, {mediaFileId: file.mediaFileId})
         return {mediaItemId: made.mediaEditionId ? one(EDITION, {mediaEditionId: made.mediaEditionId}).mediaItemId : null}
     })
 }
-// In this transaction, whose change of the file no other sees yet
-const groupInside = (place, ids) => grouping.group(place, {ids, isInside: true})
+// Whether two rows are known to have one content
+const isAlike = (left, right) =>
+    (left.contentTag === right.contentTag && catalog.namesContent(left.contentTag)) ||
+    (!!left.quickTag && left.quickTag === right.quickTag)
 
 ;({problems, keep, settle})

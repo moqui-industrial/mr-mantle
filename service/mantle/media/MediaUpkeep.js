@@ -81,6 +81,8 @@ function clean() {
 }
 function dropSource(mediaSourceId, before) {
     let count = 0
+    const [row] = rows(SOURCE, {mediaSourceId})
+    if (row) catalog.rehome(row.mediaLibraryId)
     for (;;) {
         const isMore = apart(() => {
             const source = find(SOURCE, {mediaSourceId}).forUpdate(true).one()
@@ -94,7 +96,9 @@ function dropSource(mediaSourceId, before) {
         if (!isMore) break
     }
     // albums and others with no file of their own
-    const left = rows(ITEM, {mediaSourceId}).filter(item => !rows(M + "MediaEdition", {mediaItemId: item.mediaItemId}).length)
+    const isEmpty = ({mediaItemId}) =>
+        !rows(M + "MediaEdition", {mediaItemId}).length && !rows(ITEM, {parentItemId: mediaItemId}).length
+    const left = rows(ITEM, {mediaSourceId}).filter(isEmpty)
     if (left.length) apart(() => catalog.dropItems(left.map(item => item.mediaItemId)))
     return count
 }

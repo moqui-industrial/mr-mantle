@@ -21,14 +21,16 @@ caller's right itself, whatever the authorization and the row filters.
 | Delete for good, Problems | To manage the library |
 
 No two sources in use have a file in common, on whatever drive. `remove#MediaSource` and `close#MediaLibrary` touch no file and keep
-the rows for 30 days: connecting the same folder again, or `reopen#MediaLibrary`, brings the items back as they were.
+the rows for 30 days: connecting the same folder again, or `reopen#MediaLibrary`, brings the items back as they were. A source whose offer ended, or
+whose connector has the folder no more, keeps it from nobody: connecting the folder disconnects that source, and the same library has it back as it was.
 
 ## A scan
 
 `scan#MediaSource` compares a source's folder with its `MediaFile` rows and never writes to the storage.
 
 1. It walks the folder with `ec.resource.walkChanges`, 500 files a transaction, with the place kept in `MediaSource.scanCursor`. A scan
-   that was cut off goes on there. On git it goes by the commits since `scannedVersionName`.
+   that was cut off goes on there. On git it goes by the commits since `scannedVersionName`, which stays behind while a file could not
+   be read or kept.
 2. After the walk, new files with the content of a file that is gone take that one's row, so the item, its collections and
    everybody's place in it stay (`MediaMoves.js`). Content is the storage's hash, else `quickTag`. With several candidates
    nobody guesses: the file waits as `MwsUnclear` for `settle#MediaFile`.
@@ -37,11 +39,17 @@ the rows for 30 days: connecting the same folder again, or `reopen#MediaLibrary`
 4. The rest becomes items (`MediaGrouping.js`).
 
 A file of other content at the path of one that is missing, in the trash or left out is another file, as cameras use their names again.
-A file changed in place keeps its item, and its details are read again.
+
+Other content at the path of an item's file may be an edit, or files that were renamed. Until the walk ended the new content is a row of its
+own, and the known file keeps its tags and gives up the place (its `pathHash` is not that of its `path`), so nobody gets the new content
+by a share of the old item. Then files that moved, also in a row or in a circle, have their place. Content that no other file of the
+library has is an edit: the item keeps the file, and its details are read again. Content of another known file leaves the item missing.
 
 A folder that cannot be read, or that is empty while the catalog has files in it, makes the source `MsoUnavailable` and marks
-nothing. `confirm#EmptySource` says that it is empty indeed. A disk mounted in a folder below a source looks like an empty folder
-when it is taken away, so give it a `disk-root` and a source of its own.
+nothing. `confirm#EmptySource` says that it is empty indeed, for the next scan alone. A folder in the source that is there and empty on a
+`disk://` drive may be where another disk is mounted: its files stay present and `get#MediaProblems` lists it, until the files are back
+or `confirm#EmptySource` with its `path` says so. A folder that is gone altogether was deleted. The files of a disk whose empty
+mount point has something else in it do count as deleted, so give such a disk a `disk-root` and a source of its own.
 
 What Files, WebDAV, SFTP and pushes do is known at once and not at the next scan: `service/Media.secas.xml` and
 `service/Media.gitecas.xml` note the change, and `MediaChanges.js` follows it after the commit. Code that writes into a drive
@@ -51,12 +59,14 @@ past `FileServices` calls `index#DriveFiles` after that, as they do, or the file
 
 `drain_MediaWork_frequent` reads the details of new and changed files (`read#ImageInfo`, `probe#Media`) and then makes their pictures of
 320 pixels, the newest first. It claims 20 files at a time by moving `nextWorkDate` ahead. A file that cannot be read is
-`MwsUnreadable` and tried again after a day, a week and a month, then only when it changes. Without the media helper the names
+`MwsUnreadable` and tried again after a day, a week and a month, then only when it changes. Files of a disk that is not there wait, and stop
+no others. Without the media helper the names
 of files and folders are all that is known of videos and sound, and the files wait for it.
 
 Details come from what a person corrected (`MediaItem.heldFields`), then the file, then its name and folders. `takenDay` is the day where the
 photo was taken, never shifted by a zone; `takenLocal` orders a day. What was joined or separated by hand has `editions` in
-`heldFields`, and scans leave it.
+`heldFields`, and scans leave it. A video beside a photo of its name joins it as its motion when it is known to last 10 seconds or less and nobody
+has marked, shared or watched it.
 
 | Job | Does |
 | --- | --- |

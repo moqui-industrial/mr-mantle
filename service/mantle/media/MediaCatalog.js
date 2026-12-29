@@ -128,17 +128,33 @@ const placed = path => ({
 })
 // Another file is at the path of this one, which is gone: it keeps its path to be read, and gives up the place
 const vacate = row => row.setAll({pathHash: digest("gone\n" + row.mediaFileId), folderHash: null}).update()
+const hasPlace = row => row.pathHash === digest(row.path)
+// A file whose place another one has now is Missing with all that its item has, and the next scan finds it by its content wherever it went
+function replaced(row) {
+    vacate(row)
+    if (row.statusId !== "MfilPresent") return
+    row.setAll({statusId: "MfilMissing", missingDate: now(), keptDate: null}).update()
+    if (row.mediaEditionId)
+        settleItems(readIn(EDITION, "mediaEditionId", [row.mediaEditionId]).map(edition => edition.mediaItemId))
+}
+// Whether a source takes a file at a path of its drive
+function wanting({source, library, top}) {
+    const isLeftOut = names.leftOutBy(source.excludePatterns)
+    return path => !!names.kindIn(library.mediaKindEnumId, path) && !isLeftOut(top ? path.slice(top.length + 1) : path)
+}
 
 // Files of a source as the storage has them, {path from the drive's top, size, date, versionName, tag}, written into its catalog: new ones as rows with no
-// item yet, where they are of the library's kinds. Answers {newIds, present: the paths of those that are in the catalog and there, changed}.
+// item yet, where they are of the library's kinds. Answers {newIds, present: the paths of those that are in the catalog and there, changed, displacedIds}.
 // What has to be read of a file is read first, and then all is written in one transaction, which hold (given the work, and what it answers) may lock
 // something for.
-// A file with the name of one that is missing or in the trash is another file, as cameras use their names again, unless its content is the same
+// A file with the name of one that is missing, in the trash or left out is another file, as cameras use their names again, unless its content is the same.
+// Where a file of an item has another content now, nobody knows yet whether it was edited or files were renamed: the new content is a row of its own there, and
+// the known one gives up the place and keeps what it is known by, still Present (displacedIds), so that nothing shows the new content as the old item.
+// MediaMoves.js says which it was, when all is seen (settle, settleChanged)
 function takeFiles(place, files, {hold = work => apart(work)} = {}) {
-    const {source, library, root, isDisk, isGit, top} = place
+    const {source, root, isDisk, isGit} = place
     const {mediaSourceId, driveId} = source
-    const isLeftOut = names.leftOutBy(source.excludePatterns)
-    const isWanted = path => !!names.kindIn(library.mediaKindEnumId, path) && !isLeftOut(top ? path.slice(top.length + 1) : path)
+    const isWanted = wanting(place)
     const asked = files.map(file => ({...file, pathHash: digest(file.path)}))
     const quick = new Map()
     const quickTag = file => {
@@ -171,9 +187,11 @@ function takeFiles(place, files, {hold = work => apart(work)} = {}) {
         quickTag: isDisk ? quickTag(file) : null,
         contentHash: hashOf(file.tag)
     })
-    const out = {newIds: [], present: [], changed: 0, back: []}
+    const none = () => ({newIds: [], present: [], changed: 0, back: [], displacedIds: []})
+    const out = none()
     hold(() => {
-        Object.assign(out, {newIds: [], present: [], changed: 0, back: []})
+        Object.assign(out, none())
+        const follow = []
         const known = read()
         const owners = new Map()
         const ownerOf = id => {
@@ -186,25 +204,31 @@ function takeFiles(place, files, {hold = work => apart(work)} = {}) {
                 const owner = ownerOf(row.mediaSourceId)
                 const isTheirs = owner && owner.statusId !== "MsoDisconnected" && covers(owner.path || "", file.path)
                 if (isTheirs) continue
-                if (owner?.mediaLibraryId === source.mediaLibraryId) row.setAll({mediaSourceId}).update()
-                else {
+                if (owner?.mediaLibraryId === source.mediaLibraryId) {
+                    row.setAll({mediaSourceId}).update()
+                    if (row.fileRoleEnumId === "MfrContent") follow.push(row.mediaEditionId)
+                } else {
                     vacate(row)
                     row = null
                 }
             }
-            if (["MfilTrashed", "MfilMissing"].includes(row?.statusId) && !hasContent(row, file, quickTag)) {
+            const isKept = !!row && (!!row.mediaEditionId || row.statusId !== "MfilPresent")
+            const isDisplaced = isKept && !hasContent(row, file, quickTag)
+            if (isDisplaced) {
                 vacate(row)
+                if (row.statusId === "MfilPresent") out.displacedIds.push(row.mediaFileId)
                 row = null
             }
             if (row) {
                 refresh(row, file, contentOf, out)
                 out.present.push(file.path)
-            } else if (isWanted(file.path)) {
+            } else if (isDisplaced || isWanted(file.path)) {
                 const values = {mediaSourceId, driveId, ...placed(file.path), ...contentOf(file), statusId: "MfilPresent"}
                 out.newIds.push(make(FILE, values).mediaFileId)
                 out.present.push(file.path)
             }
         }
+        itemsFollow(follow, mediaSourceId)
         const editions = readIn(
             EDITION,
             "mediaEditionId",
@@ -217,7 +241,7 @@ function takeFiles(place, files, {hold = work => apart(work)} = {}) {
 }
 const hasContent = (row, file, quickTag) =>
     row.contentTag === file.tag || (!namesContent(file.tag) && !!row.quickTag && row.quickTag === quickTag(file))
-// One that the catalog has and the storage too
+// One that the catalog has and the storage too: the same content, whose tag may be another, or one that is part of nothing yet
 function refresh(row, file, contentOf, out) {
     const isChanged = row.contentTag !== file.tag
     const isBack = ["MfilMissing", "MfilTrashed"].includes(row.statusId)
@@ -259,6 +283,55 @@ function settleItems(itemIds, {isBack = false} = {}) {
         })
     }
     settleAlbums(items.map(item => item.parentItemId))
+}
+// Items whose files another source has now are of that source, by which they are there for people (MediaAccess.js)
+function itemsFollow(editionIds, mediaSourceId) {
+    const itemIds = readIn(EDITION, "mediaEditionId", editionIds).map(edition => edition.mediaItemId)
+    for (const item of readIn(ITEM, "mediaItemId", itemIds)) write(item, {mediaSourceId})
+}
+// Items of a library whose source counts no more, while one that does has a file of theirs or, of an album, a song: they are that one's, or they would be
+// there for nobody but who manages the library
+function rehome(mediaLibraryId) {
+    const sources = rows(SOURCE, {mediaLibraryId})
+    const counting = sources.filter(isConnected).map(row => row.mediaSourceId)
+    const lost = sources.map(row => row.mediaSourceId).filter(id => !counting.includes(id))
+    if (!lost.length || !counting.length) return
+    for (;;) {
+        const found = Array.from(
+            find(M + "MediaItemFile", {statusId: "MfilPresent", fileRoleEnumId: "MfrContent"})
+                .condition("itemSourceId", "in", lost)
+                .condition("fileSourceId", "in", counting)
+                .selectField("mediaItemId,fileSourceId")
+                .orderBy("mediaItemId,fileSourceId")
+                .limit(500)
+                .list()
+        )
+        if (!found.length) break
+        const sourceOf = new Map(found.map(row => [row.mediaItemId, row.fileSourceId]))
+        apart(() => {
+            for (const item of readIn(ITEM, "mediaItemId", Array.from(sourceOf.keys())))
+                write(item, {mediaSourceId: sourceOf.get(item.mediaItemId)})
+        })
+    }
+    let last = null
+    for (;;) {
+        const query = find(ITEM, {mediaLibraryId, itemTypeEnumId: "MitMusicAlbum"}).condition("mediaSourceId", "in", lost)
+        if (last) query.condition("mediaItemId", "greater", last)
+        const albums = Array.from(query.orderBy("mediaItemId").limit(500).list())
+        if (!albums.length) return
+        last = albums.at(-1).mediaItemId
+        const songs = readIn(
+            ITEM,
+            "parentItemId",
+            albums.map(album => album.mediaItemId)
+        ).filter(song => counting.includes(song.mediaSourceId))
+        const sourceOf = new Map(songs.map(song => [song.parentItemId, song.mediaSourceId]))
+        if (sourceOf.size)
+            apart(() => {
+                for (const album of readIn(ITEM, "mediaItemId", Array.from(sourceOf.keys())))
+                    write(album, {mediaSourceId: sourceOf.get(album.mediaItemId)})
+            })
+    }
 }
 // Only what differs, so that nothing is written for nothing
 function write(row, values) {
@@ -421,6 +494,28 @@ function mergeItem(fromId, toId) {
     return endedCount
 }
 
+// Everybody's places and bookmarks in an edition go to another that has its files now; who has a place there keeps that one
+function movePlaces(fromEditionId, toEditionId) {
+    for (const [entityName, key] of [
+        ["MediaProgress", "userId"],
+        ["MediaProgressDevice", "deviceKey"]
+    ]) {
+        const keyOf = row => row.userId + " " + row[key]
+        const there = new Set(rows(M + entityName, {mediaEditionId: toEditionId}).map(keyOf))
+        for (const row of rows(M + entityName, {mediaEditionId: fromEditionId})) {
+            const values = row.getMap()
+            row.delete()
+            if (!there.has(keyOf(values)))
+                ec.entity
+                    .makeValue(M + entityName)
+                    .setAll({...values, mediaEditionId: toEditionId})
+                    .create()
+        }
+    }
+    for (const row of rows(M + "MediaBookmark", {mediaEditionId: fromEditionId}))
+        row.setAll({mediaEditionId: toEditionId}).update()
+}
+
 const heldOf = item =>
     new Set(
         String(item?.heldFields || "")
@@ -460,15 +555,22 @@ const holding = (item, ...fields) => Array.from(new Set([...heldOf(item), ...fie
     namesContent,
     placed,
     vacate,
+    hasPlace,
+    replaced,
+    wanting,
+    hasContent,
     withWork,
     firstStep,
     takeFiles,
     settleItems,
     settleAlbums,
+    itemsFollow,
+    rehome,
     withoutUnused,
     dropItems,
     dropFiles,
     mergeItem,
+    movePlaces,
     heldOf,
     holding,
     textOrNull

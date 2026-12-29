@@ -1,7 +1,8 @@
 // A scan of a source: its folder in the storage compared with its files in the catalog (mr-home plan/design-media.md §4). It goes through the folder a page at a time
 // (ec.resource.walkChanges; mr-moqui docs/data/Revision-Management.md, "Walking a tree"), a transaction for each page with the place that it is at, so that one that
 // was cut off goes on there. Only when it has been through all of it are files that moved given their place (MediaMoves.js), those that are gone marked
-// Missing, and the new ones made items (MediaGrouping.js). It never writes to the storage, and with any doubt that the storage was there it marks nothing.
+// Missing, and the new ones made items (MediaGrouping.js). It never writes to the storage, and with any doubt that the storage was there it marks nothing: an empty
+// folder on a disk, the source's own or one in it, may be where another disk is mounted, so somebody confirms that it is empty first.
 // One server has a source at a time, by a claim that it renews. Log lines and messages have ids and counts, no path or title. CC0 plus patent grant.
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
@@ -20,6 +21,7 @@ const LOST = "SCAN_CLAIM_LOST"
 const TEXTS = {
     away: "This storage is not available here",
     empty: "The folder is empty, or its disk is not connected",
+    emptyFolder: "This folder is empty. Is a disk not connected?",
     ended: "This folder is no longer offered to the library, or who connected it may not use it any more"
 }
 
@@ -71,9 +73,10 @@ const countsOf = run => ({
     scanSeenCount: run.seen,
     scanNewCount: run.added,
     scanChangedCount: run.changed,
-    scanProblemCount: run.problems.length
+    scanProblemCount: problemsOf(run).length
 })
-const problemsText = run => (run.problems.length ? JSON.stringify(run.problems.slice(0, MOST_PROBLEMS + 1)) : null)
+const problemsOf = run => run.empty.concat(run.problems)
+const problemsText = run => (problemsOf(run).length ? JSON.stringify(problemsOf(run).slice(0, MOST_PROBLEMS + 1)) : null)
 
 // ----- the walk -----
 // What a run has seen of each folder, by the hash of its path: how many files of it the catalog has
@@ -97,6 +100,7 @@ const fresh = () => ({
     added: 0,
     changed: 0,
     problems: [],
+    empty: [],
     visited: new Map(),
     folder: null,
     inFolder: new Set(),
@@ -129,8 +133,11 @@ function walk(run, until) {
         }
         if (page.wholeTreeNeeded) {
             if (again > 3) throw new Error("The branch changes faster than it is read")
+            // the next run goes on with the whole tree too
+            if (sinceVersion) keep(run, {scannedVersionName: null, scanCursor: null})
             sinceVersion = null
             beginAgain()
+            if (Date.now() > until) return "later"
             continue
         }
         run.isWholeTree = page.isWholeTree !== false
@@ -204,7 +211,7 @@ function goneFiles(run) {
     // one that gave up its place is not looked for there
     const isGone = row =>
         HERE.includes(row.statusId) &&
-        row.pathHash === digest(row.path) &&
+        catalog.hasPlace(row) &&
         !isCovered(row.path) &&
         catalog.isAbsent(join(place.root, row.path))
     const gone = readIn(FILE, "pathHash", run.gone.map(digest), {mediaSourceId, driveId}).filter(isGone)
@@ -236,6 +243,43 @@ function namesIn(location) {
         return null
     }
 }
+// Without those of a folder on a disk that is there and empty, which may be where another disk is mounted: a deletion takes somebody's word (confirm#EmptySource), as
+// of the whole source. A folder that is gone too is one that was deleted, and what the walk found elsewhere has moved already
+function withoutEmpty(run, gone) {
+    const {place, source} = run
+    if (!place.isDisk || !gone.length) return gone
+    const confirmed = new Set(source.emptyPaths ? JSON.parse(source.emptyPaths) : [])
+    const states = new Map()
+    const stateOf = folder => {
+        if (!states.has(folder)) {
+            const [location, there] = [join(place.root, folder), namesIn(join(place.root, folder))]
+            states.set(folder, !there ? "unknown" : there.size ? "used" : catalog.isAbsent(location) ? "gone" : "empty")
+        }
+        return states.get(folder)
+    }
+    // the nearest folder that is there
+    const holder = path => {
+        for (let folder = names.folderOf(path); folder && folder !== place.top; folder = names.folderOf(folder))
+            if (stateOf(folder) !== "gone") return folder
+        return null
+    }
+    const isHere = new Map(
+        readIn(
+            FILE,
+            "mediaFileId",
+            gone.map(row => row.mediaFileId)
+        ).map(row => [row.mediaFileId, row.path])
+    )
+    const waiting = new Set()
+    const left = gone.filter(row => {
+        const folder = holder(row.path)
+        if (!folder || stateOf(folder) === "used" || confirmed.has(folder)) return true
+        if (stateOf(folder) === "empty" && isHere.get(row.mediaFileId) === row.path) waiting.add(folder)
+        return false
+    })
+    run.empty = Array.from(waiting, path => ({path, isFolder: true, isEmpty: true, reason: TEXTS.emptyFolder}))
+    return left
+}
 // Files that are gone are Missing, with their items when nothing else of those is there; one that is part of no item yet is no more. Answers how many
 function markGone(fileRows) {
     let count = 0
@@ -248,7 +292,7 @@ function markGone(fileRows) {
                 if (row.path !== pathOf.get(row.mediaFileId) || !HERE.includes(row.statusId)) continue
                 if (row.statusId === "MfilLeftOut") {
                     // another file that comes to its place is not the one that was left out
-                    if (row.pathHash === digest(row.path)) catalog.vacate(row)
+                    if (catalog.hasPlace(row)) catalog.vacate(row)
                     continue
                 }
                 count++
@@ -268,6 +312,13 @@ function markGone(fileRows) {
 // ----- a scan -----
 const nextAfter = row =>
     new Date(Date.now() + Math.max(5, Number(row.scanEveryMinutes) || setting("scan-every-minutes", 5)) * MINUTE)
+// What somebody confirmed goes for one scan, whatever becomes of that; what they confirmed while it ran is for the next
+const usedUp = (run, row) =>
+    Object.fromEntries(
+        ["emptyConfirmedDate", "emptyPaths"]
+            .filter(name => String(row[name] ?? "") === String(run.source[name] ?? ""))
+            .map(name => [name, null])
+    )
 // The storage is not there, or it is not certain that it is: nothing is marked, and the scan begins anew at the next time
 function unavailable(run, text) {
     apart(() => {
@@ -276,6 +327,7 @@ function unavailable(run, text) {
             scanClaimKey: null,
             scanCursor: null,
             statusMessage: text,
+            ...usedUp(run, row),
             nextScanDate: row.nextScanDate || nextAfter(row)
         }
         if (row.statusId === "MsoActive") values.statusId = "MsoUnavailable"
@@ -310,7 +362,12 @@ function scan(mediaSourceId) {
         apart(() => {
             const row = lockSource(mediaSourceId)
             if (row?.scanClaimKey === run.claimKey)
-                row.setAll({scanClaimKey: null, scanCursor: null, nextScanDate: row.nextScanDate || nextAfter(row)}).update()
+                row.setAll({
+                    scanClaimKey: null,
+                    scanCursor: null,
+                    ...usedUp(run, row),
+                    nextScanDate: row.nextScanDate || nextAfter(row)
+                }).update()
         })
         // the error itself may name a file, and its run is read by who may see the library no more
         throw new Error(ec.l10n.localize("The folder could not be looked through"))
@@ -338,7 +395,7 @@ function runScan(run) {
     run.isWholeTree = true
     if (hasFolder)
         try {
-            state = walk(run, Date.now() + setting("scan-seconds", 10) * 1000)
+            state = walk(run, Date.now() + setting("scan-seconds", 0) * 1000)
         } catch (error) {
             if (error.code === LOST) throw error
             ec.logger.warn(`Media source ${mediaSourceId} could not be read: ${catalog.told(error)}`)
@@ -363,28 +420,34 @@ function runScan(run) {
         const {movedCount, unclearCount} = moves.settle(place, {problems: run.problems, witness, ...goOn})
         Object.assign(run, {moved: movedCount, unclear: unclearCount})
     }
-    run.missing = markGone(gone)
+    // of what has another content now, all that did not move
+    const {changedCount, missingCount} = moves.settleChanged(place, goOn)
+    run.edited = changedCount
+    run.missing = missingCount + markGone(withoutEmpty(run, gone))
     // what somebody uploaded meanwhile may belong to what the scan found
     place.isFresh = place.isFresh && Number(find(FILE, {driveId: source.driveId}).count()) === run.added
     grouping.group(place, goOn)
+    catalog.rehome(source.mediaLibraryId)
     apart(() => finish(run, claimed(run)))
     return {isDone: true, ...answered(run)}
 }
 const hasBare = mediaSourceId => moves.bareFiles({mediaSourceId}).selectField("mediaFileId").limit(1).list().length > 0
 const answered = run => ({
     seenCount: run.seen,
-    newCount: Math.max(0, run.added - (run.moved || 0)),
-    changedCount: run.changed,
+    newCount: Math.max(0, run.added - (run.moved || 0) - (run.edited || 0)),
+    changedCount: run.changed + (run.edited || 0),
     movedCount: run.moved || 0,
     unclearCount: run.unclear || 0,
     missingCount: run.missing || 0,
-    problemCount: run.problems.length
+    problemCount: run.problems.length,
+    emptyCount: run.empty.length
 })
 function finish(run, row) {
-    const {newCount, movedCount, missingCount} = answered(run)
+    const {newCount, changedCount, movedCount, missingCount} = answered(run)
     const values = {
         ...countsOf(run),
         scanNewCount: newCount,
+        scanChangedCount: changedCount,
         scanMovedCount: movedCount,
         scanMissingCount: missingCount,
         scanProblems: problemsText(run),
@@ -393,10 +456,11 @@ function finish(run, row) {
         lastScanDate: now(),
         // asked for again while it ran
         nextScanDate: row.nextScanDate || nextAfter(row),
-        emptyConfirmedDate: null,
+        ...usedUp(run, row),
         statusMessage: null
     }
-    if (run.place.isGit) values.scannedVersionName = run.place.versionName || row.scannedVersionName
+    // the next scan goes by the commits since, and would not see again what this one could not read or keep, or did not mark for that
+    if (run.place.isGit && !run.problems.length) values.scannedVersionName = run.place.versionName || row.scannedVersionName
     if (run.isWholeTree) values.lastSeenCount = run.seen
     if (row.statusId === "MsoUnavailable") values.statusId = "MsoActive"
     row.setAll(values).update()
@@ -441,4 +505,4 @@ function ask(mediaSourceIds) {
         })
 }
 
-;({scan, startDue, ask, isElsewhere, markGone, setting})
+;({scan, startDue, ask, isElsewhere, markGone, setting, TEXTS})
