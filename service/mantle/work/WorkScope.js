@@ -197,11 +197,19 @@ function timeEntryMap(organizationIds) {
 const OWN_SERVICE = "EngTaskOwnService"
 const ownServicePurposes = () =>
     Array.from(find("moqui.basic.EnumGroupMember", {enumGroupEnumId: OWN_SERVICE}).useCache(true).list(), row => row.enumId)
-// As a condition of the find: the work of the organizations the request may know and of none, and no task of such a purpose
+// As a condition of the find of tasks: those of the organizations the request may know and of none, and no task of such a purpose
 function onToday() {
     const purposes = ownServicePurposes()
-    const parts = [households.here(), purposes.length ? except("purposeEnumId", purposes) : {}]
+    const parts = [households.here(), ofHome(), purposes.length ? except("purposeEnumId", purposes) : {}]
     return all(...parts.filter(part => Object.keys(part).length))
+}
+// In a home a task that names no organization is there by who owns it: the person, somebody who lives in the household in use, or nobody. One
+// that a colleague made at work and gave to them names none either, and is not
+function ofHome() {
+    const now = households.mode()
+    if (!now) return {}
+    const own = unique([ec.user.userAccount?.partyId, ...(now.householdPartyId ? households.peopleOf(now.householdPartyId) : [])])
+    return any({organizationPartyId: null, _comp: "is-not-null"}, {ownerPartyId: null}, {ownerPartyId: own})
 }
 // The calendars that events are in, a map of the event's id to [{calendarId, ownerPartyId, onlySeen}]: an occurrence changed on its own is in
 // those of its series. onlySeen: put there to be seen by somebody who may not change the event, so it is not that calendar's.

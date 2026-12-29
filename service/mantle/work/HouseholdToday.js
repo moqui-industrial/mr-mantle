@@ -5,7 +5,8 @@
 // Everything is read past the filters of the page, by the conditions here and in WorkScope.js: the badge counts with authorization off,
 // and counts what the page lists. No find is made for one item.
 //
-// - Tasks: the person's own of no organization, a private one that names nobody but them as its owner too; of the household those given to them;
+// - Tasks: the person's own of no organization, a private one that names nobody but them as its owner too, and
+//   one that somebody of the household owns and gave to them, but none that anybody else does (WorkScope.js); of the household those given to them;
 //   and for its members and children those of no project that nobody has. A task is on Today by its due date or by the day it is planned for
 //   (its start). Only one whose due date has passed is late.
 //   With wholeHousehold also the household's that others have, none of them late or from earlier: a glance at the household, and

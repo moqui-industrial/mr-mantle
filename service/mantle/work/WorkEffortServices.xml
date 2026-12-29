@@ -690,7 +690,8 @@ along with this software (see the LICENSE.md file). If not, see
               the household's calendars that the person has on are there whether or not they are on them, each once. One that the
               calendar shows as Busy is Busy, with no workEffortId;
             - a task is there by its due date or by the day it is planned for (estimatedStartDate), and dueDate is its due date
-              alone. Only a past due date makes it isLate; overdue has all that is from earlier. The person's own of no organization and
+              alone. Only a past due date makes it isLate; overdue has all that is from earlier. One of no organization is there when its
+              owner is the person or lives in the household in use, and not when a colleague made it. The person's own of no organization and
               no project that nobody is on is there too: its owner has it to do;
             - record is there only for a record that the person sees in this request, a wiki page only of the household's space or their
               own notes, and recordName is its name alone;
