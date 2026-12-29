@@ -1,7 +1,7 @@
 // The drives that a request of HOME knows (mr-home plan/design-core-apps.md §6.4): the household's own for its members and children, the user's
-// personal one, a shared drive that has nobody but people of the household on it, and what one of them shared with the user. Not there, whatever
-// right the user has to it at work, an administrator's too: the drive of the records, a mirror, a drive kept in git, a business's and another
-// household's. A new drive there is a plain folder. A business's request is as the framework answers it. FileHousehold.secas.xml asks here for every
+// personal one, a shared drive that has nobody but people of the household on it, and what one of them shared with the user. A drive of the user's
+// own stays theirs there when somebody on it left the household, so that they can take them off it. Not there, whatever right the user has to
+// it at work, an administrator's too: the drive of the records, a mirror, a drive kept in git, a business's and another household's. A new drive there is a plain folder. A business's request is as the framework answers it. FileHousehold.secas.xml asks here for every
 // service of the files, which all ask get#DriveAccess. CC0 plus patent grant.
 const {find, one} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
@@ -36,13 +36,14 @@ function knows(drive, isOurs = people()) {
     if (ownerId) return driveId === shared()
     if (drive.driveKindEnumId === "RdkPersonal") return ownerUserId === ec.user.userId
     if (!ownerUserId || !isOurs(ownerUserId)) return false
+    const mayBeOn = userId => isOurs(userId) || (ownerUserId === ec.user.userId && !shares.isFromElsewhere(userId))
     const now = households.mode()
     const group = now.householdPartyId ? one(PROFILE, {organizationPartyId: now.householdPartyId})?.audienceUserGroupId : null
     const members = find("moqui.resource.ResourceDriveMember", {driveId})
         .conditionDate("fromDate", "thruDate", null)
         .disableAuthz()
         .list()
-    return Array.from(members).every(row => (row.userId ? isOurs(row.userId) : !!group && row.userGroupId === group))
+    return Array.from(members).every(row => (row.userId ? mayBeOn(row.userId) : !!group && row.userGroupId === group))
 }
 // Something in a drive that a person of the household shared, in the household's drive, in their own, or in one the request knows
 function knowsShared(drive, createdByUserId, isOurs) {
@@ -50,6 +51,13 @@ function knowsShared(drive, createdByUserId, isOurs) {
     const ownerId = householdOf(drive.driveId)
     if (ownerId) return ownerId === households.mode().householdPartyId
     return drive.driveKindEnumId === "RdkPersonal" ? isOurs(drive.ownerUserId) : knows(drive, isOurs)
+}
+
+// Whether somebody of the household shared something of a drive with the user, who then knows whose drive it is, and nothing else of it
+function sharedIn(drive, isOurs) {
+    const {person, sharesOf} = ec.resource.script("component://framework/service/org/moqui/resource/Shares.js")
+    const {mine, counts} = sharesOf(drive)
+    return mine(person(ec.user.userId)).some(share => knowsShared(drive, share.createdByUserId, isOurs) && counts(share))
 }
 
 // The answer of get#DriveAccess (results, changed in place) as the request may know it
@@ -67,7 +75,7 @@ function limitAccess(results, {userId, internal}) {
         canUpload: false,
         viaShareId: null,
         recordList: [],
-        drive: null
+        drive: sharedIn(results.drive, isOurs) ? results.drive : null
     })
 }
 // The answer of get#Shares: what people of the household shared with the user, and what the user shared of the drives that the request knows. In
@@ -108,9 +116,18 @@ function checkCreate({storage, driveKindEnumId, rootLocation, memberList}) {
         return void ec.message.addError(ec.l10n.localize("A drive at home is a plain folder"))
     for (const member of Array.from(memberList || [])) if (!shares.mayShareWith(member)) return
 }
+// Whether the user has the drive, or the path in it. Who has not gets the service's own answer, as for one that is not there
+const reaches = (driveId, path) =>
+    Number(
+        ec.service
+            .sync()
+            .name("org.moqui.resource.FileServices.get#DriveAccess")
+            .parameters({driveId, path: path ?? null})
+            .call()?.level || 0
+    ) > 0
 // add#DriveMember and remove#DriveMember: the members of a household's drive follow the household (HouseholdThings.js)
 function checkMember({driveId, userId, userGroupId}) {
-    if (hidden()) return
+    if (hidden() || !reaches(driveId)) return
     if (householdOf(driveId))
         return void ec.message.addError(
             ec.l10n.localize("Everyone in the household has its files, and nobody else is added here")
@@ -118,7 +135,8 @@ function checkMember({driveId, userId, userGroupId}) {
     if (userId || userGroupId) shares.mayShareWith({userId, userGroupId})
 }
 // share#Resource: with people, or by a link
-function checkShare({driveId, isLink, sharedWithUserId, sharedWithUserGroupId, sharedWithPartyId, sharedWithEmail}) {
+function checkShare({driveId, path, isLink, sharedWithUserId, sharedWithUserGroupId, sharedWithPartyId, sharedWithEmail}) {
+    if (hidden() || !reaches(driveId, path)) return
     if (isLink === "Y" || isLink === true) return void shares.givesLink(householdOf(driveId))
     const whom = {
         userId: sharedWithUserId,

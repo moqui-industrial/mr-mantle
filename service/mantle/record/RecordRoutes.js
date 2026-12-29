@@ -190,14 +190,22 @@ function householdOf(entity, id) {
     return households.isHousehold(owner) ? owner : null
 }
 // open#Record: a household's record in that household, entered first, for who is in it; in a household's request also a record of no
-// household, such as one's own. Nothing for any other: not for a household the person is not in, nor for a record of theirs that they do
+// household, such as one's own or a file that somebody shares out of their own: in the household in use, else in the first of the person's others
+// where they see it, as the link names none. Nothing for any other: not for a household the person is not in, nor for a record of theirs that they do
 // not see, as for a record that is not there.
 function openRecord({recordEntityName, recordId, parameters}) {
     const [entity, id] = [text(recordEntityName), text(recordId)]
     const route = () => routeOf(entity, id, parameters)
     const home = id ? householdOf(entity, id) : null
-    const found = home ? access.inHousehold(home, route) : households.mode() ? route() : null
+    const found = home ? access.inHousehold(home, route) : id && households.mode() ? route() || elsewhere(route) : null
     return {url: found?.url || null, householdPartyId: found ? home : null}
+}
+function elsewhere(route) {
+    for (const {organizationPartyId} of households.membershipsOf(me())) {
+        const found = organizationPartyId === access.household() ? null : access.inHousehold(organizationPartyId, route)
+        if (found?.url) return found
+    }
+    return null
 }
 // HOME's link to store in a mail, a push or a notice of a record: the transition that opens it, and not a page, as each who has
 // the link may use other apps. It names the record and no household. Null where the app has no such transition.

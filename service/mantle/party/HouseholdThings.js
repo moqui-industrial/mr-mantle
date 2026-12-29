@@ -11,6 +11,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const {find, one, rows, uncheckedCall} = lib
+const shares = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
 const household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 
 const PROFILE = "mantle.party.HouseholdProfile"
@@ -311,6 +312,48 @@ function endSharedBy(organizationPartyId, partyId, userIds) {
     for (const {calendarId} of rows("mantle.work.calendar.Calendar", {ownerPartyId: partyId}))
         for (const row of current(CALENDAR_SHARES.entity, {calendarId})) if (isOurs(row)) endShare(CALENDAR_SHARES, row)
 }
+// The other way: what the people of the household shared with who leaves by name, which they could do because they were in it together. It ends too,
+// but between two who also work for one business or are in another household together, and what is on a drive of a business.
+function endSharedWith(organizationPartyId, partyId, userIds) {
+    const profile = one(PROFILE, {organizationPartyId}) || {}
+    const staying = households.peopleOf(organizationPartyId, true)
+    const isOver = once(id => staying.includes(id) && !shares.meetElsewhere(id, partyId, organizationPartyId))
+    const isOverFor = once(userId => isOver(one("moqui.security.UserAccount", {userId})?.partyId))
+    const isAtHome = once(driveId => {
+        const {driveKindEnumId, repositoryId} = one(DRIVE, {driveId}) || {}
+        if (["RdkRecords", "RdkMirror"].includes(driveKindEnumId) || repositoryId) return false
+        return current(DRIVE_MEMBERS.entity, {driveId}).every(row => row.userId || row.userGroupId === profile.audienceUserGroupId)
+    })
+    const manages = contactBookId => current(BOOK_SHARES.entity, {contactBookId, permissionEnumId: BOOK_SHARES.manage})
+    const named = [{partyId}, ...userIds.map(userId => ({userId}))]
+
+    for (const userId of userIds) {
+        for (const row of current(DRIVE_MEMBERS.entity, {userId})) {
+            if (!isAtHome(row.driveId) || !isOverFor(one(DRIVE, {driveId: row.driveId}).ownerUserId)) continue
+            endShare(DRIVE_MEMBERS, row)
+            // as remove#DriveMember does: a link they made there would go on
+            for (const share of rows(SHARE, {driveId: row.driveId, createdByUserId: userId, revokedDate: null})) revoke(share)
+        }
+        for (const row of current(BOOK_SHARES.entity, {userId}))
+            if (manages(row.contactBookId).some(other => other.userId !== userId && isOverFor(other.userId))) endShare(BOOK_SHARES, row)
+    }
+    for (const whom of named) {
+        for (const share of rows(SHARE, {...whom, revokedDate: null}))
+            if (isAtHome(share.driveId) && isOverFor(share.createdByUserId)) revoke(share)
+        for (const row of current(CALENDAR_SHARES.entity, whom)) {
+            const {ownerPartyId} = one("mantle.work.calendar.Calendar", {calendarId: row.calendarId}) || {}
+            if (ownerPartyId === organizationPartyId || isOver(ownerPartyId)) endShare(CALENDAR_SHARES, row)
+        }
+    }
+}
+// answer(id), asked once for each id
+function once(answer) {
+    const known = new Map()
+    return id => {
+        if (!known.has(id)) known.set(id, answer(id))
+        return known.get(id)
+    }
+}
 
 // follow#HouseholdPeople, which Household.js calls as something changes: the household as it is now, after the accounts of leaverUserIds left
 // and, of who left the household itself (leaverPartyId), what they shared with it
@@ -318,7 +361,10 @@ function follow({organizationPartyId, leaverUserIds, leaverPartyId}) {
     const gone = Array.from(leaverUserIds || [])
     asSystem(() => {
         if (gone.length) leave(organizationPartyId, gone)
-        if (leaverPartyId) endSharedBy(organizationPartyId, leaverPartyId, gone)
+        if (leaverPartyId) {
+            endSharedBy(organizationPartyId, leaverPartyId, gone)
+            endSharedWith(organizationPartyId, leaverPartyId, gone)
+        }
         if (!gone.length) settle(organizationPartyId)
     })
 }

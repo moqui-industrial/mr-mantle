@@ -2031,7 +2031,10 @@ grants. The table check adds `RecordLinkScreen.forHouseholds`. Nothing changes f
 HOME mounts BOSS's Calendar, Files and their settings. Load the seed data (`moqui load types=seed`) for the links to them. Nothing changes on a server with no household. With one, for a business:
 
 - What a household owns (its calendar, its drive, its contact book) is shared with somebody of that household alone, whichever suite asks (`party/HouseholdShares.js`). The members of its drive are its
-  people: `add#DriveMember` and `remove#DriveMember` are refused there. A business shares its own things with no household's group.
+  people: `add#DriveMember` and `remove#DriveMember` are refused there. A business shares its own things with no household's group: the framework's services that list the groups to share a report with
+  or to send one to leave it out, and those that save a definition or a schedule refuse it (`service/ReportHousehold.secas.xml`).
+- Who leaves a household loses what its people shared with them by name (drives, files, calendars, contact books), but between two who also work for one business or are in another household together, and
+  on the drives of a business (`party/HouseholdThings.js`).
 - A link of a household's file or calendar is given by who has `HOUSEHOLD_LINK_SHARE` in it, after a [recent sign-in](https://github.com/moqui/mr-moqui/blob/master/docs/security/Recent-Auth.md#a-household). A child gives none of
   their own things either, unless a household of theirs lets them.
 - The upcoming events of Commons' home page and the meetings of Comms' leave out what is in a household's calendar alone, also for who is on it, as Today does.
@@ -2039,7 +2042,7 @@ HOME mounts BOSS's Calendar, Files and their settings. Load the seed data (`moqu
 For code of your own:
 
 - **Files in a household's request.** The framework's `get#DriveAccess`, `get#Shares`, `create#Drive` and `share#Resource` ask `party/HouseholdFiles.js` by service ECAs (`service/FileHousehold.secas.xml`), so every service that asks them
-  does. A request of a household knows its drive, the person's own files, a shared drive that only its people are on, and what they shared. The drive of the records, mirrors, drives kept in git and
+  does. A request of a household knows its drive, the person's own files, a shared drive that only its people are on, and what they shared. A drive of the person's own stays there when somebody on it left the household. The drive of the records, mirrors, drives kept in git and
   a business's drives are not there. A read of drives past these services has to ask `limitAccess` itself. A new drive is a plain folder.
 - **Whom something may be shared with.** Ask `mayShareWith` before a share of your own is written, `offered()` for a list of user groups to choose from, `groupName` for the name of a household's
   group, whose description says none, and `givesLink` before a link is made or its address is shown.

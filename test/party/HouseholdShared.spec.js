@@ -136,18 +136,19 @@ feature("who comes in, changes or stops organizing has the things as they are no
 feature("the household's calendar, files and contacts are shared with its people alone, and its group is no choice of a business", {
     when() {
         const {audienceUserGroupId: group, driveId, calendarId, contactBookId} = profile()
+        const said = (service, parameters) => {
+            try {
+                call(service, parameters)
+                return ec.message.getErrorsString() || ""
+            } catch (error) {
+                return String(error.message)
+            } finally {
+                ec.message.clearErrors()
+            }
+        }
         // no household: as an app of the business asks
         const tried = (organizationPartyId, service, parameters) =>
-            as("BOB", organizationPartyId, () => {
-                try {
-                    call(service, parameters)
-                    return ec.message.getErrorsString() || ""
-                } catch (error) {
-                    return String(error.message)
-                } finally {
-                    ec.message.clearErrors()
-                }
-            })
+            as("BOB", organizationPartyId, () => said(service, parameters))
         const [CALENDAR, BOOK, FILES] = ["mantle.work.CalendarServices.", "mantle.party.ContactBookServices.", "org.moqui.resource.FileServices."]
         const shares = organizationPartyId =>
             ["CAROL", "ERIN"].flatMap(name => [
@@ -162,10 +163,40 @@ feature("the household's calendar, files and contacts are shared with its people
             member: tried(undefined, FILES + "add#DriveMember", {driveId, userId: id("ERIN"), permissionEnumId: "RdpView"}),
             room: tried(HOME, "mantle.work.EventServices.book#Resource", {workEffortId: "_NA_", facilityId: "_NA_"}),
             offers: [offers(HOME), offers(undefined)],
+            // who has no part in the household, as for a drive that is not there
+            stranger: [driveId, prefix + "_NONE"].map(drive =>
+                as("ERIN", undefined, () =>
+                    [
+                        ["add#DriveMember", {userId: id("PAT"), permissionEnumId: "RdpView"}],
+                        ["remove#DriveMember", {userId: id("CAROL")}],
+                        ["share#Resource", {path: "a", sharedWithUserId: id("PAT")}],
+                        ["share#Resource", {path: "a", isLink: "Y"}]
+                    ]
+                        .map(([service, parameters]) => said(FILES + service, {driveId: drive, ...parameters}))
+                        .join("|")
+                )
+            ),
+            reports: as("BOB", undefined, () => {
+                const REPORTS = "org.moqui.report.ReportServices."
+                const {groups, refusedGroupIds} = call(REPORTS + "find#ShareGroups", {groupIds: [group]})
+                const definition = {id: prefix + "_BOARD", type: "dashboard", title: "Sales", body: {panels: []}, userGroupId: group}
+                return {
+                    offered: Array.from(groups, row => row.userGroupId).includes(group),
+                    refused: Array.from(refusedGroupIds).join() === group,
+                    saves: [
+                        said(REPORTS + "save#Definition", {definition}),
+                        said(REPORTS + "store#Schedule", {definitionId: prefix + "_BOARD", recipientGroupIds: [group]})
+                    ]
+                }
+            }),
             left: open(rows("mantle.work.calendar.CalendarShare", {calendarId, userId: id("CAROL")})).map(row => row.calendarShareId)
         }
     },
-    then({home, work, member, room, offers, left}) {
+    then({home, work, member, room, offers, stranger, reports, left}) {
+        stranger[0] == stranger[1]
+        stranger[0].includes("Drive not found") == true
+        reports.offered == false && reports.refused == true
+        reports.saves.map(text => text.includes("That group is not available")).join() == "true,true"
         const refused = "Share with somebody of the household, or with all of it"
         home.map(text => text.includes(refused)).join() == "false,false,true,true"
         home.slice(0, 2).join("") == ""
@@ -413,6 +444,27 @@ feature("who leaves leaves the household's open tasks to be given on, and shares
         const share = values => as("CAROL", HOME, () => make("moqui.resource.ResourceShare", values).resourceShareId)
         const link = share({driveId, path: "a", isLink: "Y"})
         const toBob = share({driveId: shared, path: "b", userId: id("BOB")})
+        // and what Bob shared with her by name: files, a drive, a calendar and a book
+        const [bobDrive, bobCalendar, bobBook] = [id("BOB_DRIVE"), id("BOB_CALENDAR"), id("BOB_BOOK")]
+        const given = system(() => {
+            const byName = {userId: id("CAROL"), fromDate: 0}
+            const rootLocation = "dbresource://drive/shared/" + bobDrive
+            make("moqui.resource.ResourceDrive", {driveId: bobDrive, driveKindEnumId: "RdkShared", ownerUserId: id("BOB"), rootLocation})
+            make("mantle.work.calendar.Calendar", {calendarId: bobCalendar, ownerPartyId: id("BOB")})
+            make("mantle.party.contact.ContactBook", {contactBookId: bobBook, visibilityEnumId: "CbvShared"})
+            const books = {contactBookId: bobBook, fromDate: 0}
+            make("mantle.party.contact.ContactBookShare", {...books, userId: id("BOB"), permissionEnumId: "CbpManage"})
+            return [
+                ["moqui.resource.ResourceDriveMember", {driveId: bobDrive, ...byName, permissionEnumId: "RdpView"}],
+                ["mantle.work.calendar.CalendarShare", {calendarId: bobCalendar, ...byName, permissionEnumId: "CalpView"}],
+                ["mantle.party.contact.ContactBookShare", {...books, ...byName, permissionEnumId: "CbpView"}]
+            ].map(([entity, values]) => [entity, (make(entity, values), values)])
+        })
+        const file = {driveId: bobDrive, path: "c", userId: id("CAROL")}
+        as("BOB", HOME, () => make("moqui.resource.ResourceShare", file))
+        given.push(["moqui.resource.ResourceShare", file])
+        const kept = () => given.filter(([entity, {fromDate, ...key}]) => rows(entity, key).some(row => !row.thruDate && !row.revokedDate)).length
+        const before = kept()
         const left = by("CAROL", "end#Member", {householdMemberId: members.CAROL}).error || ""
         const tasks = Array.from(by("BOB", "find#UnassignedTasks").taskList || [])
         const isRevoked = resourceShareId => rows("moqui.resource.ResourceShare", {resourceShareId})[0].revokedDate != null
@@ -423,7 +475,8 @@ feature("who leaves leaves the household's open tasks to be given on, and shares
             own,
             drive: open(rows("moqui.resource.ResourceDriveMember", {driveId: shared})).length,
             link: isRevoked(link),
-            toBob: isRevoked(toBob)
+            toBob: isRevoked(toBob),
+            given: [before, kept()]
         }
     },
     then(it) {
@@ -433,6 +486,7 @@ feature("who leaves leaves the household's open tasks to be given on, and shares
         it.drive == 0
         it.link == true
         it.toBob == false
+        it.given.join() == "4,0"
         has("CAROL") == NONE
     }
 })

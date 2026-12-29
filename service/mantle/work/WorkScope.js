@@ -107,9 +107,25 @@ function hiddenItems() {
     }
 }
 
+// An event in the household's calendar is everybody's there, on it or not, and is found by them with its files and comments: most name no
+// organization, so the calendar says it. An occurrence changed on its own is in the calendar of its series. Null for a guest and in a business's request.
+function householdEvents() {
+    const now = households.mode()
+    if (!now || !households.inside(now)) return null
+    const {calendarId} = find("mantle.party.HouseholdProfile", {organizationPartyId: now.householdPartyId}).useCache(true).one() || {}
+    if (!calendarId) return null
+    const inCalendar = field => ({
+        _exists: "mantle.work.calendar.CalendarWorkEffort",
+        _on: {[field]: "workEffortId"},
+        _where: all({calendarId}, except("viewOnly", ["Y"]))
+    })
+    const occurrence = {_exists: WORK + "RecurrenceInstance", _on: {workEffortId: "workEffortId"}, _where: inCalendar("seriesWorkEffortId")}
+    return all(households.here(), any(inCalendar("workEffortId"), occurrence))
+}
+
 // The work a user finds: that of the organizations; the projects of others they see, with the items get#VisibleProjectInfo gives;
 // what they own or have a part in, itself or the work order or run it is a step of, where it is shown (a household's in that
-// household, party/Households.js here); and work of no project that is marked for all
+// household, party/Households.js here); in a household's request the events of its calendar; and work of no project that is marked for all
 // users (allUsersMap).
 function filterMap(organizationIds) {
     const info = visibleProjects()
@@ -139,6 +155,8 @@ function filterMap(organizationIds) {
         const {selection} = ec.resource.script(base + "work/ProjectScope.js").scope()
         found.push(selection ? all({organizationPartyId: null}, own) : own)
     }
+    const events = householdEvents()
+    if (events) found.push(events)
     const hidden = hiddenItems()
     return hidden.length ? all(any(...found), except("workEffortId", hidden)) : any(...found)
 }

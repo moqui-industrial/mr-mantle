@@ -3,7 +3,8 @@
 // whole, which is its audience group; the groups of a business are not there. A business's request has no household's group for its own things. A link that opens without an account is given by who
 // holds HOUSEHOLD_LINK_SHARE in the household, and asks who they are again. Pickers and services ask here alike. The system's own
 // work, with authorization disabled, is not held. CC0 plus patent grant.
-const {find, one} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {uncheckedCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const PROFILE = "mantle.party.HouseholdProfile"
@@ -58,6 +59,63 @@ function mayShareWith({userId, userGroupId, partyId, emailAddress}, ownerPartyId
     return mayBe() || refuse("Share with somebody of the household, or with all of it")
 }
 
+// ----- two people beside the household -----
+// The businesses that a person works for
+function businessesOf(partyId) {
+    const businesses = new Set(households.businessIds())
+    return partyId
+        ? Array.from(uncheckedCall("mantle.party.PartyServices.get#PartyInternalOrgIds", {partyId}).userOrgIds || []).filter(id =>
+              businesses.has(id)
+          )
+        : []
+}
+const housesOf = partyId => households.membershipsOf(partyId).map(row => row.organizationPartyId)
+// Whether two people have a place together beside a household: they work for one business, or are in another household together now
+function meetElsewhere(partyId, otherPartyId, organizationPartyId) {
+    const shared = (mine, theirs) => mine.some(id => id !== organizationPartyId && theirs.includes(id))
+    return shared(housesOf(partyId), housesOf(otherPartyId)) || shared(businessesOf(partyId), businessesOf(otherPartyId))
+}
+// Whether somebody on a thing of the user's is there from elsewhere, so that it is a thing of that place: of their work, or of another household
+// they are both in. Who was in the household in use, or left another one that they were in together, is not from elsewhere.
+function isFromElsewhere(userId) {
+    const [own, partyId] = [ec.user.userAccount?.partyId, partyOf(userId)]
+    const here = households.mode()?.householdPartyId || null
+    const ever = id => (id ? rows("mantle.party.HouseholdMember", {partyId: id}).map(row => row.organizationPartyId) : [])
+    const theirs = ever(partyId)
+    if (here && theirs.includes(here)) return false
+    if (meetElsewhere(own, partyId, here)) return true
+    return !ever(own).some(id => theirs.includes(id)) && businessesOf(own).length > 0
+}
+
+// ----- the groups to share a definition of reports with, or to send one to (ReportHousehold.secas.xml) -----
+// The answer of find#ShareGroups and find#ReportRecipients, changed in place: a group that is not offered is refused where it was named
+function limitGroups(results, {groupIds}) {
+    const isOffered = offered()
+    const left = Array.from(results.groups || []).filter(group => !isOffered(group.userGroupId))
+    if (!left.length) return
+    const ids = left.map(group => group.userGroupId)
+    results.groups = Array.from(results.groups).filter(group => !ids.includes(group.userGroupId))
+    const named = Array.from(groupIds || []).filter(id => ids.includes(id))
+    results.refusedGroupIds = Array.from(new Set([...Array.from(results.refusedGroupIds || []), ...named]))
+}
+// Before one is saved, with an error that stops it: the groups it names now, but those it had
+function checkGroups(userGroupIds, kept = []) {
+    const isOffered = offered()
+    const added = userGroupIds.filter(id => id && !kept.includes(id))
+    return added.every(isOffered) || refuse("That group is not available")
+}
+const groupsOf = ({userGroupId, body}) =>
+    [userGroupId, ...Array.from(body?.contactPoints || [], contact => contact.userGroupId)].filter(Boolean)
+// save#Definition: the group it is shared with, and those an alert tells
+function checkDefinition({definition}) {
+    const asked = groupsOf(definition || {})
+    if (!asked.length || asked.every(offered())) return
+    const stored = definition.id && one("moqui.report.ReportDefinition", {definitionId: definition.id})
+    checkGroups(asked, stored ? groupsOf({userGroupId: stored.userGroupId, body: JSON.parse(stored.bodyJson || "{}")}) : [])
+}
+// create#Schedule and store#Schedule
+const checkSchedule = ({userGroupId, recipientGroupIds}) => checkGroups([userGroupId, ...Array.from(recipientGroupIds || [])])
+
 // The households one of which has to let the user give out a link: that of the thing, that in use, or those where they are a child. None
 // in a business's request of anybody else.
 function linkHouseholds(organizationPartyId) {
@@ -85,4 +143,18 @@ const linkWaits = (organizationPartyId = null) =>
     linkHouseholds(organizationPartyId).length > 0 &&
     ec.service.sync().name("org.moqui.sso.RecentAuthServices.check#RecentAuth").call()?.recent !== true
 
-;({audience, householdOf, groupName, offered, mayShareWith, mayLink, givesLink, linkWaits})
+;({
+    audience,
+    householdOf,
+    groupName,
+    offered,
+    mayShareWith,
+    mayLink,
+    givesLink,
+    linkWaits,
+    meetElsewhere,
+    isFromElsewhere,
+    limitGroups,
+    checkDefinition,
+    checkSchedule
+})
