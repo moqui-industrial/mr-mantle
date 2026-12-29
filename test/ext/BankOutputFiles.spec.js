@@ -21,6 +21,13 @@ function errorOf(name, params) {
     return null
 }
 
+/** A person with one name, as Mantle makes of who joins a site or checks out as a guest. */
+function oneName(firstName) {
+    const { partyId } = call("create#mantle.party.Party", { partyTypeEnumId: "PtyPerson" })
+    call("create#mantle.party.Person", { partyId, firstName })
+    return partyId
+}
+
 feature("set up a company bank account with NACHA settings, a payee and ACH payments", {
     when() {
         payeeId = call("mantle.party.PartyServices.create#Person", { firstName: "Pat", lastName: "Payee" }).partyId
@@ -88,7 +95,7 @@ feature("a second NACHA run has nothing to send, and bad configuration is refuse
 })
 
 // SEC-BOS-123: a payee's name with a line break or a letter whose upper case is longer (ß) neither splits nor lengthens a
-// record: NACHA's name is upper case printable ASCII cut to its 22 columns, Positive Pay's printable ASCII
+// record; nor does a person with one name have "null" for a last one (Community member, a checkout's Guest). NACHA's name is upper case printable ASCII cut to its 22 columns, Positive Pay's printable ASCII
 feature("a payee's name with a line break stays one field of one record in NACHA and Positive Pay", {
     when() {
         const oddId = call("mantle.party.PartyServices.create#Person", { firstName: "Pat\nEvil", lastName: "Straße" }).partyId
@@ -97,6 +104,15 @@ feature("a payee's name with a line break stays one field of one record in NACHA
         call("mantle.account.PaymentServices.create#Payment", { fromPartyId: organizationPartyId, toPartyId: oddId, amount: "12.00",
                 amountUomId: "USD", paymentMethodId: companyBankId, toPaymentMethodId: oddBankId, paymentInstrumentEnumId: "PiAch",
                 statusId: "PmntAuthorized", effectiveDate: effectiveTime - 3600000 })
+        // the name of the person, and that on the account
+        for (const [accountNumber, onAccount] of [["777888999", {}], ["777888000", { firstNameOnAccount: "Ola" }]]) {
+            const toPartyId = oneName("Rosa")
+            const toPaymentMethodId = call("mantle.account.PaymentMethodServices.create#BankAccount", { ownerPartyId: toPartyId, bankName: "Payee Bank",
+                routingNumber: "011000015", accountNumber, typeEnumId: "BatChecking", ...onAccount }).paymentMethodId
+            call("mantle.account.PaymentServices.create#Payment", { fromPartyId: organizationPartyId, toPartyId, amount: "13.00", amountUomId: "USD",
+                paymentMethodId: companyBankId, toPaymentMethodId, paymentInstrumentEnumId: "PiAch", statusId: "PmntAuthorized",
+                effectiveDate: effectiveTime - 3600000 })
+        }
         const nacha = call("mantle.ext.account.NachaServices.generate#NachaFile", { paymentMethodId: companyBankId, addNewLine: true,
                 effectiveEntryDate: "2026-12-16" }).fileText.split("\n").filter(l => l.length)
         const checkBankId = call("mantle.account.PaymentMethodServices.create#BankAccount", { ownerPartyId: organizationPartyId,
@@ -113,6 +129,7 @@ feature("a payee's name with a line break stays one field of one record in NACHA
         nacha.length == 10
         nacha.every(l => l.length == 94 && !/[^\x20-\x7E]/.test(l))
         nacha[2].includes("PAT EVIL STRASSE")
+        assert.deepEqual(nacha.slice(3, 5).map(l => l.substring(54, 76).trim()).sort(), ["OLA", "ROSA"])
         posPay.length == 1
         posPay[0].length == 87 && posPay[0].includes("Pat Evil Straße".normalize("NFKD").replace(/[^\x20-\x7E]/g, " "))
     },
@@ -362,8 +379,10 @@ feature("generate Positive Pay files #format", {
         const bankId = call("mantle.account.PaymentMethodServices.create#BankAccount", { ownerPartyId: organizationPartyId,
                 description: "PosPay " + format, bankName: "Test Bank", routingNumber: "021000021", accountNumber: "7770001234",
                 typeEnumId: "BatChecking", currencyUomId: "USD", posPayFormatEnumId: format, posPayBankNumber: "123" }).paymentMethodId
+        // the second to a person with one name, as each format takes the payee's name by itself
+        const payees = [payeeId, oneName("Rosa")]
         for (const [index, amount] of ["150.00", "75.50"].entries()) {
-            call("mantle.account.PaymentServices.create#Payment", { fromPartyId: organizationPartyId, toPartyId: payeeId, amount, amountUomId: "USD",
+            call("mantle.account.PaymentServices.create#Payment", { fromPartyId: organizationPartyId, toPartyId: payees[index], amount, amountUomId: "USD",
                     paymentMethodId: bankId, paymentRefNum: String(2001 + index), paymentInstrumentEnumId: "PiCompanyCheck",
                     statusId: "PmntDelivered", effectiveDate: effectiveTime - 3600000 })
         }
@@ -376,6 +395,7 @@ feature("generate Positive Pay files #format", {
         out.fileText.length > 0
         out.fileText.includes("2001")
         out.fileText.includes("2002")
+        out.fileText.includes("Rosa") && !out.fileText.includes("null")
         payments.length == 2 && payments.every(p => p.paymentMethodFileId == out.paymentMethodFileId)
     },
 })
