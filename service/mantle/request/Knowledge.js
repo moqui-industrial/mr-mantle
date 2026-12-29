@@ -914,6 +914,8 @@ const operations = {
     personalTerms: requestId => personalTerms(caseOf(requestId)),
     customerAudiences,
     isStaff,
+    // an article's cleaned HTML as plain text
+    plain,
     // each operation checks its own permission and organization, and reads and writes with artifact authorization off (the
     // wiki's own rules are asked as the user: get#WikiViewScope, get#WikiPageAccess)
     execute: (op, parameters) => {
