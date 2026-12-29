@@ -86,6 +86,11 @@ function spaces(wikiSpaceIds) {
     )
     return ids.filter(id => !homes.has(id))
 }
+// The same of all that the user may view, for WikiServices.search#WikiPages to count these alone; null, which is all, with no household on the server
+function pageSpaces() {
+    if (!isHome() && !households.ids().length) return null
+    return spaces(ec.service.sync().name("org.moqui.resource.WikiServices.get#WikiViewScope").call()?.viewSpaceIdList)
+}
 
 // ----- a person of the household by name alone -----
 // The fields of a party's document that are no name
@@ -151,4 +156,4 @@ function kept(hits) {
     return list.filter(hit => isKept[hit.documentId](hit.current))
 }
 
-;({TYPES, isHome, clauses, calendarId, spaces, byName, personsBy, shown, kept})
+;({TYPES, isHome, clauses, calendarId, spaces, pageSpaces, byName, personsBy, shown, kept})

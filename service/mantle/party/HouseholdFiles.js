@@ -147,11 +147,19 @@ function checkShare({driveId, path, isLink, sharedWithUserId, sharedWithUserGrou
     if (Object.values(whom).some(Boolean)) shares.mayShareWith(whom, householdOf(driveId))
 }
 
-// Of files that a search found (rows with a driveId) those that the request finds: at work none of a household's drive, which its people open in Files
+// At work a search finds none of a household's drive, which its people open in Files: the places of the drives of the user's households, which
+// FileServices.find#Resources leaves out before it counts (excludeLocationPrefixList), so that what is found at work is not cut short by them
+function placesApart() {
+    if (households.mode() || !households.ids().length) return []
+    const homes = households.membershipsOf(ec.user.userAccount?.partyId).map(row => row.organizationPartyId)
+    const driveIds = homes.map(organizationPartyId => one(PROFILE, {organizationPartyId})?.driveId).filter(Boolean)
+    return driveIds.map(driveId => one("moqui.resource.ResourceDrive", {driveId})?.rootLocation).filter(Boolean)
+}
+// Of files that a search found (rows with a driveId) those that the request finds, whoever asks
 function found(rows) {
     if (households.mode() || !households.ids().length) return rows
     const homes = new Set(Array.from(find(PROFILE).selectField("driveId").disableAuthz().list(), row => row.driveId))
     return rows.filter(row => !homes.has(row.driveId))
 }
 
-;({shared, householdOf, found, limitAccess, limitShares, checkCreate, checkShare, checkMember})
+;({shared, householdOf, placesApart, found, limitAccess, limitShares, checkCreate, checkShare, checkMember})
