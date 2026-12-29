@@ -217,6 +217,7 @@ function checkLocationLink(audienceList) {
     linkWaits,
     checkLink,
     checkLocationLink,
+    businessesOf,
     meetElsewhere,
     isFromElsewhere,
     limitGroups,

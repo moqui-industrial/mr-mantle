@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Chat and mail where households are (service/mantle/party/HouseholdComms.js): a household's request has no public rooms and a household's room is
+    none, and a mail account made there is one person's own, whose mail goes on no record by itself. -->
+<secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <seca id="PublicRoomsAtHome" service="org.moqui.chat.ChatServices.check#PublicRooms" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
+            .limitPublicRooms(results, parameters)</script></actions>
+    </seca>
+    <seca id="MailAccountMadeAtHome" service="org.moqui.mail.EmailClientServices.create#EmailAccount" when="pre-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
+            .checkMailAccount(parameters)</script></actions>
+    </seca>
+    <seca id="MailAccountChangedAtHome" service="org.moqui.mail.EmailClientServices.update#EmailAccount" when="pre-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
+            .checkMailAccount(parameters)</script></actions>
+    </seca>
+    <seca id="MailMemberAtHome" service="org.moqui.mail.EmailClientServices.add#EmailAccountUser" when="pre-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
+            .checkMailMember()</script></actions>
+    </seca>
+</secas>
