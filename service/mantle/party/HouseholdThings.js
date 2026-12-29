@@ -15,6 +15,7 @@ const shares = ec.resource.script("component://mr-mantle/service/mantle/party/Ho
 const household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 
 const PROFILE = "mantle.party.HouseholdProfile"
+const MEMBER = "mantle.party.HouseholdMember"
 const PERMISSION = "mantle.party.OrganizationPermission"
 const [ACCESS, CONTACTS] = ["HOUSEHOLD_ACCESS_MANAGE", "HOUSEHOLD_CONTACTS_EDIT"]
 const DRIVE = "moqui.resource.ResourceDrive"
@@ -314,16 +315,21 @@ function endSharedBy(organizationPartyId, partyId, userIds) {
 }
 // The other way: what the people of the household shared with who leaves by name, which they could do because they were in it together. It ends too,
 // but between two who also work for one business or are in another household together, and what is on a drive of a business. A guest was
-// there for such things alone, so their rooms and events end as well, and the places they showed to its people.
+// there for such things alone, so their rooms and events end as well, and the places they showed to its people. A room, a drive or an event of no
+// organization is the household's while everybody else on it is or was of the household; with anybody else on it, it may be of work and stays.
 function endSharedWith(organizationPartyId, partyId, userIds, isGuest) {
     const profile = one(PROFILE, {organizationPartyId}) || {}
     const staying = households.peopleOf(organizationPartyId, true)
     const isOver = once(id => staying.includes(id) && !shares.meetElsewhere(id, partyId, organizationPartyId))
     const isOverFor = once(userId => isOver(one("moqui.security.UserAccount", {userId})?.partyId))
+    const wasHere = once(id => !!id && rows(MEMBER, {organizationPartyId, partyId: id}).length > 0)
+    const isUserOfHome = once(userId => wasHere(one("moqui.security.UserAccount", {userId})?.partyId))
     const isAtHome = once(driveId => {
         const {driveKindEnumId, repositoryId} = one(DRIVE, {driveId}) || {}
         if (["RdkRecords", "RdkMirror"].includes(driveKindEnumId) || repositoryId) return false
-        return current(DRIVE_MEMBERS.entity, {driveId}).every(row => row.userId || row.userGroupId === profile.audienceUserGroupId)
+        return current(DRIVE_MEMBERS.entity, {driveId}).every(row =>
+            row.userId ? isUserOfHome(row.userId) : row.userGroupId === profile.audienceUserGroupId
+        )
     })
     const manages = contactBookId => current(BOOK_SHARES.entity, {contactBookId, permissionEnumId: BOOK_SHARES.manage})
     const named = [{partyId}, ...userIds.map(userId => ({userId}))]
@@ -340,7 +346,7 @@ function endSharedWith(organizationPartyId, partyId, userIds, isGuest) {
     }
     for (const whom of named) {
         for (const share of rows(SHARE, {...whom, revokedDate: null}))
-            if (isAtHome(share.driveId) && isOverFor(share.createdByUserId)) revoke(share)
+            if (share.driveId === profile.driveId || (isAtHome(share.driveId) && isOverFor(share.createdByUserId))) revoke(share)
         for (const row of current(CALENDAR_SHARES.entity, whom)) {
             const {ownerPartyId} = one("mantle.work.calendar.Calendar", {calendarId: row.calendarId}) || {}
             if (ownerPartyId === organizationPartyId || isOver(ownerPartyId)) endShare(CALENDAR_SHARES, row)
@@ -352,8 +358,8 @@ function endSharedWith(organizationPartyId, partyId, userIds, isGuest) {
         if (isGuest) for (const other of others) endPlaces(other, [userId])
     }
     if (!isGuest) return
-    leaveRooms(organizationPartyId, partyId, userIds)
-    leaveEvents(organizationPartyId, partyId, isOver)
+    leaveRooms(organizationPartyId, partyId, userIds, wasHere)
+    leaveEvents(organizationPartyId, partyId, isOver, wasHere)
 }
 // userId sees no more where these people are, each share on its own once the leaving is committed
 const endPlaces = (userId, ownerUserIdList) =>
@@ -363,18 +369,21 @@ const endPlaces = (userId, ownerUserIdList) =>
         .name("org.moqui.maps.LocationServices.end#SharesWithUser")
         .parameters({userId, ownerUserIdList})
         .registerOnCommit()
-// The rooms that somebody who is or was of the household took the guest into, while anybody of it is there. A conversation of two stays, and
-// so does a room with somebody they also work with or are in another household with, who took them in.
-function leaveRooms(organizationPartyId, partyId, userIds) {
+// The rooms that somebody who is or was of the household took the guest into, while anybody of it is there and nobody from outside. A
+// conversation of two stays, and so does a room that somebody took them into whom they also work with or are in another household with.
+function leaveRooms(organizationPartyId, partyId, userIds, wasHere) {
     const partyOf = once(userId => one("moqui.security.UserAccount", {userId})?.partyId || null)
     const staying = households.peopleOf(organizationPartyId, true)
-    const isOfHousehold = once(id => rows("mantle.party.HouseholdMember", {organizationPartyId, partyId: id}).length > 0)
-    const isGone = once(id => isOfHousehold(id) && !shares.meetElsewhere(id, partyId, organizationPartyId))
+    const isGone = once(id => wasHere(id) && !shares.meetElsewhere(id, partyId, organizationPartyId))
     for (const userId of userIds)
         for (const {chatRoomId, addedByUserId, roleEnumId} of rows(ROOM_MEMBER, {userId, leftDate: null})) {
             const adder = addedByUserId && addedByUserId !== userId ? partyOf(addedByUserId) : null
             if (!adder || !isGone(adder) || one("moqui.chat.ChatRoom", {chatRoomId})?.roomTypeEnumId === "CrtDirect") continue
-            const others = rows(ROOM_MEMBER, {chatRoomId, leftDate: null}).filter(row => row.userId && row.userId !== userId)
+            const others = rows(ROOM_MEMBER, {chatRoomId, leftDate: null}).filter(
+                row => row.userId !== userId && row.roleEnumId !== "CmrAgent"
+            )
+            // one without a user is somebody from another server
+            if (!others.every(row => row.userId && wasHere(partyOf(row.userId)))) continue
             const ofHome = others.filter(row => staying.includes(partyOf(row.userId)))
             if (!ofHome.length) continue
             // the room keeps an owner
@@ -385,10 +394,10 @@ function leaveRooms(organizationPartyId, partyId, userIds) {
             inRoom(chatRoomId, userId)
         }
 }
-// The events the guest is on that are the household's, by the calendar or the organization, or of one of its people alone; past ones too,
+// The events the guest is on that are the household's, by the calendar or the organization, or of one of its people with nobody from outside on it; past ones too,
 // as an event opens its comments and files to who is on it. Not one of a business's or of another household's. What the guest put in a
 // calendar of their own to see goes with it.
-function leaveEvents(organizationPartyId, partyId, isOver) {
+function leaveEvents(organizationPartyId, partyId, isOver, wasHere) {
     const {isEventType} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRows.js")
     const {calendarsOf} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkScope.js")
     const ids = Array.from(new Set(current("mantle.work.effort.WorkEffortParty", {partyId}).map(row => row.workEffortId)))
@@ -402,7 +411,11 @@ function leaveEvents(organizationPartyId, partyId, isOver) {
         const places = calendars.get(workEffortId).filter(row => !row.onlySeen)
         const owners = [organization, ...places.map(row => row.ownerPartyId)]
         const isElsewhere = owners.some(id => id !== organizationPartyId && organizations.has(id))
-        if (!owners.includes(organizationPartyId) && (isElsewhere || !isOver(ownerPartyId))) continue
+        const isPrivate = () =>
+            !isElsewhere &&
+            isOver(ownerPartyId) &&
+            current("mantle.work.effort.WorkEffortParty", {workEffortId}).every(row => wasHere(row.partyId))
+        if (!owners.includes(organizationPartyId) && !isPrivate()) continue
         uncheckedCall("mantle.work.EventServices.remove#EventAttendee", {workEffortId, partyId, notify: false})
         for (const {calendarId, viewOnly} of rows("mantle.work.calendar.CalendarWorkEffort", {workEffortId}))
             if (viewOnly === "Y" && one("mantle.work.calendar.Calendar", {calendarId})?.ownerPartyId === partyId)
