@@ -37,10 +37,29 @@ function limitScope(results, userId) {
     const rooms = new Set(roomSpaces(others))
     results.viewSpaceIdList = ids.filter(id => rooms.has(id) || !others.includes(id))
 }
+// Whether the boards of a space are offered beside one's own (WikiServices.check#BoardSpace, results changed in place): at home those of the
+// household in use and of the rooms of its people, at work those of no household. A room that no household is known of is a business's where the
+// person works for one here, where every user may read it, or by its record. Who may open a board is get#WikiPageAccess' to say, not this
+function limitBoards(results, {wikiSpaceId}) {
+    if (!households.ids().length) return
+    const home = find("mantle.party.HouseholdProfile", {wikiSpaceId}).disableAuthz().list()[0]
+    const room = home ? null : find("moqui.chat.ChatRoom", {wikiSpaceId}).disableAuthz().list()[0]
+    if (room) results.offered = isHome() ? isAtHome(room) : placeOf(room).suite !== "home"
+    else results.offered = isHome() ? knows(wikiSpaceId) : !home
+}
+const placeOf = room => ec.resource.script("component://framework/service/org/moqui/ui/CommsLinks.js").roomPlace(room.chatRoomId)
+function isAtHome(room) {
+    const {suite, pageParameters} = placeOf(room)
+    const [now, theirs] = [households.mode().householdPartyId, pageParameters?.householdPartyId]
+    if (suite) return suite === "home" && (!theirs || theirs === now)
+    if (room.recordEntityName || room.visibilityEnumId === "CrvUsers" || room.roomTypeEnumId === "CrtPublic") return false
+    const {businessesOf} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+    return !businessesOf(ec.user.userAccount?.partyId).length
+}
 // With an error, and true, in a request of HOME: for what a household's pages have no part in, the review and publishing of pages and spaces of one's own
 function refused() {
     if (!isHome()) return false
     ec.message.addError(ec.l10n.localize("The pages of a household have no such part"))
     return true
 }
-;({isHome, inMenu, shared, notes, knows, limitAccess, limitScope, refused})
+;({isHome, inMenu, shared, notes, knows, limitAccess, limitScope, limitBoards, refused})

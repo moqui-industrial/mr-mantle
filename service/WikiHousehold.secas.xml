@@ -23,4 +23,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdPages.js")
             .limitScope(results, parameters.userId)</script></actions>
     </seca>
+    <seca id="BoardSpaceAtHome" service="org.moqui.resource.WikiServices.check#BoardSpace" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdPages.js")
+            .limitBoards(results, parameters)</script></actions>
+    </seca>
 </secas>
