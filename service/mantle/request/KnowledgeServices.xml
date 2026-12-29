@@ -62,7 +62,9 @@ along with this software (see the LICENSE.md file). If not, see
             requestId the case must be one the user may open (RECORD_UNAVAILABLE). On an agent's surface (the default)
             the organization must be the user's, and a page is offered only when the wiki lets the user view it, drafts and
             internal articles flagged; with customerVisible only published, unrestricted pages of customer and public sources,
-            never an internal article. No permission: it shows nothing the wiki does not.</description>
+            never an internal article. An agent's articles are found by the words of their paths (and by meaning, where the
+            search does so), a customer's by the words of their titles and published texts, the best first
+            (Knowledge.js helpSearch). No permission: it shows nothing the wiki does not.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="requestId"/>

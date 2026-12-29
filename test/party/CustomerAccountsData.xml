@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- For CustomerAccounts.spec.js: a component's data file that puts an account of ours into a group for people from outside -->
+<entity-facade-xml type="test">
+    <moqui.security.UserGroupMember userGroupMemberId="CUSACC_LOADED" userGroupId="CUSACC_OUTSIDE" userId="CUSACC_LATERHIRE" fromDate="2020-01-01 00:00:00"/>
+</entity-facade-xml>

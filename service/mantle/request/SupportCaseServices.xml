@@ -1221,11 +1221,19 @@ along with this software (see the LICENSE.md file). If not, see
         allow-listed projections; refusals are PASS error kinds (NotFound, AuthenticationRequired, Unprocessable, Conflict,
         Tarpit) ===== -->
     <service verb="get" noun="SupportHome" authenticate="anonymous-all" allow-remote="false">
-        <description>getSupportHome: the organization, the customers the signed-in account acts for, the published help a query finds (else the help sources' first pages; an anonymous reader public sources only), the outside-working-hours notice of the first offered queue, and what the page may offer (cases, a new case, returns).</description>
+        <description>getSupportHome: the organization, the customers the signed-in account acts for, the published help a query finds (else the help sources' first pages; an anonymous reader public sources only; searchLimited in its place where the asker has searched too much just now), the outside-working-hours notice of the first offered queue, and what the page may offer (cases, a new case, returns).</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportPortal.js').execute('getSupportHome', input)"/>
+        </actions>
+    </service>
+    <service verb="find" noun="HelpArticles" authenticate="anonymous-all" allow-remote="false">
+        <description>findHelpArticles: the published help a query finds for the asker, as get#SupportHome's articleList, for server code that limits its askers itself: it does not count against the searches of the Support page, and no PASS operation reaches it.</description>
+        <in-parameters><parameter name="input" type="Map"/></in-parameters>
+        <out-parameters><parameter name="result" type="Map"/></out-parameters>
+        <actions>
+            <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportPortal.js').execute('findHelpArticles', input)"/>
         </actions>
     </service>
     <service verb="find" noun="CustomerCases" authenticate="anonymous-all" allow-remote="false">

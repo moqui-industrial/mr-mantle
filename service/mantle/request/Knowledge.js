@@ -14,6 +14,7 @@ const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/rec
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
+const articleSearch = () => ec.resource.script("component://mr-mantle/service/mantle/request/ArticleSearch.js")
 const {find, one, rows, call, uncheckedCall, denied, access, ms} = lib
 
 const SOURCE = "mantle.request.support.ServiceKnowledgeSource",
@@ -281,7 +282,9 @@ function pagesByMeaning(subject, wikiSpaceId) {
             retrieval: "hybrid"
         })
         if (out.usedMeaning !== true) return []
-        return Array.from(out.pageList || []).map(row => row.wikiPageId).filter(Boolean)
+        return Array.from(out.pageList || [])
+            .map(row => row.wikiPageId)
+            .filter(Boolean)
     } catch (e) {
         ec.logger.warn("Article suggestions go by the page paths alone: " + e)
         return []
@@ -290,7 +293,9 @@ function pagesByMeaning(subject, wikiSpaceId) {
 // find#ArticleSuggestions: the articles of the organization's sources a subject matches, the requester's language first,
 // then by the queue or product category the source is for, the words matched and the source's priority. On an agent's
 // surface of an install whose search finds by meaning, also the pages the wiki's page search finds for the subject by meaning,
-// each checked as a path match is and listed after every page a word matched.
+// each checked as a path match is and listed after every page a word matched. On a customer-visible surface the published
+// articles are found by their title and their text (helpSearch); askerSourceIds are then the sources the asker may read, where
+// not every customer source is, so that no other counts in the limit or in how rare a word is.
 function suggestions(p) {
     const customerVisible = truthy(p.customerVisible)
     const theCase = p.requestId ? caseOf(p.requestId) : null
@@ -304,12 +309,18 @@ function suggestions(p) {
     // are offered
     const allSources = currentSources([organizationPartyId])
     const sources = allSources.filter(source => source.allowSuggestions !== "N")
-    const offered = customerVisible ? sources.filter(source => customerAudiences.includes(source.audienceEnumId)) : sources
+    const offered = customerVisible
+        ? sources.filter(
+              source =>
+                  customerAudiences.includes(source.audienceEnumId) &&
+                  (!p.askerSourceIds || p.askerSourceIds.includes(source.serviceKnowledgeSourceId))
+          )
+        : sources
     const requesterLanguageCode = requesterLanguage(p, theCase)
     const subject = blank(p.text) && theCase ? theCase.request.requestName : p.text
     const words = wordsOf(subject)
     const result = {articleList: [], requesterLanguage: requesterLanguageCode, configured: sources.length > 0}
-    if (!offered.length || !words.length) return result
+    if (!offered.length || (customerVisible ? blank(subject) : !words.length)) return result
     const requestCategoryId = p.requestCategoryId || theCase?.request.requestCategoryId || null
     const linked = new Set(theCase ? rows(PAGE_REQUEST, {requestId: theCase.requestId}).map(row => row.wikiPageId) : [])
     const scope = customerVisible ? null : viewScope()
@@ -317,11 +328,12 @@ function suggestions(p) {
     // document holds a page's current text, which may be newer than the published version a customer may read
     const meaning = !customerVisible && meaningSearch()
     const factory = ec.entity.conditionFactory
-    const found = new Map()
-    for (const spaceId of Array.from(new Set(offered.map(source => source.wikiSpaceId)))) {
+    const found = new Map(
+        customerVisible ? helpSearch(subject, offered, allSources).map(hit => [hit.page.wikiPageId, {...hit, rank: 0}]) : []
+    )
+    for (const spaceId of customerVisible ? [] : Array.from(new Set(offered.map(source => source.wikiSpaceId)))) {
         const space = one(SPACE, {wikiSpaceId: spaceId})
-        if (!space) continue
-        if (customerVisible ? space.restrictView === "Y" : !scope.spaceIds.has(spaceId)) continue
+        if (!space || !scope.spaceIds.has(spaceId)) continue
         const spaceSources = allSources.filter(source => source.wikiSpaceId === spaceId)
         const pages = find(PAGE, {wikiSpaceId: spaceId})
             .condition(
@@ -350,8 +362,7 @@ function suggestions(p) {
         }
         for (const page of meant.length ? Array.from(pages).concat(meant) : pages) {
             if (!page.pagePath || found.has(page.wikiPageId)) continue
-            if (customerVisible ? page.restrictView === "Y" || !page.publishedVersionName : scope.hidden.has(page.wikiPageId))
-                continue
+            if (scope.hidden.has(page.wikiPageId)) continue
             // the page's own source: a page under a more specific source of the space belongs to that one
             const source = sourceOfPage(spaceSources, page)
             if (!source || !offered.includes(source)) continue
@@ -398,6 +409,193 @@ function suggestions(p) {
     return result
 }
 
+// ===== the published help by its text =====
+// The published version of a page itself, cleaned as a customer reads it, read with no version asked so a non-published one is
+// never exposed; null where there is none or it is not the one the page's row names.
+function publishedBody(page) {
+    const wasDisabled = ec.artifactExecution.disableAuthz()
+    let out
+    try {
+        out = ec.service
+            .sync()
+            .name("org.moqui.resource.WikiServices.get#PublishedWikiPageText")
+            .parameters({wikiSpaceId: page.wikiSpaceId, pagePath: page.pagePath, versionName: null})
+            .call()
+    } finally {
+        if (!wasDisabled) ec.artifactExecution.enableAuthz()
+    }
+    if (ec.message.hasError()) {
+        ec.message.clearErrors()
+        return null
+    }
+    if (!out?.versionName || out.versionName !== page.publishedVersionName) return null
+    return StringUtilities.cleanHtml(out.pageText || "")
+}
+const HELP_PAGES = 5000,
+    INDEXED_TEXT = 60000,
+    READING_MS = 2000,
+    AGAIN_MS = 600000,
+    UNREAD_MS = 60000,
+    CLAIMED_MS = 20000
+// The words of articles ([{page, source}]) as ArticleSearch indexes them, in their order. They are kept by page, path and published
+// version (the cache mantle.request.articleWords), never by who may read them: what is asked for here was checked before. A search
+// reads new texts for READING_MS at most; an article it did not come to is found by its title until the next one. A text that
+// cannot be read is asked for again after UNREAD_MS, and one of a place that keeps no versions, where the same version can have
+// another text, is read again after AGAIN_MS.
+// Searches at the same time share the reading: each claims an article before it reads it, passes over one that another has claimed, and
+// looks for those again at the end. A claim that is older than CLAIMED_MS was left by a search that was cut off.
+function articleWords(articles, readingMs = READING_MS) {
+    const {indexOf} = articleSearch(),
+        cache = ec.cache.getCache("mantle.request.articleWords"),
+        keys = articles.map(({page, source}) =>
+            [page.wikiSpaceId, page.wikiPageId, page.publishedVersionName, source.localeLanguage, page.pagePath].join(" ")
+        ),
+        kept = cache.getAll(keys),
+        start = Date.now(),
+        versioned = new Map()
+    const keepsVersions = wikiSpaceId => {
+        if (!versioned.has(wikiSpaceId))
+            versioned.set(
+                wikiSpaceId,
+                !!ec.resource.getLocationReference(one(SPACE, {wikiSpaceId}).rootPageLocation).supportsVersion()
+            )
+        return versioned.get(wikiSpaceId)
+    }
+    const claims = key => {
+        const claim = "reading " + key,
+            by = cache.get(claim)
+        if (by == null) return cache.putIfAbsent(claim, Date.now())
+        if (Date.now() - by < CLAIMED_MS) return false
+        cache.put(claim, Date.now())
+        return true
+    }
+    const isCurrent = words => !!words && (!words.until || words.until > start)
+    let left = 0
+    const passedOver = [],
+        out = articles.map(({page, source}, at) => {
+            const found = kept[keys[at]]
+            if (isCurrent(found)) return found
+            const title = pageTitle(page)
+            if (Date.now() - start >= readingMs) {
+                left++
+                return found || indexOf(title, "", source.localeLanguage)
+            }
+            if (!claims(keys[at])) {
+                passedOver.push(at)
+                return found || indexOf(title, "", source.localeLanguage)
+            }
+            // another search may have read it since this one began
+            const other = cache.get(keys[at])
+            if (isCurrent(other)) {
+                cache.remove("reading " + keys[at])
+                return other
+            }
+            let body = null,
+                isLasting = false
+            try {
+                body = publishedBody(page)
+                isLasting = body != null && keepsVersions(page.wikiSpaceId)
+            } catch (error) {
+                ec.message.clearErrors()
+                ec.logger.warn(
+                    "Help search: article " +
+                        page.wikiPageId +
+                        " goes by its title alone, its text cannot be read: " +
+                        error.message
+                )
+            }
+            const words = {
+                ...indexOf(title, plain(body).slice(0, INDEXED_TEXT), source.localeLanguage),
+                until: isLasting ? 0 : start + (body == null ? UNREAD_MS : AGAIN_MS)
+            }
+            cache.put(keys[at], words)
+            cache.remove("reading " + keys[at])
+            return words
+        })
+    if (passedOver.length) {
+        const read = cache.getAll(passedOver.map(at => keys[at]))
+        for (const at of passedOver) if (read[keys[at]]) out[at] = read[keys[at]]
+    }
+    if (left)
+        ec.logger.info("Help search: " + left + " articles went by their titles alone, their texts are read by the next searches")
+    return out
+}
+// The condition on a space's pages that keeps to those published in the parts of the offered sources, or null where it has none: what the asker
+// may not read is not listed, so neither the limit nor the time of a search tells of it. Which source a page belongs to stays sourceOfPage's to
+// say of each: the part of a source that is not offered is only left out here where its path has no wildcard of LIKE.
+function offeredPart(spaceSources, offered) {
+    const factory = ec.entity.conditionFactory,
+        path = (operator, value) => factory.makeCondition("pagePath", operator, value),
+        within = prefix =>
+            prefix
+                ? factory.makeCondition(path("begins", prefix + "/"), "or", path("equals", prefix))
+                : path("is-not-null", null),
+        // by path, as two sources can claim the same: sourceOfPage says whose it is
+        prefixes = isOffered =>
+            Array.from(new Set(spaceSources.map(prefixOf))).filter(
+                pagePath =>
+                    offered.includes(sourceOfPage(spaceSources, {wikiSpaceId: spaceSources[0].wikiSpaceId, pagePath})) ===
+                    isOffered
+            ),
+        open = prefixes(true)
+    if (!open.length) return null
+    const leftOut = prefixes(false)
+        .filter(prefix => prefix && !/[%_\\]/.test(prefix))
+        .map(prefix =>
+            factory.makeCondition(
+                [
+                    factory.makeCondition(path("not-like", prefix + "/%"), "and", path("not-equals", prefix)),
+                    ...open.filter(one => one.startsWith(prefix + "/")).map(within)
+                ],
+                "or"
+            )
+        )
+    return factory.makeCondition(
+        [
+            factory.makeCondition("publishedVersionName", "is-not-null", null),
+            factory.makeCondition("restrictView", "not-equals", "Y", true),
+            factory.makeCondition(open.map(within), "or"),
+            ...leftOut
+        ],
+        "and"
+    )
+}
+// The published articles a customer's words find, by title and text, the best first ([{page, source, space, score}]), among those
+// whose own source (of allSources) is offered. Which they are is read from the rows with each search, so an article withdrawn,
+// restricted or given to another audience a moment ago is not found, nor does it count in anything. The search index of the wiki is
+// not asked: its document has a page's current text, and there may be none.
+function helpSearch(subject, offered, allSources) {
+    const articles = []
+    for (const wikiSpaceId of new Set(offered.map(source => source.wikiSpaceId))) {
+        const space = one(SPACE, {wikiSpaceId})
+        if (!space || space.restrictView === "Y") continue
+        const spaceSources = allSources.filter(source => source.wikiSpaceId === wikiSpaceId),
+            isWithin = offeredPart(spaceSources, offered)
+        if (!isWithin) continue
+        const pages = find(PAGE, {wikiSpaceId})
+            .condition(isWithin)
+            .orderBy("pagePath")
+            .limit(HELP_PAGES + 1)
+            .list()
+        if (pages.length > HELP_PAGES)
+            ec.logger.warn(
+                "Help search: only the first " + HELP_PAGES + " published articles of the space " + wikiSpaceId + " are searched"
+            )
+        for (const page of Array.from(pages).slice(0, HELP_PAGES)) {
+            if (!page.pagePath || !page.publishedVersionName || page.restrictView === "Y") continue
+            const source = sourceOfPage(spaceSources, page)
+            if (source && offered.includes(source)) articles.push({page, source, space})
+        }
+    }
+    const words = articleWords(articles)
+    return articleSearch()
+        .rank(
+            subject,
+            articles.map(({source}, at) => ({...words[at], language: source.localeLanguage}))
+        )
+        .map(({at, score}) => ({...articles[at], score}))
+}
+
 // ===== published articles (F59) =====
 // get#PublishedArticle: a published article by the exact-published-version rule, its text cleaned. On a customer-visible
 // surface (the default) only a page of a current customer or public source (of the organization when one is given), not
@@ -419,23 +617,8 @@ function publishedArticle(p) {
     )
         unavailable()
     if (!customerVisible && !pageAccess(page.wikiPageId).canView) unavailable()
-    // the published version itself, read with no version asked so a non-published one is never exposed
-    const wasDisabled = ec.artifactExecution.disableAuthz()
-    let out
-    try {
-        out = ec.service
-            .sync()
-            .name("org.moqui.resource.WikiServices.get#PublishedWikiPageText")
-            .parameters({wikiSpaceId: page.wikiSpaceId, pagePath: page.pagePath, versionName: null})
-            .call()
-    } finally {
-        if (!wasDisabled) ec.artifactExecution.enableAuthz()
-    }
-    if (ec.message.hasError()) {
-        ec.message.clearErrors()
-        unavailable()
-    }
-    if (!out?.versionName || out.versionName !== page.publishedVersionName) unavailable()
+    const body = publishedBody(page)
+    if (body == null) unavailable()
     return {
         article: {
             wikiPageId: page.wikiPageId,
@@ -443,7 +626,7 @@ function publishedArticle(p) {
             pagePath: page.pagePath,
             title: pageTitle(page),
             versionName: page.publishedVersionName,
-            body: StringUtilities.cleanHtml(out.pageText || ""),
+            body,
             localeLanguage: source.localeLanguage,
             audienceEnumId: source.audienceEnumId,
             organizationPartyId: source.organizationPartyId
@@ -916,6 +1099,10 @@ const operations = {
     isStaff,
     // an article's cleaned HTML as plain text
     plain,
+    // for the specs of the help search (helpSearch)
+    publishedBody,
+    articleWords,
+    offeredPart,
     // each operation checks its own permission and organization, and reads and writes with artifact authorization off (the
     // wiki's own rules are asked as the user: get#WikiViewScope, get#WikiPageAccess)
     execute: (op, parameters) => {

@@ -159,8 +159,10 @@ function scopedInvitation(invitationId) {
 // permission the inviter (inviterUserId) does not hold, as only a holder gives a membership that carries one (an app
 // administrator group with its every-organization permission, SEC-BOS-84: an ADMIN invites into it, an access administrator of
 // one organization does not); the reason of the first such bundle, or null. Checked as the inviter when the invitation is made
-// or resent, and again from the inviter's records at acceptance.
+// or resent, and again from the inviter's records at acceptance. Nor a group for people from outside, as who accepts works here.
 function invitationRefusal(ids, inviterUserId) {
+    const outside = ec.resource.script("component://mr-mantle/service/mantle/party/CustomerAccounts.js").againstStaff(ids)
+    if (outside) return refused("OUTSIDE_GROUP", outside)
     const privileged = new Set(Array.from(UserSecurityChecks.privilegedGroups()))
     const sealed = new Set(Array.from(UserSecurityChecks.sealedPermissions()))
     const at = nowMs()
@@ -560,6 +562,8 @@ function inviteUser(p) {
             ec.user.username +
             (sent.mailSent ? " by mail" : sent.linkPending ? ", the link to be shown" : ", mail failed")
     )
+    const account = partyId ? one(ACCOUNT, {partyId}) : accountOfAddress(emailAddress)
+    if (account) ec.resource.script("component://mr-mantle/service/mantle/party/CustomerAccounts.js").tellStillOutside([account.userId])
     return Object.assign({applied: true, reasonCode: null, reason: null, invitationId, state: "pending"}, sent)
 }
 // What invite#User checks before it writes, as the caller and changing nothing: the organization in the caller's scope, the

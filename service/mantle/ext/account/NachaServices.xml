@@ -341,10 +341,10 @@ along with this software (see the LICENSE.md file). If not, see
                     if (individualId.length > 15) individualId = "X" + individualId.slice(-14)
 
                     // get Individual/Company Name
-                    let indName = pmtPaymentMethod.firstNameOnAccount ?
-                            pmtPaymentMethod.firstNameOnAccount + " " + pmtPaymentMethod.lastNameOnAccount :
-                            pmtPaymentMethod.companyNameOnAccount
-                    if (!indName) indName = otherParty.firstName ? otherParty.firstName + " " + otherParty.lastName : otherParty.organizationName
+                    const {personName, displayName} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNames.js")
+                    const indNames = [pmtPaymentMethod.firstNameOnAccount && personName(pmtPaymentMethod.firstNameOnAccount, null, pmtPaymentMethod.lastNameOnAccount),
+                            pmtPaymentMethod.companyNameOnAccount, displayName(otherParty)]
+                    let indName = String(indNames.find(Boolean) ?? "")
                     // TODO: better way to truncate names?
                     if (indName.length > 22) indName = indName.substring(0, 22)
 

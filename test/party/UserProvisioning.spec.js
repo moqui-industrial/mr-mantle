@@ -104,6 +104,13 @@ feature(
                     bundleGroupIdList: [prefix + "_STAFF", prefix + "_KEYS"]
                 })
             )
+            // nor a group for people from outside, as the hire makes them somebody of ours
+            const outside = prefix + "_OUTSIDE"
+            group(outside, ["EXTERNAL_USER"])
+            call("create#moqui.security.CapabilityBundle", {userGroupId: outside, appName: "Spec", description: "Outside"})
+            out.outside = code(
+                as(state.hr.username, S + "request#Provisioning", {employmentChangeId: changeId, bundleGroupIdList: [outside]})
+            )
             const first = as(
                 state.hr.username,
                 S + "request#Provisioning",
@@ -190,6 +197,7 @@ feature(
             !out.shown.join("|").includes("new owner")
             out.unregistered === "GRANT_INVALID"
             out.notYours === "GRANT_NOT_YOURS"
+            out.outside === "OUTSIDE_GROUP"
             out.told.join("|") === "1|An account to set up: Hired Provision (Provision Spec A)|0"
             out.once.join("|") === "|false|true|true"
             out.operation.join("|") === "UlkProvision|true||UlopAttention"

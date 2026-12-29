@@ -79,6 +79,8 @@ function createDisplayAccount(p) {
     if (!/^[A-Za-z0-9._-]{3,80}$/.test(username)) throw new Error("A username is 3 to 80 letters, digits, dots, dashes or underscores")
     if (find(ACCOUNT).condition("username", username).count() > 0)
         return refused("USERNAME_EXISTS", "Username " + username + " is already in use")
+    const outside = ec.resource.script("component://mr-mantle/service/mantle/party/CustomerAccounts.js").againstStaff(bundleGroupIdList)
+    if (outside) return refused("OUTSIDE_GROUP", outside)
     const proposal = callAuthorized("org.moqui.admin.AccessServices.check#GrantProposal", {bundleGroupIdList})
     if (!proposal.allowed) return refused(proposal.reasonCode, proposal.reason, {bundleList: proposal.bundleList})
     const reason = text(p.reason).slice(0, 255) || null
