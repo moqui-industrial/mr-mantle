@@ -44,7 +44,7 @@ function notesMatched(text, limits = {}) {
         term.length < 3 ||
         /[:*"()[\]\\]/.test(term) ||
         !ec.user.userId ||
-        ec.user.hasPermission("PROJECT_CLIENT") ||
+        ec.resource.script("component://mr-mantle/service/mantle/Access.js").projectClient() ||
         ec.user.hasPermission("EXTERNAL_USER")
     )
         return none

@@ -541,6 +541,18 @@ function addMember(p) {
     const member = join({organizationPartyId, partyId, memberKindEnumId, householdBundleId: bundle.householdBundleId})
     return {householdMemberId: member.householdMemberId, partyId}
 }
+// rename#Member: the name of a person with no account, whom the household owns; who has one changes their own
+function renameMember(p) {
+    const {organizationPartyId} = open(p.organizationPartyId)
+    const {partyId, memberKindEnumId} = memberRow(organizationPartyId, p.householdMemberId)
+    requireAdds(organizationPartyId, memberKindEnumId)
+    if (accountsOf(partyId).length || one("mantle.party.Party", {partyId})?.ownerPartyId !== organizationPartyId)
+        denied("NAME_IS_THEIRS", "They change their own name")
+    const firstName = text(p.firstName)
+    if (!firstName) denied("NAME_REQUIRED", "Give their name")
+    change("mantle.party.Person", {partyId, firstName, lastName: text(p.lastName)})
+    return {}
+}
 
 // Refuses a change that leaves the household with nobody who may organize it
 function keepOrganizer(organizationPartyId, before) {
@@ -818,6 +830,7 @@ function getMember(p) {
 ;({
     createHousehold,
     addMember,
+    renameMember,
     changeKind,
     endMember,
     storePermissions,

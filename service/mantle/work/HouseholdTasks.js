@@ -10,7 +10,7 @@
 // task, a sub-task, a message made into a task. A household's project and its items go by the rules of projects.
 //
 // Not inert: whose request it is counts at each call. With no household on the server each answer is the one of a business's task.
-const {find, one, denied, active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, denied, active, partyName} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const access = () => ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const WORK = "mantle.work.effort.WorkEffort"
@@ -74,6 +74,28 @@ function isOutside(row, partyId) {
 function partyRefusal(row, partyId) {
     if (isOutside(row, partyId)) return L(OUTSIDE)
     return isPrivate(row) && ![row.ownerPartyId, me()].includes(String(partyId)) ? L(ONLY_YOURS) : null
+}
+// The name of a person of the household in use, a guest too; null for anybody else and in every other request
+function nameHere(partyId) {
+    const home = households.mode()?.householdPartyId
+    return home && partyId && isOfHousehold(home, partyId) ? partyName(partyId, {stored: true}) : null
+}
+// Who sees a task (a row of a request of HOME), as its pages say it
+function seenByText(row) {
+    const home = householdOf(row)
+    return home ? ec.resource.expand("Everyone in ${householdName} sees it", "", {householdName: partyName(home)}) : L("Only you see it")
+}
+// Whom a task may be given to in a request of HOME: [{partyId, name}], oneself first. A household's (a row, or a new one with none) to its people, with
+// an account or without; a private one, and whatever a guest has, to oneself alone.
+function choices(row = null) {
+    const now = households.mode()
+    const mine = me()
+    if (!now || !mine) return []
+    const home = now.householdPartyId
+    const others = home && households.inside(now) && (!row || householdOf(row) === home) ? households.peopleOf(home, !!row) : []
+    return [mine, ...others.filter(partyId => partyId !== mine)]
+        .map(partyId => ({partyId, name: partyName(partyId, {stored: true})}))
+        .sort((a, b) => Number(b.partyId === mine) - Number(a.partyId === mine) || a.name.localeCompare(b.name))
 }
 // Why a task (a row) does not get another owner; null when it may, and for every other task
 function ownerRefusal(row, ownerPartyId) {
@@ -151,6 +173,9 @@ function carrying(body) {
     isOwnUnowned,
     isOutside,
     partyRefusal,
+    nameHere,
+    seenByText,
+    choices,
     ownerRefusal,
     parentRefusal,
     making,

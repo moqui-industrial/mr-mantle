@@ -126,6 +126,9 @@
             "mantle.work.calendar.CalendarShare", "mantle.work.calendar.CalendarSubscription",
             "mantle.work.calendar.CalendarWorkEffort"
         ],
+        "a person's own, which its service alone reads, by their party": [
+            "mantle.work.effort.WorkEffortSnooze"
+        ],
         "it is read only through its link to a work effort, which its work holds, and has no key to that work": [
             "mantle.work.effort.Deliverable"
         ],

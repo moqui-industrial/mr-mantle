@@ -14,6 +14,7 @@ const readers = ec.resource.script("component://mr-mantle/service/mantle/record/
 const processes = ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const homeTasks = ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdTasks.js")
+const {refOf} = ec.resource.script("component://mr-mantle/service/mantle/work/StatusWords.js")
 const {inHousehold, projectClient} = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const WORK = "mantle.work.effort.WorkEffort"
 const OTHER_WORK = [
@@ -183,7 +184,8 @@ function askedIn(ids, mode) {
         }
     }
     // the reader is signed in anew there, so out of the household
-    readers.eachReader([userId], readers.appsOf(WORK), "work items", () => (mode ? inHousehold(mode.householdPartyId, ask) : ask()))
+    const apps = readers.appsOf(WORK).concat(mode ? readers.appsOf(WORK, true) : [])
+    readers.eachReader([userId], apps, "work items", () => (mode ? inHousehold(mode.householdPartyId, ask) : ask()))
     // in a household its members and children; a guest, or somebody in none, about what is all theirs
     const staff = employed() || (mode ? workEffortIds.every(id => access[id]?.visible) : holds)
     return {staff: !projectClient() && staff, access}
@@ -207,8 +209,11 @@ function openable(workEffortIds) {
     const {access} = ownAccess(ids)
     return new Set(ids.filter(id => access[id]?.visible))
 }
-// A task and its name as a message says it: IRON-3 Expand and collapse rows.
-const nameOf = row => row.workEffortId + (blank(row.workEffortName) ? "" : " " + row.workEffortName)
+// A task and its name as a message says it: IRON-3 Expand and collapse rows. In a home the name alone.
+const nameOf = row => {
+    const ref = refOf(row)
+    return ref + (blank(row.workEffortName) || ref === row.workEffortName ? "" : " " + row.workEffortName)
+}
 
 ;({
     WORK,
@@ -223,5 +228,6 @@ const nameOf = row => row.workEffortId + (blank(row.workEffortName) ? "" : " " +
     askOwnAccess,
     ownAccess,
     openable,
-    nameOf
+    nameOf,
+    refOf
 })

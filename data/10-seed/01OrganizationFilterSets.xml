@@ -152,11 +152,12 @@
     </moqui.security.EntityFilterSet>
 
     <!-- An internal note on a record two organizations share is its writer's organization's (mr-moqui plans/archive/Big-Reviews1.md
-        2.6, Q5); a note for the other side, or one with no writer's organization, keeps the record's visibility. Seed, not
+        2.6, Q5), and in a household one on a guest's own task is the guest's to read; a note for the other side, or one with no writer's organization, keeps the record's visibility. Seed, not
         seed-initial with the sets' other filters (15-seed-initial/OrganizationFilters.xml), so a seed load adds them to a
         database made before them. -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_NoteWriter" someRecordsOnly="Y" entityName="mantle.party.communication.CommunicationEvent"
-            filterMap="({_join:'or', _list:[{noteWriterOrganizationPartyId:null}, {noteWriterOrganizationPartyId:(filterOrgIds || [])}, {audienceEnumId:['RecExternal', 'RecPublic']}]})"/>
+            filterMap="({_join:'or', _list:[{noteWriterOrganizationPartyId:null}, {noteWriterOrganizationPartyId:(filterOrgIds || [])}, {audienceEnumId:['RecExternal', 'RecPublic']},
+                ...ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').guestNotes()]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_NoteWriter" someRecordsOnly="Y" entityName="mantle.party.communication.CommunicationEvent"
             filterMap="({_join:'or', _list:[{noteWriterOrganizationPartyId:null}, {noteWriterOrganizationPartyId:activeOrgId}, {audienceEnumId:['RecExternal', 'RecPublic']}]})"/>
 
@@ -201,7 +202,7 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_Party" someRecordsOnly="Y" entityName="mantle.party.Party"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limitParty()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_PartyRelationship" someRecordsOnly="Y" entityName="mantle.party.PartyRelationship"
-            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('toPartyId')"/>
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limitRelationship()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_InternalOrganization" someRecordsOnly="Y" entityName="mantle.party.InternalOrganization"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_UserAccountOrganization" someRecordsOnly="Y" entityName="mantle.party.UserAccountOrganization"

@@ -81,6 +81,17 @@
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').addMember(context))</script></actions>
     </service>
+    <service verb="rename" noun="Member" allow-remote="false">
+        <description>The name of a person of the household who has no account, as add#Member gave it, by who may add one of their kind.
+            Who has an account changes their own.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdMemberId" required="true"/>
+            <parameter name="firstName" required="true"/>
+            <parameter name="lastName"/>
+        </in-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').renameMember(context))</script></actions>
+    </service>
     <service verb="change" noun="MemberKind" allow-remote="false">
         <description>A child to a member, a member to an organizer or back, by the starting bundle: the row ends and a new one starts,
             the old bundle's apps and permissions end and the new one's start, and what an organizer added stays where the new bundle

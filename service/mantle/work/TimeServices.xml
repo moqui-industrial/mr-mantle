@@ -2619,7 +2619,7 @@ along with this software (see the LICENSE.md file). If not, see
             const wanted = Array.from(kinds || []).map((kind) => String(kind).trim()).filter((kind) => kind)
             if (wanted.length && !wanted.includes('time')) return
             // a client contact gets no time in a record's timeline (impl-projects.md P10)
-            if (ec.user.userId && ec.user.hasPermission('PROJECT_CLIENT')) return
+            if (ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/Access.js').projectClient()) return
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 let find = ec.entity.find('mantle.work.time.TimeEntry').condition('workEffortId', recordId).condition('thruDate', 'is-not-null', null)

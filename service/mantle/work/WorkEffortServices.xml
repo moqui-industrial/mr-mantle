@@ -1126,7 +1126,7 @@ along with this software (see the LICENSE.md file). If not, see
             else if (rows.length === 0) {
                 const day = isHome ? ec.service.sync().name('mantle.work.WorkEffortServices.get#UserTodayItems').call() : null
                 if (!Array.from(day?.groupList || []).some((group) => Array.from(group.items).some((item) => item.workEffortId === workEffortId))) {
-                    ec.message.addError(`You are not on ${workEffortId}, so it is not on your Today`)
+                    ec.message.addError(isHome ? ec.l10n.localize('This is not on your Today') : `You are not on ${workEffortId}, so it is not on your Today`)
                     return
                 }
             }

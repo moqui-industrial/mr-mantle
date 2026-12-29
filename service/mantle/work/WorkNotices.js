@@ -319,13 +319,16 @@ function tell(saved, notes, accessScreenLocation) {
             itemsFor.get(userId).push(entry)
         }
     const listed = readers.appsOf(WORK)
+    // who holds none of these is asked in HOME, about their household's work alone
+    const ofHomes = readers.appsOf(WORK, true)
     const notices = new Map()
     readers.eachReader(
         Array.from(itemsFor.keys()),
-        listed.concat([readers.screenList(accessScreenLocation)]),
+        listed.concat([readers.screenList(accessScreenLocation)], ofHomes),
         saved.length === 1 ? "work item " + saved[0].item.workEffortId : saved.length + " changed work items",
         (account, screens) => {
             const isListed = listed.includes(screens)
+            const isHomes = ofHomes.includes(screens)
             const entriesFor = itemsFor.get(account.userId)
             const toldIn = household => {
                 const app = {listed: isListed, household, projects: visibleProjects()}
@@ -340,7 +343,7 @@ function tell(saved, notes, accessScreenLocation) {
             const told = Array.from(new Set(entriesFor.map(({item}) => householdOf(item))))
                 .flatMap(household => {
                     if (household) return inHousehold(household, () => toldIn(household)) || []
-                    return (isListed ? readers.limited() : employed()) ? toldIn(null) : []
+                    return !isHomes && (isListed ? readers.limited() : employed()) ? toldIn(null) : []
                 })
                 // an item with a note first, as a notice of many names only the first of them
                 .sort((one, other) => !one.communicationEventId - !other.communicationEventId)

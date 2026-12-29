@@ -289,7 +289,7 @@ function requireView(workEffortId) {
         quiet("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId, need: "none"}).canView
     )
         return true
-    ec.message.addError(ec.resource.expand("Task ${workEffortId} is not available", "", {workEffortId}))
+    ec.message.addError(ec.resource.script("component://mr-mantle/service/mantle/work/StatusWords.js").missing(workEffortId))
     return false
 }
 /* true when the user manages money (ProjectBillingServices.check#Money: TIME_ENTRY_RATE or ADMIN, never a client), for a

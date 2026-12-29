@@ -11,7 +11,7 @@ const isCustom = name => String(name || "").startsWith(PREFIX)
 // Whether there is any, seen or not.
 const anyDefined = () => Array.from(ec.entity.getCustomFields(WORK, true)).length > 0
 // Whether the user is told of any: not a project's client contact.
-const tells = () => !ec.user.hasPermission("PROJECT_CLIENT")
+const tells = () => !ec.resource.script("component://mr-mantle/service/mantle/Access.js").projectClient()
 // Those the user is told of, ended ones too, in the order they are shown.
 function told() {
     const found = Array.from(ec.entity.getCustomFields(WORK))

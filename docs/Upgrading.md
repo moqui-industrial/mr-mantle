@@ -2003,3 +2003,21 @@ For code of your own:
 - A private task that is made or changed with nobody on it publishes the counts of its owner.
 - The photo of a user is at `/apps/userPhoto?userId=` for every app, and the address under Commons' settings is gone. An existing database needs the row `STRT_AVATAR_URL` of
   mr-boss's `BossSetupData03CommonsAndPermissions.xml` loaded, or avatars show initials. Who is shown whose photo is `Photos.js` of `ironstone.commons`: a client of a project sees their own alone.
+
+## Tasks, pages and contacts in a household's request (December 2026)
+
+HOME mounts BOSS's Tasks, Notes, Knowledge and Contacts. Load the seed data (`moqui load types=seed`): it has a changed row filter of `MANTLE_PRIVATE_CONTACT`, and mr-home's link pages and
+grants. The table check adds `RecordLinkScreen.forHouseholds`. Nothing changes for a business's request or on a server with no household. For code of your own:
+
+- **Relationships.** In a household's request a person finds the relationships of the types Contact, Friend, Spouse and Child between people and contacts they see there, and gives no other type
+  (`limitRelationship` of `party/Households.js`). A view of your own with `PartyRelationship` in it needs aliases for `fromPartyId`, `toPartyId` and `relationshipTypeEnumId`, or its
+  find is refused; `OrganizationRules.spec.js` names the views that lack one.
+- **Contacts.** `party/HouseholdContacts.js` says what a contact is to who asks: their own (`mine`), one the household shares (`household`), or somebody of the household. A shared one is a party
+  that the household owns, in its contact book, and is changed, merged and deleted by `HOUSEHOLD_CONTACTS_EDIT`; `CONTACT_ADMIN` counts for nothing there. `share` puts a copy of one's own among them.
+- **Pages.** A request of a household knows the household's space and the person's own notes, whatever other space they may read at work (`party/HouseholdPages.js`, by service ECAs on the framework's
+  `get#WikiPageAccess` and `get#WikiViewScope`, so for every service that asks them). Reviews, publishing and spaces of one's own are refused there.
+- **Tasks.** `HouseholdTasks.js` has whom a task may be given to (`choices`) and who sees it in words (`seenByText`). A refusal in a household's request names a task and has no id: take the words of
+  `StatusWords.js` (`refOf`, `missing`). A guest reads the comments of a task they are on.
+- **Who is told of a change.** An app of households has its row of `RecordLinkScreen` with `forHouseholds` Y. It is asked about a household's records alone, so it makes nobody a reader of a business's.
+- `HouseholdServices.rename#Member` changes the name of a person of the household who has no account.
+- Ask `Access.js` (`holds`, `projectClient`) and not `ec.user.hasPermission` in a service or a screen that a household's app may call: a permission from work counts for nothing there.

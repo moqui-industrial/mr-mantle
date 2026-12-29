@@ -6,10 +6,11 @@ const {find, call, uncheckedCall, denied, access, personCall} = ec.resource.scri
 const EVENT = "mantle.party.communication.CommunicationEvent"
 const PARTY = "mantle.party.Party"
 const ORDER = "mantle.order.OrderHeader"
+const WORK = "mantle.work.effort.WorkEffort"
 const JOINS = {
     [ORDER]: {entityName: "mantle.order.OrderCommunicationEvent", keyField: "orderId"},
     "mantle.request.Request": {entityName: "mantle.request.RequestCommEvent", keyField: "requestId"},
-    "mantle.work.effort.WorkEffort": {entityName: "mantle.work.effort.WorkEffortCommEvent", keyField: "workEffortId"},
+    [WORK]: {entityName: "mantle.work.effort.WorkEffortCommEvent", keyField: "workEffortId"},
     "moqui.resource.wiki.WikiPage": {
         entityName: "mantle.party.communication.WikiPageCommunicationEvent",
         keyField: "wikiPageId"
@@ -121,8 +122,16 @@ function writerReader() {
         if (!partyId) return false
         if (!orgIds)
             orgIds = new Set(Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId}).userOrgIds || []))
-        return orgIds.has(event.noteWriterOrganizationPartyId)
+        return orgIds.has(event.noteWriterOrganizationPartyId) || guestReads(event)
     }
+}
+// A guest of the household whose note it is, on a task that they have there
+function guestReads({communicationEventId, noteWriterOrganizationPartyId}) {
+    const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+    const {[WORK]: join} = JOINS
+    if (households.mode()?.householdPartyId !== noteWriterOrganizationPartyId) return false
+    const tasks = households.guestTasks()
+    return tasks.length > 0 && find(join.entityName, {communicationEventId}).condition(join.keyField, "in", tasks).count() > 0
 }
 function editable(recordEntityName, recordId, communicationEventId) {
     const event = one(recordEntityName, recordId, communicationEventId, true)

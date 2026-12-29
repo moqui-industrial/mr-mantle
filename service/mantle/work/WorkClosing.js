@@ -13,7 +13,7 @@
 // Not inert: what the user may see is asked for each call.
 const {find, blank, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {WORK, DONE, itemsOf, itemOf, ownAccess, nameOf} = ec.resource.script(
+const {WORK, DONE, itemsOf, itemOf, ownAccess, nameOf, refOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/WorkItems.js"
 )
 const notices = ec.resource.script("component://mr-mantle/service/mantle/work/WorkNotices.js")
@@ -91,7 +91,7 @@ function refusal(workEffortId, statusId, fromStatusId) {
         statusId === "WeCancelled"
             ? "${workEffortId} cannot be cancelled yet; ${reasons}"
             : "${workEffortId} cannot be completed yet; ${reasons}",
-        {workEffortId, reasons: reasons.join("; ")}
+        {workEffortId: refOf(item), reasons: reasons.join("; ")}
     )
 }
 // Of many items those that may not be completed yet, as refusal says of one: for a list that shows what may be done now, with a find for each

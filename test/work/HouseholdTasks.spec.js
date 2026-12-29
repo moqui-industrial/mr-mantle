@@ -360,7 +360,8 @@ feature(
             return {refusals, part, statuses: [again, ownAgain].map(id => stored(id).statusId)}
         },
         then({refusals, part, statuses}) {
-            refusals.member.includes(part + " Clean the oven")
+            refusals.member.includes(": Clean the oven")
+            !refusals.member.includes(part)
             refusals.guest.includes("other work on it is still open")
             !refusals.guest.includes("Clean the oven")
             refusals.after == ""

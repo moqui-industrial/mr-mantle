@@ -39,6 +39,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="changedByUserId" entity-alias="AUDLOG"/>
         <alias name="changedInVisitId" entity-alias="AUDLOG"/>
         <alias name="organizationPartyId" entity-alias="PREL" field="toPartyId"/>
+        <!-- for the filters of a household's records, only compared -->
+        <alias name="relFromPartyId" entity-alias="PREL" field="fromPartyId" default-select="false"/>
+        <alias name="relationshipTypeEnumId" entity-alias="PREL" default-select="false"/>
         <entity-condition>
             <econdition entity-alias="ORGRL" field-name="roleTypeId" value="OrgInternal"/>
             <econdition entity-alias="PREL" field-name="relationshipTypeEnumId" operator="in" value="PrtAgent,PrtEmployee,PrtMember"/>
@@ -66,6 +69,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="changedByUserId" entity-alias="AUDLOG"/>
         <alias name="changedInVisitId" entity-alias="AUDLOG"/>
         <alias name="organizationPartyId" entity-alias="PREL" field="toPartyId"/>
+        <!-- for the filters of a household's records, only compared -->
+        <alias name="relFromPartyId" entity-alias="PREL" field="fromPartyId" default-select="false"/>
+        <alias name="relationshipTypeEnumId" entity-alias="PREL" default-select="false"/>
         <entity-condition>
             <econdition entity-alias="ORGRL" field-name="roleTypeId" value="OrgInternal"/>
             <econdition entity-alias="PREL" field-name="relationshipTypeEnumId" operator="in" value="PrtAgent,PrtEmployee,PrtMember"/>
@@ -92,6 +98,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="changedByUserId" entity-alias="AUDLOG"/>
         <alias name="changedInVisitId" entity-alias="AUDLOG"/>
         <alias name="organizationPartyId" entity-alias="PREL" field="toPartyId"/>
+        <!-- for the filters of a household's records, only compared -->
+        <alias name="relFromPartyId" entity-alias="PREL" field="fromPartyId" default-select="false"/>
+        <alias name="relationshipTypeEnumId" entity-alias="PREL" default-select="false"/>
         <entity-condition>
             <econdition entity-alias="ORGRL" field-name="roleTypeId" value="OrgInternal"/>
             <econdition entity-alias="PREL" field-name="relationshipTypeEnumId" operator="in" value="PrtAgent,PrtEmployee,PrtMember"/>
@@ -135,6 +144,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="changedByUserId" entity-alias="AUDLOG"/>
         <alias name="changedInVisitId" entity-alias="AUDLOG"/>
         <alias name="organizationPartyId" entity-alias="PREL" field="toPartyId"/>
+        <!-- for the filters of a household's records, only compared -->
+        <alias name="relFromPartyId" entity-alias="PREL" field="fromPartyId" default-select="false"/>
+        <alias name="relationshipTypeEnumId" entity-alias="PREL" default-select="false"/>
         <entity-condition>
             <econdition entity-alias="ORGRL" field-name="roleTypeId" value="OrgInternal"/>
             <econdition entity-alias="PREL" field-name="relationshipTypeEnumId" operator="in" value="PrtAgent,PrtEmployee,PrtMember"/>
@@ -422,6 +434,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="partyRelationshipId" entity-alias="PREL"/>
         <alias name="relationshipTypeEnumId" entity-alias="PREL"/>
         <alias name="organizationPartyId" entity-alias="PREL" field="toPartyId"/>
+        <!-- for the filters of a household's records, only compared -->
+        <alias name="relFromPartyId" entity-alias="PREL" field="fromPartyId" default-select="false"/>
         <alias name="fromDate" entity-alias="PREL"/>
         <alias name="thruDate" entity-alias="PREL"/>
         <alias name="roleTypeId" entity-alias="ORGRL"/>

@@ -109,6 +109,32 @@ function limitWork(field = "workEffortId") {
         : {organizationPartyId: households}
     return {_exists: "mantle.work.effort.WorkEffort", _on: {[field]: "workEffortId"}, _not: true, _where: others}
 }
+// The household's tasks that a guest in its request has (HouseholdTasks.js), which are all of its work that they see; none for anybody else
+function guestTasks() {
+    const now = mode()
+    if (!now?.householdPartyId || inside(now)) return []
+    const rows = find("mantle.work.effort.WorkEffortParty", {partyId: ec.user.userAccount?.partyId || [], roleTypeId: "Assignee"})
+        .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+        .selectField("workEffortId,statusId")
+        .disableAuthz()
+        .list()
+    return Array.from(rows)
+        .filter(({statusId}) => !["WeptDeclined", "WeptUnassigned"].includes(statusId))
+        .map(({workEffortId}) => workEffortId)
+}
+// The comments of the household that a guest finds beside their own: those on these tasks. A list of maps, empty in every other request
+function guestNotes() {
+    const workEffortId = guestTasks()
+    if (!workEffortId.length) return []
+    return [
+        {
+            noteWriterOrganizationPartyId: mode().householdPartyId,
+            _exists: "mantle.work.effort.WorkEffortCommEvent",
+            _on: {communicationEventId: "communicationEventId"},
+            _where: {workEffortId}
+        }
+    ]
+}
 // Parties: a business finds none that a household owns, but the user themself. A household finds its own, its people whoever
 // owns their party (filterOwnPartyId, Access.js) and the user's personal contacts, and not the parties every business shares.
 function limitParty() {
@@ -120,6 +146,18 @@ function limitParty() {
         {privateOwnerUserId: ec.user.userId},
         ...(inside(now) ? [{ownerPartyId: now.householdPartyId}] : [])
     )
+}
+
+// Relationships: those with the household itself, as limit has them, and in its request those that say who somebody is to somebody else
+// (HouseholdContacts.js), where both are parties found there: what two people of it are to each other at work is not told
+const HOME_RELATIONSHIPS = ["PrtContact", "PrtFriend", "PrtSpouse", "PrtChild"]
+function limitRelationship() {
+    const now = mode()
+    if (!now) return limit("toPartyId")
+    const own = ec.user.context.filterOwnPartyId || ec.user.userAccount?.partyId || []
+    const owned = either({privateOwnerUserId: ec.user.userId}, ...(inside(now) ? [{ownerPartyId: now.householdPartyId}] : []))
+    const known = field => either({[field]: own}, {_exists: "mantle.party.Party", _on: {[field]: "partyId"}, _where: owned})
+    return either(limit("toPartyId"), {relationshipTypeEnumId: HOME_RELATIONSHIPS, _list: [known("fromPartyId"), known("toPartyId")]})
 }
 
 // The current memberships of a household (or of the households a person is in), read past the cache: one ended counts at once
@@ -178,6 +216,10 @@ function enter(organizationPartyId) {
     limit,
     limitWork,
     limitParty,
+    limitRelationship,
+    HOME_RELATIONSHIPS,
+    guestTasks,
+    guestNotes,
     mode,
     inside,
     enter,

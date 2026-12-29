@@ -56,7 +56,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             found = false; visible = false; workEffort = null; roleList = []; canDelete = false; householdPartyId = null
             isOwner = false; isAssignee = false; isWatcher = false; isParty = false; canUpdate = false; isMember = false; canManage = false
-            const notAvailable = () => ec.resource.expand('Task ${workEffortId} is not available', '', {workEffortId: workEffortId})
+            const words = ec.resource.script('component://mr-mantle/service/mantle/work/StatusWords.js')
+            const notAvailable = () => words.missing(workEffortId)
             const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             if (row == null || row.workEffortTypeEnumId !== 'WetTask') {
                 if (need !== 'check') ec.message.addError(notAvailable())
@@ -191,7 +192,7 @@ along with this software (see the LICENSE.md file). If not, see
                 return
             }
             if (need === 'update' && !canUpdate)
-                ec.message.addError(ec.resource.expand('You may not change task ${workEffortId}', '', {workEffortId: workEffortId}))
+                ec.message.addError(ec.resource.expand('You may not change task ${workEffortId}', '', {workEffortId: words.refOf(row)}))
         ]]></script></actions>
     </service>
 
