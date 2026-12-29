@@ -1,8 +1,8 @@
 # Map adapters
 
-Mantle registers five record adapters with the framework's Maps
+Mantle registers six record adapters with the framework's Maps
 ([docs/tools/Maps.md](https://github.com/moqui/mr-moqui/blob/master/docs/tools/Maps.md#record-adapters) in mr-moqui), so
-the local-map dialog and record layers of any app show a postal address, a party, a facility, an asset or the address of
+the local-map dialog and record layers of any app show a postal address, a party, a facility, an asset, an event or the address of
 an order, a shipment or an invoice where it is, and let a user who may change the record choose its location. The services are `mantle.other.MapPlaceServices`
 (`service/mantle/other/MapPlaceServices.xml`, logic in `MapPlaces.js`); the registrations are in
 `data/10-seed/MapPlaces.xml`, their grants and `PARTY_LOCATION_EDIT` in `data/15-seed-initial/Access.xml`, the two record
@@ -14,12 +14,13 @@ layers in `data/15-seed-initial/MapLayers.xml`.
 | `party` | `{partyId}` | a postal purpose (`PostalPrimary`, `PostalWork`, ...); empty for the party's own point, else its first readable address | |
 | `facility` | `{facilityId}` | the address used when the facility has no point; empty for its primary one | `MANTLE_FACILITIES` |
 | `asset` | `{assetId}` | | `MANTLE_ASSETS` |
+| `event` | `{workEffortId}` | | |
 | `transactionAddress` (read only) | `{orderId, orderPartSeqId}`, `{shipmentId}` or `{invoiceId}` | `PostalShippingDest`, `PostalShippingOrigin`, `PostalBilling`, ...; empty for the ship-to (an order's, a shipment's) or the billing address (an invoice's), else its first | |
 
 An app opens the dialog with the key and the record's key fields as JSON, for example
 `parameter-map="{adapterKey: 'facility', recordKey: JSON.stringify({facilityId})}"`, under its own route by the
 thin-wrapper rule of Maps.md. A record layer is shown by asking for its layer ID (`layerIds`) or by adding it to a map
-profile. Links in an answer are route keys the app resolves: `partyDetail`, `facilityDetail`, `assetDetail`. Mantle has no
+profile. Links in an answer are route keys the app resolves: `partyDetail`, `eventDetail`, `facilityDetail`, `assetDetail`. Mantle has no
 screens and registers no `moqui.maps.MapRoute` rows: an app that shows these maps registers its own for these keys, with its
 `routeApp` (Maps.md "Record links").
 
@@ -58,6 +59,12 @@ own grants reach no service. A record that is not there and one the caller may n
   itself), never as a party's fallback. A person's own point stays theirs. The contact services and screens keep an
   employee's home address, home and mobile phone and birth date by the same rule
   (`service/mantle/party/PersonPrivacy.js`, which names the purposes for both).
+- **A household's contacts** (IronStone HOME): in a household's request a person of its contact book has the addresses their
+  contact page shows there (`PersonPrivacy.js` `contactPrivacy`), located with `PARTY_LOCATION_EDIT` of the household. A household's
+  own address is located with `HOUSEHOLD_SETTINGS_MANAGE`, and its places and things are in no business's layer, an
+  administrator's of every organization either.
+- **Events:** read by who sees the event (`EventServices.check#EventAccess`); located by who may change it,
+  with `PARTY_LOCATION_EDIT`, while it has a location.
 - **Facilities:** read in the user's facility scope (`FacilityScope.js`); located with `FACILITY_EDIT` there.
 - **Assets:** read in the stock scope (`StockScope.js`: its owner's or its facility's owner's organization); located with
   `MAINTENANCE_RESOURCE_EDIT` or `FACILITY_EDIT` there.
@@ -108,6 +115,11 @@ precision unknown — recorded before provenance" (an asset shown where its faci
 is made up for it: a user who confirms it saves a new point with its own row. A record layer's feature of such a point
 carries no precision, as the layer answers no source text.
 
+Where an event is, is the free text of `WorkEffort.location`. Its point is that of a postal address of the event
+(`WorkEffortContactMech`, `PostalPrimary`) with the text as its street line; when the text changes the point is not shown,
+and one chosen again makes an address of its own and ends the earlier one. With no point the text is matched as a street line by
+the local geocoder.
+
 A postal address's `postalCodeGeoId` (read by sales tax, checkout and segments) is set when the address is created with a
 code and country, or its code or country changes in place (`entity/PostalAddressGeo.eecas.xml`): the code's Geo,
 `GeoPostalCode` read directly by the country and the code as the framework's `normalize#PostalCode` reads it (a pure
@@ -133,4 +145,5 @@ destination and origin, an invoice's billing address) for its readers (an assign
 receivables reader), refused to a member who reads none of them, an unassigned representative (a consumer's home
 ship-to), another organization and an outside user; a Sales account editor on an account, its contact, a shared or
 another organization's account, an address row shared with the organization, and without a Sales read, and a reader
-without it; an HR reader's read of a home address, and of a person People does not admit.
+without it; an HR reader's read of a home address, and of a person People does not admit. A household's contact, its places and
+an event are in mr-home's `test/HomeMaps.spec.js`.

@@ -21,6 +21,9 @@
     <!-- read only (no store service): an order's, a shipment's or an invoice's own address, located on its party's address -->
     <moqui.maps.MapAdapter mapAdapterKey="transactionAddress" description="Transaction address" sequenceNum="140"
             contextServiceName="mantle.other.MapPlaceServices.get#TransactionAddressPlace"/>
+    <moqui.maps.MapAdapter mapAdapterKey="event" description="Event" sequenceNum="150"
+            contextServiceName="mantle.other.MapPlaceServices.get#EventPlace"
+            storeServiceName="mantle.other.MapPlaceServices.store#EventPlace"/>
 
     <!-- Their grants, and PARTY_LOCATION_EDIT, are initial settings: data/15-seed-initial/Access.xml. -->
 

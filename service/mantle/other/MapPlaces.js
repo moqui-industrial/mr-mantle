@@ -21,6 +21,8 @@
 // - A facility: in the caller's facility scope (FacilityScope.js) to read; FACILITY_EDIT there to write, as store#Facility.
 // - An asset: in the stock scope (StockScope.js: its owner's or its facility's owner's organization) to read;
 //   MAINTENANCE_RESOURCE_EDIT or FACILITY_EDIT there to write.
+// - An event: who sees it reads where it is (EventServices.check#EventAccess); who may change it chooses the point, with
+//   PARTY_LOCATION_EDIT.
 // - A transaction's address (an order's, a shipment's or an invoice's own contact mechanism, kept by the document when the
 //   party's address changes): read only by a reader of the document by Mantle's rules of its kind (Sales' order scope,
 //   Customer Service's, Commerce's store orders, a purchasing read, receivables or payables, fulfillment at its facility;
@@ -78,7 +80,7 @@ const FEATURE_CAP = 2000
 const OWNERLESS_PAGES = 4
 const FACILITY_DEPTH = 12
 // route keys the application showing the map resolves (never a path)
-const ROUTES = {party: "partyDetail", facility: "facilityDetail", asset: "assetDetail"}
+const ROUTES = {party: "partyDetail", event: "eventDetail", facility: "facilityDetail", asset: "assetDetail"}
 // a point recorded before these adapters, with no provenance row: its precision is not known (one wording, every answer)
 const LEGACY_PRECISION = "precision unknown — recorded before provenance"
 // the address a transaction's map opens on when no purpose is asked for, before its other addresses
@@ -245,10 +247,13 @@ function partyAccess(who, party) {
     if (tenant) return reach(who.organizationRoots().has(tenant), organizations.includes(tenant) && settings())
     const owner = party.ownerPartyId
     const ours = organizations.includes(owner)
+    const home = households.mode()
     // a party of theirs: PARTY_LOCATION_EDIT, or Sales' account editor for an account of their sales scope or its contact
     return {
         read: owner === "_NA_" || ours,
         write: ours && (editor || salesAccountEditor(who, party.partyId)),
+        // a contact of the household in use, whose addresses its people keep
+        isHomeContact: !!home && owner === home.householdPartyId,
         person
     }
 }
@@ -260,6 +265,9 @@ const NO_ACCESS = {read: false, write: false}
 function purposeAccess(who, found, partyId, purposeId, hr = true) {
     if (found.self || found.owner) return {read: true, write: !!found.write}
     if (!found.read) return NO_ACCESS
+    // in a household its contacts have the addresses that their page shows there
+    if (found.isHomeContact && found.person)
+        return contactPrivacy([partyId], who.userId).hides(partyId, purposeId) ? NO_ACCESS : {read: true, write: !!found.write}
     if (PRIVATE_PURPOSES.includes(purposeId))
         return found.person && hr && hrReader(who, partyId) ? {read: true, write: false} : NO_ACCESS
     if (found.person && !PERSON_BUSINESS_PURPOSES.includes(purposeId)) return NO_ACCESS
@@ -278,12 +286,17 @@ function facilityRead(who, facility) {
 function facilityWrite(who, facility) {
     return facilityRead(who, facility) && access.has("FACILITY_EDIT")
 }
+// An asset of a household, or in a place of one, that the request is not in: every organization is every business
+const isForeignAsset = ({ownerPartyId, facilityId}) =>
+    households.ids().length > 0 &&
+    [ownerPartyId, facilityId && facilityScope.facilityOrganization(facilityId)].some(households.foreign)
 function assetRead(who, asset) {
     return (
         !!asset &&
         !!who.userId &&
         !who.external &&
-        stockScope.assetAllowed({organizationIds: who.facilityScope().organizationPartyIds}, asset)
+        stockScope.assetAllowed({organizationIds: who.facilityScope().organizationPartyIds}, asset) &&
+        !isForeignAsset(asset)
     )
 }
 function assetWrite(who, asset) {
@@ -497,6 +510,57 @@ function partyTarget(who, partyId, purposeId) {
             call("create#mantle.party.PartyGeoPoint", {partyId, geoPointId, fromDate: at, thruDate: next?.fromDate ?? null})
         },
         links
+    }
+}
+const EVENT = "mantle.work.effort.WorkEffort"
+const EVENT_ADDRESS = "mantle.work.effort.WorkEffortContactMech"
+// Where an event is, is the text of its location. A point chosen for it is that of an address of the event with the text as its
+// street line, so that another text has none until one is chosen again; the address of an earlier text stays with the event, ended.
+function eventTarget(who, workEffortId) {
+    if (blank(workEffortId) || !who.userId) unavailable()
+    const {find: findWork} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRows.js")
+    const row = () => findWork(EVENT).condition("workEffortId", workEffortId)
+    const event = row().one()
+    if (event?.workEffortTypeEnumId !== "WetEvent") unavailable()
+    const found = call("mantle.work.EventServices.check#EventAccess", {workEffortId, permission: "check"})
+    if (!found.canView) unavailable()
+    const links = () =>
+        Array.from(
+            current(find(EVENT_ADDRESS, {workEffortId}))
+                .condition("contactMechPurposeId", "PostalPrimary")
+                .orderBy("-fromDate")
+                .list()
+        )
+    const address = {address1: text(event.location)}
+    const pointOfAddress = () => {
+        const kept = links()
+            .map(link => one("mantle.party.contact.PostalAddress", {contactMechId: link.contactMechId}))
+            .find(each => each && addressHash(each) === addressHash(address))
+        return kept?.geoPointId || null
+    }
+    const versionOf = (location, geoPointId) =>
+        "event:" + workEffortId + ":" + hash([text(location)]).slice(0, 16) + ":" + (geoPointId || "-")
+    const geoPointId = address.address1 ? pointOfAddress() : null
+    const label = text(event.workEffortName) || L("Event")
+    return {
+        label,
+        place: address.address1 ? addressPlace({...address, geoPointId}) : null,
+        version: versionOf(event.location, geoPointId),
+        write: !!address.address1 && !!found.canEdit && access.has("PARTY_LOCATION_EDIT"),
+        address,
+        lock: () => {
+            const locked = row().forUpdate(true).one()
+            return !!locked && versionOf(locked.location, pointOfAddress()) === versionOf(event.location, geoPointId)
+        },
+        apply: chosenId => {
+            const at = now()
+            for (const link of links())
+                call("update#" + EVENT_ADDRESS, {workEffortContactMechId: link.workEffortContactMechId, thruDate: at})
+            const {contactMechId} = call("create#mantle.party.contact.ContactMech", {contactMechTypeEnumId: "CmtPostalAddress"})
+            call("create#mantle.party.contact.PostalAddress", {contactMechId, address1: address.address1, geoPointId: chosenId})
+            call("create#" + EVENT_ADDRESS, {workEffortId, contactMechId, contactMechPurposeId: "PostalPrimary", fromDate: at})
+        },
+        links: [{label, route: ROUTES.event, parameters: {workEffortId}}]
     }
 }
 function facilityTarget(who, facilityId, purposeId) {
@@ -816,6 +880,7 @@ const targets = {
     party: (who, key, purposeId) => partyTarget(who, text(key.partyId), purposeId),
     facility: (who, key, purposeId) => facilityTarget(who, text(key.facilityId), purposeId),
     asset: (who, key) => assetTarget(who, text(key.assetId)),
+    event: (who, key) => eventTarget(who, text(key.workEffortId)),
     transactionAddress: (who, key, purposeId) => transactionTarget(who, key, purposeId)
 }
 function targetOf(kind, who, p) {
@@ -1001,6 +1066,11 @@ function ancestorOrganizations(rows) {
     }
     return found
 }
+// A find of every organization's records, which is every business's: a household's are its people's to see
+const ofBusinesses = (query, ...fields) =>
+    households.ids().length
+        ? fields.reduce((narrowed, field) => narrowed.condition(households.conditionOf(households.limit(field))), query)
+        : query
 // The facilities of the caller's facility scope with their own point within the viewport, open ones only, at most limit.
 // A facility with no owner of its own is its nearest owning ancestor's: those of the viewport are read apart, a page of
 // limit + 1 at a time and each page scope-checked before it counts, at most OWNERLESS_PAGES pages; stopping there says
@@ -1023,11 +1093,14 @@ function facilityFeatures(p) {
     let truncated = false
     let rows
     if (organizations == null) {
-        rows = Array.from(
-            base()
+        const found = Array.from(
+            ofBusinesses(base(), "ownerPartyId")
                 .limit(limit + 1)
                 .list()
         )
+        truncated = found.length > limit
+        const organizationOf = ancestorOrganizations(found)
+        rows = found.filter(row => !households.foreign(organizationOf[row.facilityId]))
     } else {
         const owned = Array.from(
             base()
@@ -1100,6 +1173,7 @@ function assetFeatures(p) {
                 "or"
             )
         )
+    else query = ofBusinesses(query, "ownerPartyId", "facilityOwnerPartyId")
     const found = Array.from(query.limit(limit + 1).list())
     const rows = found.slice(0, limit)
     const precision = precisions(rows.map(row => row.geoPointId))
@@ -1196,6 +1270,8 @@ const operations = {
     assetContext: p => context("asset", p),
     assetStore: p => store("asset", p),
     assetFeatures,
+    eventContext: p => context("event", p),
+    eventStore: p => store("event", p),
     transactionAddressContext: p => context("transactionAddress", p)
 }
 function execute(op, p) {

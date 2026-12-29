@@ -66,6 +66,39 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="recordVersion" from="answer.recordVersion"/>
         </actions>
     </service>
+    <!-- ========== An event (adapter event; recordKey {workEffortId}) ========== -->
+    <service verb="get" noun="EventPlace">
+        <description>Where an event is: the point chosen for the text of its location, else that text for the framework's local
+            address match. Read by who sees the event (mantle.work.EventServices.check#EventAccess); chooseLocation for who may change
+            it, with PARTY_LOCATION_EDIT, while it has a location.</description>
+        <implements service="org.moqui.maps.MapServices.get#RecordMapContext"/>
+        <actions>
+            <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/other/MapPlaces.js').execute('eventContext', context)"/>
+            <set field="label" from="answer.label"/>
+            <set field="geometry" from="answer.geometry"/>
+            <set field="extent" from="answer.extent"/>
+            <set field="precisionEnumId" from="answer.precisionEnumId"/>
+            <set field="sourceText" from="answer.sourceText"/>
+            <set field="recordVersion" from="answer.recordVersion"/>
+            <set field="permittedActions" from="answer.permittedActions"/>
+            <set field="links" from="answer.links"/>
+            <set field="reasonCode" from="answer.reasonCode"/>
+            <set field="address1" from="answer.address1"/>
+        </actions>
+    </service>
+    <service verb="store" noun="EventPlace">
+        <description>Save a point a user chose for an event's location, on a postal address of the event with the location's text (its
+            geoPointId, a new point with provenance), checked again as get#EventPlace offers chooseLocation; refuses a changed event
+            or point (STALE_VERSION) and any estimate (PRECISION_REFUSED).</description>
+        <implements service="org.moqui.maps.MapServices.store#RecordLocation"/>
+        <actions>
+            <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/other/MapPlaces.js').execute('eventStore', context)"/>
+            <set field="applied" from="answer.applied"/>
+            <set field="reasonCode" from="answer.reasonCode"/>
+            <set field="reason" from="answer.reason"/>
+            <set field="recordVersion" from="answer.recordVersion"/>
+        </actions>
+    </service>
     <!-- ========== A party (adapter party; recordKey {partyId}, addressPurpose a postal purpose) ========== -->
 
     <service verb="get" noun="PartyPlace">
