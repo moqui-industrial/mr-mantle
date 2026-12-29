@@ -119,6 +119,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <parameter name="freeBusyOnly" type="Boolean"/>
                     <parameter name="location"/>
                     <parameter name="ownerPartyId"/>
+                    <parameter name="organizationPartyId"/>
                     <parameter name="ownerName"/>
                 </parameter>
             </parameter>
@@ -441,6 +442,7 @@ along with this software (see the LICENSE.md file). If not, see
                         : formatOf(instance.recurrenceStart)),
                     startMillis: instance.start, endMillis: instance.end ?? null, freeBusyOnly: freeBusyOnly,
                     location: freeBusyOnly ? null : (workEffort.location ?? null), ownerPartyId: freeBusyOnly ? null : (workEffort.ownerPartyId ?? null),
+                    organizationPartyId: freeBusyOnly ? null : (workEffort.organizationPartyId ?? null),
                     ownerName: freeBusyOnly || !workEffort.ownerPartyId ? null : (ownerNames.get(workEffort.ownerPartyId) ?? null),
                     homeZone: freeBusyOnly ? null : homeZoneOf(instance, workEffort, calendarId)})
             }
@@ -2426,6 +2428,9 @@ along with this software (see the LICENSE.md file). If not, see
             approverPartyIdList = []
             conflictList = []
             if (!facilityId === !assetId) { ec.message.addError('Book one meeting room (facilityId) or one piece of equipment (assetId)'); return }
+            // an employer's rooms and equipment, of which a household's request knows nothing
+            if (ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').mode()) {
+                ec.message.addError(ec.l10n.localize('A household has no rooms or equipment to book')); return }
             ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: workEffortId, permission: 'book'}).call()
             if (ec.message.hasError()) return
             const cf = ec.entity.conditionFactory

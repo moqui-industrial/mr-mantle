@@ -1,0 +1,132 @@
+// The drives that a request of HOME knows (mr-home plan/design-core-apps.md §6.4): the household's own for its members and children, the user's
+// personal one, a shared drive that has nobody but people of the household on it, and what one of them shared with the user. Not there, whatever
+// right the user has to it at work, an administrator's too: the drive of the records, a mirror, a drive kept in git, a business's and another
+// household's. A new drive there is a plain folder. A business's request is as the framework answers it. FileHousehold.secas.xml asks here for every
+// service of the files, which all ask get#DriveAccess. CC0 plus patent grant.
+const {find, one} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const shares = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+const PROFILE = "mantle.party.HouseholdProfile"
+const asksForSelf = userId => !userId || userId === ec.user.userId
+const hidden = () => ec.artifactExecution.authzDisabled()
+
+// Whether an account is the user's, or that of somebody in the household in use, a guest too
+function people() {
+    const {householdPartyId} = households.mode()
+    const parties = new Set(householdPartyId ? households.peopleOf(householdPartyId, true) : [])
+    const known = new Map()
+    return userId => {
+        if (userId === ec.user.userId) return true
+        if (!known.has(userId)) known.set(userId, parties.has(one("moqui.security.UserAccount", {userId})?.partyId))
+        return known.get(userId)
+    }
+}
+const householdOf = driveId => (driveId && find(PROFILE, {driveId}).disableAuthz().list()[0]?.organizationPartyId) || null
+// The household's drive, null for a guest, with none and in a business's request
+function shared() {
+    const now = households.mode()
+    return now && households.inside(now) ? one(PROFILE, {organizationPartyId: now.householdPartyId})?.driveId || null : null
+}
+const isPlain = drive => !["RdkRecords", "RdkMirror"].includes(drive.driveKindEnumId) && !drive.repositoryId
+// A drive (its row or map) that the request knows by itself: without one that is known by a share of something in it
+function knows(drive, isOurs = people()) {
+    if (!isPlain(drive)) return false
+    const {driveId, ownerUserId} = drive
+    const ownerId = householdOf(driveId)
+    if (ownerId) return driveId === shared()
+    if (drive.driveKindEnumId === "RdkPersonal") return ownerUserId === ec.user.userId
+    if (!ownerUserId || !isOurs(ownerUserId)) return false
+    const now = households.mode()
+    const group = now.householdPartyId ? one(PROFILE, {organizationPartyId: now.householdPartyId})?.audienceUserGroupId : null
+    const members = find("moqui.resource.ResourceDriveMember", {driveId})
+        .conditionDate("fromDate", "thruDate", null)
+        .disableAuthz()
+        .list()
+    return Array.from(members).every(row => (row.userId ? isOurs(row.userId) : !!group && row.userGroupId === group))
+}
+// Something in a drive that a person of the household shared, in the household's drive, in their own, or in one the request knows
+function knowsShared(drive, createdByUserId, isOurs) {
+    if (!isPlain(drive) || !createdByUserId || !isOurs(createdByUserId)) return false
+    const ownerId = householdOf(drive.driveId)
+    if (ownerId) return ownerId === households.mode().householdPartyId
+    return drive.driveKindEnumId === "RdkPersonal" ? isOurs(drive.ownerUserId) : knows(drive, isOurs)
+}
+
+// The answer of get#DriveAccess (results, changed in place) as the request may know it
+function limitAccess(results, {userId, internal}) {
+    if (!households.mode() || !results.drive || !asksForSelf(userId) || (internal && hidden())) return
+    const isOurs = people()
+    if (knows(results.drive, isOurs)) return
+    const share = results.viaShareId ? one("moqui.resource.ResourceShare", {resourceShareId: results.viaShareId}) : null
+    if (share && knowsShared(results.drive, share.createdByUserId, isOurs)) return
+    Object.assign(results, {
+        level: 0,
+        permissionEnumId: null,
+        isOwner: false,
+        canWrite: false,
+        canUpload: false,
+        viaShareId: null,
+        recordList: [],
+        drive: null
+    })
+}
+// The answer of get#Shares: what people of the household shared with the user, and what the user shared of the drives that the request knows. In
+// every request a share with a household has its name, as its group says none.
+function limitShares(results) {
+    const drives = new Map()
+    const driveOf = driveId => {
+        if (!drives.has(driveId)) drives.set(driveId, one("moqui.resource.ResourceDrive", {driveId}))
+        return drives.get(driveId)
+    }
+    if (households.mode()) {
+        const isOurs = people()
+        const keeps = row => {
+            const drive = driveOf(row.driveId)
+            return !!drive && (knows(drive, isOurs) || knowsShared(drive, row.createdByUserId, isOurs))
+        }
+        for (const name of ["incomingList", "outgoingList", "linkList"])
+            results[name] = Array.from(results[name] || []).filter(keeps)
+        // what one shared with everyone in the household is not shared with oneself
+        results.incomingList = results.incomingList.filter(row => row.createdByUserId !== ec.user.userId)
+    }
+    if (!households.ids().length) return
+    results.outgoingList = Array.from(results.outgoingList || []).map(row =>
+        row.sharedWithUserGroupId
+            ? {...row, sharedWithName: shares.groupName(row.sharedWithUserGroupId) || row.sharedWithName}
+            : row
+    )
+}
+
+// ----- before a service does it, with an error that stops it -----
+// create#Drive
+function checkCreate({storage, driveKindEnumId, rootLocation, memberList}) {
+    if (hidden()) return
+    if (
+        households.mode() &&
+        ((storage && storage !== "folder") || (driveKindEnumId && driveKindEnumId !== "RdkShared") || rootLocation)
+    )
+        return void ec.message.addError(ec.l10n.localize("A drive at home is a plain folder"))
+    for (const member of Array.from(memberList || [])) if (!shares.mayShareWith(member)) return
+}
+// add#DriveMember and remove#DriveMember: the members of a household's drive follow the household (HouseholdThings.js)
+function checkMember({driveId, userId, userGroupId}) {
+    if (hidden()) return
+    if (householdOf(driveId))
+        return void ec.message.addError(
+            ec.l10n.localize("Everyone in the household has its files, and nobody else is added here")
+        )
+    if (userId || userGroupId) shares.mayShareWith({userId, userGroupId})
+}
+// share#Resource: with people, or by a link
+function checkShare({driveId, isLink, sharedWithUserId, sharedWithUserGroupId, sharedWithPartyId, sharedWithEmail}) {
+    if (isLink === "Y" || isLink === true) return void shares.givesLink(householdOf(driveId))
+    const whom = {
+        userId: sharedWithUserId,
+        userGroupId: sharedWithUserGroupId,
+        partyId: sharedWithPartyId,
+        emailAddress: sharedWithEmail
+    }
+    if (Object.values(whom).some(Boolean)) shares.mayShareWith(whom, householdOf(driveId))
+}
+
+;({shared, householdOf, limitAccess, limitShares, checkCreate, checkShare, checkMember})

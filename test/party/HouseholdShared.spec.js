@@ -133,6 +133,58 @@ feature("who comes in, changes or stops organizing has the things as they are no
     }
 })
 
+feature("the household's calendar, files and contacts are shared with its people alone, and its group is no choice of a business", {
+    when() {
+        const {audienceUserGroupId: group, driveId, calendarId, contactBookId} = profile()
+        // no household: as an app of the business asks
+        const tried = (organizationPartyId, service, parameters) =>
+            as("BOB", organizationPartyId, () => {
+                try {
+                    call(service, parameters)
+                    return ec.message.getErrorsString() || ""
+                } catch (error) {
+                    return String(error.message)
+                } finally {
+                    ec.message.clearErrors()
+                }
+            })
+        const [CALENDAR, BOOK, FILES] = ["mantle.work.CalendarServices.", "mantle.party.ContactBookServices.", "org.moqui.resource.FileServices."]
+        const shares = organizationPartyId =>
+            ["CAROL", "ERIN"].flatMap(name => [
+                tried(organizationPartyId, CALENDAR + "share#Calendar", {calendarId, userId: id(name), permissionEnumId: "CalpView"}),
+                tried(organizationPartyId, BOOK + "share#ContactBook", {contactBookId, userId: id(name), permissionEnumId: "CbpView"})
+            ])
+        const Shares = () => ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+        const offers = organizationPartyId => as("BOB", organizationPartyId, () => ["ADMIN", group].map(Shares().offered()).join())
+        return {
+            home: shares(HOME),
+            work: shares(undefined),
+            member: tried(undefined, FILES + "add#DriveMember", {driveId, userId: id("ERIN"), permissionEnumId: "RdpView"}),
+            room: tried(HOME, "mantle.work.EventServices.book#Resource", {workEffortId: "_NA_", facilityId: "_NA_"}),
+            offers: [offers(HOME), offers(undefined)],
+            left: open(rows("mantle.work.calendar.CalendarShare", {calendarId, userId: id("CAROL")})).map(row => row.calendarShareId)
+        }
+    },
+    then({home, work, member, room, offers, left}) {
+        const refused = "Share with somebody of the household, or with all of it"
+        home.map(text => text.includes(refused)).join() == "false,false,true,true"
+        home.slice(0, 2).join("") == ""
+        // the book is not there at work
+        work.map(text => (text.includes("not found") ? "none" : text.includes(refused))).join() == "false,none,true,none"
+        member.includes("nobody else is added here") == true
+        room.includes("A household has no rooms or equipment to book") == true
+        offers == ["false,true", "true,false"]
+        left.length == 1
+    },
+    cleanup() {
+        const {calendarId, contactBookId} = profile()
+        system(() => {
+            for (const [entity, key] of [["mantle.work.calendar.CalendarShare", {calendarId}], ["mantle.party.contact.ContactBookShare", {contactBookId}]])
+                for (const row of rows(entity, {...key, userId: id("CAROL")})) call("delete#" + entity, {[row.calendarShareId ? "calendarShareId" : "contactBookShareId"]: row.calendarShareId || row.contactBookShareId})
+        })
+    }
+})
+
 feature("who left the room by themselves stays out of it", {
     when() {
         const {chatRoomId} = profile()

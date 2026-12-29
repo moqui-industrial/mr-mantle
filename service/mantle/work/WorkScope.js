@@ -226,4 +226,11 @@ function eventsElsewhere(rows, partyId, calendars = null) {
         return list.some(isApart) && !list.some(isHere)
     })
 }
-;({filterMap, writeMap, timesheetMap, timeEntryMap, itemsMap, allUsers, onToday, ownServicePurposes, calendarsOf, eventsElsewhere})
+// Of the events of get#FullCalendarData those that a page of the request shows beside its calendar: a list of the next days, the meetings
+// (IronStone's home page and Comms)
+function eventsHere(events, partyId) {
+    const list = Array.from(events || [])
+    const apart = new Set(eventsElsewhere(list, partyId))
+    return list.filter(({workEffortId, organizationPartyId}) => !apart.has(workEffortId) && !households.elsewhere(organizationPartyId))
+}
+;({filterMap, writeMap, timesheetMap, timeEntryMap, itemsMap, allUsers, onToday, ownServicePurposes, calendarsOf, eventsElsewhere, eventsHere})

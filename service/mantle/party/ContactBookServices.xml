@@ -361,6 +361,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (!['CbpView', 'CbpEdit', 'CbpManage'].includes(permissionEnumId)) {
                 ec.message.addError(`Unknown contact book permission ${permissionEnumId}`); return }
             if (!userId === !userGroupId) { ec.message.addError('Share a contact book with a user or a user group'); return }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdShares.js')
+                    .mayShareWith({userId, userGroupId}, access.contactBook?.organizationPartyId)) return
             if (userId && ec.entity.find('moqui.security.UserAccount').condition('userId', userId).one() == null) {
                 ec.message.addError(`User ${userId} not found`); return }
             if (userGroupId && ec.entity.find('moqui.security.UserGroup').condition('userGroupId', userGroupId).one() == null) {
