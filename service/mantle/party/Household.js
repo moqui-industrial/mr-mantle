@@ -451,8 +451,8 @@ function send(topic, userIds, message, title = null) {
 }
 // Every change of what a person may use or do is told to them, by the name of who made it. Their own change is not told. The page has
 // what it was; the notice does not say, as others may see it on a screen. Of one whose place ended it says why: they have no
-// page of the household to read it on.
-function tell(member, endReason = null) {
+// page of the household to read it on. A title says more, where the person is to know what it means (mr-home ChildAccount.js).
+function tell(member, endReason = null, title = null) {
     if (member.partyId === me()) return
     const userIds = accountsOf(member.partyId).filter(mayAct).map(row => row.userId)
     const changedByName = lib.partyName(me(), {stored: true}) || ec.user.username
@@ -461,7 +461,7 @@ function tell(member, endReason = null) {
         "HouseholdAccessChanged",
         userIds,
         message,
-        endReason && "${changedByName} ended your place in ${householdName}: ${endReason}"
+        endReason ? "${changedByName} ended your place in ${householdName}: ${endReason}" : title
     )
 }
 // Somebody accepted an invitation and is in: told to who invited them and to the organizers
@@ -751,7 +751,7 @@ function storePermissions(p) {
     for (const row of held) if (changes.off.includes(row.userPermissionId)) endGrant(row)
     keepOrganizer(organizationPartyId, before)
     things().settle(organizationPartyId)
-    tell(member)
+    if (!yes(p.callerTells)) tell(member)
     return {}
 }
 // store#MemberApps: an organizer turns apps on or off for a person; what the app keeps stays. For oneself one that the bundle does not
@@ -904,6 +904,7 @@ function getMember(p) {
     ownRow,
     requireIn,
     startThings,
+    tell,
     tellJoined,
     tellWaiting,
     // of one account of a person, closed or not (HouseholdSignIn.js)

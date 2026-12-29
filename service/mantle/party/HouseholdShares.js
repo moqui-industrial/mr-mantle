@@ -1,12 +1,14 @@
 // With whom a thing is shared where households are (mr-home plan/design-core-apps.md §6.2, §6.4): a file, a drive, a calendar, a contact book.
 // In a household's request, and in any of a thing that a household owns, it is somebody of the household, a guest too, or the household as a
-// whole, which is its audience group; the groups of a business are not there. A business's request has no household's group for its own things. A link that opens without an account is given by who
-// holds HOUSEHOLD_LINK_SHARE in the household, and asks who they are again. Pickers and services ask here alike. The system's own
-// work, with authorization disabled, is not held. CC0 plus patent grant.
+// whole, which is its audience group; the groups of a business are not there. A business's request has no household's group for its own things.
+// A link that opens without an account is given by who holds HOUSEHOLD_LINK_SHARE in the household, and asks who they are again; so is one into a
+// call or a room and to a live location (LinkHousehold.secas.xml). Pickers and services ask here alike. The system's own work, with authorization
+// disabled, is not held. CC0 plus patent grant.
 const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {uncheckedCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+const {policyOf} = ec.resource.script("component://framework/service/org/moqui/agent/AccountPolicy.js")
 const PROFILE = "mantle.party.HouseholdProfile"
 const LINK = "HOUSEHOLD_LINK_SHARE"
 const unheld = () => ec.artifactExecution.authzDisabled()
@@ -143,25 +145,34 @@ function checkDefinition({definition}) {
 // create#Schedule and store#Schedule
 const checkSchedule = ({userGroupId, recipientGroupIds}) => checkGroups([userGroupId, ...Array.from(recipientGroupIds || [])])
 
-// The households one of which has to let the user give out a link: that of the thing, that in use, or those where they are a child. None
-// in a business's request of anybody else.
+// The households one of which has to let the user give out a link: that of the thing, that in use, or those where they are a child, or, for
+// somebody from outside, a guest. None in a business's request of anybody else.
 function linkHouseholds(organizationPartyId) {
     if (organizationPartyId && households.isHousehold(organizationPartyId)) return [organizationPartyId]
     const now = households.mode()
     if (now) return [now.householdPartyId]
+    const held = ec.user.hasPermission("EXTERNAL_USER") ? ["HmkChild", "HmkGuest"] : ["HmkChild"]
     return households
         .membershipsOf(ec.user.userAccount?.partyId)
-        .filter(row => row.memberKindEnumId === "HmkChild")
+        .filter(row => held.includes(row.memberKindEnumId))
         .map(row => row.organizationPartyId)
+}
+// Whether the user may in a household. A child has one policy in every household they are in, which the one that keeps their sign-in sets
+// (mr-home plan/design-core-apps.md §4.7, §18): that of their account, by which the framework too refuses a link
+function mayLinkIn(organizationPartyId) {
+    const isChild = households.membershipOf(organizationPartyId, ec.user.userAccount?.partyId)?.memberKindEnumId === "HmkChild"
+    const policy = isChild ? policyOf(ec.user.userId) : null
+    return policy ? policy.allowLinks === true && !ec.user.isPermissionWithheld(LINK) : access.hasIn(LINK, organizationPartyId)
 }
 function mayLink(organizationPartyId = null) {
     const asked = linkHouseholds(organizationPartyId)
-    return !asked.length || asked.some(id => access.hasIn(LINK, id))
+    return !asked.length || asked.some(mayLinkIn)
 }
 // Whether a link of the thing is to be made, changed or shown now, with an error that says why not. Who has the right is asked who they are,
 // when they said so longer ago than a moment.
-function givesLink(organizationPartyId = null) {
-    if (unheld() || !linkHouseholds(organizationPartyId).length) return true
+const givesLink = (organizationPartyId = null) => unheld() || asksForLink(organizationPartyId)
+function asksForLink(organizationPartyId) {
+    if (!linkHouseholds(organizationPartyId).length) return true
     if (!mayLink(organizationPartyId)) return refuse("An organizer of the household says who may give out a link")
     return ec.service.sync().name("org.moqui.sso.RecentAuthServices.require#RecentAuth").call()?.recent === true
 }
@@ -169,6 +180,31 @@ function givesLink(organizationPartyId = null) {
 const linkWaits = (organizationPartyId = null) =>
     linkHouseholds(organizationPartyId).length > 0 &&
     ec.service.sync().name("org.moqui.sso.RecentAuthServices.check#RecentAuth").call()?.recent !== true
+
+// ----- a link into a call or a room, or to a live location (LinkHousehold.secas.xml) -----
+// The household that a room or the board of a call is of, for who has the room or the board: anybody else gets the service's own answer, as for
+// one that is not there
+function householdOfCall(chatRoomId, wikiPageId) {
+    const {householdOf: ownerOf} = ec.resource.script("component://mr-mantle/service/mantle/record/RecordRoutes.js")
+    const room = chatRoomId ? one("moqui.chat.ChatRoom", {chatRoomId}) : null
+    const ofRoom = room && (ownerOf("moqui.chat.ChatRoom", chatRoomId) || ownerOf(room.recordEntityName, room.recordId))
+    if (ofRoom && uncheckedCall("org.moqui.chat.ChatServices.get#RoomAccess", {chatRoomId}).canRead) return ofRoom
+    const ofBoard = wikiPageId && ownerOf("moqui.resource.wiki.WikiPage", wikiPageId)
+    const boards = () => ec.resource.script("component://framework/service/org/moqui/call/CallBoards.js")
+    return ofBoard && boards().readable(wikiPageId) ? ofBoard : null
+}
+// Before one is made, with an error that stops it. The pages of calls call their services with authorization disabled, so who is signed in is
+// asked all the same. Who is in no household, now with no household in use, is held to none.
+function checkLink({chatRoomId = null, wikiPageId = null} = {}) {
+    if (!ec.user.userId || !households.ids().length) return
+    const home = householdOfCall(chatRoomId, wikiPageId)
+    const isInNone = !households.mode()?.householdPartyId && !households.membershipsOf(ec.user.userAccount?.partyId).length
+    if (home || !isInNone) asksForLink(home)
+}
+// create#Share and update#Share, by the audience that is asked for
+function checkLocationLink(audienceList) {
+    if (Array.from(audienceList || []).some(entry => entry?.audienceTypeEnumId === "LsaLink")) checkLink()
+}
 
 ;({
     audience,
@@ -179,6 +215,8 @@ const linkWaits = (organizationPartyId = null) =>
     mayLink,
     givesLink,
     linkWaits,
+    checkLink,
+    checkLocationLink,
     meetElsewhere,
     isFromElsewhere,
     limitGroups,
