@@ -2008,6 +2008,8 @@ answers that it is not available. Nothing changes for a business's tasks, or on 
 - A task that a phone adds by CalDAV has the person as its owner, as one made on the screens has, so they may delete it.
 - In a household's request a copy of a household's task (`clone#WorkEffort`) is allowed to who may make one there, and nobody but its owner is put on a private task.
 - `WorkItemChanged` tells nobody of a change of status of a household's work, and of its other changes those who follow it with changes on.
+- The feed of all changes (`mantle.party.PartyServices.send#DataDocumentNotifications`, topic `MantleTask`) tells nobody of a household's task any more, nor
+  subscribers of the topic. Notices it has sent already stay. For your own notice of such a task follow it with changes on, or ask `get#UserTodayItems`.
 - The words of a status for a person come from `mantle/work/StatusWords.js`: a home's (To do, Working on it, Waiting, Done, Skipped) in a household's request or for
   its record, and the description of the status otherwise.
 

@@ -109,6 +109,49 @@ feature("a change of status of a household's task tells nobody, another change w
     }
 })
 
+// Whom the feed of all changes of tasks (send#DataDocumentNotifications) tells of an item as it is now, changed by the person
+function fed(name, household, workEffortId) {
+    const topic = "MantleTask"
+    return system(() => {
+        if (!rows("moqui.security.user.NotificationTopic", {topic}).length)
+            make("moqui.security.user.NotificationTopic", {topic, persistOnSend: "Y"})
+        // a name that no notice of the server's own feed has
+        const marker = "Fed " + workEffortId + " by " + name
+        const [document] = Array.from(ec.entity.getDataDocuments(topic, {workEffortId}))
+        document.name = marker
+        const service = "mantle.party.PartyServices.send#DataDocumentNotifications"
+        as(name, household, () =>
+            ec.service
+                .sync()
+                .name(service)
+                .parameters({documentList: [document]})
+                .disableAuthz()
+                .call()
+        )
+        assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
+        return rows("moqui.security.user.NotificationMessageByUser", {topic})
+            .filter(row => JSON.parse(row.messageJson).name === marker)
+            .map(row => row.userId.substring(prefix.length + 1))
+            .sort()
+            .join()
+    })
+}
+
+feature("the feed of all changes of tasks tells nobody of a household's, and of a business's whom it told before", {
+    when() {
+        const [home, business] = [item(HOME, ["SAM", "BOB"], ["CAROL"]), item(BUSINESS, ["BOB", "ERIN"], [])]
+        const put = {partyId: id("LEE"), roleTypeId: "Assignee"}
+        // who chose to follow it is told by WorkItemChanged as before, of a person put on it too
+        const followed = told("SAM", HOME, home, W + "add#WorkEffortParty", put)
+        return {home: [fed("SAM", HOME, home), fed("BOB", HOME, home)], followed, business: fed("ERIN", undefined, business)}
+    },
+    then({home, followed, business}) {
+        home == ["", ""]
+        followed.map(line => line.split(":")[0]) == ["CAROL"]
+        business == "BOB"
+    }
+})
+
 feature("a business's task tells its assignees of its status, in a business's words", {
     when() {
         const workEffortId = item(BUSINESS, ["BOB", "ERIN"], [])
