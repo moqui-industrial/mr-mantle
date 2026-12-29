@@ -269,7 +269,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="trashedCount" type="Integer"/>
-            <parameter name="undoList" type="List"><description>{mediaItemId, trashIdList}, for restore#MediaOriginal</description></parameter>
+            <parameter name="undoList" type="List"><description>{mediaItemId, trashIdList} of what went there by this change, tracks of an album too, for restore#MediaOriginal</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').trash(context))</script></actions>
     </service>
@@ -278,7 +278,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="mediaItemIdList" type="List"><description>An album brings its tracks along; not with backList</description></parameter>
             <parameter name="trashIdList" type="List"><description>What the page showed, the trashIdList of a row of get#MediaRemoved: refused unless these are the files in the trash now</description></parameter>
-            <parameter name="backList" type="List"><description>An undoList of trash#MediaOriginal: an item of which other files are in the trash now, or that is not the user's to change any more, stays as it is</description></parameter>
+            <parameter name="backList" type="List"><description>An undoList of trash#MediaOriginal, for the files that it put there alone: an item of which one is not there as it was put, or that is not the user's to change any more, stays as it is</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="restoredCount" type="Integer"/>

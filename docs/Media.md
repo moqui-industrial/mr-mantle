@@ -147,8 +147,8 @@ What a change answers as `undoList`, given back as `backList`, takes it back: of
 is another now, as somebody corrected or removed it since, stays, and `leftCount` counts those. A list row has a `shownList` for who may
 change the item, which `remove#MediaItem` and `trash#MediaOriginal` take, so that a page shown before a change takes nothing else away.
 
-A clock's time of an instant is told by the zone of the person who adds a file from a page, else that of the library's owner or household,
-else the server's (`MediaTimes.js`). It stays when the same content is read again. A video that says the instant and no zone has its day so
+A clock's time of an instant is told by the zone of the person who adds a file from a page (kept in `MediaFile.clockZone`), else that of
+the library's owner or household, else the server's (`MediaTimes.js`). It stays when the same instant is read again. A video that says the instant and no zone has its day so
 too, and `get#MediaItem` answers `isZoneAssumed`.
 
 A page adds photos with the framework's uploads ([Uploads](https://github.com/moqui/mr-moqui/blob/master/docs/data/Uploads.md)), whose

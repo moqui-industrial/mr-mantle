@@ -165,6 +165,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contentType" type="text-medium"/>
         <field name="fileSize" type="number-integer"/>
         <field name="modifiedDate" type="date-time"/>
+        <field name="clockZone" type="text-medium"><description>The time zone of the person who added the file from a page, by which times in it
+            that say no zone are told. Empty for the zone of the library's owner or household.</description></field>
         <field name="versionName" type="text-medium"><description>The version that was read, where the storage keeps versions: the location is
             path#versionName.</description></field>
         <field name="contentTag" type="text-medium"><description>What the storage names that content by (the tag of
