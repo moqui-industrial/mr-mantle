@@ -6,10 +6,12 @@
 // The original of a photo is a download. Sound, a film, a book and subtitles are played or read from theirs, with no right to download. Who is not to
 // see where a photo was taken has a copy that says nothing of it, made once and kept with the variants of the framework (media@variant-location). Who is not to
 // see where a film or a sound was made has a copy too, which the media helper makes on the first ask and the framework keeps (media/plain-copies): until it is
-// there they are to ask again, and where none can be made there is nothing for them. A smaller picture is drawn anew, and says nothing either. Text is read
-// for coordinates, as a drone writes them into the subtitles of its film, and not sent with them. A PDF and an EPUB are sent as they are.
+// there they are to ask again, and where none can be made there is nothing for them. A smaller picture is drawn anew, and says nothing either. Subtitles and other
+// text go to them only in a library of films, music or books: in one with photos they come from a camera or a drone, which writes its position into them in
+// many ways. A PDF and an EPUB are sent as they are.
 //
-// The address and the ETag of a file on a disk have a digest of its tag, which is its size and the time it was changed. Pages take it from revisionOf.
+// The address and the ETag of a file on a disk have a name in place of its tag, which is its size and the time it was changed. Pages take it from
+// revisionOf.
 // CC0 plus patent grant.
 const {one, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
@@ -34,10 +36,9 @@ const CHANGED = {reasonCode: "changed"}
 // What of theirs is sent as it is to who is not to see the place. A PDF and an EPUB may name an author, a program and dates, and have pictures with
 // metadata of their own: they are books here, and a copy of one without is not made
 const BOOK = /^application\/(pdf|epub\+zip)$/
-// The most of a text that is read for a place; a larger one is not sent
-const TEXT_MOST = 4 * 1024 * 1024
-// Two numbers one after another with three digits or more after the point, as in [latitude: 48.8577] [longitude: 2.2950]
-const COORDINATES = /(?<![\d.])\d{1,3}\.\d{3,}(?![\d.])[^\d.]+\d{1,3}\.\d{3,}(?![\d.])/
+const TEXT = /^(text\/|application\/x-subrip$)/
+// The libraries whose text is of what somebody published, not of a camera
+const PUBLISHED = ["MlkVideos", "MlkMusic", "MlkBooks"]
 
 const locationOf = ({driveId, path}) => {
     const root = one("moqui.resource.ResourceDrive", {driveId})?.rootLocation
@@ -56,8 +57,7 @@ function changeOf({mediaFileId, contentTag, versionName}, location) {
     }
 }
 // What an address of the file has as its revision
-const revisionOf = ({contentTag}) =>
-    /^disk-/.test(contentTag || "") ? "file-" + ec.resource.digestText(contentTag).slice(0, 32) : contentTag
+const revisionOf = ({contentTag}) => contentTag && ec.resource.getPublicTag(contentTag)
 const nameOf = path => path.slice(path.lastIndexOf("/") + 1)
 const renamed = (name, contentType) => {
     const extension = EXTENSIONS[contentType] || PLAYED[contentType]
@@ -88,8 +88,8 @@ function original({file, location, inline}, found) {
     if (!found.seesPlace) {
         if (isImage) return withoutMetadata({file, location, inline})
         if (/^(video|audio)\//.test(kind)) return played({file, location, inline})
-        if (/^text\//.test(kind)) {
-            if (saysPlace(file, location)) return NO_COPY
+        if (TEXT.test(kind)) {
+            if (!isPublished(file)) return NO_COPY
         } else if (!BOOK.test(kind)) return NOT_THERE
     }
     return {
@@ -101,11 +101,9 @@ function original({file, location, inline}, found) {
     }
 }
 
-// Whether a text has coordinates in it, or is not read
-function saysPlace(file, location) {
-    if (!(Number(file.fileSize) <= TEXT_MOST)) return true
-    const words = attempt(() => ec.resource.getLocationReference(location).getText(file.versionName), file)
-    return words == null || COORDINATES.test(words)
+function isPublished({mediaSourceId}) {
+    const mediaLibraryId = one("mantle.media.MediaSource", {mediaSourceId})?.mediaLibraryId
+    return PUBLISHED.includes(mediaLibraryId && one("mantle.media.MediaLibrary", {mediaLibraryId})?.mediaKindEnumId)
 }
 
 // ----- made of the original -----

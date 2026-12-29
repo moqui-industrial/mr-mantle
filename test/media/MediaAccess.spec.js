@@ -266,7 +266,12 @@ feature("a file is sent by its revision to who sees it: a photo as it is, or wit
             plain,
             again,
             film: played("FILM"),
-            words: open("CAROL", {revision: wordsTag}, "WORDS").fileName,
+            // the text of a film that somebody published, and what a camera may have written beside a photo
+            words: ["MlkVideos", "MlkPhotos"].map(mediaKindEnumId => {
+                system(() => ec.entity.makeValue("mantle.media.MediaLibrary").setAll({mediaLibraryId: id("FAMILY"), mediaKindEnumId}).update())
+                const {fileName, reasonCode} = open("CAROL", {revision: wordsTag}, "WORDS")
+                return fileName || reasonCode
+            }),
             // of a file on a disk the address says neither its size nor its time
             onDisk: ec.resource
                 .script("component://mr-mantle/service/mantle/media/MediaBytes.js")
@@ -291,7 +296,7 @@ feature("a file is sent by its revision to who sees it: a photo as it is, or wit
         !!plain.location && plain.location !== location && plain.reasonCode == null
         again.location == plain.location && again.inline == false
         film == [null, "noCopy"]
-        words == "Shore.vtt"
+        words == ["Shore.vtt", "noCopy"]
         onDisk.startsWith("file-") && onDisk.length === 37 && !onDisk.includes("17000")
         sam == ["notFound", "notFound"]
         changed == "changed"
