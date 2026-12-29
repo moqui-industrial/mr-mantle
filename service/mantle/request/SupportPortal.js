@@ -639,8 +639,7 @@ function findCustomerCases(p) {
     const state = ["open", "resolved", "all"].includes(p.statusCategory) ? p.statusCategory : "all"
     const pg = listPage(p, ["cases", query, state, blank(p.customerPartyId) ? null : String(p.customerPartyId)])
     // each case the account reads for the chosen customers, with the customer it is listed for
-    const found = casesOf(organizationPartyId, chosen)
-    const listed = found ? Array.from(found.selectField("requestId").selectField("partyId").distinct(true).list()) : []
+    const listed = openedCases(organizationPartyId, casesOf(organizationPartyId, chosen))
     const customerOf = new Map()
     for (const customer of chosen)
         for (const row of listed)
@@ -1237,7 +1236,7 @@ function caseLink(p) {
 // The cases the account reads for the customers it acts for, in one join (null for no customer): the organization's, by their current
 // Customer party, less a public form's case its sender has not confirmed (SEC-PSS-87, caseFor), and no request that is no case, as
 // one for a quote. A contact reads every case of a customer as its administrator (as the customer's own account does), else those
-// they filed or are on. The one filter of the list and of every count beside it.
+// they filed or are on. The one filter of the list and of every count beside it, with openedCases.
 function casesOf(organizationPartyId, acting) {
     if (!acting.length) return null
     const cf = ec.entity.conditionFactory,
@@ -1265,10 +1264,31 @@ function casesOf(organizationPartyId, acting) {
         )
         .condition(cf.makeCondition(seen, "or"))
 }
+// Those of the cases found (casesOf) that caseFor opens for the account, each with its customer: {requestId, partyId}. A case with
+// several current customers opens through one of them alone (ExternalAccess.js), so each of these is asked.
+function openedCases(organizationPartyId, found) {
+    const listed = found ? Array.from(found.selectField("requestId").selectField("partyId").distinct(true).list()) : []
+    if (!listed.length) return []
+    const customers = new Map()
+    for (const row of find("mantle.request.RequestParty")
+        .condition({roleTypeId: "Customer"})
+        .condition("requestId", "in", [...new Set(listed.map(row => row.requestId))])
+        .conditionDate("fromDate", "thruDate", now())
+        .list())
+        customers.set(row.requestId, (customers.get(row.requestId) || new Set()).add(row.partyId))
+    const closed = new Set(
+        [...customers.keys()].filter(
+            requestId =>
+                customers.get(requestId).size > 1 &&
+                !access().opens({scope: "CaseView", recordType: "Request", recordId: requestId, organizationPartyId})
+        )
+    )
+    return listed.filter(row => !closed.has(row.requestId))
+}
 // How many of them are open, as the list's open ones.
 function openCaseCount(organizationPartyId, acting) {
-    const found = casesOf(organizationPartyId, acting)
-    return found ? Number(found.condition("statusId", "in", openStatuses).selectField("requestId").distinct(true).count()) : 0
+    const found = casesOf(organizationPartyId, acting)?.condition("statusId", "in", openStatuses)
+    return new Set(openedCases(organizationPartyId, found).map(row => row.requestId)).size
 }
 // The returns of these customers to the organization, less one still being written: the one filter of CustomerReturns'
 // findCustomerReturns and of every count beside it. Open is one not completed or cancelled.

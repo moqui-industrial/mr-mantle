@@ -476,6 +476,45 @@ feature("a contact files and sees its own cases, an administrator the customer's
     }
 })
 
+feature("a case of two customers is listed and counted only for an account its page opens for, whichever of them it acts for", {
+    when() {
+        const caseOf = (first, second) => {
+            const {requestId} = run(state.agent, S + "create#Case", {organizationPartyId: org, customerPartyId: first, requestName: "Of two customers"})
+            svc("create#mantle.request.RequestParty", {requestId, partyId: second, roleTypeId: "Customer", fromDate: since})
+            return requestId
+        }
+        const ids = [caseOf(customer, otherCustomer), caseOf(otherCustomer, customer)]
+        // who administers one of the customers alone, and who is besides a plain contact of the other
+        const accounts = [
+            [[customer, "Y"]],
+            [[otherCustomer, "Y"]],
+            [[customer, "Y"], [otherCustomer, null]],
+            [[otherCustomer, "Y"], [customer, null]]
+        ].map((grants, index) => {
+            const partyId = prefix + "_TWO" + index
+            party(partyId, "Two " + index, null, "PtyPerson", "_NA_")
+            account(partyId, "two" + index + "@portal-customer.example.test")
+            for (const [outsidePartyId, administrator] of grants) grant(partyId, outsidePartyId, administrator)
+            return partyId
+        })
+        const seen = accounts.map(who => {
+            const listed = page(who, S + "find#CustomerCases", {statusCategory: "open", limit: 50}).caseList.map(row => row.requestId)
+            return {
+                listed: ids.map(id => listed.includes(id)),
+                opened: ids.map(requestId => page(who, S + "get#CustomerCase", {requestId}).case?.requestId === requestId),
+                counted: page(who, S + "get#PortalCounts", {}).counts.cases === listed.length
+            }
+        })
+        return {seen, opened: seen.map(row => row.opened.filter(Boolean).length)}
+    },
+    then({seen, opened}) {
+        seen.every(row => row.listed.join() === row.opened.join())
+        seen.every(row => row.counted)
+        // each opens the one that is its customer's first
+        opened == [1, 1, 1, 1]
+    }
+})
+
 feature("MyCases pages by an opaque cursor scoped to the list and the account; a changed email ends the self relationship", {
     when() {
         const first = page(state.boss, S + "find#CustomerCases", {limit: 1})
