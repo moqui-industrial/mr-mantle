@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- What who manages a library is told as people leave a household (service/mantle/media/MediaPeople.js). The link of each topic is the application's
+    (NotificationTopicLink), by organizationPartyId and mediaLibraryId. No notice names a file. -->
+<entity-facade-xml type="seed">
+    <!-- A folder went with who connected it. memberName, libraryName, fileCount, and untilDay, until when the library keeps its items -->
+    <moqui.security.user.NotificationTopic topic="MediaSourceProblem" inboxEnumId="NinNotifications"
+            description="Something is wrong with a folder of a library that you manage" typeString="warning" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y"
+            titleTemplate="${fileCount} files of ${libraryName} went with ${memberName}. With copies of them in the library by ${untilDay}, each has its place again"/>
+    <!-- Nobody managed the library any more, so an organizer does -->
+    <moqui.security.user.NotificationTopic topic="MediaLibraryManager" inboxEnumId="NinNotifications"
+            description="A library of your household is yours to manage" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" titleTemplate="${libraryName} in ${householdName} is yours to manage now, as nobody else there does"/>
+</entity-facade-xml>

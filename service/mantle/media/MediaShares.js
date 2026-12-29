@@ -384,4 +384,4 @@ function fileSharesOf(places) {
     })
 }
 
-;({share, end, list, audience})
+;({share, end, list, audience, KINDS, kindOf, currentShares, endRow})

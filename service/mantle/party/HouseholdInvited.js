@@ -1,15 +1,16 @@
 // What a guest of a household is invited to (mantle.party.HouseholdInvitationShare; mr-home plan/design-core-apps.md §4.3, §13.3;
-// HouseholdInvitationServices.xml): chat rooms, drives with their folders and files, calendars, events and tasks. Who invites names only
-// what is their own or theirs to manage in the household, by the answer of the service that owns the thing: a room they moderate that
-// only people of the household are in, something in a drive they manage, a calendar they manage, an event they may change, a task of the
-// household. To be a guest gives none of the household's things by itself.
+// HouseholdInvitationServices.xml): chat rooms, drives with their folders and files, calendars, events, tasks, and libraries and albums of
+// Media. Who invites names only what is their own or theirs to manage in the household, by the answer of the service that owns the thing: a
+// room they moderate that only people of the household are in, something in a drive they manage, a calendar they manage, an event they may
+// change, a task of the household, and with MEDIA_SHARE_OUTSIDE a library or an album they manage. To be a guest gives none of the
+// household's things by itself.
 //
 // Once the guest is in, and that is committed, each thing is given by the service that owns it, in a login of who invited, whose right
 // to it is asked again then. Each has a transaction of its own: one that fails is logged, stays without a givenDate, and undoes neither
 // the others nor the join. What ends with the guest's place is HouseholdThings.js's.
 //
-// A thing is known to a form by its key: room:<id>, drive:<id>, calendar:<id>, event:<id>, task:<id>, or drive:<id>:<path> for a folder or a
-// file, with the path URI-encoded, so that no key has a comma. CC0 plus patent grant.
+// A thing is known to a form by its key: room:<id>, drive:<id>, calendar:<id>, event:<id>, task:<id>, library:<id>, collection:<id>, or
+// drive:<id>:<path> for a folder or a file, with the path URI-encoded, so that no key has a comma. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
@@ -224,7 +225,42 @@ const task = {
             .map(({workEffortId}) => ({recordId: workEffortId}))
     }
 }
-const KINDS = {room, drive, calendar, event, task}
+// Of Media, for who may share with somebody from outside: a library of the household's or of one's own that one manages, or an album. The guest sees it, and has
+// neither the originals nor where a photo was taken: a share made in Media gives more
+const mediaKind = ({kind, all, type}) => {
+    const reader = () => script("media/MediaAccess.js").reader()
+    const {entity, field, name} = script("media/MediaShares.js").KINDS[kind]
+    const isOpen = ({row, grant}) =>
+        grant.level >= 3 && !row.closedDate && [null, home()].includes(row.organizationPartyId || null)
+    const mayShare = () => access.hasIn("MEDIA_SHARE_OUTSIDE", home())
+    const shareService = "mantle.media.MediaAccessServices.share#Media"
+    return {
+        entity,
+        read({recordId}) {
+            const row = mayShare() ? one(entity, {[field]: recordId}) : null
+            const ask = row && reader()
+            return ask && isOpen({row, grant: ask[kind](row)}) ? {name: name(row), type: type(row), canEdit: false} : null
+        },
+        give({recordId}, {userId}) {
+            if (!script("media/MediaShares.js").currentShares({[field]: recordId, userId}).length)
+                call(shareService, {[field]: recordId, userId, permissionEnumId: "MshView", showLocation: false})
+        },
+        list: term =>
+            mayShare()
+                ? Array.from(reader()[all]().values())
+                      .filter(found => isOpen(found) && named("title", term)({title: name(found.row)}))
+                      .map(({row}) => ({recordId: row[field]}))
+                : []
+    }
+}
+const COLLECTIONS = {MctAlbum: "Album", MctPlaylist: "Playlist", MctBookshelf: "Bookshelf"}
+const library = mediaKind({kind: "library", all: "libraries", type: () => "Media library"})
+const collection = mediaKind({
+    kind: "collection",
+    all: "collections",
+    type: row => COLLECTIONS[row.collectionTypeEnumId] || "Album"
+})
+const KINDS = {room, drive, calendar, event, task, library, collection}
 const kindOf = ({recordEntityName, recordId}) => {
     const type = recordEntityName === WORK ? one(WORK, {workEffortId: recordId})?.workEffortTypeEnumId : undefined
     return Object.values(KINDS).find(kind => kind.entity === recordEntityName && kind.type === type) || null

@@ -1,0 +1,370 @@
+// Media as people come to a household, change there and go (service/mantle/media/MediaPeople.js, party/HouseholdInvited.js, HouseholdGuests.js,
+// HouseholdOutside.js, HouseholdThings.js; mr-home plan/design-media.md §5, §8). Bob and Carol Jones organize Jones Household, where Carol made the library
+// Films and Sam is a child. Dan is a guest there, and Erin is of Smith Household, as Bob is too.
+// Run: ./moq test mr-mantle --spec MediaPeople
+const prefix = "MPE"
+const [HOME, OTHER] = [prefix + "_HOME", prefix + "_HOME2"]
+const [M, L] = ["mantle.media.", "mantle.media.MediaLibraryServices."]
+const [SHARING, PEOPLE] = ["mantle.media.MediaAccessServices.", "mantle.media.MediaPeopleServices."]
+const INVITES = "mantle.party.HouseholdInvitationServices."
+const OUTSIDE = "mantle.party.HouseholdOutsideServices."
+const HOUSEHOLDS = "mantle.party.HouseholdServices."
+const FILES = "org.moqui.resource.FileServices."
+const Household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
+const {id, system, make, organization, person, as, grant} = ec.resource
+    .script("component://mr-mantle/test/party/HouseholdFixture.js")
+    .fixture({prefix, artifact: "mantle.spec.MediaPeople", call, login})
+const rows = (entity, conditions) =>
+    Array.from(ec.entity.find(entity).condition(conditions).useCache(false).disableAuthz().list())
+const members = {}
+const at = {}
+
+const code = ({error}) => (error ? /\b([A-Z]+_[A-Z_]+):/.exec(error)?.[1] || error : null)
+function answered(action) {
+    try {
+        const out = action() || {}
+        return ec.message.hasError() ? {error: ec.message.getErrorsString()} : out
+    } catch (error) {
+        return {error: String(error.message)}
+    } finally {
+        ec.message.clearErrors()
+    }
+}
+// a service as the user in a household's request, just signed in: its answer, or {error}
+const by = (name, service, parameters = {}, home = HOME) =>
+    as(name, home, () => {
+        signedInAgo(0)
+        return answered(() => call(service, parameters))
+    })
+function done(...asked) {
+    const out = by(...asked)
+    if (out.error) throw new Error(asked[0] + " " + asked[1] + ": " + out.error)
+    return out
+}
+const joins = (name, home, kind, bundle) => {
+    const place = {organizationPartyId: home, partyId: id(name), memberKindEnumId: "Hmk" + kind}
+    const {householdMemberId} = Household().join({...place, householdBundleId: prefix + "_" + bundle})
+    if (home === HOME) members[name] = householdMemberId
+}
+const level = (name, target, home = HOME) => by(name, SHARING + "get#MediaAccess", target, home).level
+const nowOf = conditions => rows(M + "MediaShare", conditions).filter(row => row.thruDate == null)
+const managers = mediaLibraryId =>
+    nowOf({mediaLibraryId, permissionEnumId: "MshManage"})
+        .map(row => row.userId.replace(prefix + "_", ""))
+        .sort()
+        .join()
+const sourceOf = mediaSourceId => rows(M + "MediaSource", {mediaSourceId})[0]
+const itemsOf = mediaLibraryId => rows(M + "MediaItem", {mediaLibraryId, removedDate: null})
+const told = (name, topic) =>
+    rows("moqui.security.user.NotificationMessageUser", {userId: id(name)}).filter(
+        row =>
+            rows("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId})[0].topic === topic
+    ).length
+// The folder of a drive with a film in it, connected to a library by whose it is
+function connected(name, mediaLibraryId, driveId, path, film) {
+    const write = () => {
+        const [{rootLocation}] = rows("moqui.resource.ResourceDrive", {driveId})
+        ec.resource.getLocationReference(rootLocation + "/" + path + "/" + film).putText(film)
+    }
+    system(write)
+    const {mediaSourceId} = done(name, L + "add#MediaSource", {mediaLibraryId, driveId, path})
+    done(name, L + "scan#MediaSource", {mediaSourceId})
+    return mediaSourceId
+}
+const album = (name, owner, organizationPartyId) =>
+    system(
+        () =>
+            make(M + "MediaCollection", {
+                collectionTypeEnumId: "MctAlbum",
+                collectionName: name,
+                ownerUserId: id(owner),
+                organizationPartyId
+            }).mediaCollectionId
+    )
+// Someone's things of Media, as Shared outside or the page of the guest names them
+const listed = list =>
+    Array.from(list || [])
+        .filter(row => /^media:/.test(row.shareKey || row.thingKey))
+        .map(row => row.typeText + ": " + row.name + (row.canEnd ? "" : " (told)"))
+        .sort()
+        .join()
+const reached = name =>
+    done(name, OUTSIDE + "find#GuestThings", {organizationPartyId: HOME, householdMemberId: members.DAN}).guestList[0].thingList
+
+spec({
+    stepwise: true,
+    setupSpec() {
+        system(() => {
+            organization(HOME, "Jones Household", true)
+            organization(OTHER, "Smith Household", true)
+            for (const home of [HOME, OTHER]) make("mantle.party.HouseholdProfile", {organizationPartyId: home})
+            make("moqui.security.UserGroup", {userGroupId: prefix + "_USERS", description: "Media people users"})
+            grant(prefix, prefix + "_USERS", ["MANTLE_USER_ORG", "MANTLE_PRIVATE_CONTACT"])
+            const bundle = (name, kind, permissions) => {
+                const householdBundleId = prefix + "_" + name
+                make("mantle.party.HouseholdBundle", {householdBundleId, memberKindEnumId: "Hmk" + kind, description: name})
+                for (const userPermissionId of permissions)
+                    make("mantle.party.HouseholdBundlePermission", {householdBundleId, userPermissionId})
+            }
+            const both = ["HOUSEHOLD_VIEW", "HOUSEHOLD_GUEST_INVITE", "MEDIA_LIBRARY_ADD", "MEDIA_SHARE_OUTSIDE"]
+            bundle("ORGANIZER", "Member", ["HOUSEHOLD_MEMBER_MANAGE", "HOUSEHOLD_ACCESS_MANAGE", ...both])
+            bundle("MEMBER", "Member", both)
+            bundle("CHILD", "Child", ["HOUSEHOLD_VIEW"])
+            bundle("GUEST", "Guest", [])
+            for (const name of ["BOB", "CAROL", "SAM"]) person(name, HOME, [])
+            for (const name of ["DAN", "ERIN"]) person(name, "_NA_", [])
+            joins("BOB", HOME, "Member", "ORGANIZER")
+            joins("CAROL", HOME, "Member", "ORGANIZER")
+            joins("SAM", HOME, "Child", "CHILD")
+            joins("BOB", OTHER, "Member", "ORGANIZER")
+            joins("ERIN", OTHER, "Member", "MEMBER")
+        })
+        done("BOB", HOUSEHOLDS + "make#SharedThings", {organizationPartyId: HOME})
+        const library = (name, libraryName, values) =>
+            done(name, L + "create#MediaLibrary", {libraryName, mediaKindEnumId: "MlkVideos", ...values}).mediaLibraryId
+        at.films = library("CAROL", "Films", {organizationPartyId: HOME, storage: "folder"})
+        at.carols = library("CAROL", "Carol's own")
+        at.bobs = library("BOB", "Bob's own")
+        at.drive = done("CAROL", FILES + "ensure#PersonalDrive").driveId
+        at.album = album("Summer", "CAROL", HOME)
+        for (const target of [{mediaLibraryId: at.films}, {mediaLibraryId: at.carols}, {mediaCollectionId: at.album}])
+            done("CAROL", SHARING + "share#Media", {...target, withHousehold: true})
+    }
+})
+
+feature("with the right to share outside a guest is invited to a library or an album one manages, and sees them and no more", {
+    when() {
+        const keys = ["library:" + at.films, "collection:" + at.album]
+        const found = name =>
+            Array.from(done(name, INVITES + "find#InvitationThings", {organizationPartyId: HOME}).thingList)
+                .filter(row => ["library", "collection"].includes(row.kind))
+                .map(row => row.typeText + ": " + row.name)
+                .sort()
+                .join()
+        const invite = (name, thingKeys) =>
+            by(name, INVITES + "invite#Person", {
+                organizationPartyId: HOME,
+                firstName: "Dan",
+                lastName: "Jones",
+                memberKindEnumId: "HmkGuest",
+                householdBundleId: prefix + "_GUEST",
+                thingList: thingKeys.map(thingKey => ({thingKey}))
+            })
+        const out = {found: [found("CAROL"), found("BOB")], refused: keys.map(key => code(invite("BOB", [key])))}
+        const {householdInvitationId} = invite("CAROL", keys)
+        const {invitationUrl} = done("CAROL", INVITES + "reveal#Link", {
+            householdInvitationId,
+            baseUrl: "https://home.example.com"
+        })
+        const holder = (name, service) => {
+            if (name) login(id(name))
+            else logout()
+            try {
+                return ec.service
+                    .sync()
+                    .name(INVITES + service)
+                    .parameters({token: invitationUrl.split("/h/")[1]})
+                    .call()
+            } finally {
+                login("john.doe")
+            }
+        }
+        out.said = Array.from(holder(null, "get#InvitationSummary").thingList, row => row.typeText + ": " + row.name).join()
+        holder("DAN", "accept#Invitation")
+        members.DAN = rows("mantle.party.HouseholdMember", {organizationPartyId: HOME, partyId: id("DAN")})[0].householdMemberId
+        const given = nowOf({userId: id("DAN")})
+        return {
+            ...out,
+            given: given.map(row => [row.permissionEnumId, row.mayDownload, row.showLocation].join(" ")),
+            levels: [{mediaLibraryId: at.films}, {mediaCollectionId: at.album}, {mediaLibraryId: at.carols}].map(target =>
+                level("DAN", target)
+            )
+        }
+    },
+    then({found, refused, said, given, levels}) {
+        found == ["Album: Summer,Media library: Carol's own,Media library: Films", "Media library: Bob's own"]
+        refused == ["THING_UNAVAILABLE", "THING_UNAVAILABLE"]
+        said == "Media library: Films,Album: Summer"
+        given == ["MshView N N", "MshView N N"]
+        levels == [1, 1, 0]
+    }
+})
+
+feature(
+    "what a guest has of Media is told to who gave it, and to an organizer of the household's libraries alone; who gave it ends it",
+    {
+        when() {
+            const key = Array.from(reached("CAROL")).find(row => row.name === "Summer").thingKey
+            const lists = ["CAROL", "BOB", "SAM"].map(name => listed(reached(name)))
+            const end = (name, thingKey) =>
+                code(by(name, OUTSIDE + "end#GuestThing", {organizationPartyId: HOME, householdMemberId: members.DAN, thingKey}))
+            return {lists, ended: [end("BOB", key), end("CAROL", key)], level: level("DAN", {mediaCollectionId: at.album})}
+        },
+        then(it) {
+            it.lists == ["Album: Summer,Media library: Films", "Media library: Films (told)", ""]
+            it.ended == ["RECORD_UNAVAILABLE", null]
+            it.level == 0
+        }
+    }
+)
+
+feature("Shared outside has the own libraries that somebody of another household sees, and ends them", {
+    when() {
+        const target = {mediaLibraryId: at.bobs}
+        done("BOB", SHARING + "share#Media", {...target, userId: id("ERIN")}, OTHER)
+        const list = name => done(name, OUTSIDE + "find#OutsideShares", {organizationPartyId: HOME})
+        const {ownList} = list("BOB")
+        const {shareKey} = Array.from(ownList).find(row => row.shareKey.startsWith("media:"))
+        const end = name => code(by(name, OUTSIDE + "end#OutsideShare", {organizationPartyId: HOME, shareKey}))
+        const before = level("ERIN", target, OTHER)
+        const [carol, bob] = [end("CAROL"), end("BOB")]
+        return {
+            own: listed(ownList),
+            others: listed(list("CAROL").ownList),
+            before,
+            ended: [carol, bob],
+            after: level("ERIN", target, OTHER)
+        }
+    },
+    then(it) {
+        it.own == "Media library: Bob's own"
+        it.others == ""
+        it.before == 1
+        it.ended == ["RECORD_UNAVAILABLE", null]
+        it.after == 0
+    }
+})
+
+feature("with a guest's place ends what they had of Media", {
+    when() {
+        const before = level("DAN", {mediaLibraryId: at.films})
+        done("BOB", SHARING + "share#Media", {mediaLibraryId: at.bobs, userId: id("DAN")})
+        done("BOB", HOUSEHOLDS + "end#Member", {
+            organizationPartyId: HOME,
+            householdMemberId: members.DAN,
+            endReason: "The visit is over"
+        })
+        return {before, left: nowOf({userId: id("DAN")}).length}
+    },
+    then({before, left}) {
+        before == 1
+        left == 0
+    }
+})
+
+feature("who is to leave is told of their folders in the household's libraries, and leaves copies in one of them", {
+    when() {
+        at.copied = connected("CAROL", at.films, at.drive, "Old films", "Heat (1995).mkv")
+        at.taken = connected("CAROL", at.films, at.drive, "New films", "Ronin (1998).mkv")
+        const {driveId} = rows("mantle.party.HouseholdProfile", {organizationPartyId: HOME})[0]
+        at.homes = connected("CAROL", at.films, driveId, "Films", "Alien (1979).mkv")
+        at.items = itemsOf(at.films).map(row => row.mediaItemId)
+        const folders = name => Array.from(done(name, PEOPLE + "find#LeavingFolders", {organizationPartyId: HOME}).folderList)
+        const copy = name => by(name, PEOPLE + "copy#LeavingFolder", {organizationPartyId: HOME, mediaSourceId: at.copied})
+        const refused = code(copy("BOB"))
+        const list = folders("CAROL").map(row => [row.folderName, row.libraryName, row.fileCount, row.canCopy].join())
+        const {copiedCount} = copy("CAROL")
+        const [{rootLocation}] = rows("moqui.resource.ResourceDrive", {driveId: at.drive})
+        return {
+            others: folders("BOB").length,
+            refused,
+            list: list.sort(),
+            copiedCount,
+            kept: system(() => ec.resource.getLocationReference(rootLocation + "/Old films/Heat (1995).mkv").getText())
+        }
+    },
+    then(it) {
+        it.others == 0
+        it.refused == "RECORD_UNAVAILABLE"
+        it.list == ["New films,Films,1,true", "Old films,Films,1,true"]
+        it.copiedCount == 1
+        it.kept == "Heat (1995).mkv"
+    }
+})
+
+feature(
+    "who leaves takes their own library, album and folder along, and the household keeps its libraries, with an organizer to manage them",
+    {
+        when() {
+            const managed = managers(at.films)
+            done("CAROL", HOUSEHOLDS + "end#Member", {organizationPartyId: HOME, householdMemberId: members.CAROL})
+            const titles = itemsOf(at.films).filter(row => level("SAM", {mediaItemId: row.mediaItemId}) === 1)
+            return {
+                managers: [managed, managers(at.films)],
+                carol: [{mediaLibraryId: at.films}, {mediaLibraryId: at.carols}].map(target => level("CAROL", target, null)),
+                sam: [{mediaLibraryId: at.films}, {mediaLibraryId: at.carols}, {mediaCollectionId: at.album}].map(target =>
+                    level("SAM", target)
+                ),
+                films: titles
+                    .map(row => row.title)
+                    .sort()
+                    .join(),
+                states: [at.copied, at.taken, at.homes].map(key => sourceOf(key).statusId),
+                message: sourceOf(at.taken).statusMessage,
+                standsFor: sourceOf(at.homes).connectedByUserId,
+                told: ["MediaLibraryManager", "MediaSourceProblem"].map(topic => told("BOB", topic))
+            }
+        },
+        then(it) {
+            it.managers == ["CAROL", "BOB"]
+            it.carol == [0, 3]
+            it.sam == [1, 0, 0]
+            it.films == "Alien,Heat"
+            it.states == ["MsoDisconnected", "MsoDisconnected", "MsoActive"]
+            it.message.startsWith("This folder went with ")
+            it.standsFor == id("BOB")
+            it.told == [1, 1]
+        }
+    }
+)
+
+feature("copies of the files of a folder that went with somebody take its items back", {
+    when() {
+        const [source] = rows(M + "MediaSource", {mediaLibraryId: at.films}).filter(
+            row => row.statusId === "MsoActive" && row.mediaSourceId !== at.homes
+        )
+        const ronin = () => itemsOf(at.films).filter(row => row.title === "Ronin")
+        const before = ronin()[0]
+        system(() => {
+            const [{rootLocation}] = rows("moqui.resource.ResourceDrive", {driveId: source.driveId})
+            ec.resource.getLocationReference(rootLocation + "/Ronin (1998).mkv").putText("Ronin (1998).mkv")
+        })
+        const [hidden] = [level("SAM", {mediaItemId: before.mediaItemId})]
+        done("BOB", L + "scan#MediaSource", {mediaSourceId: source.mediaSourceId})
+        return {hidden, count: ronin().length, shown: level("SAM", {mediaItemId: before.mediaItemId})}
+    },
+    then({hidden, count, shown}) {
+        hidden == 0
+        count == 1
+        shown == 1
+    }
+})
+
+feature("a child's library is closed to who organizes the household, and stays the child's once they are grown up", {
+    when() {
+        const {mediaLibraryId} = done("SAM", L + "create#MediaLibrary", {libraryName: "Sam's own"})
+        const target = {mediaLibraryId}
+        const refused = code(by("SAM", L + "create#MediaLibrary", {libraryName: "Ours", organizationPartyId: HOME}))
+        const found = as("BOB", HOME, () =>
+            ec.entity
+                .find(M + "MediaLibrary")
+                .condition(target)
+                .count()
+        )
+        done("SAM", SHARING + "share#Media", {...target, userId: id("BOB")})
+        const kinds = {memberKindEnumId: "HmkMember", householdBundleId: prefix + "_MEMBER"}
+        const changed = done("BOB", HOUSEHOLDS + "change#MemberKind", {
+            organizationPartyId: HOME,
+            householdMemberId: members.SAM,
+            ...kinds
+        })
+        members.SAM = changed.householdMemberId
+        return {refused, found: Number(found), sam: level("SAM", target), bob: level("BOB", target)}
+    },
+    then(it) {
+        it.refused == "PERMISSION_DENIED"
+        it.found == 0
+        it.sam == 3
+        it.bob == 1
+    }
+})

@@ -25,6 +25,26 @@ the rows for 30 days: connecting the same folder again, or `reopen#MediaLibrary`
 whose connector has the folder no more, keeps it from nobody: connecting the folder disconnects that source, and the same library has it back as it was.
 Where only a part of that folder was connected, its `statusMessage` says until when connecting the rest brings the other items back.
 
+## People who come and go
+
+`MediaPeople.js` follows the household's people, called by `party/HouseholdThings.js` in the transaction of the change.
+
+| When | What happens |
+| --- | --- |
+| A guest is invited to a library or an album (`library:<id>`, `collection:<id>` of `find#InvitationThings`) | Who invites manages it and has `MEDIA_SHARE_OUTSIDE`, asked again as the guest comes in. The guest gets an `MshView` share without the original and without places |
+| A place ends, or a member becomes a guest | The household's libraries give the account nothing more, also by a share of one item, and the items it shared one by one are shared no more |
+| Somebody leaves altogether | The shares of their own libraries and albums with the whole household end, and what its people shared with them by name, but between two who have another place together. What they shared by name with one person stays, as in Files |
+| They connected a folder to a library of the household | Of the household's own drive it stays, and stands on the right of whose the drive is now. An offered folder and a drive that Media made stay. Any other is disconnected |
+| Nobody there manages a library any more | The first who organizes the household does, and is told (`MediaLibraryManager`) |
+
+A folder that went with somebody keeps its rows for 30 days, as any that is disconnected. Who manages the library is told so (`MediaSourceProblem`, and the source's
+`statusMessage`). Copies of its files that a scan finds in another folder of the library by then take the items back, with their albums, shares and everybody's
+places. Before they leave, a person is answered their folders by `MediaPeopleServices.find#LeavingFolders`, and `copy#LeavingFolder` leaves copies: up to 500 files
+or 2 GB, as somebody waits. No file is ever moved or deleted by any of this.
+
+A child's library follows the account: into another household, and when they are a member and no child any more. Every share is read anew with each request,
+so an end counts for the next one. An answer that is being sent goes on to its end.
+
 ## A scan
 
 `scan#MediaSource` compares a source's folder with its `MediaFile` rows and never writes to the storage.

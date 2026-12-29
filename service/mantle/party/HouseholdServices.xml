@@ -282,7 +282,7 @@
         <description>Internal: the rows by which the household's people have its shared things are brought in step with who is there
             and who organizes it (HouseholdThings.js), in the transaction of the change (Household.js). leaverUserIds: accounts that
             go, which keep nothing of them; leaverPartyId: who left the household itself, and shares nothing of theirs with it any
-            more, nor it with them; leaverIsGuest: as a guest.</description>
+            more, nor it with them; leaverIsGuest: as a guest. The libraries of Media follow too (media/MediaPeople.js).</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="leaverPartyId"/>

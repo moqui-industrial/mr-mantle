@@ -484,5 +484,6 @@ function confirmEmpty({mediaSourceId, path}) {
     checkScan,
     scanSource,
     confirmEmpty,
-    libraryFor
+    libraryFor,
+    takeAway
 })

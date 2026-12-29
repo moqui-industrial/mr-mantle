@@ -1,10 +1,11 @@
 // What each guest of a household reaches there, for who may know it, the end of one thing, and a guest's last day (mr-home plan/design-core-apps.md §4.2,
 // §4.7, §13.3; HouseholdOutsideServices.xml). It is told by the rows that open the things to the guest, and not by their invitation: chat rooms, drives,
-// folders and files, calendars, contact books, events and tasks. Who organizes the household is told of what is the household's own; anybody there of what they gave
-// themself, or what is theirs. Of what another person gave of their own nobody is told, nor that there is anything.
+// folders and files, calendars, contact books, libraries, albums and items of Media, events and tasks. Who organizes the household is
+// told of what is the household's own; anybody there of what they gave themself, or what is theirs. Of what another person gave of their own nobody is told, nor that there is anything.
 //
 // Where a row does not say who made it, the invitation (HouseholdInvited.js) or the audit log does. Each thing is ended by the service that owns it, as the
-// user. A thing's key is room:<id>:<userId>, drive:<id>, file:<shareId>, calendar:<id>:<shareId>, book:<id>:<shareId>, event:<id> or task:<id>. CC0 plus patent grant.
+// user. A thing's key is room:<id>:<userId>, drive:<id>, file:<shareId>, calendar:<id>:<shareId>, book:<id>:<shareId>, media:<shareId>, event:<id> or
+// task:<id>. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
@@ -218,6 +219,22 @@ const books = {
     },
     end: ([contactBookId, contactBookShareId]) => call(BOOKS + "unshare#ContactBook", {contactBookId, contactBookShareId})
 }
+// Who organizes the household knows of its libraries, and of an album only who made it or shared it: that is a person's own
+const media = {
+    title: "Media",
+    read: ({id, userIds, organizes}) =>
+        script("media/MediaPeople.js")
+            .given(id, userIds, organizes)
+            .map(({share, typeText, name, whereText, canEnd}) => ({
+                thingKey: "media:" + share.mediaShareId,
+                typeText,
+                name,
+                whereText,
+                canEnd,
+                endText: canEnd ? null : L("Somebody who manages the library ends it")
+            })),
+    end: ([mediaShareId]) => call("mantle.media.MediaAccessServices.end#MediaShare", {mediaShareId})
+}
 
 // ----- events and tasks -----
 // The work the guest is on, [{work, partyRows}], of the kinds that isKind takes
@@ -326,7 +343,7 @@ const tasks = {
     },
     end: ([workEffortId], {partyId}) => call("mantle.work.WorkEffortServices.remove#WorkEffortParty", {workEffortId, partyId})
 }
-const KINDS = {room: rooms, drive: drives, file: files, calendar: calendars, book: books, event: events, task: tasks}
+const KINDS = {room: rooms, drive: drives, file: files, calendar: calendars, book: books, media, event: events, task: tasks}
 
 // ===== the services =====
 const ofGuest = (asked, {partyId}) => ({...asked, partyId, userIds: household.accountsOf(partyId).map(row => row.userId)})

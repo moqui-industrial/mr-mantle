@@ -1,12 +1,12 @@
 // What reaches somebody who has no place in the household (mr-home plan/design-core-apps.md §4.7; HouseholdOutsideServices.xml): the user's own links
-// to files, into calls and chat rooms and to live locations, their published calendars, and the files and calendars they shared by name with somebody
-// who is not there. Who organizes the household has those of its drive, its calendars and its room as well, and is told of nothing that a person shares
-// of their own, nor that there is anything. What the household's guests have is HouseholdGuests.js's.
+// to files, into calls and chat rooms and to live locations, their published calendars, and the files, calendars, and libraries and albums of Media
+// they shared by name with somebody who is not there. Who organizes the household has those of its drive, its calendars and its room as well,
+// and is told of nothing that a person shares of their own, nor that there is anything. What the household's guests have is HouseholdGuests.js's.
 //
 // Each kind is read by the service that owns it, as the user, in the household's request, and ended by it. One that fails is logged and named, and the others are
 // there. What gives nothing now (ran out, revoked, its file in the trash) is not listed, nor what is of somebody's work, as HOME's files say it.
 //
-// A share is known to a form by its key: file:<id>, call:<id>, room:<id>, location:<id>:<seqId>, calendar:<id>:<shareId>. CC0 plus patent grant.
+// A share is known to a form by its key: file:<id>, call:<id>, room:<id>, location:<id>:<seqId>, calendar:<id>:<shareId>, media:<id>. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
@@ -275,7 +275,28 @@ const calendars = {
     },
     end: ([calendarId, calendarShareId]) => call(CALENDARS + "unshare#Calendar", {calendarId, calendarShareId})
 }
-const KINDS = {file: files, call: calls, room: rooms, location: locations, calendar: calendars}
+// Of a household's own libraries nobody has anything who has no place there
+const media = {
+    title: "Media",
+    read: ({isOutside}) => ({
+        own: ec.resource
+            .script("component://mr-mantle/service/mantle/media/MediaPeople.js")
+            .outside(isOutside)
+            .map(({share, typeText, name, whereText}) => ({
+                shareKey: "media:" + share.mediaShareId,
+                typeText,
+                name,
+                whereText,
+                withText: withName(share),
+                byUserId: share.createdByUserId,
+                untilDate: ms(share.thruDate),
+                canEnd: true
+            })),
+        ofHousehold: []
+    }),
+    end: ([mediaShareId]) => call("mantle.media.MediaAccessServices.end#MediaShare", {mediaShareId})
+}
+const KINDS = {file: files, call: calls, room: rooms, location: locations, calendar: calendars, media}
 
 // ===== the services =====
 const NONE = {own: [], ofHousehold: [], notes: []}

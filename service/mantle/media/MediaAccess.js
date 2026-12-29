@@ -62,14 +62,21 @@ const groupBy = (rows, field) => {
 
 // Whether a source opens its files now. That of an offer does while the offer is in effect, for its household and its folder. A drive that Media made, which has
 // no owner and never a member, is always there. Any other is as Files has it: who connected it owns the drive, or may edit in it or in the folder, which is
-// what a share of theirs there would take. It asks Files' own rows, as get#DriveAccess asks this.
+// what a share of theirs there would take; and of a household's library they live in that household. It asks Files' own rows, as get#DriveAccess asks this.
+const isOfMedia = drive =>
+    !drive.ownerUserId &&
+    drive.driveKindEnumId === "RdkShared" &&
+    !find("moqui.resource.ResourceDriveMember", {driveId: drive.driveId}).limit(1).list().length
+const LIVES_THERE = ["HmkMember", "HmkChild"]
+const livesIn = (organizationPartyId, partyId) =>
+    LIVES_THERE.includes(households.membershipOf(organizationPartyId, partyId)?.memberKindEnumId)
 function isConnected(source) {
     const {driveId, mediaLibraryId, mediaSourceOfferId, connectedByUserId, statusId} = source
     const drive = statusId === "MsoDisconnected" ? null : one("moqui.resource.ResourceDrive", {driveId})
     if (!drive || drive.driveKindEnumId === "RdkRecords") return false
     const top = source.path || ""
+    const organizationPartyId = one(LIBRARY, {mediaLibraryId})?.organizationPartyId
     if (mediaSourceOfferId) {
-        const organizationPartyId = one(LIBRARY, {mediaLibraryId})?.organizationPartyId
         const offers = find(OFFER, {mediaSourceOfferId, driveId})
             .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
             .list()
@@ -80,13 +87,10 @@ function isConnected(source) {
                 covers({path: offer.path || ""}, top)
         )
     }
-    const isOwn =
-        !drive.ownerUserId &&
-        drive.driveKindEnumId === "RdkShared" &&
-        !find("moqui.resource.ResourceDriveMember", {driveId}).limit(1).list().length
-    if (isOwn) return true
+    if (isOfMedia(drive)) return true
     if (!connectedByUserId) return false
     const who = person(connectedByUserId)
+    if (organizationPartyId && !livesIn(organizationPartyId, who.partyId)) return false
     const EDIT = 2
     if (memberLevel(drive, who) >= EDIT) return true
     const {mine, counts} = sharesOf(drive)
@@ -412,4 +416,4 @@ function isOther({driveId, contentTag}, path) {
     }
 }
 
-;({isConnected, reader, access, places, pathAccess, levelOf, PERMISSIONS, VIEW, CONTRIBUTE, MANAGE, NOTHING})
+;({isConnected, isOfMedia, livesIn, reader, access, places, pathAccess, levelOf, PERMISSIONS, VIEW, CONTRIBUTE, MANAGE, NOTHING})
