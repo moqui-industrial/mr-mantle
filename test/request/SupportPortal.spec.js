@@ -399,6 +399,19 @@ feature("a contact files and sees its own cases, an administrator the customer's
             operationId: opId()
         })
         const ids = list => (list.caseList || []).map(row => row.requestId)
+        // an open request of the customer that is no case, as Sales enters one for a quote
+        const quote = svc("create#mantle.request.Request", {
+            requestTypeEnumId: "RqtQuote",
+            statusId: "ReqSubmitted",
+            organizationPartyId: org,
+            requestName: "A quote for ten"
+        }).requestId
+        svc("create#mantle.request.RequestParty", {requestId: quote, partyId: customer, roleTypeId: "Customer", fromDate: since})
+        // the open cases on the Account hub's card beside those in the list
+        const counted = who => [
+            Number(String(page(who, S + "get#AccountCard", {}).lines[0]).split(" ")[0]),
+            page(who, S + "find#CustomerCases", {statusCategory: "open"}).caseList.length
+        ]
         Object.assign(state, {filed: filed.requestId, colleague, other})
         return {
             filed,
@@ -409,6 +422,7 @@ feature("a contact files and sees its own cases, an administrator the customer's
             outsider: page(state.outsider, S + "find#CustomerCases", {}),
             self: ids(page(state.self, S + "find#CustomerCases", {})),
             unverified: page(state.unverified, S + "find#CustomerCases", {}),
+            counts: [state.contact, state.boss, state.self, state.outsider].map(counted),
             ownId: own.requestId,
             colleagueAsContact: page(state.contact, S + "get#CustomerCase", {requestId: colleague}).kind,
             colleagueAsBoss: page(state.boss, S + "get#CustomerCase", {requestId: colleague}).case?.requestId,
@@ -432,6 +446,9 @@ feature("a contact files and sees its own cases, an administrator the customer's
         r.outsider.caseList.length === 0 && r.outsider.customers.length === 0
         r.self.length === 1 && r.self[0] === r.ownId
         r.unverified.customers.length === 0
+        // the card counts what the list shows: a contact is not told how many cases a colleague has
+        r.counts.every(([card, list]) => card === list)
+        r.counts[0][0] < r.counts[1][0]
         r.colleagueAsContact === "NotFound"
         r.colleagueAsBoss === state.colleague
         r.otherAsBoss === "NotFound"
@@ -797,11 +814,13 @@ feature("a signed-in account filing a queue's form with its own verified address
             })
         const own = file(" Dee@Consumer.example.test ", "Signed-in form case")
         const ownCase = one("mantle.request.Request", {requestCategoryId: state.queue, requestName: "Signed-in form case"})
+        // the case profile is made after the filing's commit
+        const profiled = ({requestId}) => svc("mantle.request.SupportCaseServices.ensure#CaseProfile", {requestId})
+        profiled(ownCase)
         const afterOwn = card()
         const other = file("someone@elsewhere.example.test", "Another address's form case")
         const otherCase = one("mantle.request.Request", {requestCategoryId: state.queue, requestName: "Another address's form case"})
-        // the case profiles, made after each filing's commit
-        for (const row of [ownCase, otherCase]) svc("mantle.request.SupportCaseServices.ensure#CaseProfile", {requestId: row.requestId})
+        profiled(otherCase)
         const listed = (page(state.self, S + "find#CustomerCases", {}).caseList || []).map(row => row.requestId)
         return {before, own, ownCase, afterOwn, other, otherCase, listed, afterOther: card()}
     },

@@ -176,7 +176,8 @@ function askers(p, organizationPartyId, options = {}) {
 // An order link's write with its emailed code (SEC-PSS-23): none, a wrong one (its try counted) or one used, ended or expired is
 // refused.
 function requireChangeCode(link, changeCode) {
-    if (blank(changeCode)) fail("Unprocessable", "Enter the code we email to the order's address. Ask for it with Email me a code")
+    if (blank(changeCode))
+        fail("Unprocessable", "Enter the code we email to the order's address. Ask for it with Email me a code")
     const used = access().useChangeCode(link.capabilityId, changeCode)
     if (used === "expired") fail("Unprocessable", "This code has expired or was used. Ask for a new one")
     if (used !== "ok") fail("Unprocessable", "This code is not right. Check the email we sent and try again")
@@ -817,7 +818,9 @@ function getCaseIntake(p) {
 function keepCaseFile(requestId, staged, description, contentTypeEnumId = SHARED) {
     if (!staged) return null
     const recordContentId = attachments.create("mantle.request.Request", requestId, {
-        contentTypeEnumId, description: description || staged.filename, contentDate: now(),
+        contentTypeEnumId,
+        description: description || staged.filename,
+        contentDate: now(),
         contentFile: {
             getName: () => staged.filename,
             getInputStream: () => ec.resource.getLocationReference(staged.location).openStream()
@@ -852,15 +855,25 @@ function createCustomerCase(p) {
 }
 // Whether an address is one the signed-in account verified (it answered the mail sent there).
 function accountVerified(address) {
-    const typed = String(address || "").trim().toLowerCase()
+    const typed = String(address || "")
+        .trim()
+        .toLowerCase()
     if (!ec.user.userId || !typed) return false
     return Array.from(
         ec.entity.find("moqui.security.public.VerifiedAddress").condition("userId", ec.user.userId).disableAuthz().list()
-    ).some(row => !!row.verifiedDate && String(row.emailAddress || "").trim().toLowerCase() === typed)
+    ).some(
+        row =>
+            !!row.verifiedDate &&
+            String(row.emailAddress || "")
+                .trim()
+                .toLowerCase() === typed
+    )
 }
 function intakeCase(p, organizationPartyId, key, stage) {
     // the site's organization goes to the token check itself (SEC-PSS-66), and to create#IntakeRequest's
-    const target = ec.resource.script("component://mr-mantle/service/mantle/request/Channels.js").formTarget(p.token, organizationPartyId)
+    const target = ec.resource
+        .script("component://mr-mantle/service/mantle/request/Channels.js")
+        .formTarget(p.token, organizationPartyId)
     if (!target || target.organizationPartyId !== organizationPartyId) unavailable()
     const operation = lib.operation({operationKey: key}, "SupportCaseIntake", organizationPartyId, {
         token: ec.user.singleUseCodeHash(String(p.token)),
@@ -1172,11 +1185,7 @@ function saveSetting(p) {
         queueIds: settingQueueIds(current).join(","),
         wikiSpaceIds: settingSpaceIds(current).join(",")
     }
-    p = lib.keepUnsent(p, currentLists, [
-        "queueIds",
-        "typeEnumIds",
-        "wikiSpaceIds"
-    ])
+    p = lib.keepUnsent(p, currentLists, ["queueIds", "typeEnumIds", "wikiSpaceIds"])
     const queueIds = Array.from(new Set(cases.listOf(p.queueIds)))
     for (const requestCategoryId of queueIds) {
         const queue = cases.queueOf(requestCategoryId)
@@ -1214,7 +1223,11 @@ function getSetting(p) {
     return {
         // the lists as the setting's readers take them, comma separated
         setting: row
-            ? {...lib.map(row), queueIds: settingQueueIds(row).join(",") || null, wikiSpaceIds: settingSpaceIds(row).join(",") || null}
+            ? {
+                  ...lib.map(row),
+                  queueIds: settingQueueIds(row).join(",") || null,
+                  wikiSpaceIds: settingSpaceIds(row).join(",") || null
+              }
             : null,
         sites: apps().sitesFor("support", organizationPartyId)
     }
@@ -1230,36 +1243,55 @@ function caseLink(p) {
         .caseLink(p.requestId, p.validDays || 60)
 }
 
+// How many open cases the account finds in its list (findCustomerCases), in one join: the organization's, by their current Customer
+// party, less a public form's case its sender has not confirmed (SEC-PSS-87), and no request that is no case, as one for a quote. A
+// contact counts a customer's cases as they may read them: every one as its administrator, else those they filed or are on.
+function openCaseCount(organizationPartyId, acting) {
+    if (!acting.length) return 0
+    const cf = ec.entity.conditionFactory,
+        partyId = ec.user.userAccount?.partyId,
+        ids = list => list.map(row => row.partyId)
+    const administered = acting.filter(row => row.administrator)
+    const seen = administered.length ? [cf.makeCondition("partyId", "in", ids(administered))] : []
+    if (administered.length < acting.length && partyId) {
+        const on = Array.from(rows("mantle.request.RequestParty", {partyId}))
+            .filter(row => ["Reporter", "Customer"].includes(row.roleTypeId) && lib.active(row))
+            .map(row => row.requestId)
+        seen.push(cf.makeCondition("reqFiledByPartyId", "equals", partyId))
+        if (on.length) seen.push(cf.makeCondition("requestId", "in", on))
+    }
+    if (!seen.length) return 0
+    return find("mantle.request.support.CaseRequestParty")
+        .condition({reqOrganizationPartyId: organizationPartyId, roleTypeId: "Customer"})
+        .condition("partyId", "in", ids(acting))
+        .conditionDate("fromDate", "thruDate", now())
+        .condition("statusId", "in", openStatuses)
+        .condition(
+            cf.makeCondition(
+                [cf.makeCondition("senderVerified", "equals", null), cf.makeCondition("senderVerified", "not-equals", "N")],
+                "or"
+            )
+        )
+        .condition(cf.makeCondition(seen, "or"))
+        .selectField("requestId")
+        .distinct(true)
+        .count()
+}
+
 // The PASS Account hub's Support card (Shop P6, F6): the signed-in account's open cases and returns with the organization
 // the site's Support app serves.
 function accountCard(p) {
     const organizationPartyId = served(p.siteId)
     if (!ec.user.userId) signInRequired()
-    const customers = actingFor(organizationPartyId).map(row => row.partyId)
-    // the customers' open cases, by their current Customer party as find#CustomerCases reads them, counted in one join, less
-    // a public form's case its sender has not confirmed, which is no case of the account's yet (SEC-PSS-87)
-    const cf = ec.entity.conditionFactory
-    const openCases = customers.length
-        ? find("mantle.request.RequestAndParty")
-              .condition("partyId", "in", customers)
-              .condition("roleTypeId", "Customer")
-              .conditionDate("fromDate", "thruDate", now())
-              .condition("statusId", "in", openStatuses)
-              .condition(
-                  cf.makeCondition(
-                      [cf.makeCondition("senderVerified", "equals", null), cf.makeCondition("senderVerified", "not-equals", "N")],
-                      "or"
-                  )
-              )
-              .selectField("requestId")
-              .distinct(true)
-              .count()
-        : 0
+    const acting = actingFor(organizationPartyId),
+        customers = acting.map(row => row.partyId)
+    const openCases = openCaseCount(organizationPartyId, acting)
     const returns = customers.length
         ? find("mantle.order.return.ReturnHeader")
               .condition("customerPartyId", "in", customers)
               .condition("vendorPartyId", organizationPartyId)
-              .condition("statusId", "not-in", ["ReturnCompleted", "ReturnCancelled"])
+              // one being written is in no list of theirs yet (CustomerReturns' findCustomerReturns)
+              .condition("statusId", "not-in", ["ReturnCreated", "ReturnCompleted", "ReturnCancelled"])
               .count()
         : 0
     return {
