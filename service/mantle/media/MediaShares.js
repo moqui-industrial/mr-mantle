@@ -153,13 +153,15 @@ function end({mediaShareId}) {
     keepManager(row)
     endRow(row)
 }
-// A library of a household is somebody's to manage who lives there, so the last share that says so stays; two that end at once wait for each other
+// A library of a household is somebody's to manage who lives there, so the last share that says so with no end stays; two that end at once wait for each other
 function keepManager({mediaShareId, mediaLibraryId, permissionEnumId}) {
     if (!mediaLibraryId || permissionEnumId !== PERMISSIONS[MANAGE]) return
     const {organizationPartyId} = find(KINDS.library.entity, {mediaLibraryId}).forNoKeyUpdate(true).one() || {}
     if (!organizationPartyId) return
     const lives = share => !!share.userGroupId || LIVES_THERE.includes(kindIn(organizationPartyId, share.userId))
-    const others = currentShares({mediaLibraryId, permissionEnumId}).filter(share => share.mediaShareId !== mediaShareId)
+    const others = currentShares({mediaLibraryId, permissionEnumId}).filter(
+        share => share.mediaShareId !== mediaShareId && !share.thruDate
+    )
     if (!others.some(lives))
         denied("LAST_MANAGER", L("Nobody else manages this library. Let somebody of the household manage it first, or close it"))
 }

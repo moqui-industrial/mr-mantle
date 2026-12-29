@@ -353,10 +353,13 @@ feature(
                 by("BOB", null, "MediaItemServices.get#MediaProblems", {mediaLibraryId: id("PHOTOS"), problemKind: "unclear"})
                     .problemList
             const list = problems()
-            const idOf = name => list.find(row => row.path === `shown/${name}.png`).mediaFileId
+            const shownOf = (rows, name) => rows.find(row => row.path === `shown/${name}.png`)
             const answer = (who, isSame, ...some) =>
-                by(who, null, "MediaItemServices.settle#MediaFile", {mediaFileIdList: some.map(idOf), isSame})
+                by(who, null, "MediaItemServices.settle#MediaFile", {shownList: some.map(name => shownOf(list, name)), isSame})
             const refused = answer("CAROL", true, "kept1").error
+            // another one came in the place of kept2 since the page was shown, which stays asked
+            put("kept2", "2026:07:05 10:00:00", "kept2, a third one")
+            scan()
             // one whose time is read by the work on files
             system(() => {
                 item("late").setAll({heldFields: null}).update()
@@ -365,10 +368,15 @@ feature(
                     .update()
                 call("mantle.media.MediaWorkServices.drain#MediaWork", {mostSeconds: 20})
             })
-            const settled = [
-                answer("BOB", true, "kept1", "kept2").settledCount,
-                answer("BOB", false, "new1", "new2").settledCount
-            ]
+            const first = answer("BOB", true, "kept1", "kept2")
+            const isAsked = [sees("kept2"), shownOf(problems(), "kept2").contentTag !== shownOf(list, "kept2").contentTag]
+            const second = by("BOB", null, "MediaItemServices.settle#MediaFile", {
+                shownList: [shownOf(problems(), "kept2")],
+                isSame: true
+            })
+            const settled = [first, second, answer("BOB", false, "new1", "new2")].map(
+                ({settledCount, changedCount}) => `${settledCount},${changedCount}`
+            )
             return {
                 counts: [out, again].map(({changedCount, newCount, replacedCount}) =>
                     [changedCount, newCount, replacedCount].join()
@@ -379,12 +387,13 @@ feature(
                 known: known.new1,
                 refused,
                 settled,
+                isAsked,
                 isSame: all.map(name => itemOf(`shown/${name}.png`)?.mediaItemId === known[name]),
                 after: all.map(sees),
                 left: [problems().length, item("new1").missingDate != null, item("kept1").missingDate]
             }
         },
-        then({counts, seen, list, told, known, refused, settled, isSame, after, left}) {
+        then({counts, seen, list, told, known, refused, settled, isAsked, isSame, after, left}) {
             counts == ["2,0,5", "0,0,5"]
             seen == [1, 0, 0, 0, 0, 0, 0]
             list == 5
@@ -392,7 +401,8 @@ feature(
             told.message == "Another picture is in the place of new1"
             told.candidateList[0].mediaItemId == known
             refused.includes("RECORD_UNAVAILABLE") == true
-            settled == [2, 2]
+            settled == ["1,1", "1,0", "2,0"]
+            isAsked == [0, true]
             isSame == [true, true, true, false, false, true, true]
             after == [1, 1, 1, 0, 0, 1, 0]
             left == [0, true, null]

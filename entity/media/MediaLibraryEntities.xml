@@ -153,11 +153,14 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastScanDate" type="date-time"><description>When the last whole scan ended.</description></field>
         <field name="lastSeenCount" type="number-integer"><description>The files that it saw.</description></field>
         <field name="disconnectedDate" type="date-time"/>
+        <field name="disconnectedByUserId" type="id"><description>Who took it away; empty when somebody connected its folder elsewhere, or their right to it ended.</description></field>
         <relationship type="one" related="mantle.media.MediaLibrary" filter-through="all" short-alias="library"/>
         <relationship type="one" related="moqui.resource.ResourceDrive" short-alias="drive"/>
         <relationship type="one" related="mantle.media.MediaSourceOffer" short-alias="offer"/>
         <relationship type="one-nofk" title="ConnectedBy" related="moqui.security.UserAccount">
             <key-map field-name="connectedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="DisconnectedBy" related="moqui.security.UserAccount">
+            <key-map field-name="disconnectedByUserId" related="userId"/></relationship>
         <relationship type="one" title="MediaSource" related="moqui.basic.StatusItem" short-alias="status"/>
         <index name="MEDIA_SRC_DUE"><index-field name="statusId"/><index-field name="nextScanDate"/></index>
         <seed-data>

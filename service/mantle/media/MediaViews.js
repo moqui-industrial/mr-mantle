@@ -6,8 +6,8 @@ const {find, one, rows} = ec.resource.script("component://mr-mantle/service/mant
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const {audience} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
 const {counts} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaProblems.js")
-const {libraryFor, currentOffers, mayWrite} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLibraries.js")
-const {TEXTS, isClaimed} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScan.js")
+const {libraryFor, countingOffers, mayWrite} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLibraries.js")
+const {TEXTS, isClaimed, waitingBefore} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScan.js")
 const {SOURCE, ITEM, FILE, DRIVE} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const {VIEW, CONTRIBUTE, MANAGE, PERMISSIONS} = media
 const {isLibraryDrive, isOnDisk: onDisk} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaDrives.js")
@@ -59,7 +59,8 @@ function libraries({withSizes}) {
     if (!ask) return {libraryList: []}
     const all = Array.from(ask.libraries().values())
     const ids = all.map(({row}) => row.mediaLibraryId)
-    const sources = rowsIn(SOURCE, "mediaLibraryId", ids).filter(isIn)
+    const every = rowsIn(SOURCE, "mediaLibraryId", ids)
+    const sources = every.filter(isIn)
     const sizes = withSizes ? sizesOf(sources) : null
     const libraryList = all.map(({row, grant}) => {
         const own = sources.filter(source => source.mediaLibraryId === row.mediaLibraryId)
@@ -69,7 +70,9 @@ function libraries({withSizes}) {
         if (grant.level < MANAGE) return {...told(row, grant, ask), ...size, ...state}
         const waits = row.closedDate ? {} : counts(own)
         const {audienceEnumId, audienceText} = row.closedDate ? {} : audience({mediaLibraryId: row.mediaLibraryId})
-        return {...told(row, grant, ask), ...size, ...state, ...waits, audienceEnumId, audienceText}
+        const kept = every.filter(source => source.mediaLibraryId === row.mediaLibraryId && isKept(source))
+        const goneCount = row.closedDate ? 0 : latestOf(kept, own).filter(source => source.statusMessage).length
+        return {...told(row, grant, ask), ...size, ...state, ...waits, goneCount, audienceEnumId, audienceText}
     })
     const order = row => (row.closedDate ? 3 : row.isMine ? 0 : row.organizationPartyId ? 1 : 2)
     const byName = (left, right) => String(left.libraryName).localeCompare(String(right.libraryName))
@@ -103,10 +106,7 @@ function library({mediaLibraryId, mediaSourceId}) {
     if (level < CONTRIBUTE) return shown
     const all = rows(SOURCE, {mediaLibraryId: row.mediaLibraryId})
     const used = all.filter(isIn)
-    const kept =
-        level >= MANAGE && !row.closedDate
-            ? all.filter(source => !isIn(source) && toMillis(source.disconnectedDate) > nowMillis() - KEPT_MILLIS)
-            : []
+    const kept = level >= MANAGE && !row.closedDate ? all.filter(isKept) : []
     const sizes = sizesOf(used)
     const listed = row.closedDate ? [] : used.concat(latestOf(kept, used))
     shown.sourceList = listed.map(source => sourceOf(source, row, sizes.get(source.mediaSourceId) || NONE, ask, level))
@@ -120,9 +120,12 @@ function library({mediaLibraryId, mediaSourceId}) {
             : null
     shown.waitingCount = work()?.condition("nextWorkDate", "is-not-null", null).count() || 0
     shown.helperCount = work({nextWorkDate: null})?.count() || 0
-    if (level >= MANAGE) shown.problems = counts(used)
+    if (level >= MANAGE)
+        shown.problems = {...counts(used), goneCount: latestOf(kept, used).filter(source => source.statusMessage).length}
     return shown
 }
+// Whether a folder that was taken away can come back with all that the library knew of it
+const isKept = source => !isIn(source) && toMillis(source.disconnectedDate) > nowMillis() - KEPT_MILLIS
 // One for each folder that was taken away, the last time it was, and none that is connected again
 function latestOf(kept, used) {
     const placeOf = row => row.driveId + "\n" + (row.path || "")
@@ -152,12 +155,18 @@ function sourceOf(source, {uploadSourceId}, size, ask, level) {
         ...size,
         lastScanDate: source.lastScanDate,
         nextScanDate: source.nextScanDate,
+        waitingBefore: isOpen && !source.scanCursor ? waitingBefore(source) : null,
         scanEveryMinutes: source.scanEveryMinutes,
         excludePatterns: source.excludePatterns,
         canWrite: source.canWrite === "Y",
         mayWrite: manages && isOpen && (source.canWrite === "Y" || mayWrite(source)),
         isUpload: source.mediaSourceId === uploadSourceId,
         disconnectedDate: source.disconnectedDate,
+        disconnectedByName: nameOf(source.disconnectedByUserId),
+        // what the library lists of it still, and opens no more
+        lostCount: isIn(source)
+            ? 0
+            : find(ITEM, {mediaSourceId: source.mediaSourceId, removedDate: null, parentItemId: null}).count(),
         goneDate: isIn(source) ? null : new Date(toMillis(source.disconnectedDate) + KEPT_MILLIS)
     }
 }
@@ -170,7 +179,7 @@ function whereOf({driveId, path, mediaSourceOfferId}, ask) {
     if (mediaSourceOfferId) {
         const offer = one("mantle.media.MediaSourceOffer", {mediaSourceOfferId})
         const top = offer?.path || ""
-        const isNow = currentOffers({mediaSourceOfferId}).length > 0
+        const isNow = countingOffers({mediaSourceOfferId}).length > 0
         return {
             storageKind: "offer",
             placeName: offer?.label,
