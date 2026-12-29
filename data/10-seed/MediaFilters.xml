@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
+<!-- Whose records of Media a user finds (service/mantle/media/MediaScope.js; entity/media): their own, and what is shared with them or a group of theirs;
+    of a household's libraries those of the household in use, and in a business's request none. The other entities of mantle.media are found as their
+    library or item is (relationship@filter-through). What a person did with an item is found by them alone, whatever they are in the household.
+    In MANTLE_PRIVATE_CONTACT too, which holds an administrator's grants while no organization is active. Seed, so an existing database gets
+    them. -->
+<entity-facade-xml type="seed">
+    <!-- The organizations of the user -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaLibrary" entityName="mantle.media.MediaLibrary"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaLibrary')"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaLibrary')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaItem" entityName="mantle.media.MediaItem"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaItem')"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaItem')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaCollection" entityName="mantle.media.MediaCollection"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaCollection')"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaCollection')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaShare" entityName="mantle.media.MediaShare"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaShare')"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaShare')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaSourceOffer" entityName="mantle.media.MediaSourceOffer"
+            filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaProgress" entityName="mantle.media.MediaProgress"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaProgressDevice" entityName="mantle.media.MediaProgressDevice"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaBookmark" entityName="mantle.media.MediaBookmark"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaItemUser" entityName="mantle.media.MediaItemUser"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <!-- The organization in use -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaLibrary" entityName="mantle.media.MediaLibrary"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaLibrary')"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaLibrary')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaItem" entityName="mantle.media.MediaItem"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaItem')"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaItem')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaCollection" entityName="mantle.media.MediaCollection"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaCollection')"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaCollection')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaShare" entityName="mantle.media.MediaShare"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaShare')"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaShare')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaSourceOffer" entityName="mantle.media.MediaSourceOffer"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaProgress" entityName="mantle.media.MediaProgress"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaProgressDevice" entityName="mantle.media.MediaProgressDevice"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaBookmark" entityName="mantle.media.MediaBookmark"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaItemUser" entityName="mantle.media.MediaItemUser"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <!-- Any request -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaLibrary" entityName="mantle.media.MediaLibrary"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaLibrary')"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaLibrary')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaItem" entityName="mantle.media.MediaItem"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaItem')"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaItem')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaCollection" entityName="mantle.media.MediaCollection"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaCollection')"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaCollection')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaShare" entityName="mantle.media.MediaShare"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaShare')"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaShare')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaSourceOffer" entityName="mantle.media.MediaSourceOffer"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaProgress" entityName="mantle.media.MediaProgress"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaProgressDevice" entityName="mantle.media.MediaProgressDevice"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaBookmark" entityName="mantle.media.MediaBookmark"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaItemUser" entityName="mantle.media.MediaItemUser"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+</entity-facade-xml>
