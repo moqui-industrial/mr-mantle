@@ -1828,6 +1828,10 @@ the account. A server with no household answers as before.
 household. The end of somebody's work leaves such a one, in a household's audience group and in the groups that
 `mantle@household-account-groups` names, and ends every other.
 
+`mantle@household-staff-groups` (`ADMIN` as it ships) names the groups whose members are of the staff also with no relationship to a
+business. Who lives in a household and is neither in one nor works for a business is here only at home: they have no public rooms and no
+mailboxes, and their mail goes on no record by itself. An installation that gives access by other groups adds them.
+
 `merge#Parties` moves the merged party's places in households, with their apps, permissions and what it was chosen to read. It refuses
 two parties with a place in the same one (`HOUSEHOLD_PLACE_CONFLICT`). A person whom a household owns is not available to a
 contact administrator of a business (`check#PartyMerge`, `merge#Parties`).

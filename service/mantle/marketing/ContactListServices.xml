@@ -82,8 +82,10 @@ along with this software (see the LICENSE.md file). If not, see
             const nowMillis = toMillis(ec.user.nowTimestamp)
             const list = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).one()
             // a list that is not a mailbox: the current user's organization decides (impl-marketing F77), as a missing list
-            const reachable = list == null || list.contactListTypeEnumId === 'MAILBOX' ||
-                    ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAccess.js').listReachable(list.ownerPartyId)
+            // and a mailbox is not there at home (HouseholdComms.js)
+            const reachable = list == null || (list.contactListTypeEnumId === 'MAILBOX'
+                    ? ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdComms.js').mailboxesHere()(contactListId)
+                    : ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAccess.js').listReachable(list.ownerPartyId))
             const evaluate = (pid) => {
                 const out = {exists: false, isMailbox: false, isPublic: false, isArchived: false, postingEnumId: null, isMember: false,
                     membershipStatusId: null, memberRoleTypeId: null, memberFromDate: null, deliveryEnumId: null, isOwner: false,
@@ -165,14 +167,15 @@ along with this software (see the LICENSE.md file). If not, see
             const mailboxes = Array.from(ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListTypeEnumId', 'MAILBOX')
                     .selectField('contactListId').selectField('isPublic').selectField('postingEnumId').list())
             if (mailboxes.length === 0) return
+            const isHere = ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdComms.js').mailboxesHere()
             const memberOf = new Set(partyId ? Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').disableAuthz()
                     .condition('partyId', partyId).condition('statusId', 'CLPT_ACCEPTED')
                     .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).selectField('contactListId').list())
                     .map((row) => row.contactListId) : [])
             for (const mailbox of mailboxes) {
                 const bound = ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').categoryAccess(mailbox.contactListId,partyId)
-                const readable = bound ? bound.canRead : memberOf.has(mailbox.contactListId) ||
-                        (mailbox.isPublic === 'Y' && (mailbox.postingEnumId || 'ClpMembers') !== 'ClpAnyUser')
+                const readable = isHere(mailbox.contactListId) && (bound ? bound.canRead : memberOf.has(mailbox.contactListId) ||
+                        (mailbox.isPublic === 'Y' && (mailbox.postingEnumId || 'ClpMembers') !== 'ClpAnyUser'))
                 if (readable) readableContactListIds.push(mailbox.contactListId)
                 else hiddenContactListIds.push(mailbox.contactListId)
             }
@@ -210,6 +213,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             const creatorPartyId = ec.user.userAccount?.partyId || null
             const isMailbox = contactListTypeEnumId === 'MAILBOX'
+            if (isMailbox && !ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdComms.js').mailboxesHere()(null)) {
+                ec.message.addError(ec.l10n.localize('Mailboxes are not available here')); return }
             if (isMailbox && !creatorPartyId) { ec.message.addError('Creating a mailbox needs a user with a party'); return }
             if (isMailbox) {
                 if (!postingEnumId) postingEnumId = 'ClpMembers'
@@ -487,6 +492,10 @@ along with this software (see the LICENSE.md file). If not, see
             left = false
             const partyId = ec.user.userAccount?.partyId || null
             if (!partyId) { ec.message.addError('Leaving a list needs a user with a party'); return }
+            // a mailbox is not there at home; a list of another type is left by whoever is on it
+            const list = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).one()
+            if (list?.contactListTypeEnumId === 'MAILBOX' && !ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdComms.js').mailboxesHere()(contactListId)) {
+                ec.message.addError(`Contact list ${contactListId} not found`); return }
             ec.service.sync().name('mantle.marketing.ContactListServices.end#ContactListParty')
                     .parameters({contactListId, partyId, contactListPartyId}).call()
             if (ec.message.hasError()) return

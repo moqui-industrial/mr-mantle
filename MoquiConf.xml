@@ -78,6 +78,9 @@
         (party/HouseholdSignIn.js), so name none that gives access to a business. Empty, as it ships: an account in any group but a
         household's own is refused one. The application with households sets it in its MoquiConf.xml, and turns the codes on there
         (user-facade/password@sign-in-codes, false as the framework ships it). -->
+    <!-- household-staff-groups: the user groups, comma separated, whose members work on this server or run it, also with no relationship to
+        a business (party/HouseholdComms.js): who lives in a household here and is in none of them, nor works for a business, is here only at
+        home. ADMIN as it ships. The application with households names the group of its business applications beside it. -->
     <mantle smithy-github-api="https://api.github.com" smithy-agreement-max-commits="" calendar-email-from=""
             content-root="dbresource://mantle/content" content-large-root="dbresource://mantle/content"
             shop-payment-calls="120" shop-payment-forms="10" shop-renewal-resumes="2"
@@ -89,7 +92,7 @@
             calendar-feed-max-bytes="2097152" rate-provider="" payment-approval-days="7"
             payment-not-done-days="30" work-commit-text-chars="20000" term-end-notice-days="14" leaver-resources-service=""
             record-files-per-user="0" record-bytes-per-user="0" forum-files-per-member="0" forum-bytes-per-member="0"
-            request-form-min-seconds="0" household-account-groups=""/>
+            request-form-min-seconds="0" household-account-groups="" household-staff-groups="ADMIN"/>
     <!-- the framework's CalDAV and CardDAV servers serve Mantle's calendars, tasks and contact books (mr-moqui docs/interfaces/Sync.md) -->
     <dav-server calendar-services="mantle.work.CalendarDavServices" contact-services="mantle.party.ContactDavServices"/>
     <!-- an internal organization's own Constitution for agent runs and readers (service/mantle/party/ConstitutionServices.xml) -->

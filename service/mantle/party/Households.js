@@ -192,13 +192,17 @@ const peopleOf = (organizationPartyId, guests = false) =>
         .filter(row => guests || row.memberKindEnumId !== "HmkGuest")
         .map(row => row.partyId)
 
-// Whether a user group is one that people are in by being in a household: a household's audience group, which opens nothing of its own,
-// and those the application with households names (mantle@household-account-groups; none as Mantle ships)
-const namedGroups = () =>
-    String(ec.factory.getConfValue("mantle@household-account-groups") || "")
+// The user groups that a setting names, comma separated
+const idsOfSetting = setting =>
+    String(ec.factory.getConfValue(setting) || "")
         .split(",")
         .map(id => id.trim())
         .filter(Boolean)
+// Whether a user group is one that people are in by being in a household: a household's audience group, which opens nothing of its own,
+// and those the application with households names (mantle@household-account-groups; none as Mantle ships)
+const namedGroups = () => idsOfSetting("mantle@household-account-groups")
+// The groups whose members work on this server or run it, also with no relationship to a business
+const staffGroups = () => idsOfSetting("mantle@household-staff-groups")
 // Whether a user group is one of those an application with households names, for a list of groups
 function opensApp() {
     const named = new Set(namedGroups())
@@ -258,6 +262,7 @@ function enter(organizationPartyId) {
     wasInOne,
     peopleOf,
     opensApp,
+    staffGroups,
     isHouseholdGroup,
     groupIds,
     NO_ORGANIZATION,

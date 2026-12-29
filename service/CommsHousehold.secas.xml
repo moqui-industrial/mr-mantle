@@ -12,8 +12,8 @@ You should have received a copy of the CC0 Public Domain Dedication
 along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
-<!-- Chat and mail where households are (service/mantle/party/HouseholdComms.js): a household's request has no public rooms and a household's room is
-    none, and a mail account made there is one person's own, whose mail goes on no record by itself. -->
+<!-- Chat, calls and mail where households are: what a home's page hides its services refuse too (service/mantle/party/HouseholdComms.js; of who a
+    text block is shared with, HouseholdShares.js). Mantle's own services ask there themselves. -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
     <seca id="PublicRoomsAtHome" service="org.moqui.chat.ChatServices.check#PublicRooms" when="post-service">
         <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
@@ -30,5 +30,41 @@ along with this software (see the LICENSE.md file). If not, see
     <seca id="MailMemberAtHome" service="org.moqui.mail.EmailClientServices.add#EmailAccountUser" when="pre-service">
         <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
             .checkMailMember()</script></actions>
+    </seca>
+    <seca id="MailRuleAtHome" service="org.moqui.mail.EmailClientServices.normalize#EmailRule" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
+            .checkRuleActions(results)</script></actions>
+    </seca>
+    <seca id="TextBlocksAtHome" service="org.moqui.mail.EmailClientServices.find#EmailTextBlocks" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+            .limitTextBlocks(results)</script></actions>
+    </seca>
+    <seca id="TextBlockMadeAtHome" service="org.moqui.mail.EmailClientServices.create#EmailTextBlock" when="pre-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+            .checkTextBlock(parameters)</script></actions>
+    </seca>
+    <seca id="TextBlockChangedAtHome" service="org.moqui.mail.EmailClientServices.update#EmailTextBlock" when="pre-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+            .checkTextBlock(parameters)</script></actions>
+    </seca>
+    <seca id="TextBlockGroupsAtHome" service="org.moqui.comms.MailSettingsServices.get#TextBlockSettings" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
+            .nameTextBlockGroups(results)</script></actions>
+    </seca>
+    <seca id="CallHandlingAtHome" service="org.moqui.call.CallHandlingServices.get#CallHandling" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
+            .limitCallHandling(results)</script></actions>
+    </seca>
+    <seca id="CallRuleAtHome" service="org.moqui.call.CallHandlingServices.store#CallHandlingRule" when="pre-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
+            .checkCallRule(parameters)</script></actions>
+    </seca>
+    <seca id="CallQueuesAtHome" service="org.moqui.call.CallQueueServices.find#TransferQueues" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
+            .limitQueues(results)</script></actions>
+    </seca>
+    <seca id="CallTransferAtHome" service="org.moqui.call.CallTransferServices.transfer#Call" when="pre-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
+            .checkTransfer(parameters)</script></actions>
     </seca>
 </secas>

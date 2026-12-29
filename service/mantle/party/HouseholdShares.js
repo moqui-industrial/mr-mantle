@@ -135,6 +135,28 @@ function checkGroups(userGroupIds, kept = []) {
 }
 const groupsOf = ({userGroupId, body}) =>
     [userGroupId, ...Array.from(body?.contactPoints || [], contact => contact.userGroupId)].filter(Boolean)
+// ----- a text block of a mail (CommsHousehold.secas.xml) -----
+// The answer of find#EmailTextBlocks, changed in place: one that somebody shares with a group that is not offered here is not there
+function limitTextBlocks(results) {
+    if (!households.ids().length) return
+    const isOffered = offered()
+    results.textBlockList = Array.from(results.textBlockList || []).filter(
+        ({isOwner, userGroupId}) => isOwner || !userGroupId || isOffered(userGroupId)
+    )
+}
+// Before create#EmailTextBlock and update#EmailTextBlock
+function checkTextBlock({emailTextBlockId, userGroupId}) {
+    if (!userGroupId || !households.ids().length) return
+    checkGroups([userGroupId], emailTextBlockId ? [one("moqui.basic.email.EmailTextBlock", {emailTextBlockId})?.userGroupId] : [])
+}
+// The answer of get#TextBlockSettings, changed in place: the groups to share with, a household by its name
+function nameTextBlockGroups(results) {
+    if (!households.ids().length) return
+    const isOffered = offered()
+    results.groupOptions = Array.from(results.groupOptions || [])
+        .filter(({key}) => isOffered(key))
+        .map(({key, text}) => ({key, text: groupName(key) || text}))
+}
 // save#Definition: the group it is shared with, and those an alert tells
 function checkDefinition({definition}) {
     const asked = groupsOf(definition || {})
@@ -186,8 +208,7 @@ const linkWaits = (organizationPartyId = null) =>
 // one that is not there
 function householdOfCall(chatRoomId, wikiPageId) {
     const {householdOf: ownerOf} = ec.resource.script("component://mr-mantle/service/mantle/record/RecordRoutes.js")
-    const room = chatRoomId ? one("moqui.chat.ChatRoom", {chatRoomId}) : null
-    const ofRoom = room && (ownerOf("moqui.chat.ChatRoom", chatRoomId) || ownerOf(room.recordEntityName, room.recordId))
+    const ofRoom = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js").householdOfRoom(chatRoomId)
     if (ofRoom && uncheckedCall("org.moqui.chat.ChatServices.get#RoomAccess", {chatRoomId}).canRead) return ofRoom
     const ofBoard = wikiPageId && ownerOf("moqui.resource.wiki.WikiPage", wikiPageId)
     const boards = () => ec.resource.script("component://framework/service/org/moqui/call/CallBoards.js")
@@ -221,6 +242,9 @@ function checkLocationLink(audienceList) {
     meetElsewhere,
     isFromElsewhere,
     limitGroups,
+    limitTextBlocks,
+    checkTextBlock,
+    nameTextBlockGroups,
     nameLocationGroups,
     limitSavedViews,
     checkDefinition,

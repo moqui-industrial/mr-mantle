@@ -1,8 +1,9 @@
-// What Comms is where households are (mr-home plan/design-core-apps.md §7; CommsHousehold.secas.xml). A household has no public room: such a room is every
-// user's of the server, so none is found, read or made in its request, and its own room is never one. A mail account at home is one person's own, and its
-// mail is on nobody's record but where they put it. The system's own work, with authorization disabled, is not held to the kind of an account.
+// What Comms is where households are (mr-home plan/design-core-apps.md §7; CommsHousehold.secas.xml). The apps of a home mount the screens of a business, and
+// a page that hides something decides nothing: here the services refuse it, or leave it out. At home there is no public room and none listed for all to ask
+// into, no mailbox of a business, and no name of its ring groups, schedules and queues but to who is in them; a mail account is one person's own, and
+// its mail is on nobody's record but where they put it. The system's own work, with authorization disabled, is not held to the kind of an account.
 // CC0 plus patent grant.
-const {find, one, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {find, one, rows, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const refuse = words => ec.message.addError(ec.l10n.localize(words))
 
@@ -19,42 +20,130 @@ function householdOfRoom(chatRoomId) {
         .one()
     return (room?.recordEntityName && householdOf(room.recordEntityName, room.recordId)) || null
 }
-// Whether a user lives here and works for no business of the server
+// Whether a user lives here, works for no business of the server and is not of its staff by a group (mantle@household-staff-groups)
 function isAtHomeOnly(userId) {
     const partyId = userId ? one("moqui.security.UserAccount", {userId})?.partyId : null
     if (!households.wasInOne(partyId)) return false
     const {businessesOf} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
-    return !businessesOf(partyId).length
+    const isStaff = () =>
+        find("moqui.security.UserGroupMember", {userId})
+            .condition("userGroupId", "in", households.staffGroups())
+            .conditionDate("fromDate", "thruDate", null)
+            .list().length > 0
+    return !businessesOf(partyId).length && !isStaff()
 }
-// The answer of ChatServices.check#PublicRooms, changed in place. Who has a place at home alone has no public room in any request: one from a
-// phone or by a socket is of no household
-function limitPublicRooms(results, {chatRoomId}) {
-    if (!households.ids().length) return
-    const isHome = households.mode() || (!ec.user.isInGroup("ADMIN") && isAtHomeOnly(ec.user.userId))
-    if (isHome || householdOfRoom(chatRoomId)) results.available = false
+// Whether the request is of a home: "household" in one's request, "person" in any other of who is here only at home, as one from a phone or by a
+// socket, which is of no household; null in one of a business
+function atHome() {
+    if (!ec.user.userId || !households.ids().length) return null
+    if (households.mode()) return "household"
+    return isAtHomeOnly(ec.user.userId) ? "person" : null
 }
 
-// Before create#EmailAccount and update#EmailAccount: no account of several people is made in a household's request, and none that puts the mail of everybody
-// known here on their records, which a business reads; nor, whoever makes it, for who is here only at home
+// ----- rooms -----
+// The answer of ChatServices.check#PublicRooms, changed in place: asked for a public room, and for a private one that is listed for all to ask into
+function limitPublicRooms(results, {chatRoomId}) {
+    if (atHome() || householdOfRoom(chatRoomId)) results.available = false
+}
+
+// ----- mailboxes -----
+// Which mailboxes (ContactListServices) are there in this request, by the id: at home none, but for who is here only at home, outside a household's
+// request, those that a forum of a business opens to them
+function mailboxesHere() {
+    const home = atHome()
+    if (!home) return () => true
+    const isOfForum = contactListId => !!one("mantle.forum.ForumCategory", {contactListId})
+    return contactListId => home === "person" && isOfForum(contactListId)
+}
+
+// ----- calls -----
+const inGroup = (entityName, keyName) => {
+    const keys = rows(entityName, {userId: ec.user.userId}).map(row => row[keyName])
+    return row => keys.includes(row[keyName])
+}
+// The answer of CallHandlingServices.get#CallHandling, changed in place: at home the ring groups one is in, and one's own schedules
+function limitCallHandling(results) {
+    if (!atHome()) return
+    results.groupList = Array.from(results.groupList || []).filter(inGroup("moqui.call.RingGroupMember", "ringGroupId"))
+    results.scheduleList = Array.from(results.scheduleList || []).filter(schedule => !schedule.shared)
+}
+// The answer of CallQueueServices.find#TransferQueues, changed in place: at home the queues one takes calls of
+function limitQueues(results) {
+    if (atHome())
+        results.queueList = Array.from(results.queueList || []).filter(inGroup("moqui.call.CallQueueAgent", "callQueueId"))
+}
+// Before store#CallHandlingRule, whose answer names what the rule sends calls to: at home nobody but whom one may call, and no group or schedule
+// that is not offered
+function checkCallRule({callHandlingRuleId, targetTypeEnumId, targetId, commsScheduleId}) {
+    if (!atHome()) return
+    const type =
+        targetTypeEnumId || (callHandlingRuleId && one("moqui.call.CallHandlingRule", {callHandlingRuleId})?.targetTypeEnumId)
+    const isRefused = () =>
+        Array.from(
+            ec.service
+                .sync()
+                .name("org.moqui.chat.ChatServices.get#RefusedUsers")
+                .parameters({userIdList: [targetId], hook: "call-target", answerWithAuthzOff: true})
+                .call()?.refusedUserIdList || [targetId]
+        ).length > 0
+    if (targetId && type === "ChtUser" && isRefused()) return refuse("Choose someone else to forward to")
+    if (targetId && type === "ChtGroup" && !inGroup("moqui.call.RingGroupMember", "ringGroupId")({ringGroupId: targetId}))
+        return refuse("Ring group not found")
+    const schedule = commsScheduleId ? one("moqui.call.CommsSchedule", {commsScheduleId}) : null
+    if (schedule && !schedule.ownerUserId) refuse("Schedule not found")
+}
+// Before CallTransferServices.transfer#Call
+function checkTransfer({targetType, targetId}) {
+    if (targetType === "queue" && atHome() && !inGroup("moqui.call.CallQueueAgent", "callQueueId")({callQueueId: targetId}))
+        refuse("Queue not found")
+}
+
+// ----- mail -----
+// Before create#EmailAccount and update#EmailAccount in a household's request: no account of several people is made there, and none that puts the mail of
+// everybody known here on their records, which a business reads
 function checkMailAccount(parameters) {
+    if (!households.mode()) return
     const {emailAccountId, accountKindEnumId, recordFilingEnumId} = parameters
     const account = emailAccountId ? one("moqui.basic.email.EmailAccount", {emailAccountId}) : null
-    if (
-        households.mode() &&
-        !ec.artifactExecution.authzDisabled() &&
-        accountKindEnumId === "EakShared" &&
-        account?.accountKindEnumId !== "EakShared"
-    )
+    const isShared = account?.accountKindEnumId === "EakShared"
+    if (!ec.artifactExecution.authzDisabled() && accountKindEnumId === "EakShared" && !isShared)
         return refuse("A mail account at home is one person's own")
     // one that several people have already is changed as it is at work
-    if (account?.accountKindEnumId === "EakShared" && [undefined, null, "", "EakShared"].includes(accountKindEnumId)) return
-    const isChosen = !account || text(accountKindEnumId) || text(recordFilingEnumId)
-    const ownerUserId = account ? account.ownerUserId : text(parameters.ownerUserId) || ec.user.userId
-    if (isChosen && (households.mode() || isAtHomeOnly(ownerUserId))) parameters.recordFilingEnumId = "ErfLinkedOnly"
+    if (isShared && [undefined, null, "", "EakShared"].includes(accountKindEnumId)) return
+    if (!account || text(accountKindEnumId) || text(recordFilingEnumId)) parameters.recordFilingEnumId = "ErfLinkedOnly"
+}
+// Which of an account's mail goes on records by itself as it is filed, by its own choice or kind. None of who is here only at home, also where the
+// account is of a time when they were not
+function filingOf(account) {
+    if (!account || account.accountKindEnumId === "EakInternal") return null
+    const isExternal = account.accountKindEnumId === "EakExternal"
+    const filing = account.recordFilingEnumId || (isExternal ? "ErfLinkedOnly" : "ErfAllMatches")
+    const isOnePersons = account.accountKindEnumId !== "EakShared"
+    return filing === "ErfAllMatches" && isOnePersons && households.ids().length && isAtHomeOnly(account.ownerUserId)
+        ? "ErfLinkedOnly"
+        : filing
+}
+// The answer of normalize#EmailRule, with an error at home for an action that an application of a business adds: it makes a record of theirs
+const OWN_ACTIONS = ["moveToFolder", "addLabel", "markRead", "flag", "forwardTo", "delete", "markSpam", "stopProcessing"]
+function checkRuleActions({actionList}) {
+    if (Array.from(actionList || []).some(({action}) => !OWN_ACTIONS.includes(action)) && atHome())
+        refuse("That action is not available here")
 }
 // Before add#EmailAccountUser
 function checkMailMember() {
     if (households.mode() && !ec.artifactExecution.authzDisabled()) refuse("A mail account at home is one person's own")
 }
 
-;({householdOfRoom, limitPublicRooms, checkMailAccount, checkMailMember})
+;({
+    householdOfRoom,
+    limitPublicRooms,
+    mailboxesHere,
+    limitCallHandling,
+    limitQueues,
+    checkCallRule,
+    checkTransfer,
+    checkMailAccount,
+    filingOf,
+    checkRuleActions,
+    checkMailMember
+})
