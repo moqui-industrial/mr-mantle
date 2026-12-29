@@ -2087,3 +2087,5 @@ For code of your own:
   group, whose description says none, and `givesLink` before a link is made or its address is shown. `checkLink` is for a service that its pages call with authorization disabled, which `givesLink` lets through.
 - **Events.** `get#FullCalendarData` answers `organizationPartyId` with each event. `WorkScope.js` `eventsHere(events, partyId)` keeps those that belong on a page of the request. `book#Resource` is refused in a household's request.
 - `Households.groupIds()` has the groups of all households.
+- **Searches of people at work.** `PartyReach.js` `reached(rows or ids)` leaves out who is here by a household alone and who is only an applicant; `search#Person` asks it. Ask it in a search or
+  a page of your own that names people. On a server with no household it leaves out only the applicants, as `withoutApplicants` does.

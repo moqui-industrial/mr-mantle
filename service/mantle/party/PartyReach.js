@@ -93,13 +93,37 @@ function visibleParties(partyIdList, includeDisabled) {
     return ids.filter(id => seen.has(id) && (!orgsOf[id] || (home ? people.has(id) : orgsOf[id].some(reached))))
 }
 
-// What a search of parties found (rows with a partyId), those the user reaches, in their order: a drop-down, the palette and the
-// directory name nobody that chat and calls would not. A search with a limit reads more than it shows, as this leaves some out.
-function reached(rows) {
-    const list = Array.from(rows || [])
-    const ids = new Set(visibleParties(list.map(row => row.partyId)))
-    return list.filter(row => ids.has(String(row.partyId)))
+// The parties (ids or rows with a partyId), but at work for the people who are here by a household alone: with a place in one, and nothing that ties them
+// to a business (HouseholdSignIn.js businessOf) nor a role, by which the directory has its customers, suppliers and contacts and which no household gives. A
+// customer or a contact who has a household here is found as any other, and on a server with no household nobody is left out. In HOME its own rules say who is found (HouseholdContacts.js).
+function withoutHouseholdPeople(parties) {
+    const list = Array.from(parties || [])
+    const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+    if (!list.length || !ec.user.userId || households.mode() || !households.ids().length) return list
+    const idOf = row => String((typeof row === "string" ? row : row.partyId) || "")
+    const {businessOf} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdSignIn.js")
+    const {isAtHomeOnly} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
+    const {rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+    const ids = unique(list.map(idOf).filter(id => id && id !== ec.user.userAccount?.partyId))
+    const now = Number(ec.user.nowTimestamp)
+    const placed = []
+    for (let start = 0; start < ids.length; start += 1000)
+        for (const row of rowsIn("mantle.party.HouseholdMember", "partyId", ids.slice(start, start + 1000)))
+            if (!row.thruDate || Number(row.thruDate) > now) placed.push(row.partyId)
+    const people = unique(placed)
+    if (!people.length) return list
+    const inDirectory = new Set(rowsIn("mantle.party.PartyRole", "partyId", people).map(row => row.partyId))
+    const accounts = rowsIn("moqui.security.UserAccount", "partyId", people)
+    const isAlone = partyId => {
+        const own = accounts.filter(row => row.partyId === partyId).map(row => row.userId)
+        return !inDirectory.has(partyId) && own.every(isAtHomeOnly) && ![null, ...own].some(userId => businessOf(partyId, userId))
+    }
+    const hidden = new Set(people.filter(isAlone))
+    return list.filter(row => !hidden.has(idOf(row)))
 }
+// What a search at work names of what it found (ids or rows with a partyId): neither who is only an applicant nor who is here by a household alone. A
+// search with a limit reads more than it shows, as this leaves some out.
+const reached = parties => withoutHouseholdPeople(withoutApplicants(parties))
 
 // Who works for which organization, read with no authorization (a relationship is no record the user reads here): employersOf
 // the parties, the root of an organization (up its current PrtOrgRollup parents, child to parent, at most ten levels; those
@@ -222,4 +246,4 @@ function takesPart(partyId, partyIds) {
     )
 }
 
-;({visibleParties, reached, sameOrganization, withoutApplicants, takesPart})
+;({visibleParties, reached, withoutHouseholdPeople, sameOrganization, withoutApplicants, takesPart})

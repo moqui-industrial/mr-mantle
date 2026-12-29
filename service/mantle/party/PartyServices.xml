@@ -253,8 +253,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="privateOwnerUserId" from="ec.user.userId" or-null="true"/>
                 <order-by field-name="^firstName,^lastName,^username"/>
             </entity-find>
-            <!-- of more than a page, those the user reaches: nor a person who is only an applicant, but for who recruits them, nor at
-                work one who is here by a household alone -->
+            <!-- of more than a page: nor a person who is only an applicant, but for who recruits them, nor at work one who is here
+                by a household alone -->
             <script>outList = ec.resource.script('component://mr-mantle/service/mantle/party/PartyReach.js').reached(pauList).slice(0, 20)
                     .map((pau) =&gt; ({value:pau.partyId, label:ec.resource.expand('UsernameTemplate','',pau)}))</script>
         </actions>

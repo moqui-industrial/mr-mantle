@@ -145,5 +145,6 @@ function checkMailMember() {
     checkMailAccount,
     filingOf,
     checkRuleActions,
-    checkMailMember
+    checkMailMember,
+    isAtHomeOnly
 })

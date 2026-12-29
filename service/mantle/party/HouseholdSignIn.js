@@ -18,7 +18,7 @@ const USERS = "org.moqui.impl.UserServices."
 const lasting = row => (ms(row.thruDate) ?? Infinity) > ms(ec.user.nowTimestamp)
 
 // What the person is to anybody beside households: an organization they are related to, one that owns their party, a site they
-// joined or signed in to
+// joined or signed in to (with no userId those they joined)
 function businessOf(partyId, userId) {
     const isBusiness = id =>
         !!id &&
@@ -34,8 +34,8 @@ function businessOf(partyId, userId) {
     )
     if (related) return "a relationship with an organization"
     const joined = rows("mantle.public.PublicSiteParty", {partyId}).some(row => row.statusId !== "PspEnded")
-    const signedIn = find("moqui.security.public.DelegatedSession", {userId}).condition("siteId", "is-not-null", null)
-    return joined || signedIn.limit(1).list().length ? "a public site" : null
+    const signedIn = () => find("moqui.security.public.DelegatedSession", {userId}).condition("siteId", "is-not-null", null).limit(1).list()
+    return joined || (userId && signedIn().length) ? "a public site" : null
 }
 // The account of the child whose sign-in this household keeps, or a refusal
 function helped(member) {
@@ -152,4 +152,4 @@ function endCode(p) {
     return {ended: accounts.map(({userId}) => uncheckedCall(USERS + "end#SignInCode", {userId}).ended).includes(true)}
 }
 
-;({issueCode, endCode, helpOf, handHelp, acceptHelp})
+;({issueCode, endCode, helpOf, handHelp, acceptHelp, businessOf})
