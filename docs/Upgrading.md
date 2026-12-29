@@ -1951,8 +1951,13 @@ An invitation of a guest names chat rooms, drives, folders, files, calendars, ev
 their last day, is seed data: load it (`moqui load types=seed`), or no such place ends by itself.
 
 As a guest's place ends, the rooms the household's people took them into, their part in its events and the location shares between them and
-its people end too, but between two who also work for one business or are in another household together. Whoever leaves sees no more
+its people end too, but between two who also work for one business or are in another household together. A room, a drive or an event of no
+organization that somebody is on who never was of the household stays: it may be of work. A folder or file of the household's own drive ends for
+everybody. Whoever leaves sees no more
 where its people are. `org.moqui.chat.ChatServices.keep#RoomMember` with no role takes somebody out of an archived room too.
+
+Who organizes a household gives others what they hold there or what their own starting bundle lists. So a permission that a bundle starts with later on,
+in a household that is there already, keeps nobody from inviting. The extra bundles (the money) keep their rule.
 
 ## Suites of apps (December 2026)
 

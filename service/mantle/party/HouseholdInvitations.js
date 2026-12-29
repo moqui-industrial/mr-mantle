@@ -329,7 +329,8 @@ function revealLink(p) {
         // the link stands, and is shown without a code; the message never names it
         ec.logger.error("The QR code of household invitation " + row.householdInvitationId + " was not drawn")
     }
-    return {invitationUrl: url, qrSvg, expireDate: ms(row.expireDate)}
+    const thingList = invited.listFor({...row, inviterUserId: ec.user.userId}, "waiting", userName(ec.user.userId))
+    return {invitationUrl: url, qrSvg, expireDate: ms(row.expireDate), thingList}
 }
 const endFields = ({householdInvitationId}, userId) => ({
     householdInvitationId,
@@ -354,6 +355,8 @@ function findInvitations(p) {
     const id = text(p.organizationPartyId)
     if (!id || !households.isHousehold(id)) missing()
     if (!households.membershipOf(id, me()) && !first(id)) missing()
+    // each thing is asked of the service that owns it
+    const withThings = p.withThings == null || truthy(p.withThings)
     const invitationList = Array.from(
         find(INVITATION, {organizationPartyId: id})
             .condition("statusId", "in", truthy(p.includeEnded) ? Object.keys(states) : OPEN)
@@ -379,7 +382,7 @@ function findInvitations(p) {
                     row.mailSent === "Y" ? rows("mantle.party.MessageDelivery", {eventKey: eventOf(row)})[0]?.statusId || null : null,
                 linkShownDate: ms(row.linkShownDate),
                 untilDay: household.lastDayOf(row),
-                thingList: invited.listFor(row, userName(row.inviterUserId)),
+                thingList: withThings ? invited.listFor(row, state, userName(row.inviterUserId)) : null,
                 acceptedDate: ms(row.acceptedDate)
             }
         })

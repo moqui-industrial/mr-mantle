@@ -49,8 +49,9 @@ const named = (field, term) => row =>
         .includes(term.toLowerCase())
 
 // ===== the kinds =====
-// read(row) is the thing, {name, typeText, canEdit: whether it may be given to change; whereText: a file's drive}, where the user may invite
-// somebody to it now, else null; give(row, guest) gives it; list(term) finds things that read may answer for
+// read(row) is the thing, {name, type, canEdit: whether it may be given to change; whereText: a file's drive; startDate: an event's}, where the
+// user may invite somebody to it now, else null, with no word of the reader's language (said has them); give(row, guest) gives it; list(term)
+// finds things that read may answer for
 const isOfHome = partyId => !!partyId && !!households.membershipOf(home(), partyId)
 const peopleAlone = members =>
     members.every(({userId, roleEnumId}) => {
@@ -63,7 +64,7 @@ const room = {
         const found = asked(CHAT + "get#RoomAccess", {chatRoomId: recordId})
         if (!found?.canModerate || found.isArchived || found.room.roomTypeEnumId !== "CrtPrivate") return null
         if (!peopleAlone(rows("moqui.chat.ChatRoomMember", {chatRoomId: recordId, leftDate: null}))) return null
-        return {name: found.room.roomName || L("Chat room"), typeText: L("Chat room"), canEdit: false}
+        return {name: found.room.roomName, type: "Chat room", canEdit: false}
     },
     give: ({recordId}, {userId}) => call(CHAT + "add#Member", {chatRoomId: recordId, userId}),
     list: term =>
@@ -83,10 +84,10 @@ const drive = {
         if (!found?.drive || Number(found.level) < 3 || found.drive.archivedDate || (path && inTrash(path))) return null
         const canEdit = !found.drive.readOnly
         // the household's drive as a whole is its people's alone
-        if (!path) return isShared(found.drive) ? {name: found.drive.driveName, typeText: L("Drive"), canEdit} : null
+        if (!path) return isShared(found.drive) ? {name: found.drive.driveName, type: "Drive", canEdit} : null
         const file = asked(FILES + "get#ResourceInfo", {driveId: recordId, path})?.resource
         return file
-            ? {name: file.name, typeText: L(file.isDirectory ? "Folder" : "File"), whereText: found.drive.driveName, canEdit}
+            ? {name: file.name, type: file.isDirectory ? "Folder" : "File", whereText: found.drive.driveName, canEdit}
             : null
     },
     give({recordId, path, permissionEnumId}, {userId}) {
@@ -135,7 +136,7 @@ const calendar = {
         const found = asked(CALENDARS + "check#CalendarAccess", {calendarId: recordId})
         if (found?.userPermissionEnumId !== "CalpManage" || households.elsewhere(found.calendar.ownerPartyId)) return null
         const canEdit = found.calendar.calendarKindEnumId !== "CalkSubscription"
-        return {name: found.calendar.calendarName, typeText: L("Calendar"), canEdit}
+        return {name: found.calendar.calendarName, type: "Calendar", canEdit}
     },
     give({recordId, permissionEnumId}, {userId}) {
         const permission = permissionEnumId === EDIT ? "CalpEdit" : "CalpView"
@@ -163,7 +164,6 @@ function joinWork(workEffortId, partyId, values) {
     call("mantle.work.WorkEffortServices.add#WorkEffortParty", {workEffortId, partyId, roleTypeId: "Assignee", ...values})
     return true
 }
-const dayAtHome = time => ec.l10n.format(time, "MMM d, yyyy", null, zones.organizationZone(home()))
 const event = {
     entity: WORK,
     type: "WetEvent",
@@ -172,9 +172,7 @@ const event = {
         const row = found?.workEffort
         if (!found?.canEdit || row.statusId === "WeCancelled" || households.elsewhere(row.organizationPartyId)) return null
         if (script("work/WorkScope.js").eventsElsewhere([row], me()).length) return null
-        const name = row.workEffortName || L("(no title)")
-        const start = row.estimatedStartDate
-        return {name: start ? name + ", " + dayAtHome(start) : name, typeText: L("Event"), canEdit: false}
+        return {name: row.workEffortName, type: "Event", startDate: lib.ms(row.estimatedStartDate), canEdit: false}
     },
     // as an attendee whom the organizer invited, who is asked to answer
     give({recordId: workEffortId}, {partyId}) {
@@ -211,7 +209,7 @@ const task = {
         const row = one(WORK, {workEffortId: recordId})
         if (!row || script("work/HouseholdTasks.js").householdOf(row) !== home() || DONE.includes(row.statusId)) return null
         const found = asked("mantle.work.TaskServices.get#TaskAccess", {workEffortId: recordId, need: "check"})
-        return found?.canUpdate ? {name: row.workEffortName || L("(no title)"), typeText: L("Task"), canEdit: false} : null
+        return found?.canUpdate ? {name: row.workEffortName, type: "Task", canEdit: false} : null
     },
     give: ({recordId}, {partyId}) => joinWork(recordId, partyId, {statusId: "WeptAssigned"}),
     list(term) {
@@ -247,6 +245,13 @@ function parsed(thingKey) {
     return kindOf(row) === kind ? row : null
 }
 const readRow = row => kindOf(row)?.read(row) || null
+// A thing in the words of who reads it, {name, typeText, whereText, canEdit}; an event's name has its day at the household's
+function said({name, type, whereText, startDate, canEdit}, organizationPartyId) {
+    const typeText = L(type)
+    const title = name || (type === "Chat room" ? typeText : L("(no title)"))
+    const day = startDate && ec.l10n.format(new Date(startDate), "MMM d, yyyy", null, zones.organizationZone(organizationPartyId))
+    return {name: day ? title + ", " + day : title, typeText, whereText, canEdit}
+}
 const here = (organizationPartyId, body) => access.inHousehold(organizationPartyId, body)
 
 // ===== who invites =====
@@ -277,7 +282,7 @@ function options(organizationPartyId, term) {
                     const found = []
                     for (const row of kind.list(text(term))) {
                         const thing = found.length < LISTED && kind.read(row)
-                        if (thing) found.push({thingKey: keyOf(name, row), kind: name, ...thing})
+                        if (thing) found.push({thingKey: keyOf(name, row), kind: name, ...said(thing, organizationPartyId)})
                     }
                     return found
                 } catch (error) {
@@ -295,20 +300,35 @@ function chosen(organizationPartyId, thingKeys) {
     const read = thingKey => {
         const row = parsed(thingKey)
         const thing = row && readRow(row)
-        return thing && {thingKey, ...thing}
+        return thing && {thingKey, ...said(thing, organizationPartyId)}
     }
     return (here(organizationPartyId, () => Array.from(thingKeys).slice(0, MOST).map(read)) || []).filter(Boolean)
 }
-// The things of an invitation as the user may read them, [{name, typeText, mayEdit, isGiven}]: one that they may not invite to is something of
-// ofName's, and has no name
-function listFor(invitation, ofName) {
-    const {householdInvitationId, organizationPartyId} = invitation
+// The things of an invitation in a state (HouseholdInvitations.js stateOf) as the user may read them, [{name, typeText, mayEdit, isGiven,
+// isMissed: it was not given, or would not be now}]. Of what they may not invite to it says no name: it is something of ofName's, who invited,
+// unless that is the user or somebody who may not give it either, as after another organizer made the link anew
+function listFor(invitation, state, ofName) {
+    const {householdInvitationId, organizationPartyId, inviterUserId} = invitation
     const list = rowsOf(householdInvitationId)
     if (!list.length) return []
+    const isOwn = inviterUserId === ec.user.userId
+    const isOpen = ["waiting", "confirming", "expired"].includes(state)
+    const givable = isOpen && !isOwn ? givableOf(invitation).map(thing => thing.householdInvitationShareId) : []
     const answer = row => {
         const thing = readRow(row)
-        const name = thing?.name || ec.resource.expand("Something of ${ownerName}", "", {ownerName: ofName})
-        return {name, typeText: thing?.typeText || null, mayEdit: row.permissionEnumId === EDIT, isGiven: !!row.givenDate}
+        const isGiven = !!row.givenDate
+        const mayBeGiven = isOwn ? !!thing : givable.includes(row.householdInvitationShareId)
+        const isMissed = isOpen ? !mayBeGiven : state === "accepted" && !isGiven
+        const {name, typeText} = thing
+            ? said(thing, organizationPartyId)
+            : {
+                  name:
+                      isOwn || isMissed
+                          ? L("Something you cannot see")
+                          : ec.resource.expand("Something of ${ownerName}", "", {ownerName: ofName}),
+                  typeText: null
+              }
+        return {name, typeText, mayEdit: row.permissionEnumId === EDIT, isGiven, isMissed}
     }
     return here(organizationPartyId, () => list.map(answer)) || []
 }
@@ -325,22 +345,31 @@ function ownInvitation(householdInvitationId) {
     if (!row || !ec.user.userId || row.inviterUserId !== ec.user.userId) denied("RECORD_UNAVAILABLE", "That is not available")
     return row
 }
-// read#InvitedThings: what the invitation would give now, for its page
+// read#InvitedThings: what the invitation would give now, for its page and its list, whose reader has other words: said is for there
 function invitedThings({householdInvitationId}) {
     const {organizationPartyId} = ownInvitation(householdInvitationId)
     const read = row => {
         const thing = readRow(row)
-        return thing && {name: thing.name, typeText: thing.typeText, mayEdit: thing.canEdit && row.permissionEnumId === EDIT}
+        if (!thing) return null
+        const {name, type, startDate, canEdit} = thing
+        const {householdInvitationShareId} = row
+        return {householdInvitationShareId, name, type, startDate, mayEdit: canEdit && row.permissionEnumId === EDIT}
     }
     return {thingList: (here(organizationPartyId, () => rowsOf(householdInvitationId).map(read)) || []).filter(Boolean)}
 }
-const thingsOf = row =>
+const givableOf = row =>
     rowsOf(row.householdInvitationId).length
         ? Array.from(
               inviting(row, () => call(SERVICES + "read#InvitedThings", {householdInvitationId: row.householdInvitationId}))
                   ?.thingList || []
           )
         : []
+// For who has the link, in their words
+const thingsOf = row =>
+    givableOf(row).map(thing => {
+        const {name, typeText} = said(thing, row.organizationPartyId)
+        return {name, typeText, mayEdit: thing.mayEdit}
+    })
 const SERVICES = "mantle.party.HouseholdInvitationServices."
 // give#InvitedThing: one thing of an accepted invitation
 function giveOne({householdInvitationShareId}) {

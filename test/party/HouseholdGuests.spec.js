@@ -1,6 +1,7 @@
 // What a guest of a household is invited to, and what ends with their place (service/mantle/party/HouseholdInvited.js, HouseholdThings.js;
 // mr-home plan/design-core-apps.md §4.3, §4.6, §13.3). Bob Jones organizes Jones Household with Carol Jones; Erin organizes Smith Household,
-// which keeps the sign-in of the child Sam. Gus is a relative from outside, Nan makes her account by the link, and Walt works with Bob at Bob Jones Consulting.
+// which keeps the sign-in of the child Sam. Gus is a relative from outside, Nan makes her account by the link, and Walt works with Bob at Bob Jones Consulting. Pat is
+// a client there, and Tim a child of the household.
 // Run: ./moq test mr-mantle --spec HouseholdGuests
 const prefix = "HHG"
 const [HOME, OTHER_HOME, WORKS] = [prefix + "_HOME", prefix + "_HOME2", prefix + "_WORKS"]
@@ -143,10 +144,12 @@ spec({
             bundle("GUEST", "Guest", [])
             for (const name of ["BOB", "CAROL"]) person(name, HOME, name === "BOB" ? [WORKS] : [])
             for (const name of ["ERIN", "SAM"]) person(name, OTHER_HOME, [])
-            person("GUS", "_NA_", [])
+            for (const name of ["GUS", "PAT"]) person(name, "_NA_", [])
+            person("TIM", HOME, [])
             person("WALT", WORKS, [WORKS])
             joins("BOB", HOME, "Member", "ORGANIZER")
             joins("CAROL", HOME, "Member", "MEMBER")
+            joins("TIM", HOME, "Child", "CHILD")
             joins("ERIN", OTHER_HOME, "Member", "ORGANIZER")
             joins("SAM", OTHER_HOME, "Child", "CHILD", true)
         })
@@ -290,7 +293,8 @@ feature("what is no longer of who invited is not given, and the guest is in and 
         it.step == "done"
         it.inRoom == 0
         it.calendar == "CalpEdit"
-        it.shown == "Something of BOB Household mode: false,Trips: true"
+        // the room is not Bob's to name any more
+        it.shown == "Something you cannot see: false,Trips: true"
     }
 })
 
@@ -486,3 +490,268 @@ feature("a guest's place with a last day ends by itself after it, with all of th
         it.told == 1
     }
 })
+
+feature("what is of the business, a public room and a finished task are not to invite a guest to at home", {
+    when() {
+        const of = system(() => {
+            const works = make("mantle.work.calendar.Calendar", {
+                calendarName: "Works",
+                ownerPartyId: WORKS,
+                calendarKindEnumId: "CalkShared",
+                isDefault: "N"
+            }).calendarId
+            make("mantle.work.calendar.CalendarShare", {
+                calendarId: works,
+                userId: id("BOB"),
+                permissionEnumId: "CalpManage",
+                fromDate: 0
+            })
+            // one of the business by its organization, in a calendar of Bob's own; one by its calendar alone
+            const site = work("WetEvent", "Site visit", {
+                ownerPartyId: WORKS,
+                organizationPartyId: WORKS,
+                estimatedStartDate: Date.now() + day
+            })
+            make("mantle.work.calendar.CalendarWorkEffort", {calendarId: things.calendar, workEffortId: site})
+            return {works, site, meeting: event("Meeting", works, id("BOB"))}
+        })
+        const open = as(
+            "BOB",
+            HOME,
+            () => call(CHAT + "create#Room", {roomTypeEnumId: "CrtPublic", roomName: "Everybody"}).chatRoomId
+        )
+        const done = system(() =>
+            work("WetTask", "Paid", {ownerPartyId: HOME, organizationPartyId: HOME, statusId: "WeComplete"})
+        )
+        things.meeting = of.meeting
+        const says = key => invite("BOB", "Gus", [key]).error?.includes("THING_UNAVAILABLE") || false
+        return {
+            works: ["calendar:" + of.works, "event:" + of.site, "event:" + of.meeting].map(says).join(),
+            open: says("room:" + open),
+            done: says("task:" + done)
+        }
+    },
+    then(it) {
+        it.works == "true,true,true"
+        it.open == true
+        it.done == true
+    }
+})
+
+feature("who may not invite a guest is offered nothing, and nobody reads another's invitation as who invited", {
+    when() {
+        const {householdInvitationId} = invited("BOB", "Gus", ["event:" + things.event])
+        const read = name => {
+            login(id(name))
+            const out = answered(() =>
+                ec.service
+                    .sync()
+                    .name(INVITES + "read#InvitedThings")
+                    .parameters({householdInvitationId})
+                    .call()
+            )
+            login("john.doe")
+            return out.error ? "refused" : Array.from(out.thingList).length
+        }
+        return {
+            child: by("TIM", INVITES + "find#InvitationThings", {organizationPartyId: HOME}).error || "",
+            read: [read("BOB"), read("CAROL")].join(),
+            many:
+                invite(
+                    "BOB",
+                    "Gus",
+                    Array.from({length: 31}, () => "event:" + things.event)
+                ).error || ""
+        }
+    },
+    then(it) {
+        it.child.includes("PERMISSION_DENIED")
+        it.read == "1,refused"
+        it.many.includes("TOO_MANY_THINGS")
+    }
+})
+
+feature("what somebody has already is not made less by an invitation", {
+    when() {
+        // from their work together, more than what the invitation gives
+        const [{calendarShareId}] = open(
+            rows("mantle.work.calendar.CalendarShare", {calendarId: things.calendar, userId: id("WALT")})
+        )
+        system(() => call("update#mantle.work.calendar.CalendarShare", {calendarShareId, permissionEnumId: "CalpEdit"}))
+        const {driveId} = profile()
+        as("BOB", HOME, () => call(FILES + "create#Folder", {driveId, name: "Manuals"}))
+        const {token} = invited("BOB", "Walt", ["calendar:" + things.calendar, "drive:" + driveId + ":Manuals"])
+        const {step} = holder("WALT", "accept#Invitation", {token})
+        const held = (entity, key) =>
+            open(rows(entity, {...key, userId: id("WALT")}))
+                .map(row => row.permissionEnumId)
+                .join()
+        return {
+            step,
+            calendar: held("mantle.work.calendar.CalendarShare", {calendarId: things.calendar}),
+            folder: held("moqui.resource.ResourceShare", {driveId})
+        }
+    },
+    then(it) {
+        it.step == "done"
+        it.calendar == "CalpEdit"
+        it.folder == "RspView"
+    }
+})
+
+feature(
+    "what is of work stays as a guest goes: a room, a drive and a meeting with somebody from outside, a conversation of two and a room without the household; and a room keeps an owner",
+    {
+        when() {
+            const {householdInvitationId, token} = invited("BOB", "Gus", ["room:" + things.room])
+            holder("GUS", "accept#Invitation", {token})
+            const own = system(() => {
+                const room = (roomTypeEnumId, people) => {
+                    const {chatRoomId} = make("moqui.chat.ChatRoom", {roomTypeEnumId, roomName: roomTypeEnumId, createdDate: 0})
+                    for (const [name, roleEnumId, leftDate] of people) {
+                        if (!rows("moqui.chat.ChatActor", {chatActorId: id(name)}).length)
+                            make("moqui.chat.ChatActor", {chatActorId: id(name), userId: id(name), actorTypeEnumId: "CatUser"})
+                        make("moqui.chat.ChatRoomMember", {
+                            chatRoomId,
+                            chatActorId: id(name),
+                            userId: id(name),
+                            roleEnumId,
+                            joinedDate: 0,
+                            leftDate: leftDate || null,
+                            addedByUserId: id("BOB")
+                        })
+                    }
+                    return chatRoomId
+                }
+                const call = event("Call", things.calendar, id("BOB"))
+                for (const [workEffortId, name] of [
+                    [things.meeting, "GUS"],
+                    [call, "GUS"],
+                    [call, "PAT"]
+                ])
+                    make(WORK + "Party", {workEffortId, partyId: id(name), roleTypeId: "Assignee", fromDate: 0})
+                // Pat is a client of Bob's, and never was of the household
+                const {driveId} = make("moqui.resource.ResourceDrive", {
+                    driveName: "Kitchen plans",
+                    driveKindEnumId: "RdkShared",
+                    ownerUserId: id("BOB")
+                })
+                for (const name of ["GUS", "PAT"])
+                    make("moqui.resource.ResourceDriveMember", {
+                        driveId,
+                        userId: id(name),
+                        permissionEnumId: "RdpView",
+                        fromDate: 0
+                    })
+                return {
+                    call,
+                    driveId,
+                    work: room("CrtPrivate", [
+                        ["BOB", "CmrOwner"],
+                        ["GUS", "CmrMember"],
+                        ["PAT", "CmrMember"]
+                    ]),
+                    two: room("CrtDirect", [
+                        ["BOB", "CmrMember"],
+                        ["GUS", "CmrMember"]
+                    ]),
+                    left: room("CrtPrivate", [
+                        ["BOB", "CmrOwner", 1],
+                        ["GUS", "CmrMember"]
+                    ]),
+                    owned: room("CrtPrivate", [
+                        ["BOB", "CmrMember"],
+                        ["GUS", "CmrOwner"]
+                    ])
+                }
+            })
+            // and Walt, whose colleague shared a folder of the household's drive with them
+            const errors = endOf("GUS") + endOf("WALT")
+            const on = workEffortId => open(rows(WORK + "Party", {workEffortId, partyId: id("GUS")})).length
+            const isIn = (chatRoomId, name = "GUS") =>
+                rows("moqui.chat.ChatRoomMember", {chatRoomId, userId: id(name), leftDate: null})
+            // a thing that was not given yet is not given to who is no guest any more
+            const [{householdInvitationShareId}] = rows("mantle.party.HouseholdInvitationShare", {householdInvitationId})
+            system(() => {
+                call("update#mantle.party.HouseholdInvitationShare", {householdInvitationShareId, givenDate: null})
+                ec.service
+                    .sync()
+                    .name(INVITES + "give#InvitedThings")
+                    .parameters({householdInvitationId})
+                    .call()
+            })
+            return {
+                errors,
+                stays: [own.work, own.two, own.left, own.owned].map(chatRoomId => isIn(chatRoomId).length).join(),
+                drive: open(rows("moqui.resource.ResourceDriveMember", {driveId: own.driveId, userId: id("GUS")})).length,
+                call: on(own.call),
+                folder: rows("moqui.resource.ResourceShare", {
+                    driveId: profile().driveId,
+                    userId: id("WALT"),
+                    revokedDate: null
+                }).length,
+                owner: isIn(own.owned, "BOB")[0].roleEnumId,
+                meeting: on(things.meeting),
+                again: isIn(things.room).length + givenOf(householdInvitationId)
+            }
+        },
+        then(it) {
+            it.errors == ""
+            it.stays == "1,1,1,0"
+            it.drive == 1
+            it.call == 1
+            it.folder == 0
+            it.owner == "CmrOwner"
+            it.meeting == 1
+            it.again == 0
+        }
+    }
+)
+
+feature(
+    "another organizer who shows the link invites from then on, and reads what they may not give; the page of it has its reader's words",
+    {
+        when() {
+            const {householdInvitationId, token} = invited("BOB", "Gus", [
+                "drive:" + things.files + ":Trip",
+                "event:" + things.event
+            ])
+            const page = () =>
+                Array.from(holder(null, "get#InvitationSummary", {token}).thingList, row => row.typeText + ": " + row.name)
+            const speaks = locale => system(() => call("update#moqui.security.UserAccount", {userId: id("BOB"), locale}))
+            const before = page().join("; ")
+            speaks("es")
+            const isSame = page().join("; ") === before
+            speaks("en")
+            by("BOB", "mantle.party.HouseholdServices.change#MemberKind", {
+                organizationPartyId: HOME,
+                householdMemberId: placeOf("CAROL").householdMemberId,
+                memberKindEnumId: "HmkMember",
+                householdBundleId: prefix + "_ORGANIZER"
+            })
+            const said = list => Array.from(list, row => row.name.replace(/,.*/, "") + (row.isMissed ? " missed" : "")).join()
+            const row = (name, more) =>
+                Array.from(by(name, INVITES + "find#Invitations", {organizationPartyId: HOME, ...more}).invitationList).find(
+                    found => found.householdInvitationId === householdInvitationId
+                )
+            const carols = said(row("CAROL").thingList)
+            const shown = by("CAROL", INVITES + "reveal#Link", {householdInvitationId, baseUrl: "https://home.example.com"})
+            return {
+                before: before.replace(/, \w+ \d+, \d{4}/, " and its day"),
+                isSame,
+                carols,
+                shown: said(shown.thingList),
+                after: ["CAROL", "BOB"].map(name => said(row(name).thingList)).join(" / "),
+                without: row("BOB", {withThings: false}).thingList ?? "none"
+            }
+        },
+        then(it) {
+            it.before == "Folder: Trip; Event: Reunion and its day"
+            it.isSame == true
+            it.carols == "Something of BOB Household mode,Reunion"
+            it.shown == "Something you cannot see missed,Reunion"
+            it.after == "Something you cannot see missed,Reunion / Trip missed,Reunion"
+            it.without == "none"
+        }
+    }
+)

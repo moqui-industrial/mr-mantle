@@ -58,8 +58,8 @@
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').findThings(context))</script></actions>
     </service>
     <service verb="read" noun="InvitedThings" authenticate="anonymous-all" allow-remote="false" read-only="true">
-        <description>Internal: what an invitation of the signed-in user's would give now, [{name, typeText, mayEdit}]
-            (HouseholdInvited.js), called in their login for its page.</description>
+        <description>Internal: what an invitation of the signed-in user's would give now, [{householdInvitationShareId, name, type,
+            startDate, mayEdit}] (HouseholdInvited.js), called in their login for its page and for the list of another who may change it.</description>
         <in-parameters><parameter name="householdInvitationId" required="true"/></in-parameters>
         <out-parameters><parameter name="thingList" type="List"/></out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvited.js').invitedThings(context))</script></actions>
@@ -80,12 +80,15 @@
         <description>The household's invitations that the caller may change, newest first: name, kind, bundle, state (waiting,
             expired, confirming; with includeEnded also accepted and ended, as one that is over is, see resend#Invitation), works
             (whether its link may still be accepted), who invited, when it was sent and ends, how its mail went, the last day of a
-            guest who has one (untilDay), and what they are invited to (thingList: name, typeText, mayEdit, isGiven; one that is not
-            the caller's to give has no name). confirmationList: the children whose sign-in this household keeps and whom another
+            guest who has one (untilDay), and what they are invited to (thingList: name, typeText, mayEdit, isGiven, and isMissed for
+            one that was not given or, while it is open, would not be, as who invited may not give it; one that is not the caller's to
+            give has no name). confirmationList: the children whose sign-in this household keeps and whom another
             household invited, for its organizer (confirm#Invitation). Never a token.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="includeEnded" type="Boolean" default="false"/>
+            <parameter name="withThings" type="Boolean" default="true"><description>false for a caller that does not show thingList, which
+                asks the owning service of each thing</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="invitationList" type="List"/>
@@ -95,7 +98,8 @@
     </service>
     <service verb="reveal" noun="Link" allow-remote="false">
         <description>A new link of an invitation that waits, with its QR code, for the caller to hand over: the link before works no more, and
-            its end stays. What invite#Person asks is asked again, a recent sign-in too, and the caller is who invites now.</description>
+            its end stays. What invite#Person asks is asked again, a recent sign-in too, and the caller is who invites now: what a guest is
+            invited to that the caller may not give is marked in thingList, as in find#Invitations (isMissed).</description>
         <in-parameters>
             <parameter name="householdInvitationId" required="true"/>
             <parameter name="baseUrl"/>
@@ -104,6 +108,7 @@
             <parameter name="invitationUrl"/>
             <parameter name="qrSvg"/>
             <parameter name="expireDate" type="Long"/>
+            <parameter name="thingList" type="List"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').revealLink(context))</script></actions>
     </service>
