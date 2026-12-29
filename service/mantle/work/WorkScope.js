@@ -31,7 +31,8 @@ function allUsersMap(orgIds) {
     const shared = {visibilityEnumId: SHARED}
     return orgIds == null ? shared : all(shared, any(everyones(), {organizationPartyId: orgIds}))
 }
-// The same for a service, by the user's own organizations: condition() for its find of work, sees(row) for one row.
+// The same for a service, by the user's own organizations: condition() for its find of work, sees(row) for one row. The row is to have been read with
+// organizationPartyId and ownerPartyId: without them it would be taken for nobody's, and so for everybody's.
 function allUsers() {
     const scope = ec.user.userId ? ec.resource.script(base + "work/ProjectScope.js").scope() : {all: true}
     const every = scope.all
