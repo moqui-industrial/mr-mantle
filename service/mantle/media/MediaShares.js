@@ -115,10 +115,11 @@ function share(parameters) {
             (kind !== "item" || row.createdByUserId === ec.user.userId)
     )
     const ending = held.filter(old => old !== same && (mayEnd || old.createdByUserId === ec.user.userId))
-    if (level < MANAGE)
+    // one that manages until a day is no more the share that lasts
+    if (level < MANAGE || thruDate != null)
         keepManager(
             row,
-            ending.filter(old => old.permissionEnumId === PERMISSIONS[MANAGE])
+            ending.filter(old => old.permissionEnumId === PERMISSIONS[MANAGE] && (level < MANAGE || old.thruDate == null))
         )
     for (const old of ending) endRow(old)
     if (same) return {mediaShareId: same.mediaShareId}

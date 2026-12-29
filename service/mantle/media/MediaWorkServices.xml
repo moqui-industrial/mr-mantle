@@ -16,11 +16,15 @@ along with this software (see the LICENSE.md file). If not, see
     has their parameters in (mr-home plan/design-media.md §4). -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="start" noun="MediaScans" allow-remote="false" authenticate="anonymous-all">
-        <description>Start the scans that are due (scan_MediaSources_frequent), each on its own, as many at once as mantle/media-library@scans-at-once says of a server.</description>
+        <description>Start the scans that are due (scan_MediaSources_frequent), each on its own, as many at once as mantle/media-library@scans-at-once says of a server. Before that, tell
+            of the offers that count no more, as somebody has a drive in or around their folder since.</description>
         <out-parameters>
             <parameter name="startedCount" type="Integer"/>
         </out-parameters>
-        <actions><script>ec.context.putAll(ec.artifactExecution.runAsSystem(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/media/MediaScan.js').startDue()))</script></actions>
+        <actions><script>ec.context.putAll(ec.artifactExecution.runAsSystem(() =&gt; {
+            ec.resource.script('component://mr-mantle/service/mantle/media/MediaUpkeep.js').followOffers()
+            return ec.resource.script('component://mr-mantle/service/mantle/media/MediaScan.js').startDue()
+        }))</script></actions>
     </service>
     <service verb="run" noun="MediaScan" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
         <description>One scan, as the system: what start#MediaScans starts, and then the next that is due. A person's is MediaLibraryServices.scan#MediaSource.</description>

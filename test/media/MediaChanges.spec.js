@@ -189,24 +189,31 @@ feature("an original goes to the trash, comes back, and is deleted for good with
             return [...paths(out.removedList), "|", ...paths(out.trashedList)].join(" ")
         }
         const listed = [told("BOB"), told("CAROL")]
-        act("restore#MediaOriginal", item)
+        const [{trashIdList}] = Array.from(
+            by("BOB", HOME, I + "get#MediaRemoved", {mediaLibraryId: at.Family.mediaLibraryId}).trashedList
+        )
+        act("restore#MediaOriginal", item, {trashIdList})
         const back = [fileAt("Family", "hill.jpg").statusId, !!itemOf(item.mediaItemId).removedDate].join()
         act("trash#MediaOriginal", item)
+        // a page that was shown before it was put back and trashed again
+        const stale = ["restore", "delete"].map(verb => code(act(verb + "#MediaOriginal", item, {trashIdList})))
         const deleted = act("delete#MediaOriginal", item)
         return {
             trashed: trashed.trashedCount,
             inTrash,
             listed,
             back,
+            stale,
             deleted: [deleted.deletedCount, deleted.hasHistory].join(),
             left: [itemOf(item.mediaItemId), fileAt("Family", "hill.jpg")]
         }
     },
-    then({trashed, inTrash, listed, back, deleted, left}) {
+    then({trashed, inTrash, listed, back, stale, deleted, left}) {
         trashed == 1
         inTrash == "MfilTrashed,true"
         listed == ["cake.jpg,true | hill.jpg,true", "cake.jpg,true |"]
         back == "MfilPresent,false"
+        stale == ["TRASH_CHANGED", "TRASH_CHANGED"]
         deleted == "1,false"
         left == [null, null]
     }

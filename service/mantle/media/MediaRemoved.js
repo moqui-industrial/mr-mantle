@@ -72,11 +72,12 @@ function trashed({library, places, whose, manages}) {
     const days = Math.floor(Number(ec.factory.getConfValue("resource-facade@trash-days") ?? 30))
     return grouped(own, manages).map(({item, files}) => {
         const {trashedDate, trashedByUserId} = trash.get(files[0].trashId)
-        const reasonText = whyNot(files, trash, places)
+        const reasonText = whyNot(files, trash, places, manages)
         return {
             ...told(item, files),
             trashedDate,
             trashedByName: nameOf(trashedByUserId),
+            trashIdList: files.map(file => file.trashId),
             goneDate: days > 0 ? new Date(toMillis(trashedDate) + days * DAY) : null,
             hasHistory: files.some(file => places.of(file.mediaSourceId).isGit),
             isOpen: !reasonText,
@@ -86,9 +87,15 @@ function trashed({library, places, whose, manages}) {
     })
 }
 // Why files of the trash can neither be put back nor deleted here, or null
-function whyNot(files, trash, places) {
+function whyNot(files, trash, places, manages) {
     if (files.some(file => trash.get(file.trashId).path !== file.path))
         return L("It is in the trash with its whole folder. Put that back or delete it in Files")
+    if (files.some(file => places.of(file.mediaSourceId).source.statusId === "MsoDisconnected"))
+        return L(
+            manages
+                ? "Connect the folder again to put it back"
+                : "It can be put back once who manages the library connects the folder again"
+        )
     try {
         for (const mediaSourceId of unique(files.map(file => file.mediaSourceId))) writable(places.of(mediaSourceId))
         return null

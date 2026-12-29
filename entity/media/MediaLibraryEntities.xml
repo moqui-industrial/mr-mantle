@@ -114,6 +114,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="offeredByUserId" type="id"/>
         <field name="fromDate" type="date-time" not-null="true"/>
         <field name="thruDate" type="date-time"/>
+        <field name="stoppedDate" type="date-time"><description>When it was seen that somebody has a drive in or around the folder, for which it does not count; empty while it
+            does (MediaUpkeep.js). Those whom it concerns were told then.</description></field>
         <relationship type="one" related="moqui.resource.ResourceDrive" short-alias="drive"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>

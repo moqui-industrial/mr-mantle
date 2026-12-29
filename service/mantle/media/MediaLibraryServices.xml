@@ -75,8 +75,8 @@ along with this software (see the LICENSE.md file). If not, see
                 of Files), driveId, placeName, isMine, ownerName, path, mediaSourceOfferId, offerThruDate, isOnDisk, statusId, isOpen, statusMessage, isEmpty (confirm#EmptySource),
                 isRunning, isUnderWay, seenCount, lastSeenCount, fileCount, fileBytes, lastScanDate, nextScanDate, scanEveryMinutes, excludePatterns, canWrite, mayWrite, isUpload,
                 waitingBefore (of one that is due, how many folders of the server come before it), disconnectedDate, disconnectedByName, goneDate, and
-                lostCount, what the library still lists of one that was taken away}</description></parameter>
-            <parameter name="problems" type="Map"><description>{missingCount, unclearCount, unreadableCount, goneCount}</description></parameter>
+                lostCount, what the library still lists of one that was taken away, mayConnect, whether the user can connect that one again, and needsAnswer, whether goneCount has it}</description></parameter>
+            <parameter name="problems" type="Map"><description>{missingCount, unclearCount, unreadableCount, goneCount (folders that were taken away by nobody of the library, with items that are listed still, which the user can answer)}</description></parameter>
             <parameter name="waitingCount" type="Integer"><description>New files whose details and pictures are still to come</description></parameter>
             <parameter name="helperCount" type="Integer"><description>Those that wait for the media helper, which this server has not</description></parameter>
         </out-parameters>
