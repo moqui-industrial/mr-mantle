@@ -117,15 +117,18 @@ const holdsIn = (permission, organizationPartyId, {userId}) =>
     userId === ec.user.userId
         ? access.hasIn(permission, organizationPartyId)
         : access.heldIn([userId], permission, organizationPartyId).length > 0
-// Whether somebody may give a permission in the household: one they hold; to themself also one their own bundle starts with; or one
-// of an extra bundle (the money) that nobody holds, whose holder an organizer names. Themself only as the first there ever was, or as
-// the household's only adult: with another adult there, an organizer does not get to the money by ending who looks after it.
+// Whether somebody may give a permission in the household: one they hold; who organizes it also one that their own bundle starts with, which they
+// may turn on for themself, so that a household from before the permission goes on inviting; or one of an extra bundle (the money) that
+// nobody holds, whose holder an organizer names. Themself only as the first there ever was, or as the household's only adult: with
+// another adult there, an organizer does not get to the money by ending who looks after it.
 function mayGive(organizationPartyId, userPermissionId, self, giver = user()) {
     if (holdsIn(userPermissionId, organizationPartyId, giver)) return true
     const mine = households.membershipOf(organizationPartyId, giver.partyId)
     const own = choices("Permission", "userPermissionId", bundleOf(mine?.householdBundleId))
-    if (self && own.starts.includes(userPermissionId)) return true
-    if (!own.extras.includes(userPermissionId)) return false
+    const isExtra = own.extras.includes(userPermissionId)
+    const isTheirs = self || (!isExtra && holdsIn(ACCESS, organizationPartyId, giver))
+    if (isTheirs && own.starts.includes(userPermissionId)) return true
+    if (!isExtra) return false
     const granted = {organizationPartyId, userPermissionId}
     if (current(PERMISSION, granted).length) return false
     if (!self || !rows(PERMISSION, granted).length) return true
