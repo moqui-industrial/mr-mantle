@@ -13,6 +13,16 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaItem" entityName="mantle.media.MediaItem"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaItem')"
             writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaItem')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaItemPlace" entityName="mantle.media.MediaItemPlace"
+            filterMap="({mediaItemId: []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaSource" entityName="mantle.media.MediaSource"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaSource')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaCreator" entityName="mantle.media.MediaCreator"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaCreator')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaSeries" entityName="mantle.media.MediaSeries"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaSeries')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaTag" entityName="mantle.media.MediaTag"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaTag')"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaCollection" entityName="mantle.media.MediaCollection"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaCollection')"
             writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaCollection')"/>
@@ -36,6 +46,16 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaItem" entityName="mantle.media.MediaItem"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaItem')"
             writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaItem')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaItemPlace" entityName="mantle.media.MediaItemPlace"
+            filterMap="({mediaItemId: []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaSource" entityName="mantle.media.MediaSource"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaSource')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaCreator" entityName="mantle.media.MediaCreator"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaCreator')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaSeries" entityName="mantle.media.MediaSeries"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaSeries')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaTag" entityName="mantle.media.MediaTag"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaTag')"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaCollection" entityName="mantle.media.MediaCollection"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaCollection')"
             writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaCollection')"/>
@@ -59,6 +79,16 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaItem" entityName="mantle.media.MediaItem"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaItem')"
             writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaItem')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaItemPlace" entityName="mantle.media.MediaItemPlace"
+            filterMap="({mediaItemId: []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaSource" entityName="mantle.media.MediaSource"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaSource')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaCreator" entityName="mantle.media.MediaCreator"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaCreator')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaSeries" entityName="mantle.media.MediaSeries"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaSeries')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaTag" entityName="mantle.media.MediaTag"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaTag')"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaCollection" entityName="mantle.media.MediaCollection"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').filterMap('MediaCollection')"
             writeMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').writeMap('MediaCollection')"/>

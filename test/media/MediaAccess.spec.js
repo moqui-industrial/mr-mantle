@@ -4,7 +4,6 @@
 const prefix = "MAC"
 const {HOME, OTHER, GROUP, id, system, make, as, people, library, share, item, source, file, libraryOf, itemOf, by, M} =
     ec.resource.script("component://mr-mantle/test/media/MediaFixture.js").fixture({prefix, call, login})
-const Media = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const DRIVE_ACCESS = "org.moqui.resource.FileServices.get#DriveAccess"
 const code = answer => /\b([A-Z]+_[A-Z_]+):/.exec(answer.error || "")?.[1] || answer.error
 const drives = {}
@@ -18,7 +17,6 @@ const give = (...asked) => giveIn(HOME, ...asked)
 // The level at a path of a drive, asked as the files, WebDAV and SFTP ask, and whether the drive is named with it
 const level = (name, home, path, drive = "FAMILY") =>
     as(name, home, () => {
-        Media().forget()
         const out = call(DRIVE_ACCESS, {driveId: drives[drive], path})
         return [out.level, out.canWrite, !!out.drive].join()
     })
@@ -195,7 +193,7 @@ feature("who sees a library is said with the people of the drive its files are i
     when() {
         const driveId = system(() => {
             const {driveId} = call("org.moqui.resource.FileServices.ensure#PersonalDrive", {userId: id("CAROL")})
-            source("CAROLS", "CAROLS", driveId, {path: "Media"})
+            source("CAROLS", "CAROLS", driveId, {path: "Media", connectedByUserId: id("CAROL")})
             return driveId
         })
         const before = by("CAROL", HOME, "MediaAccessServices.get#MediaAudience", libraryOf("CAROLS")).audienceEnumId
@@ -229,7 +227,19 @@ feature("a file is sent by its revision to who sees it: a photo as it is, or wit
             const values = {versionName, contentTag: tag, fileSize: size, contentType: "image/png"}
             file("SHORE", "FAMILY", drives.FAMILY, "2026/Shore.png", values)
             item("FILM", "FAMILY", {itemTypeEnumId: "MitVideo"})
-            file("FILM", "FAMILY", drives.FAMILY, "2026/Film.mp4", {...values, contentType: "video/mp4"})
+            const shore = "2026/Shore.png"
+            file("FILM", "FAMILY", drives.FAMILY, shore, {...values, pathHash: "FILM", contentType: "video/mp4"})
+            // a recording, and rows that the storage does not bear out
+            for (const [name, path, more] of [
+                ["VOICE", shore, {contentType: "audio/mp4"}],
+                ["GONE", "2026/Gone.png", {}],
+                ["OLD", shore, {contentTag: "sha256-old"}],
+                ["BARE", shore, {versionName: null}],
+                ["LEFT", shore, {statusId: "MfilLeftOut"}]
+            ]) {
+                item(name, "FAMILY")
+                file(name, "FAMILY", drives.FAMILY, path, {...values, pathHash: name, ...more})
+            }
             return {location: location + "#" + versionName, tag, size}
         })
         const openIn = (home, name, more = {}, fileName = "SHORE") =>
@@ -246,11 +256,17 @@ feature("a file is sent by its revision to who sees it: a photo as it is, or wit
             // Sam sees the library and may not download
             sam: [open("SAM"), open("SAM", {download: true})].map(out => out.reasonCode),
             changed: open("BOB", {revision: "other"}).reasonCode,
+            // for who has a copy and for who has the original
+            replaced: ["CAROL", "BOB"].map(name => open(name, {revision: "sha256-old"}, "OLD").reasonCode),
+            absent: ["GONE", "BARE", "LEFT"].flatMap(fileName =>
+                ["CAROL", "BOB"].map(name => open(name, {}, fileName).reasonCode)
+            ),
+            voice: ["BOB", "CAROL"].map(name => open(name, {}, "VOICE").reasonCode),
             others: [openIn(OTHER, "ERIN"), open("BOB", {}, "NONE")].map(out => out.reasonCode),
             anywhere: openIn(undefined, "BOB").location
         }
     },
-    then({location, size, manager, plain, again, film, sam, changed, others, anywhere}) {
+    then({location, size, manager, plain, again, film, sam, changed, replaced, absent, voice, others, anywhere}) {
         manager.location == location
         manager.fileSize == size
         manager.fileName == "Shore.png"
@@ -259,7 +275,146 @@ feature("a file is sent by its revision to who sees it: a photo as it is, or wit
         film == [null, "notFound"]
         sam == ["notFound", "notFound"]
         changed == "changed"
+        replaced == ["changed", "changed"]
+        absent.every(reasonCode => reasonCode === "notFound")
+        voice == [null, "notFound"]
         others == ["notFound", "notFound"]
         anywhere == location
+    }
+})
+
+feature("a source counts while who connected it has its folder in Files, or while its offer is in effect", {
+    when() {
+        const path = "Trip/Boat.jpg"
+        system(() => {
+            const {driveId} = call("org.moqui.resource.FileServices.create#Drive", {driveName: "Bob's disk"})
+            drives.LENT = driveId
+            call("update#moqui.resource.ResourceDrive", {driveId, ownerUserId: id("BOB")})
+            make("moqui.resource.ResourceDriveMember", {
+                driveId,
+                userId: id("CAROL"),
+                permissionEnumId: "RdpManage",
+                fromDate: 0
+            })
+            library("LENT", {ownerUserId: id("CAROL")})
+            source("LENT", "LENT", driveId, {path: "Trip", connectedByUserId: id("CAROL")})
+            item("BOAT", "LENT", {mediaSourceId: id("LENT")})
+            file("BOAT", "LENT", driveId, path)
+            share(libraryOf("LENT"), "SAM", "View", {mayDownload: "Y", showLocation: "Y"})
+            // storage that is offered to the household
+            make(M + "MediaSourceOffer", {
+                mediaSourceOfferId: id("OFFER"),
+                driveId,
+                path: "Films",
+                label: "Video disk",
+                organizationPartyId: HOME,
+                fromDate: 0
+            })
+            source("OFFERED", "FAMILY", driveId, {path: "Films", mediaSourceOfferId: id("OFFER")})
+            item("REEL", "FAMILY", {mediaSourceId: id("OFFERED")})
+            file("REEL", "OFFERED", driveId, "Films/Reel.jpg")
+        })
+        const boat = () => [
+            what("SAM", HOME, {mediaFileId: id("BOAT")}),
+            what("SAM", HOME, itemOf("BOAT")),
+            level("SAM", HOME, path, "LENT"),
+            what("CAROL", HOME, {mediaFileId: id("BOAT")}),
+            what("CAROL", HOME, itemOf("BOAT"))
+        ]
+        const reel = () => what("BOB", HOME, {mediaFileId: id("REEL")})
+        const lent = boat()
+        system(() => {
+            const member = ec.entity
+                .find("moqui.resource.ResourceDriveMember")
+                .condition({driveId: drives.LENT, userId: id("CAROL")})
+                .one()
+            call("update#moqui.resource.ResourceDriveMember", {...member.getMap(), thruDate: 1})
+        })
+        const taken = boat()
+        system(() => {
+            login(id("BOB"))
+            const shared = {driveId: drives.LENT, path: "Trip", isDirectory: "Y", isLink: "N", userId: id("CAROL")}
+            make("moqui.resource.ResourceShare", {...shared, permissionEnumId: "RspEdit", createdByUserId: id("BOB")})
+            login("john.doe")
+        })
+        const shared = boat()
+        const offered = reel()
+        system(() => call("update#" + M + "MediaSourceOffer", {mediaSourceOfferId: id("OFFER"), thruDate: 1}))
+        return {lent, taken, shared, offered, ended: reel()}
+    },
+    then({lent, taken, shared, offered, ended}) {
+        lent == ["1,true,true", "1,true,true", "1,false,true", "3,true,true", "3,true,true"]
+        // the item stays for who manages the library, without its file
+        // (the request knows the drive of somebody of the household, and gives nothing of it)
+        taken == ["0,false,false", "0,false,false", "0,false,true", "0,false,false", "3,true,true"]
+        shared == lent
+        offered == "3,true,true"
+        ended == "0,false,false"
+    }
+})
+
+feature("a service that shares without authorization is held to the household, and each shares an item for themselves", {
+    when() {
+        const unheld = whom =>
+            as("BOB", HOME, () => {
+                const was = ec.artifactExecution.disableAuthz()
+                try {
+                    return call("mantle.media.MediaAccessServices.share#Media", {...libraryOf("FAMILY"), ...whom}).mediaShareId
+                } catch (error) {
+                    return code({error: String(error.message)})
+                } finally {
+                    ec.message.clearErrors()
+                    if (!was) ec.artifactExecution.enableAuthz()
+                }
+            })
+        const sam = {userId: id("SAM")}
+        const outside = [{userGroupId: "ALL_USERS"}, {userGroupId: OTHER + "_ALL"}, {userId: id("ERIN")}].map(unheld)
+        give("BOB", libraryOf("FAMILY"), {userId: id("CAROL"), permissionEnumId: "MshContribute"})
+        const {mediaShareId} = give("BOB", itemOf("LAKE"), {...sam, mayDownload: true, showLocation: true})
+        const carols = give("CAROL", itemOf("LAKE"), sam).mediaShareId
+        const ends = code(by("CAROL", HOME, "MediaAccessServices.end#MediaShare", {mediaShareId}))
+        return {outside, isAnother: !!carols && carols !== mediaShareId, ends, seen: what("SAM", HOME, itemOf("LAKE"))}
+    },
+    then({outside, isAnother, ends, seen}) {
+        outside == ["PERSON_UNAVAILABLE", "PERSON_UNAVAILABLE", "PERSON_UNAVAILABLE"]
+        isAnother
+        ends == "RECORD_UNAVAILABLE"
+        seen == "1,true,true"
+    }
+})
+
+feature("who sees a track is told with its album's shares, and of an album of somebody else only that there are others", {
+    when() {
+        system(() => {
+            item("RECORD", "CAROLS", {itemTypeEnumId: "MitMusicAlbum"})
+            item("TRACK", "CAROLS", {itemTypeEnumId: "MitTrack", parentItemId: id("RECORD")})
+            const collection = {mediaCollectionId: id("OWN"), collectionTypeEnumId: "MctAlbum", collectionName: "Own"}
+            make(M + "MediaCollection", {...collection, ownerUserId: id("BOB"), organizationPartyId: HOME})
+            const place = {mediaCollectionId: id("OWN"), itemSeqId: "01", addedByUserId: id("BOB")}
+            make(M + "MediaCollectionItem", {...place, ...itemOf("HILL")})
+            share({mediaCollectionId: id("OWN")}, "SAM")
+        })
+        give("CAROL", itemOf("RECORD"), {userId: id("SAM")})
+        const audience = (name, target) => {
+            const out = by(name, HOME, "MediaAccessServices.get#MediaAudience", target)
+            return [
+                out.shareList
+                    .map(row => row.via)
+                    .filter(via => via !== "library")
+                    .join(),
+                out.hasOthers,
+                out.audienceEnumId
+            ].join()
+        }
+        return {
+            track: audience("CAROL", itemOf("TRACK")),
+            manager: audience("BOB", itemOf("HILL")),
+            contributor: audience("CAROL", itemOf("HILL"))
+        }
+    },
+    then({track, manager, contributor}) {
+        track == "album,false,HhaChosen"
+        manager == "collection,false,HhaHousehold"
+        contributor == ",true,HhaHousehold"
     }
 })

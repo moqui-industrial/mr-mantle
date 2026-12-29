@@ -15,12 +15,14 @@ along with this software (see the LICENSE.md file). If not, see
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
 <!-- What is in a library (mr-home plan/design-media.md §3, §4): an item is what a person opens, an edition one form of it, and a file where
-    its bytes are. Each is found as its library or item is (relationship@filter-through); an item by service/mantle/media/MediaScope.js.
-    latitude and longitude are for who may see where a photo was taken: a service asks MediaAccess.js before it answers them. -->
+    its bytes are. Who finds an item, a creator, a series, a tag and a file is service/mantle/media/MediaScope.js; an edition, a chapter and what links
+    something to an item are found as the item is (relationship@filter-through). The services of mantle.media alone write them. -->
     <entity entity-name="MediaItem" package="mantle.media" generic-access="read">
         <description>A photo, a video, a music album, a track or a book, with what its files say of it or a person corrected.</description>
         <field name="mediaItemId" type="id" is-pk="true"/>
         <field name="mediaLibraryId" type="id" not-null="true"/>
+        <field name="mediaSourceId" type="id"><description>The source that its first file is in, or of an album the first of its tracks. While that does
+            not count (MediaAccess.js isConnected) the item is there for who manages the library alone.</description></field>
         <field name="itemTypeEnumId" type="id" not-null="true"/>
         <field name="parentItemId" type="id"><description>The album of a track, which is seen by who sees the album.</description></field>
         <field name="title" type="text-medium"/>
@@ -33,8 +35,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="durationMs" type="number-integer"/>
         <field name="width" type="number-integer"/>
         <field name="height" type="number-integer"/>
-        <field name="latitude" type="number-float"/>
-        <field name="longitude" type="number-float"/>
         <field name="discNum" type="number-integer"/>
         <field name="trackNum" type="number-integer"/>
         <field name="releaseYear" type="number-integer"/>
@@ -46,6 +46,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="removedDate" type="date-time"><description>When it was removed from the library: from then only who contributes to the
             library finds it, to put it back, and a scan does not add it again.</description></field>
         <relationship type="one" related="mantle.media.MediaLibrary" short-alias="library"/>
+        <relationship type="one-nofk" related="mantle.media.MediaSource" short-alias="source"/>
         <relationship type="one" title="MediaItemType" related="moqui.basic.Enumeration" short-alias="itemType">
             <key-map field-name="itemTypeEnumId" related="enumId"/></relationship>
         <relationship type="one" title="Parent" related="mantle.media.MediaItem" short-alias="parent">
@@ -75,6 +76,14 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="MtsFile" description="Date from the file" sequenceNum="3" enumTypeId="MediaTakenSource"/>
             <moqui.basic.Enumeration enumId="MtsPerson" description="Set by a person" sequenceNum="4" enumTypeId="MediaTakenSource"/>
         </seed-data>
+    </entity>
+    <entity entity-name="MediaItemPlace" package="mantle.media" cache="never" generic-access="none">
+        <description>Where a photo or a video was taken. No find of a user has it, by its filters: MediaItemServices.get#MediaPlaces answers it, and any other
+            service that does, or that searches by it, asks first whether the user may see the place (maySeeLocation of get#MediaAccess).</description>
+        <field name="mediaItemId" type="id" is-pk="true"/>
+        <field name="latitude" type="number-float" not-null="true"/>
+        <field name="longitude" type="number-float" not-null="true"/>
+        <relationship type="one" related="mantle.media.MediaItem" short-alias="item"/>
     </entity>
     <entity entity-name="MediaEdition" package="mantle.media" generic-access="read">
         <description>One form of an item, which has at least one: the original of a photo, or the EPUB, the PDF and the audiobook of a book. A
@@ -119,7 +128,8 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="MediaFile" package="mantle.media" cache="never" generic-access="read">
         <description>A file of a source, known by its drive and path and kept as the same row when it moves. While it is Present, who may see its
             item may open it, by /apps/mediaFile and, where the share lets them have the original, at its path in the drive
-            (MediaAccess.js). One with no edition yet is its source's library's alone.</description>
+            (MediaAccess.js). One with no edition yet is its source's library's alone. The row, with its path, its state and why it could not be read,
+            is found by who contributes to the library: a service tells who only sees what it is.</description>
         <field name="mediaFileId" type="id" is-pk="true"/>
         <field name="mediaSourceId" type="id" not-null="true"/>
         <field name="driveId" type="id" not-null="true"><description>That of the source.</description></field>
@@ -148,9 +158,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="nextWorkDate" type="date-time"><description>When the step is due; empty with nothing to do.</description></field>
         <field name="workFailCount" type="number-integer"/>
         <field name="workMessage" type="text-medium"><description>Why it could not be read, in words for who manages the library.</description></field>
-        <relationship type="one" related="mantle.media.MediaSource" filter-through="any" short-alias="source"/>
+        <relationship type="one" related="mantle.media.MediaSource" filter-through="all" short-alias="source"/>
         <relationship type="one" related="moqui.resource.ResourceDrive" short-alias="drive"/>
-        <relationship type="one" related="mantle.media.MediaEdition" filter-through="any" short-alias="edition"/>
+        <relationship type="one" related="mantle.media.MediaEdition" short-alias="edition"/>
         <relationship type="one" title="MediaFileRole" related="moqui.basic.Enumeration" short-alias="fileRole">
             <key-map field-name="fileRoleEnumId" related="enumId"/></relationship>
         <relationship type="one" title="MediaFile" related="moqui.basic.StatusItem" short-alias="status"/>
@@ -191,7 +201,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MfilTrashed" toStatusId="MfilMissing" transitionName="Deleted for good"/>
         </seed-data>
     </entity>
-    <entity entity-name="MediaChapter" package="mantle.media">
+    <entity entity-name="MediaChapter" package="mantle.media" generic-access="read">
         <description>A chapter of an audiobook, by its part and the times in it, or of an EPUB, by the place its table of contents names.</description>
         <field name="mediaEditionId" type="id" is-pk="true"/>
         <field name="chapterSeqId" type="id" is-pk="true"/>
@@ -204,18 +214,18 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.media.MediaEdition" filter-through="all" short-alias="edition"/>
         <relationship type="one-nofk" related="mantle.media.MediaFile" short-alias="file"/>
     </entity>
-    <!-- Creators, series and tags are kept for each library, so that a name in a private one shows to nobody else. Who sees single items alone
-        is told theirs by the services. -->
-    <entity entity-name="MediaCreator" package="mantle.media">
+    <!-- Creators, series and tags are kept for each library, so that a name in a private one shows to nobody else, and are found with an item that the
+        user sees. -->
+    <entity entity-name="MediaCreator" package="mantle.media" generic-access="read">
         <description>An artist, an author or another who made something in one library: a name, and no contact.</description>
         <field name="mediaCreatorId" type="id" is-pk="true"/>
         <field name="mediaLibraryId" type="id" not-null="true" create-only="true"/>
         <field name="creatorName" type="text-medium" not-null="true"/>
         <field name="sortName" type="text-medium"/>
-        <relationship type="one" related="mantle.media.MediaLibrary" filter-through="all" short-alias="library"/>
+        <relationship type="one" related="mantle.media.MediaLibrary" short-alias="library"/>
         <index name="MEDIA_CREATOR_NAME"><index-field name="mediaLibraryId"/><index-field name="creatorName"/></index>
     </entity>
-    <entity entity-name="MediaItemCreator" package="mantle.media">
+    <entity entity-name="MediaItemCreator" package="mantle.media" generic-access="read">
         <description>What a creator is to an item, or to one edition of it, as the narrator of an audiobook.</description>
         <field name="mediaItemCreatorId" type="id" is-pk="true"/>
         <field name="mediaItemId" type="id" not-null="true"/>
@@ -238,15 +248,15 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="McroDirector" description="Director" sequenceNum="6" enumTypeId="MediaCreatorRole"/>
         </seed-data>
     </entity>
-    <entity entity-name="MediaSeries" package="mantle.media">
+    <entity entity-name="MediaSeries" package="mantle.media" generic-access="read">
         <description>A book series or a show in one library.</description>
         <field name="mediaSeriesId" type="id" is-pk="true"/>
         <field name="mediaLibraryId" type="id" not-null="true" create-only="true"/>
         <field name="seriesName" type="text-medium" not-null="true"/>
-        <relationship type="one" related="mantle.media.MediaLibrary" filter-through="all" short-alias="library"/>
+        <relationship type="one" related="mantle.media.MediaLibrary" short-alias="library"/>
         <index name="MEDIA_SERIES_NAME"><index-field name="mediaLibraryId"/><index-field name="seriesName"/></index>
     </entity>
-    <entity entity-name="MediaItemSeries" package="mantle.media">
+    <entity entity-name="MediaItemSeries" package="mantle.media" generic-access="read">
         <description>An item's place in a series.</description>
         <field name="mediaItemId" type="id" is-pk="true"/>
         <field name="mediaSeriesId" type="id" is-pk="true"/>
@@ -256,13 +266,13 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.media.MediaItem" filter-through="all" short-alias="item"/>
         <relationship type="one" related="mantle.media.MediaSeries" short-alias="series"/>
     </entity>
-    <entity entity-name="MediaTag" package="mantle.media">
+    <entity entity-name="MediaTag" package="mantle.media" generic-access="read">
         <description>A genre, a keyword or a person in the picture, in one library.</description>
         <field name="mediaTagId" type="id" is-pk="true"/>
         <field name="mediaLibraryId" type="id" not-null="true" create-only="true"/>
         <field name="tagTypeEnumId" type="id" not-null="true"/>
         <field name="tagName" type="text-medium" not-null="true"/>
-        <relationship type="one" related="mantle.media.MediaLibrary" filter-through="all" short-alias="library"/>
+        <relationship type="one" related="mantle.media.MediaLibrary" short-alias="library"/>
         <relationship type="one" title="MediaTagType" related="moqui.basic.Enumeration" short-alias="tagType">
             <key-map field-name="tagTypeEnumId" related="enumId"/></relationship>
         <index name="MEDIA_TAG_NAME"><index-field name="mediaLibraryId"/><index-field name="tagTypeEnumId"/><index-field name="tagName"/></index>
@@ -273,7 +283,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="MttPerson" description="Person in the picture" sequenceNum="3" enumTypeId="MediaTagType"/>
         </seed-data>
     </entity>
-    <entity entity-name="MediaItemTag" package="mantle.media">
+    <entity entity-name="MediaItemTag" package="mantle.media" generic-access="read">
         <description>A tag on an item.</description>
         <field name="mediaItemId" type="id" is-pk="true"/>
         <field name="mediaTagId" type="id" is-pk="true"/>

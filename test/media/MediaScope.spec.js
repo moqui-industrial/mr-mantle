@@ -3,9 +3,8 @@
 // their own, and SMITHS is another household's.
 // Run: ./moq test mr-mantle --spec MediaScope
 const prefix = "MSC"
-const {HOME, OTHER, GROUP, id, system, make, as, people, library, share, item, libraryOf, itemOf, collectionOf, M} = ec.resource
-    .script("component://mr-mantle/test/media/MediaFixture.js")
-    .fixture({prefix, call, login})
+const {HOME, OTHER, GROUP, id, system, make, as, people, library, share, item, source, file, libraryOf, itemOf, collectionOf, M} =
+    ec.resource.script("component://mr-mantle/test/media/MediaFixture.js").fixture({prefix, call, login})
 const Scope = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaScope.js")
 const Media = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const short = value => value.substring(prefix.length + 1)
@@ -100,6 +99,7 @@ feature("one item, and an album, give what they hold and nothing beside it, whil
             put("02", "CAROLS1", "CAROL")
             // of a library that Carol sees and does not contribute to
             put("03", "PICKED1", "CAROL")
+            put("04", "RECORD", "BOB")
             share(itemOf("RECORD"), "SAM")
             return [share(collectionOf("TRIP"), "DAN")]
         })
@@ -110,12 +110,16 @@ feature("one item, and an album, give what they hold and nothing beside it, whil
             album: as("DAN", HOME, () => finds("MediaCollection")),
             bob: as("BOB", HOME, items)
         }
+        // an album that was removed gives nothing of its tracks
+        system(() => call("update#" + M + "MediaItem", {...itemOf("RECORD"), removedDate: 1}))
+        const removed = ["SAM", "DAN"].map(name => as(name, HOME, items))
         system(() => call("update#" + M + "MediaShare", {mediaShareId: shareId, thruDate: 1}))
-        return {...now, ended: as("DAN", HOME, items)}
+        return {...now, removed, ended: as("DAN", HOME, items)}
     },
-    then({sam, dan, album, bob, ended}) {
+    then({sam, dan, removed, album, bob, ended}) {
         sam == "FAMILY1,RECORD,TRACK"
-        dan == "BOBS1,CAROLS1"
+        dan == "BOBS1,CAROLS1,RECORD,TRACK"
+        removed == ["FAMILY1", "BOBS1,CAROLS1"]
         album == "TRIP"
         // the owner of the album sees what others put in it
         bob == "BOBS1,BOBS2,CAROLS1,FAMILY1,GONE,PICKED1,RECORD,TRACK"
@@ -157,3 +161,57 @@ feature("nobody adds to a library that is not there for them, nor finds what ano
         favorites == [1, 1, 0]
     }
 })
+
+feature(
+    "who only sees a library finds the names on its items, and no file, source or place, nor an item whose source does not count",
+    {
+        when() {
+            system(() => {
+                // Bob's drive, which Carol connected and has no more
+                const driveId = id("DISK")
+                make("moqui.resource.ResourceDrive", {
+                    driveId,
+                    driveName: "Disk",
+                    driveKindEnumId: "RdkShared",
+                    ownerUserId: id("BOB"),
+                    rootLocation: "dbresource://" + driveId
+                })
+                source("LOST", "FAMILY", driveId, {path: "Old", connectedByUserId: id("CAROL")})
+                source("KEPT", "FAMILY", driveId, {path: "New", connectedByUserId: id("BOB")})
+                item("LOST1", "FAMILY", {mediaSourceId: id("LOST")})
+                item("KEPT1", "FAMILY", {mediaSourceId: id("KEPT")})
+                file("KEPT1", "KEPT", driveId, "New/a.jpg")
+                for (const name of ["KEPT1", "GONE", "LOST1"]) {
+                    make(M + "MediaTag", {
+                        mediaTagId: id("OF_" + name),
+                        ...libraryOf("FAMILY"),
+                        tagTypeEnumId: "MttKeyword",
+                        tagName: name
+                    })
+                    make(M + "MediaItemTag", {...itemOf(name), mediaTagId: id("OF_" + name)})
+                    make(M + "MediaItemPlace", {...itemOf(name), latitude: 45.1, longitude: 7.2})
+                }
+            })
+            const finds = name =>
+                as(name, HOME, () => {
+                    const tags = Array.from(
+                        ec.entity
+                            .find(M + "MediaTag")
+                            .orderBy("tagName")
+                            .list(),
+                        row => row.tagName
+                    ).join()
+                    const places = call("mantle.media.MediaItemServices.get#MediaPlaces", {
+                        mediaItemIdList: [id("KEPT1")]
+                    }).placeList
+                    return [tags, ...["MediaFile", "MediaSource", "MediaItemPlace"].map(count), places.length]
+                })
+            return {items: ["SAM", "BOB"].map(name => as(name, HOME, items)), sam: finds("SAM"), bob: finds("BOB")}
+        },
+        then({items, sam, bob}) {
+            items == ["FAMILY1,KEPT1", "BOBS1,BOBS2,CAROLS1,FAMILY1,GONE,KEPT1,LOST1,PICKED1,RECORD,TRACK"]
+            sam == ["KEPT1", 0, 0, 0, 0]
+            bob == ["GONE,KEPT1,LOST1", 1, 2, 0, 1]
+        }
+    }
+)

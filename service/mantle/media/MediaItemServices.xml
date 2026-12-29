@@ -17,10 +17,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="open" noun="MediaFile" allow-remote="false" read-only="true">
         <description>Where the bytes of a file of Media are for the current user, whatever household the request is of, for the route /apps/mediaFile: the
             original, or with size (320, 960 or 2048) a picture of it, to be shown or, with download, to be saved. revision is the file's
-            contentTag, which its address names. Answers location, with checksum, fileSize, fileName and inline for
+            contentTag, which its address names, and has to be what the storage has there now. Answers location, with checksum, fileSize, fileName and inline for
             ec.web.sendPinnedResourceResponse. With reasonCode there is nothing to send: notFound, for one that is not there and one that is not theirs
-            alike, or changed, for another revision than the file has. The original of a photo takes the right to download. Who is not to see where a photo
-            was taken has a copy without its metadata, and of a video none. The caller sends the location with authorization disabled.</description>
+            alike, or changed, for another revision than the file has, in the catalog or in its storage. A file whose storage keeps versions needs its versionName. The original of a photo takes the right to download. Who is not to see where a photo
+            was taken has a copy without its metadata, and of a video, or of sound but MP3, none. The caller sends the location with authorization disabled.</description>
         <in-parameters>
             <parameter name="mediaFileId"/>
             <parameter name="revision"/>
@@ -38,5 +38,12 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- size by its name: context.size is a method of the map -->
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBytes.js')
             .open({mediaFileId, revision, size, download}))</script></actions>
+    </service>
+    <service verb="get" noun="MediaPlaces" allow-remote="false" read-only="true">
+        <description>Where the photos and videos of a list of items were taken, of those alone whose place the current user may see in this request. An
+            item with no known place, one whose place is hidden and one that is not there are left out alike.</description>
+        <in-parameters><parameter name="mediaItemIdList" type="List" required="true"/></in-parameters>
+        <out-parameters><parameter name="placeList" type="List"><description>{mediaItemId, latitude, longitude}</description></parameter></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaAccess.js').places(context))</script></actions>
     </service>
 </services>

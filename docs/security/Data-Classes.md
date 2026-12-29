@@ -43,7 +43,7 @@ a shared calendar's password (`CalendarShare.passwordHash`), a registration's cr
 | `PostalAddress.accessCode` | A door or gate code | Encrypted, and kept from AI | Who ships to the address, with the shipment; every other read of the address leaves it out. Who may change the address sets, replaces or removes it unseen, told only that there is one, and another street, unit, city, postal code, state or country removes it |
 | `PostalAddress.directions` | The way to a home | Not encrypted | As the address |
 | The rows of `PartyGeoPoint` | Where a person lives or is | Not encrypted | As the person's record |
-| `MediaItem.latitude`, `MediaItem.longitude` | Where a photo was taken, often a home | Not encrypted | Who contributes to the library, and whom a share shows the place (`media/MediaAccess.js`); anybody else has a picture without it |
+| `MediaItemPlace.latitude`, `MediaItemPlace.longitude` | Where a photo was taken, often a home | Not encrypted | Who contributes to the library, and whom a share shows the place, by `MediaItemServices.get#MediaPlaces` and in no find; anybody else has a picture without it |
 | The rows of `MediaProgress`, `MediaProgressDevice`, `MediaBookmark` and `MediaItemUser` | What a person reads, hears and watches, and what they noted | Not encrypted, and never in the audit log | The person alone, nobody by a role in the household or on the server |
 | `CommunicationEvent.subject`, `CommunicationEvent.body`, `CommunicationEvent.note`; `Request.description`; `ForumHeldMail.body`; forum posts that not everyone may read, with their `ForumPostRevision` rows | The content of messages: mail, notes, cases, private conversations | Not encrypted | The people it was sent to or shared with, by the service that owns it |
 

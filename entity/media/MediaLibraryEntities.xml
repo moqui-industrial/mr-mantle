@@ -93,9 +93,10 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="MshManage" description="Manage" sequenceNum="3" enumTypeId="MediaPermission"/>
         </seed-data>
     </entity>
-    <entity entity-name="MediaSourceOffer" package="mantle.media" cache="never" generic-access="read">
+    <entity entity-name="MediaSourceOffer" package="mantle.media" cache="never" generic-access="none">
         <description>Storage that who runs the server offers a household: a folder of a drive under a name that people know. It lets nobody
-            open a file; the household's organizers may connect it to a library. The household is told the label, never the path.</description>
+            open a file; the household's organizers may connect it to a library, whose source then counts while the offer is in effect. The
+            household is told the label, never the path, so services alone answer from it.</description>
         <field name="mediaSourceOfferId" type="id" is-pk="true"/>
         <field name="driveId" type="id" not-null="true" create-only="true"/>
         <field name="path" type="text-long"><description>The folder, from the drive's top; empty is the whole drive.</description></field>
@@ -114,12 +115,15 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="MediaSource" package="mantle.media" cache="never" generic-access="read">
         <description>A folder of a drive that a library's files are in, how it is scanned, and the counts of the scan that runs or ran last.
             Two sources never overlap, so a file is in one library. Who makes one has to manage the folder: from then the library's shares open
-            the files in it.</description>
+            the files in it, while connectedByUserId could share the folder in Files, or its offer is in effect; one on a drive that Media made, which
+            has no owner and no members, counts always (MediaAccess.js isConnected). Who contributes to the library finds it, and nobody who only
+            sees.</description>
         <field name="mediaSourceId" type="id" is-pk="true"/>
         <field name="mediaLibraryId" type="id" not-null="true" create-only="true"/>
         <field name="driveId" type="id" not-null="true"/>
         <field name="path" type="text-long"><description>The folder, from the drive's top, clean; empty is the whole drive.</description></field>
         <field name="mediaSourceOfferId" type="id"/>
+        <field name="connectedByUserId" type="id" enable-audit-log="true"><description>Who connected it, by whose right to the drive it counts.</description></field>
         <field name="canWrite" type="text-indicator"/>
         <field name="statusId" type="id" not-null="true" enable-audit-log="true"/>
         <field name="statusMessage" type="text-medium"><description>Why it is not available, in words for who manages the library.</description></field>
@@ -142,6 +146,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.media.MediaLibrary" filter-through="all" short-alias="library"/>
         <relationship type="one" related="moqui.resource.ResourceDrive" short-alias="drive"/>
         <relationship type="one" related="mantle.media.MediaSourceOffer" short-alias="offer"/>
+        <relationship type="one-nofk" title="ConnectedBy" related="moqui.security.UserAccount">
+            <key-map field-name="connectedByUserId" related="userId"/></relationship>
         <relationship type="one" title="MediaSource" related="moqui.basic.StatusItem" short-alias="status"/>
         <index name="MEDIA_SRC_DUE"><index-field name="statusId"/><index-field name="nextScanDate"/></index>
         <seed-data>

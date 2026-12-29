@@ -1,10 +1,12 @@
 // The bytes of a file of Media for the route /apps/mediaFile (mr-home plan/design-media.md §8; MediaItemServices.xml open#MediaFile): whether the user may
 // have what is asked for, in any household of theirs, and where it is, pinned to the revision that the address names. What is not there and what is not
-// theirs have one answer. A file is at its path as the catalog has it, so one that was changed since the last scan is not sent for another.
+// theirs have one answer. The file is asked of its storage first, so one that went away is not there, and one that was changed since the last scan has
+// changed, with no error that names a place in the storage.
 //
 // The original of a photo is a download. Sound, a film, a book and subtitles are played or read from theirs, with no right to download. Who is not to
 // see where a photo was taken has a copy that says nothing of it, made once and kept with the variants of the framework (media@variant-location); of what
-// no copy is made there is none for them. A smaller picture is drawn anew, and says nothing either. CC0 plus patent grant.
+// no copy is made there is none for them: a film, and sound but MP3, whose tags have no field for a place. A smaller picture is drawn anew, and says
+// nothing either. CC0 plus patent grant.
 const {one, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const {uncheckedProbe} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -13,9 +15,25 @@ const SIZES = [320, 960, 2048]
 const EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 const NOT_THERE = {reasonCode: "notFound"}
 
+const CHANGED = {reasonCode: "changed"}
+// What of theirs is sent as it is to who is not to see the place
+const SAYS_NO_PLACE = /^text\/|^audio\/mpeg$|^application\/(pdf|epub\+zip)$/
+
 const locationOf = ({driveId, path}) => {
     const root = one("moqui.resource.ResourceDrive", {driveId})?.rootLocation
     return root ? root.replace(/\/+$/, "") + "/" + path : null
+}
+// What the storage has there now: a reason to send nothing, or null for the content that the catalog has. Storage that keeps versions is asked for the
+// version alone
+function changeOf({mediaFileId, contentTag, versionName}, location) {
+    try {
+        const now = ec.resource.getContentAddress(versionName ? location + "#" + versionName : location)
+        if (!now || (!versionName && now.kind !== "file-time")) return NOT_THERE
+        return now.tag === contentTag ? null : CHANGED
+    } catch (error) {
+        ec.logger.warn(`Media file ${mediaFileId} could not be read: ${error.message}`)
+        return NOT_THERE
+    }
 }
 const nameOf = path => path.slice(path.lastIndexOf("/") + 1)
 const renamed = (name, contentType) => {
@@ -31,7 +49,9 @@ function open({mediaFileId, revision, size, download}) {
     if (!found?.level || (download && !found.mayDownload)) return NOT_THERE
     const location = locationOf(file)
     if (!location || !file.contentTag) return NOT_THERE
-    if (text(revision) !== file.contentTag) return {reasonCode: "changed"}
+    if (text(revision) !== file.contentTag) return CHANGED
+    const change = changeOf(file, location)
+    if (change) return change
     const asked = {file, location, inline: !download}
     if (size != null) return SIZES.includes(Number(size)) ? picture(asked, Number(size)) : NOT_THERE
     return original(asked, found)
@@ -44,7 +64,7 @@ function original({file, location, inline}, found) {
     if (file.fileRoleEnumId === "MfrSidecar" && !found.givesOriginal) return NOT_THERE
     if (!found.seesPlace) {
         if (isImage) return withoutMetadata({file, location, inline})
-        if (kind.startsWith("video/") || !/^(audio|text)\/|^application\/(pdf|epub\+zip)$/.test(kind)) return NOT_THERE
+        if (!SAYS_NO_PLACE.test(kind)) return NOT_THERE
     }
     return {
         location: file.versionName ? location + "#" + file.versionName : location,
@@ -77,11 +97,14 @@ function withoutMetadata({file, location, inline}) {
         Object.entries(EXTENSIONS)
             .map(([contentType, extension]) => ({contentType, location: `${folder}/${key}.${extension}`}))
             .find(copy => ec.resource.getLastChange(copy.location)?.isFile)
-    const copy = kept() || (makeCopy() ? kept() : null)
+    const refused = kept() ? null : makeCopy()
+    if (refused) return refused
+    const copy = kept()
     if (!copy) return NOT_THERE
     return made(copy.location, contentTag + "-plain", renamed(nameOf(path), copy.contentType), inline)
 
-    // Written under another name first, as somebody else may ask for it meanwhile. With no outputLocation there is no copy, and the original is not sent
+    // Written under another name first, as somebody else may ask for it meanwhile, and kept only when the file is still the one that the catalog has. With
+    // no outputLocation there is no copy, and the original is not sent. A reason to send nothing, or null
     function makeCopy() {
         const part = `${key}.part-${ec.user.randomString(8).replace(/\W/g, "x")}`
         const out = attempt(
@@ -94,13 +117,15 @@ function withoutMetadata({file, location, inline}) {
             file
         )
         const extension = out?.outputLocation && EXTENSIONS[out.contentType]
-        if (!extension) return false
+        if (!extension) return NOT_THERE
+        const change = changeOf(file, location)
         const changes = ec.resource.makeChangeSet(folder)
-        changes.move(part, `${key}.${extension}`)
+        if (change) changes.delete(part)
+        else changes.move(part, `${key}.${extension}`)
         const {failures} = changes.commit(null)
         if (failures.length)
             ec.logger.warn(`Copy without metadata of media file ${file.mediaFileId} not kept: ${failures[0].error}`)
-        return true
+        return change
     }
 }
 function attempt(work, file) {

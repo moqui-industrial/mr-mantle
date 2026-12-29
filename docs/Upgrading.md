@@ -2097,8 +2097,11 @@ enumerations, statuses and the permissions `MEDIA_LIBRARY_ADD`, `MEDIA_SOURCE_US
 (`moqui load types=seed`) before anybody makes a library, or a grant with an organization filter set finds everybody's. Nothing changes on a server with no library.
 
 - **Who has what** is one rule, `media/MediaAccess.js`: a person's own library, and what a `MediaShare` gives them or a group of theirs; of a household's, in its own request alone. Ask
-  `MediaAccessServices.get#MediaAccess` for one thing or a list of items, and in a service's own find take `condition` of `media/MediaScope.js`. An item that is found may hold a place
-  (`latitude`, `longitude`) that its reader is not to have: answer it only with `maySeeLocation`.
+  `MediaAccessServices.get#MediaAccess` for one thing or a list of items, and in a service's own find take `condition` of `media/MediaScope.js`. Where a photo was taken is `MediaItemPlace`,
+  which no find of a user has: `MediaItemServices.get#MediaPlaces` answers it. `MediaFile` and `MediaSource`, with their paths and messages, are found by who contributes to the library, and a creator, a series or
+  a tag by who sees an item with it.
+- **A source counts while who connected it may** (`MediaSource.connectedByUserId`): they own its drive, or may edit in the drive or in the source's folder; or while its `MediaSourceOffer` is in effect. Otherwise
+  its files are there for nobody, and its items (`MediaItem.mediaSourceId`) for who manages the library. A service that makes a source or an item writes these fields.
 - **`get#DriveAccess` answers more.** Where it gives a user nothing at a path, and a file of a library is there that is shared with them with the right to download and with its place, it gives level 1, in a
   business's request too (`settleAccess` of `party/HouseholdFiles.js`, by the service ECA `DriveAccessAtHome`). It gives nothing for the drive or a folder. A service ECA of your own on that
   service runs before or after this one, so let it take away and not add.

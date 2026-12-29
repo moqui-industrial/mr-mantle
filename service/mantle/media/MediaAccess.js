@@ -2,7 +2,10 @@
 // filters (MediaScope.js), the services (MediaAccessServices.xml, MediaShares.js), the route for bytes (MediaBytes.js) and the rule on
 // get#DriveAccess (party/HouseholdFiles.js) ask. The level is the highest of: the ownership of the library or a share of it; a share of the item; and,
 // to see it alone, a collection that holds it, one's own or shared. A share of an item, and an item in a collection, count while who made the
-// share, or put the item there, may contribute to the item's library. A track is seen as its album is.
+// share, or put the item there, may contribute to the item's library. A track is seen as its album is, while that was not removed.
+//
+// A source counts while who connected it could share its folder in Files, or while the offer that it came by is in effect (isConnected). The files of one
+// that does not are there for nobody, and an item of it (MediaItem.mediaSourceId) for who manages the library alone.
 //
 // A household's library or collection is for who has a place in that household now, a guest to see what was shared with them. In a request of HOME that is the
 // household in use alone, and in a business's none; reader({everywhere: true}) counts each household of the person, for what names none (an address of a
@@ -12,17 +15,19 @@
 // it was taken. Who contributes or manages may do both. One reader answers for any number of items with the same few reads, so ask it for a whole
 // page at once. It reads with authorization off, as the filters ask it. CC0 plus patent grant.
 const {find, one, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {person} = ec.resource.script("component://framework/service/org/moqui/resource/Shares.js")
+const {person, memberLevel, sharesOf, covers} = ec.resource.script("component://framework/service/org/moqui/resource/Shares.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
-const [LIBRARY, SHARE, COLLECTION, COLLECTION_ITEM, ITEM, EDITION, FILE, SOURCE] = [
+const [LIBRARY, SHARE, COLLECTION, COLLECTION_ITEM, ITEM, PLACE, EDITION, FILE, SOURCE, OFFER] = [
     "MediaLibrary",
     "MediaShare",
     "MediaCollection",
     "MediaCollectionItem",
     "MediaItem",
+    "MediaItemPlace",
     "MediaEdition",
     "MediaFile",
-    "MediaSource"
+    "MediaSource",
+    "MediaSourceOffer"
 ].map(name => "mantle.media." + name)
 const [VIEW, CONTRIBUTE, MANAGE] = [1, 2, 3]
 const PERMISSIONS = [null, "MshView", "MshContribute", "MshManage"]
@@ -53,6 +58,39 @@ const groupBy = (rows, field) => {
     const groups = new Map()
     for (const row of rows) if (row[field]) groups.set(row[field], (groups.get(row[field]) || []).concat(row))
     return groups
+}
+
+// Whether a source opens its files now. That of an offer does while the offer is in effect, for its household and its folder. A drive that Media made, which has
+// no owner and never a member, is always there. Any other is as Files has it: who connected it owns the drive, or may edit in it or in the folder, which is
+// what a share of theirs there would take. It asks Files' own rows, as get#DriveAccess asks this.
+function isConnected(source) {
+    const {driveId, mediaLibraryId, mediaSourceOfferId, connectedByUserId, statusId} = source
+    const drive = statusId === "MsoDisconnected" ? null : one("moqui.resource.ResourceDrive", {driveId})
+    if (!drive || drive.driveKindEnumId === "RdkRecords") return false
+    const top = source.path || ""
+    if (mediaSourceOfferId) {
+        const organizationPartyId = one(LIBRARY, {mediaLibraryId})?.organizationPartyId
+        const offers = find(OFFER, {mediaSourceOfferId, driveId})
+            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+            .list()
+        return Array.from(offers).some(
+            offer =>
+                !!organizationPartyId &&
+                offer.organizationPartyId === organizationPartyId &&
+                covers({path: offer.path || ""}, top)
+        )
+    }
+    const isOwn =
+        !drive.ownerUserId &&
+        drive.driveKindEnumId === "RdkShared" &&
+        !find("moqui.resource.ResourceDriveMember", {driveId}).limit(1).list().length
+    if (isOwn) return true
+    if (!connectedByUserId) return false
+    const who = person(connectedByUserId)
+    const EDIT = 2
+    if (memberLevel(drive, who) >= EDIT) return true
+    const {mine, counts} = sharesOf(drive)
+    return mine(who).some(share => share.permissionEnumId === "RspEdit" && covers(share, top) && counts(share))
 }
 
 // The answers for a person: the user in this request, or with userId any other, whose request is not known, so everywhere. Null for nobody.
@@ -125,6 +163,23 @@ function reader({userId = null, everywhere = false} = {}) {
     }
     const contributes = (makerId, libraryRow) => !!makerId && maker(makerId).library(libraryRow).level >= CONTRIBUTE
 
+    // ----- sources, each asked once -----
+    const asked = new Map()
+    function connected(row) {
+        if (!asked.has(row.mediaSourceId)) asked.set(row.mediaSourceId, isConnected(row))
+        return asked.get(row.mediaSourceId)
+    }
+    // Those of libraries that do not count
+    const lostOf = new Map()
+    function lost(mediaLibraryIds) {
+        const ids = unique(mediaLibraryIds)
+        const unknown = ids.filter(id => !lostOf.has(id))
+        const rows = groupBy(readIn(SOURCE, "mediaLibraryId", unknown), "mediaLibraryId")
+        const lostIn = id => (rows.get(id) || []).filter(row => !connected(row)).map(row => row.mediaSourceId)
+        for (const id of unknown) lostOf.set(id, lostIn(id))
+        return ids.flatMap(id => lostOf.get(id))
+    }
+
     // ----- collections -----
     // One's own is there where its organization is, and once one is no longer in that household, wherever one is at home
     const isOwnHere = organizationPartyId =>
@@ -144,7 +199,7 @@ function reader({userId = null, everywhere = false} = {}) {
         return new Map(all.filter(([, {grant}]) => grant.level))
     })
 
-    // ----- items, by their rows (mediaItemId, mediaLibraryId, parentItemId, removedDate) -----
+    // ----- items, by their rows (mediaItemId, mediaLibraryId, mediaSourceId, parentItemId, removedDate) -----
     // A map of the grant of each by id
     function items(itemRows) {
         const rows = Array.from(itemRows || [])
@@ -156,6 +211,9 @@ function reader({userId = null, everywhere = false} = {}) {
             ).map(row => [row.mediaLibraryId, row])
         )
         const ofLibrary = new Map(Array.from(libraryRows, ([id, row]) => [id, library(row)]))
+        const manages = row => (ofLibrary.get(row.mediaLibraryId) || NOTHING).level >= MANAGE
+        const lostSources = new Set(lost(rows.filter(row => row.mediaSourceId && !manages(row)).map(row => row.mediaLibraryId)))
+        const isLost = row => lostSources.has(row.mediaSourceId) && !manages(row)
         // a guest of the library, by whom an item is seen beside it
         const besides = rows.filter(row => {
             const libraryRow = libraryRows.get(row.mediaLibraryId)
@@ -165,21 +223,29 @@ function reader({userId = null, everywhere = false} = {}) {
                 !libraryRow.closedDate &&
                 reaches(libraryRow.organizationPartyId) &&
                 !found.givesOriginal &&
-                !row.removedDate
+                !row.removedDate &&
+                !isLost(row)
             )
         })
-        const links = linksOf(besides.flatMap(row => [row.mediaItemId, row.parentItemId]))
+        // an album that was removed gives nothing of its tracks
+        const parents = readIn(
+            ITEM,
+            "mediaItemId",
+            besides.map(row => row.parentItemId)
+        )
+        const standing = new Set(parents.filter(row => !row.removedDate).map(row => row.mediaItemId))
+        const givers = row => [row.mediaItemId].concat(standing.has(row.parentItemId) ? [row.parentItemId] : [])
+        const links = linksOf(besides.flatMap(givers))
         const beside = new Map(
             besides.map(row => {
                 const libraryRow = libraryRows.get(row.mediaLibraryId)
-                const ids = [row.mediaItemId, row.parentItemId].filter(Boolean)
-                return [row.mediaItemId, highest(ids.flatMap(id => grantsBeside(id, links, libraryRow)))]
+                return [row.mediaItemId, highest(givers(row).flatMap(id => grantsBeside(id, links, libraryRow)))]
             })
         )
         return new Map(
             rows.map(row => {
                 const found = ofLibrary.get(row.mediaLibraryId) || NOTHING
-                const seen = row.removedDate && found.level < CONTRIBUTE ? NOTHING : found
+                const seen = isLost(row) || (row.removedDate && found.level < CONTRIBUTE) ? NOTHING : found
                 return [row.mediaItemId, both(seen, beside.get(row.mediaItemId) || NOTHING)]
             })
         )
@@ -187,7 +253,7 @@ function reader({userId = null, everywhere = false} = {}) {
     // The places of items in the person's collections, by item
     function linksOf(itemIds) {
         const mine = collections()
-        if (!mine.size || !itemIds.some(Boolean)) return new Map()
+        if (!mine.size || !itemIds.length) return new Map()
         const links = readIn(COLLECTION_ITEM, "mediaItemId", itemIds)
         return groupBy(
             links.filter(link => mine.has(link.mediaCollectionId)),
@@ -213,8 +279,8 @@ function reader({userId = null, everywhere = false} = {}) {
     const itemsById = itemIds => items(readIn(ITEM, "mediaItemId", itemIds))
 
     // ----- files, by their rows -----
-    // A map of the grant of each by id: as its item, or with no edition yet as its library. A file that is not there, or whose source is
-    // disconnected, is there for nobody
+    // A map of the grant of each by id: as its item, or with no edition yet as its library. A file that is not there, or whose source does
+    // not count, is there for nobody
     function files(fileRows) {
         const rows = Array.from(fileRows || []).filter(row => row.statusId === "MfilPresent")
         const sources = new Map(
@@ -223,7 +289,7 @@ function reader({userId = null, everywhere = false} = {}) {
                 "mediaSourceId",
                 rows.map(row => row.mediaSourceId)
             )
-                .filter(row => row.statusId !== "MsoDisconnected")
+                .filter(connected)
                 .map(row => [row.mediaSourceId, row])
         )
         const editions = new Map(
@@ -244,7 +310,8 @@ function reader({userId = null, everywhere = false} = {}) {
         )
         const grantOf = row => {
             const source = sources.get(row.mediaSourceId)
-            if (!source) return NOTHING
+            // one that is no longer in the source's folder is not the source's to open
+            if (!source || row.driveId !== source.driveId || !covers({path: source.path || ""}, row.path)) return NOTHING
             const found = row.mediaEditionId
                 ? ofItems.get(editions.get(row.mediaEditionId)?.mediaItemId)
                 : ofLibraries.get(source.mediaLibraryId)
@@ -262,6 +329,8 @@ function reader({userId = null, everywhere = false} = {}) {
         libraryIds,
         maker,
         contributes,
+        connected,
+        lost,
         collection,
         collections,
         items,
@@ -304,26 +373,32 @@ function access(parameters) {
     }
 }
 
+// get#MediaPlaces: where photos were taken, of those whose place the user may see
+function places({mediaItemIdList}) {
+    const ask = reader()
+    const ids = ask ? Array.from(ask.itemsById(Array.from(mediaItemIdList || [])).entries()) : []
+    const shown = ids.filter(([, {seesPlace}]) => seesPlace).map(([mediaItemId]) => mediaItemId)
+    return {
+        placeList: readIn(PLACE, "mediaItemId", shown).map(({mediaItemId, latitude, longitude}) => ({
+            mediaItemId,
+            latitude,
+            longitude
+        }))
+    }
+}
+
 // ----- a path of a drive -----
 // Whether there is any library on the server: with none a check of a drive costs this look into the cache
 const anyLibrary = () => find(LIBRARY).selectField("mediaLibraryId").limit(1).useCache(true).list().length > 0
-// What was answered in this run of a script (a request, a call), by who, where and what; none is kept past it
-const answered = {}
-const forget = () => Object.keys(answered).forEach(key => delete answered[key])
 // get#PathAccess: view for a file of the catalog that a share lets the person have as it is, else none
 function pathAccess({driveId, path, userId}) {
     const none = {level: 0, permissionEnumId: null, mediaFileId: null}
     const clean = ec.resource.script("component://framework/service/org/moqui/resource/DrivePaths.js").pathWithin(path)
     if (!driveId || !clean || !anyLibrary()) return none
-    const isOther = !!userId && userId !== ec.user.userId
-    const pathHash = ec.resource.digestText(clean)
-    const key = [userId || ec.user.userId, isOther ? "" : JSON.stringify(households.mode()), driveId, pathHash].join("\n")
-    if (answered[key]) return answered[key]
-    const file = find(FILE, {driveId, pathHash}).one()
+    const file = find(FILE, {driveId, pathHash: ec.resource.digestText(clean)}).one()
     const ask = file && readerFor({userId, everywhere: !households.mode()})
     const isOpen = !!ask && (ask.files([file]).get(file.mediaFileId) || NOTHING).givesOriginal
-    answered[key] = isOpen ? {level: VIEW, permissionEnumId: PERMISSIONS[VIEW], mediaFileId: file.mediaFileId} : none
-    return answered[key]
+    return isOpen ? {level: VIEW, permissionEnumId: PERMISSIONS[VIEW], mediaFileId: file.mediaFileId} : none
 }
 
-;({reader, access, pathAccess, forget, levelOf, PERMISSIONS, VIEW, CONTRIBUTE, MANAGE, NOTHING})
+;({reader, access, places, pathAccess, levelOf, PERMISSIONS, VIEW, CONTRIBUTE, MANAGE, NOTHING})
