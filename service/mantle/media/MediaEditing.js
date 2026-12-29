@@ -42,7 +42,7 @@ function get({mediaItemId}) {
             lensName: row.lensName ?? null,
             exposureText: row.exposureText ?? null,
             takenZone: row.takenZone ?? null,
-            isZoneAssumed: item.isVideo && row.takenSourceEnumId === "MtsCamera" && !!row.takenDate && !row.takenZone,
+            isZoneAssumed: times.isAssumed(row),
             addedDate: row.addedDate ?? null,
             addedByName: library ? nameOf(row.addedByUserId) : null,
             libraryName: library?.row.libraryName ?? null,

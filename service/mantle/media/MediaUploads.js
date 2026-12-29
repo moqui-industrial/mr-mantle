@@ -107,6 +107,8 @@ function written({target: asked, driveId, path, contentHash, modifiedDate}) {
         if (contentHash && !row.contentHash) values.contentHash = contentHash
         // when the person's own file was changed last, which is nearer to when it was taken than the time it came here
         if (modifiedDate != null) values.modifiedDate = modifiedDate
+        // times that say no zone are told by the person's, those that are read later too
+        values.clockZone = zone || null
         row.setAll(values).update()
         return row
     })
@@ -114,8 +116,10 @@ function written({target: asked, driveId, path, contentHash, modifiedDate}) {
     // a scan finds the file, when nothing else did
     if (!item) return {more: {mediaItemId: null}}
     asSystem(() => {
-        if (item.takenSourceEnumId === "MtsFile" && !catalog.heldOf(item).has("takenDay"))
-            catalog.write(item, times.dayOf(file, {zone}))
+        if (catalog.heldOf(item).has("takenDay")) return
+        if (item.takenSourceEnumId === "MtsFile") catalog.write(item, times.dayOf(file, {zone}))
+        // its details were read before its person was known
+        else if (times.isAssumed(item)) catalog.write(item, times.dayIn(item.takenDate, zone))
     })
     return {
         more: {

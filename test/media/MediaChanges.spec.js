@@ -219,6 +219,30 @@ feature("an original goes to the trash, comes back, and is deleted for good with
     }
 })
 
+feature("an Undo brings back what its own press put in the trash, and not what was there before", {
+    when() {
+        write("Photos", "reef.jpg", "the reef")
+        write("Photos", "reef.dng", "the reef as the camera saw it")
+        const [item, raw] = ["reef.jpg", "reef.dng"].map(path => itemAt("Photos", path))
+        const {driveId, path: top} = root("Photos")
+        files("trash#Resource", {driveId, pathList: [[top, "reef.dng"].filter(Boolean).join("/")]})
+        const {undoList} = act("trash#MediaOriginal", item)
+        const undo = () => by("BOB", HOME, I + "restore#MediaOriginal", {backList: undoList})
+        const {restoredCount} = undo()
+        const states = ["reef.jpg", "reef.dng"].map(path => fileAt("Photos", path).statusId)
+        const again = undo().leftCount
+        act("remove#MediaItem", item)
+        return {isOne: raw.mediaItemId === item.mediaItemId, listed: undoList[0].trashIdList.length, restoredCount, states, again}
+    },
+    then({isOne, listed, restoredCount, states, again}) {
+        isOne == true
+        listed == 1
+        restoredCount == 1
+        states == ["MfilPresent", "MfilTrashed"]
+        again == 1
+    }
+})
+
 feature("of two files that are the same one goes to the trash while the other is there, and a press is of what was shown", {
     when() {
         for (const name of ["one.jpg", "two.jpg"]) write("Family", name, "the same picture")

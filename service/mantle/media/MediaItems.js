@@ -138,19 +138,19 @@ function mustBeOf(items, shown) {
     const ids = new Set(filesOf(items).map(({file}) => file.mediaFileId))
     if (!shown.every(file => ids.has(file.mediaFileId))) denied("FILE_CHANGED", L(CHANGED))
 }
-// Of an undoList the ids of the items that are still as that change left them, and that the user may change: by nowOf, a map of what each item is now, and of what
-// its row of the list says
-function leftAs(backList, nowOf, saidOf) {
+// Of an undoList the ids of the items that are still as that change left them, and that the user may change: by nowOf, a map of what each item is now, and isLeft of
+// that and its row of the list
+function leftAs(backList, nowOf, isLeft) {
     const rowOf = new Map(Array.from(backList, row => [text(row.mediaItemId), row]))
     const items = itemsFor(Array.from(rowOf.keys()), {withTracks: false, isPart: true})
     const states = nowOf(items)
-    return items.map(item => item.mediaItemId).filter(id => !!states.get(id) && states.get(id) === saidOf(rowOf.get(id)))
+    return items.map(item => item.mediaItemId).filter(id => isLeft(states.get(id), rowOf.get(id)))
 }
 // restore#MediaItem. trashedCount: of its files, those that are in the trash meanwhile, which restore#MediaOriginal brings back
 function restore({mediaItemIdList, backList}) {
     if (!backList) return putBack(itemsFor(mediaItemIdList))
     const removedTimes = items => new Map(items.map(item => [item.mediaItemId, toMillis(item.removedDate)]))
-    const ids = leftAs(backList, removedTimes, row => Number(row.removedTime))
+    const ids = leftAs(backList, removedTimes, (time, row) => !!time && time === Number(row.removedTime))
     const out = ids.length ? putBack(itemsFor(ids)) : {restoredCount: 0, trashedCount: 0}
     const back = readIn(ITEM, "mediaItemId", ids).filter(item => !item.removedDate)
     return {...out, leftCount: Array.from(backList).length - back.length}
@@ -200,7 +200,6 @@ function writable(place) {
 // trash#MediaOriginal: the files go to the trash of their drive, all of an item's, and it leaves the library. keptFile: the copy that a page named as the one that stays
 function trash({mediaItemIdList, shownList, keptFile}) {
     const items = itemsFor(mediaItemIdList)
-    const asked = new Set(Array.from(mediaItemIdList, text))
     const userId = ec.user.userId
     return asSystem(() => {
         const places = placesOf()
@@ -218,21 +217,25 @@ function trash({mediaItemIdList, shownList, keptFile}) {
             if (there && there.tag !== file.contentTag)
                 denied("FILE_CHANGED", L("A file was changed since the library looked at it. Look for changes first"))
         }
-        let trashedCount = 0
+        const trashed = []
         for (const [driveId, some] of groupBy(files, file => file.driveId)) {
             const there = some.filter(file => catalog.fileThere(places.locationOf(file)))
-            if (there.length) trashedCount += trashPaths(driveId, there, userId)
+            if (there.length) trashed.push(...trashPaths(driveId, there, userId))
         }
-        return {trashedCount, undoList: trashOf(items.filter(item => asked.has(item.mediaItemId)))}
+        return {trashedCount: trashed.length, undoList: undoOf(items, trashed)}
     })
 }
-// The items of which something is in the trash, with what: {mediaItemId, trashIdList}
-function trashOf(items) {
+// What a change put in the trash, {mediaFileId, trashId}, by item: {mediaItemId, trashIdList}. What was there before is not of it
+function undoOf(items, trashed) {
+    const trashIds = new Map(trashed.map(row => [row.mediaFileId, row.trashId]))
     const ofItem = groupBy(
-        filesOf(items).filter(({file}) => file.statusId === "MfilTrashed" && file.trashId),
+        filesOf(items).filter(({file}) => trashIds.has(file.mediaFileId)),
         ({item}) => item.mediaItemId
     )
-    return Array.from(ofItem, ([mediaItemId, some]) => ({mediaItemId, trashIdList: some.map(({file}) => file.trashId)}))
+    return Array.from(ofItem, ([mediaItemId, some]) => ({
+        mediaItemId,
+        trashIdList: some.map(({file}) => trashIds.get(file.mediaFileId))
+    }))
 }
 // The copy that stays: a file of the same library that is there now with the content that was shown, which is that of every file that goes. All are held, so that of two
 // presses that each keep the other's file the second is refused
@@ -264,21 +267,21 @@ function trashPaths(driveId, files, userId) {
     const outcomes = new Map(Array.from(trashList, row => [row.path, row]))
     const failed = files.filter(file => outcomes.get(file.path)?.outcome === "failed" || !outcomes.get(file.path)?.trashId)
     if (failed.length) denied("NOT_TRASHED", says("${count} files could not be put in the trash", {count: failed.length}))
-    for (const file of files) {
-        const {trashId} = outcomes.get(file.path)
+    return files.map(({mediaFileId, path}, index) => {
+        const {trashId} = outcomes.get(path)
         // done as the system, for a person
         one(TRASH, {trashId})?.setAll({trashedByUserId: userId}).update()
-        changes.trashed([file], trashId, ["MfilPresent", "MfilLeftOut"])
-    }
-    return files.length
+        changes.trashed([files[index]], trashId, ["MfilPresent", "MfilLeftOut"])
+        return {mediaFileId, trashId}
+    })
 }
 // The files of items in the trash, each with its own item of the trash. trashIdList: those that a page showed, which they have to be still, as a file that was put back may
-// have been changed and be in the trash anew
-function inTrash(items, trashIdList) {
-    const files = held(filesOf(items).map(({file}) => file.mediaFileId)).filter(
-        file => file.statusId === "MfilTrashed" && file.trashId
-    )
+// have been changed and be in the trash anew. isPart: of what is in the trash those alone
+function inTrash(items, trashIdList, isPart = false) {
     const shown = trashIdList ? new Set(Array.from(trashIdList, text)) : null
+    const files = held(filesOf(items).map(({file}) => file.mediaFileId)).filter(
+        file => file.statusId === "MfilTrashed" && file.trashId && (!isPart || shown.has(file.trashId))
+    )
     if (shown && (shown.size !== files.length || files.some(file => !shown.has(file.trashId))))
         denied("TRASH_CHANGED", L(CHANGED))
     const rowsOf = new Map(
@@ -296,18 +299,23 @@ function inTrash(items, trashIdList) {
 // restore#MediaOriginal: back to where they were, and into the library as soon as that is committed (MediaChanges.js)
 function restoreOriginal({mediaItemIdList, trashIdList, backList}) {
     if (!backList) return outOfTrash(itemsFor(mediaItemIdList), trashIdList)
-    const keyOf = trashIds =>
-        Array.from(trashIds || [], text)
-            .sort()
-            .join()
-    const inTrashNow = items => new Map(trashOf(items).map(row => [row.mediaItemId, keyOf(row.trashIdList)]))
-    const ids = leftAs(backList, inTrashNow, row => keyOf(row.trashIdList))
-    const out = ids.length ? outOfTrash(itemsFor(ids), null) : {restoredCount: 0}
+    const listOf = row => Array.from(row.trashIdList || [], text)
+    const inTrashNow = items => {
+        const ofItem = groupBy(filesOf(items), ({item}) => item.mediaItemId)
+        const idsOf = some => some.filter(({file}) => file.statusId === "MfilTrashed").map(({file}) => file.trashId)
+        return new Map(Array.from(ofItem, ([id, some]) => [id, new Set(idsOf(some))]))
+    }
+    const isLeft = (trashIds, row) => !!trashIds && listOf(row).length > 0 && listOf(row).every(id => trashIds.has(id))
+    const ids = leftAs(backList, inTrashNow, isLeft)
+    const trashIds = Array.from(backList)
+        .filter(row => ids.includes(text(row.mediaItemId)))
+        .flatMap(listOf)
+    const out = ids.length ? outOfTrash(itemsFor(ids, {withTracks: false}), trashIds, true) : {restoredCount: 0}
     return {...out, leftCount: Array.from(backList).length - ids.length}
 }
-function outOfTrash(items, trashIdList) {
+function outOfTrash(items, trashIdList, isPart) {
     return asSystem(() => {
-        const files = inTrash(items, trashIdList)
+        const files = inTrash(items, trashIdList, isPart)
         const places = placesOf()
         for (const file of files) writable(places.of(file.mediaSourceId))
         for (const {trashId} of files) uncheckedCall(FILES + "restore#Resource", {trashId})
