@@ -93,6 +93,14 @@ function visibleParties(partyIdList, includeDisabled) {
     return ids.filter(id => seen.has(id) && (!orgsOf[id] || (home ? people.has(id) : orgsOf[id].some(reached))))
 }
 
+// What a search of parties found (rows with a partyId), those the user reaches, in their order: a drop-down, the palette and the
+// directory name nobody that chat and calls would not. A search with a limit reads more than it shows, as this leaves some out.
+function reached(rows) {
+    const list = Array.from(rows || [])
+    const ids = new Set(visibleParties(list.map(row => row.partyId)))
+    return list.filter(row => ids.has(String(row.partyId)))
+}
+
 // Who works for which organization, read with no authorization (a relationship is no record the user reads here): employersOf
 // the parties, the root of an organization (up its current PrtOrgRollup parents, child to parent, at most ten levels; those
 // found so far in rootOf), and internalOf, those of organizations that are internal.
@@ -214,4 +222,4 @@ function takesPart(partyId, partyIds) {
     )
 }
 
-;({visibleParties, sameOrganization, withoutApplicants, takesPart})
+;({visibleParties, reached, sameOrganization, withoutApplicants, takesPart})

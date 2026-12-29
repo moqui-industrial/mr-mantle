@@ -243,7 +243,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters><parameter name="term"/></in-parameters>
         <out-parameters><parameter name="outList" type="List"/></out-parameters>
         <actions>
-            <entity-find entity-name="mantle.party.PersonAndUserAccount" list="pauList" limit="20">
+            <entity-find entity-name="mantle.party.PersonAndUserAccount" list="pauList" limit="60">
                 <econditions combine="or">
                     <econdition field-name="firstName" operator="contains" value="${term}" ignore-case="true"/>
                     <econdition field-name="lastName" operator="contains" value="${term}" ignore-case="true"/>
@@ -253,8 +253,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="privateOwnerUserId" from="ec.user.userId" or-null="true"/>
                 <order-by field-name="^firstName,^lastName,^username"/>
             </entity-find>
-            <!-- nor a person who is only an applicant, but for who recruits them -->
-            <script>outList = ec.resource.script('component://mr-mantle/service/mantle/party/PartyReach.js').withoutApplicants(pauList)
+            <!-- of more than a page, those the user reaches: nor a person who is only an applicant, but for who recruits them, nor at
+                work one who is here by a household alone -->
+            <script>outList = ec.resource.script('component://mr-mantle/service/mantle/party/PartyReach.js').reached(pauList).slice(0, 20)
                     .map((pau) =&gt; ({value:pau.partyId, label:ec.resource.expand('UsernameTemplate','',pau)}))</script>
         </actions>
     </service>
