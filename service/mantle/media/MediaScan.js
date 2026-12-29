@@ -141,7 +141,7 @@ function walk(run, until) {
             if (sinceVersion) keep(run, {scannedVersionName: null, scanCursor: null})
             sinceVersion = null
             beginAgain()
-            if (Date.now() > until) return "later"
+            if (Date.now() >= until) return "later"
             continue
         }
         run.isWholeTree = page.isWholeTree !== false
@@ -152,7 +152,7 @@ function walk(run, until) {
             closeFolder(run)
             return "done"
         }
-        if (Date.now() > until) return "later"
+        if (Date.now() >= until) return "later"
     }
 }
 function take(run, page) {

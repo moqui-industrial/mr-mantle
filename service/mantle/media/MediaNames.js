@@ -77,6 +77,8 @@ function kindIn(mediaKindEnumId, path) {
     if (type.kind === "photo" && isCoverName(path) && wanted.includes("cover")) return "cover"
     return wanted.includes(type.kind) ? type.kind : null
 }
+// The extensions of the files of some kinds, for a page that asks for files
+const extensionsOf = kinds => kinds.flatMap(kind => Object.keys(KINDS[kind] || {}))
 // Name.en.srt is the English subtitle of Name: {stem, languageTag}
 function subtitleOf(name) {
     const stem = stemOf(name)
@@ -256,6 +258,7 @@ function like(pattern, name) {
     stemOf,
     typeOf,
     kindIn,
+    extensionsOf,
     subtitleOf,
     partsKey,
     clip,

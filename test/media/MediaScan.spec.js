@@ -106,10 +106,28 @@ feature("the time that a video says: with its zone, else the instant, and nothin
         return {
             phone: said({"com.apple.quicktime.creationdate": "2026-07-04T23:30:05+0900"}),
             named: said({creationTime: "2026-07-05T02:00:00.000000Z"}, "VID_20260704_200000.mp4"),
-            none: said({creation_time: "1904-01-01T00:00:00.000000Z"})
+            none: said({creation_time: "1904-01-01T00:00:00.000000Z"}),
+            ...summer()
+        }
+        // made on a winter evening and copied in summer: each instant by the zone, the uploader's before the library's, and as it was told once
+        function summer() {
+            const tags = {creationtime: "2026-01-10T04:30:00.000000Z"}
+            const copied = {...file, modifiedDate: Date.UTC(2026, 6, 4, 12)}
+            const known = {zone: "America/New_York"}
+            const read = (row, more) => details.videoDay(row, tags, {...known, ...more}).takenLocal
+            const before = {itemTypeEnumId: "MitVideo", ...details.dayOf(copied, known)}
+            const told = {itemTypeEnumId: "MitVideo", ...details.videoDay(copied, tags, known)}
+            return {
+                library: [before.takenLocal, read(copied, {item: before})],
+                uploader: read({...copied, clockZone: "Europe/Berlin"}, {item: before}),
+                again: read(copied, {item: told, zone: "Asia/Tokyo"})
+            }
         }
     },
-    then({phone, named, none}) {
+    then({phone, named, none, library, uploader, again}) {
+        library == ["2026-07-04T08:00:00", "2026-01-09T23:30:00"]
+        uploader == "2026-01-10T05:30:00"
+        again == "2026-01-09T23:30:00"
         phone == "2026-07-04,+09:00," + Date.UTC(2026, 6, 4, 14, 30, 5) + ",MtsCamera"
         named == "2026-07-04,," + Date.UTC(2026, 6, 5, 2) + ",MtsName"
         none == ",,,"
