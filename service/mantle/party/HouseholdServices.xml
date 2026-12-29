@@ -108,12 +108,14 @@
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').changeKind(context))</script></actions>
     </service>
     <service verb="end" noun="Member" allow-remote="false">
-        <description>End a person's place in the household now: the member row, the relationship, their apps and permissions there, and
-            what they had of the household's drive, calendar, contact book, room and pages. Their open tasks of the household have
-            nobody (find#UnassignedTasks), and what they shared with it is shared no more; both stay theirs or the household's. The
-            help for a child to sign in passes to another household of the child. A person leaves by themself, but for a child;
-            ending another needs HOUSEHOLD_MEMBER_MANAGE and a reason they are shown, and another organizer HOUSEHOLD_ACCESS_MANAGE.
-            The last organizer is kept.</description>
+        <description>End a person's place in the household now: the member row, the relationship, their apps and permissions there,
+            and what they had of the household's drive, calendar, contact book, room and pages. Their open tasks of the household
+            have nobody (find#UnassignedTasks), and what they shared with it is shared no more; both stay theirs or the household's.
+            The help for a child to sign in passes to another household of the child. What its people shared with them by name ends
+            too, and of a guest the rooms they were taken into, their part in its events and the location shares between them and
+            its people, but for people who also work together or are in another household together. A person leaves by themself, but
+            for a child; ending another needs HOUSEHOLD_MEMBER_MANAGE and a reason they are shown, and another organizer
+            HOUSEHOLD_ACCESS_MANAGE. The last organizer is kept.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="householdMemberId" required="true"/>
@@ -268,14 +270,22 @@
         </in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdThings.js').start(context)</script></actions>
     </service>
+    <service verb="end" noun="PastGuests" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
+        <description>The job end_PastHouseholdGuests: ends the place of each guest whose last day is over (HouseholdMember.untilDate), as
+            end#Member does, and tells them. One that fails is logged, and is tried again the next time.</description>
+        <out-parameters><parameter name="endedCount" type="Integer"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Household.js').endPastGuests())</script></actions>
+    </service>
     <service verb="follow" noun="HouseholdPeople" allow-remote="false" authenticate="anonymous-all">
-        <description>Internal: the rows by which the household's people have its shared things are brought in step with who is there and who
-            organizes it (HouseholdThings.js), in the transaction of the change (Household.js). leaverUserIds: accounts that go, which
-            keep nothing of them; leaverPartyId: who left the household itself, and shares nothing of theirs with it any more.</description>
+        <description>Internal: the rows by which the household's people have its shared things are brought in step with who is there
+            and who organizes it (HouseholdThings.js), in the transaction of the change (Household.js). leaverUserIds: accounts that
+            go, which keep nothing of them; leaverPartyId: who left the household itself, and shares nothing of theirs with it any
+            more, nor it with them; leaverIsGuest: as a guest.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="leaverPartyId"/>
             <parameter name="leaverUserIds" type="List"/>
+            <parameter name="leaverIsGuest" type="Boolean"/>
         </in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdThings.js').follow(context)</script></actions>
     </service>

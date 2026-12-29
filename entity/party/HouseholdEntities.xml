@@ -74,6 +74,9 @@ along with this software (see the LICENSE.md file). If not, see
             birthday, the month and day. Theirs alone to say, as is showsContact.</description></field>
         <field name="showsContact" type="text-indicator"><description>Y: the person lets the others of this household see their
             email address and phone number.</description></field>
+        <field name="untilDate" type="date-time" enable-audit-log="true"><description>When a guest's place is to end by itself, of
+            the invitation; empty for one with no end. The job end_PastHouseholdGuests ends it as an organizer would, and thruDate
+            says when it did.</description></field>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="endReason" type="text-medium"><description>Why it ended, which the person is shown.</description></field>
@@ -203,6 +206,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="tokenHash" type="text-medium"><description>The hash of the current token (singleUseCodeHash), never the
             token.</description></field>
         <field name="expireDate" type="date-time" enable-audit-log="true"/>
+        <field name="untilDate" type="date-time" enable-audit-log="true"><description>When the place of a guest is to end by itself
+            (HouseholdMember.untilDate); empty for one with no end.</description></field>
         <field name="statusId" type="id" not-null="true" enable-audit-log="true"/>
         <field name="inviterUserId" type="id" enable-audit-log="true"><description>Who made the current link, by sending or showing
             it.</description></field>
@@ -264,13 +269,19 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
     <entity entity-name="HouseholdInvitationShare" package="mantle.party" cache="never" generic-access="read">
-        <description>One thing a guest is invited to with an invitation. Nothing writes or reads it yet: an invitation of a guest gives
-            the place alone, and what they were invited to is shared with them once they are in.</description>
+        <description>One thing a guest is invited to with an invitation, of whoever invites or theirs to manage
+            (service/mantle/party/HouseholdInvited.js): a chat room, a drive or a folder or file in it, a calendar, an event or a
+            task. As they accept, the service that owns the thing gives it to them, as who invited, whose right to it is asked again
+            then.</description>
         <field name="householdInvitationShareId" type="id" is-pk="true"/>
         <field name="householdInvitationId" type="id" not-null="true" create-only="true"/>
         <field name="recordEntityName" type="text-medium" not-null="true" create-only="true"/>
         <field name="recordId" type="text-medium" not-null="true" create-only="true"/>
+        <field name="path" type="text-long" create-only="true"><description>Of a folder or file, its path in the drive that recordId names;
+            empty for the whole drive.</description></field>
         <field name="permissionEnumId" type="id"/>
+        <field name="givenDate" type="date-time"><description>When the guest got it; empty before they accept, and for one that could not be
+            given then.</description></field>
         <relationship type="one" related="mantle.party.HouseholdInvitation" short-alias="invitation" filter-through="all"/>
         <relationship type="one" title="AudiencePermission" related="moqui.basic.Enumeration" short-alias="permission">
             <key-map field-name="permissionEnumId" related="enumId"/></relationship>

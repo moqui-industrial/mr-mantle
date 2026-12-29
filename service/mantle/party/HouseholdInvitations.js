@@ -13,6 +13,8 @@
 // The sign-in of a child is kept by one household. Its organizer agrees before the child is in another one: until then the
 // invitation is HinvConfirming.
 //
+// A guest is invited to things of who invites (HouseholdInvited.js), which are theirs once they are in, and until a day where one is given.
+//
 // Who runs the server invites the first organizer of a household that nobody was ever in, and after that nobody.
 // Each change locks the household's profile and then the invitation, so of two at once the second sees what the first left.
 // CC0 plus patent grant.
@@ -20,7 +22,9 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const household = ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
+const invited = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdInvited.js")
 const tokens = ec.resource.script("component://mr-mantle/service/mantle/party/InvitationTokens.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {isAddress} = ec.resource.script("component://framework/service/org/moqui/impl/AccountMail.js")
 const {text, yes: truthy, refusal} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {find, one, rows, ms, active, uncheckedCall, denied} = lib
@@ -74,10 +78,12 @@ function householdInUse(organizationPartyId) {
     return !!profile && !profile.closedDate
 }
 // Whether what it was made for is there still, so that it can be accepted or sent again: the bundle, and of a person who is there the
-// place with that kind and bundle. Its holder, and an organizer of another household who agrees, were told of those.
+// place with that kind and bundle. Its holder, and an organizer of another household who agrees, were told of those. One to a place that
+// would have ended by now is over too.
 function stands(row, place = placeOf(row)) {
     const bundle = one("mantle.party.HouseholdBundle", {householdBundleId: row.householdBundleId})
     if (!bundle || bundle.isExtra === "Y" || bundle.memberKindEnumId !== row.memberKindEnumId) return false
+    if (row.untilDate && ms(row.untilDate) <= nowMs()) return false
     if (!row.partyId) return true
     return place?.memberKindEnumId === row.memberKindEnumId && place.householdBundleId === row.householdBundleId
 }
@@ -218,6 +224,15 @@ function issue(row, p) {
 }
 
 // ===== the inviter's services =====
+// The end of a guest's place that lasts through a day (yyyy-MM-dd) of the household's
+function untilOf(organizationPartyId, memberKindEnumId, untilDay) {
+    const day = text(untilDay)
+    if (!day) return null
+    if (memberKindEnumId !== GUEST) denied("GUEST_REQUIRED", "Only the place of a guest has an end")
+    const zone = zones.organizationZone(organizationPartyId)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < zones.dayIn(nowMs(), zone)) denied("DATE_INVALID", "Give a day from today on")
+    return zones.dayStart(lib.addDays(day, 1), zone)
+}
 function newInvitation(p) {
     const {organizationPartyId} = household.open(p.organizationPartyId, true)
     const operationKey = text(p.operationKey).slice(0, 255) || null
@@ -254,8 +269,12 @@ function newInvitation(p) {
         memberKindEnumId,
         householdBundleId: bundle.householdBundleId,
         emailAddress,
-        message: text(p.message).slice(0, 1000) || null
+        message: text(p.message).slice(0, 1000) || null,
+        untilDate: untilOf(organizationPartyId, memberKindEnumId, p.untilDay)
     }
+    if (memberKindEnumId !== GUEST && Array.from(p.thingList || []).length)
+        denied("GUEST_REQUIRED", "Only a guest is invited to single things")
+    const things = invited.wanted(organizationPartyId, p.thingList)
     requireGiving(values, place)
     // one that is over and cannot be sent again gives way to the new one, and so does one of the same person that ran out
     const givesWay = row => stateOf(row) === "ended" || (place && row.partyId === place.partyId)
@@ -267,6 +286,7 @@ function newInvitation(p) {
         sendCount: 0,
         operationKey
     })
+    for (const thing of things) make(invited.SHARE, {householdInvitationId, ...thing})
     return {...issue({...values, householdInvitationId, sendCount: 0}, p), retried: false}
 }
 // One that waits, or ran out waiting, is given a new link; nothing else is
@@ -277,6 +297,13 @@ function forLink(p) {
         denied("INVITATION_OVER", "This invitation is over: invite them again")
     requireGiving(row, place)
     return row
+}
+// find#InvitationThings: for who may invite a guest
+function findThings(p) {
+    const {organizationPartyId} = household.open(p.organizationPartyId)
+    household.requireAdds(organizationPartyId, GUEST)
+    const keys = Array.from(p.thingKeyList || [])
+    return {thingList: keys.length ? invited.chosen(organizationPartyId, keys) : invited.options(organizationPartyId, p.term)}
 }
 const resendInvitation = p => issue(forLink(p), p)
 // The link and its QR code, shown to who may invite. It is a new one: the one before, mailed or shown, works no more, and a mail
@@ -351,6 +378,8 @@ function findInvitations(p) {
                 mailStatusId:
                     row.mailSent === "Y" ? rows("mantle.party.MessageDelivery", {eventKey: eventOf(row)})[0]?.statusId || null : null,
                 linkShownDate: ms(row.linkShownDate),
+                untilDay: household.lastDayOf(row),
+                thingList: invited.listFor(row, userName(row.inviterUserId)),
                 acceptedDate: ms(row.acceptedDate)
             }
         })
@@ -412,7 +441,13 @@ function getSummary(p) {
     }
     if (step === "confirming") return {...own, confirmingName: nameOf(row.confirmingOrganizationId)}
     // for who accepted it, who alone comes this far
-    if (step === "done") return {...own, householdPartyId: row.organizationPartyId}
+    if (step === "done")
+        return {
+            ...own,
+            householdPartyId: row.organizationPartyId,
+            missedCount: invited.missedOf(row),
+            inviterName: userName(row.inviterUserId)
+        }
     const given = givesNow(row, placeOf(row))
     return {
         ...own,
@@ -422,6 +457,8 @@ function getSummary(p) {
         isOrganizer: permissionIds(given).includes(ACCESS),
         appKeys: given.apps.map(app => app.appKey),
         userPermissionIds: permissionIds(given),
+        thingList: invited.thingsOf(row),
+        untilDay: household.lastDayOf(row),
         expireDate: ms(row.expireDate),
         emailAddress: mailedTo(row),
         signedInMode: signedIn?.mode || null,
@@ -467,9 +504,14 @@ function takeIn(row, place, {userId, partyId}, created) {
     if (place && created) household.keepSignIn(place)
     else if (place) household.takePlace(place, partyId)
     else household.join({organizationPartyId, partyId, memberKindEnumId, householdBundleId, managesSignIn: created})
+    if (row.untilDate) {
+        const {householdMemberId} = households.membershipOf(organizationPartyId, partyId)
+        change(MEMBER, {householdMemberId, untilDate: row.untilDate})
+    }
     household.givenBy(organizationPartyId, userId, row.inviterUserId)
     household.startThings(organizationPartyId, userId)
     household.tellJoined(households.membershipOf(organizationPartyId, partyId), row.inviterUserId)
+    invited.giveOnCommit(row.householdInvitationId)
 }
 function lockHouseholds(...ids) {
     for (const organizationPartyId of Array.from(new Set(ids)).sort()) find(PROFILE, {organizationPartyId}).forUpdate(true).one()
@@ -575,6 +617,7 @@ function endOfAccount({userId, emailAddress, invitations, endedByUserId}) {
 
 ;({
     invitePerson: newInvitation,
+    findThings,
     findInvitations,
     resendInvitation,
     revealLink,

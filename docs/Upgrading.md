@@ -1943,6 +1943,17 @@ already, index the parties again as [above](#an-employees-private-contacts-leave
 `get#UserCalendars` says of a calendar whether an organization owns it that the request is not of (`isElsewhere`). BOSS's calendar has a
 household's off until its person turns it on there.
 
+## What a guest is invited to (December 2026)
+
+An invitation of a guest names chat rooms, drives, folders, files, calendars, events and tasks (`invite#Person` `thingList`, by the keys of
+`find#InvitationThings`; `party/HouseholdInvited.js`), and may have a last day (`untilDay`). The table check adds `HouseholdInvitationShare.path` and
+`givenDate`, and `untilDate` of `HouseholdInvitation` and `HouseholdMember`. The job `end_PastHouseholdGuests`, which ends the place of a guest after
+their last day, is seed data: load it (`moqui load types=seed`), or no such place ends by itself.
+
+As a guest's place ends, the rooms the household's people took them into, their part in its events and the location shares between them and
+its people end too, but between two who also work for one business or are in another household together. Whoever leaves sees no more
+where its people are. `org.moqui.chat.ChatServices.keep#RoomMember` with no role takes somebody out of an archived room too.
+
 ## Suites of apps (December 2026)
 
 An app root says which suite it is of (`<shell-providers suite="...">`, mr-moqui `docs/ui/Qvt-Client.md`, "Suites"); BOSS's say `business`. Nothing changes for apps that say

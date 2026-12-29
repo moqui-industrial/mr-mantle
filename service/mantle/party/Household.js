@@ -639,23 +639,73 @@ function endMember(p) {
         requireIn(organizes ? ACCESS : MEMBERS, organizationPartyId)
         if (!endReason) denied("REASON_REQUIRED", "Say why: they are shown the reason")
     }
-    finish(member, endReason)
-    // the rest of the request of who left is HOME's with no household, and so is the work that waits for its commit
-    if (self && access.household() === organizationPartyId) access.enterHousehold(null)
-    endSignInHelp(member)
-    if (member.managesSignIn === "Y") leaving().passSignIn(member.partyId)
-    endRelation(member.partyRelationshipId)
-    leaveSeat(organizationPartyId, member.partyId)
-    things().endSharedBy(
-        organizationPartyId,
-        member.partyId,
-        accountsOf(member.partyId).map(row => row.userId)
-    )
-    ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").endChosen(organizationPartyId, member.partyId)
-    leaving().unassign(organizationPartyId, member.partyId)
+    endPlace(member, endReason, () => {
+        // the rest of the request of who left is HOME's with no household, and so is the work that waits for its commit
+        if (self && access.household() === organizationPartyId) access.enterHousehold(null)
+    })
     keepOrganizer(organizationPartyId, before)
     tell(member, endReason)
     return {}
+}
+// All that ends with a place: the row, the apps and permissions, and what the person and the household had of each other. left() is called
+// once the place itself is over
+function endPlace(member, endReason, left = () => {}) {
+    const {organizationPartyId, partyId} = member
+    finish(member, endReason)
+    left()
+    endSignInHelp(member)
+    if (member.managesSignIn === "Y") leaving().passSignIn(partyId)
+    endRelation(member.partyRelationshipId)
+    leaveSeat(organizationPartyId, partyId)
+    things().endSharedBy(
+        organizationPartyId,
+        partyId,
+        accountsOf(partyId).map(row => row.userId),
+        member.memberKindEnumId === GUEST
+    )
+    ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").endChosen(organizationPartyId, partyId)
+    leaving().unassign(organizationPartyId, partyId)
+}
+// end#PastGuests, a job: the places of guests whose last day is over (untilDate) end as when an organizer ends them. One that fails is
+// logged and keeps no other. Out: endedCount
+function endPastGuests() {
+    const isPast = ec.entity.conditionFactory.makeCondition("untilDate", "less-equals", now())
+    const due = Array.from(
+        find(MEMBER, {memberKindEnumId: GUEST}).condition(isPast).conditionDate("fromDate", "thruDate", now()).list()
+    )
+    let endedCount = 0
+    for (const {householdMemberId, organizationPartyId} of due) {
+        ec.message.pushErrors()
+        try {
+            ec.transaction.runRequireNew(null, "Error ending the place of a guest", () => {
+                find(PROFILE, {organizationPartyId}).forUpdate(true).one()
+                const member = one(MEMBER, {householdMemberId})
+                if (!active(member)) return
+                endPlace(member, null)
+                if (ec.message.hasError()) throw lib.errorsError()
+                const place = placeOf(member)
+                const userIds = accountsOf(member.partyId)
+                    .filter(mayAct)
+                    .map(row => row.userId)
+                const message = {...place, changedByName: place.householdName, endReason: null}
+                send("HouseholdAccessChanged", userIds, message, "Your time as a guest of ${householdName} is over")
+                endedCount++
+            })
+        } catch (error) {
+            const place = householdMemberId + " in household " + organizationPartyId
+            ec.logger.error("The place of guest " + place + " did not end: " + (error?.message || error))
+        } finally {
+            ec.message.clearErrors()
+            ec.message.popErrors()
+        }
+    }
+    return {endedCount}
+}
+
+// The last day (yyyy-MM-dd) of a guest whose place or invitation has an end, in the household's time zone, or null
+function lastDayOf({untilDate, organizationPartyId}) {
+    const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+    return untilDate ? zones.dayIn(lib.ms(untilDate) - 1, zones.organizationZone(organizationPartyId)) : null
 }
 
 // The changes asked for, [{<field>, on}], each once, those that change something: has(id, on) says how it is now
@@ -744,6 +794,7 @@ function shown(member, organizing) {
             "managesSignIn",
             "fromDate"
         ]),
+        untilDay: lastDayOf(member),
         name: lib.partyName(member.partyId),
         isOrganizer: !!account && organizing.includes(account.userId),
         hasAccount: !!account,
@@ -833,6 +884,8 @@ function getMember(p) {
     renameMember,
     changeKind,
     endMember,
+    endPastGuests,
+    lastDayOf,
     storePermissions,
     storeApps,
     findMembers,

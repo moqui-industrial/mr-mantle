@@ -35,6 +35,10 @@
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${memberName} is invited to ${otherName}: say whether you agree"/>
 
+    <!-- A guest whose last day is over is there no more: every quarter of an hour -->
+    <moqui.service.job.ServiceJob jobName="end_PastHouseholdGuests" description="End the places of a household's guests whose last day is over"
+            serviceName="mantle.party.HouseholdServices.end#PastGuests" cronExpression="0 0/15 * * * ?" paused="N"/>
+
     <!-- The mail of an invitation to a household, by the outbound ledger as a staff invitation's: its build makes the link's token at
         each attempt, and no stored message keeps it (service/mantle/party/HouseholdInvitations.js) -->
     <moqui.basic.Enumeration enumId="MdsrcHouseholdInvitation" description="Household invitation" sequenceNum="42"
