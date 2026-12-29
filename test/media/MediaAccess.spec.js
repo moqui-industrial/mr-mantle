@@ -245,6 +245,11 @@ feature("a file is sent by its revision to who sees it: a photo as it is, or wit
         const openIn = (home, name, more = {}, fileName = "SHORE") =>
             by(name, home, "MediaItemServices.open#MediaFile", {mediaFileId: id(fileName), revision: tag, ...more})
         const open = (...asked) => openIn(HOME, ...asked)
+        // with room for no copy, whether a media helper is there or not
+        const played = fileName =>
+            withConf("media/plain-copies@max-mb", "0", () =>
+                ["BOB", "CAROL"].map(name => open(name, {}, fileName).reasonCode)
+            )
         const [plain, again] = [open("CAROL"), open("CAROL", {download: true})]
         return {
             location,
@@ -252,7 +257,7 @@ feature("a file is sent by its revision to who sees it: a photo as it is, or wit
             manager: open("BOB"),
             plain,
             again,
-            film: ["BOB", "CAROL"].map(name => open(name, {}, "FILM").reasonCode),
+            film: played("FILM"),
             // Sam sees the library and may not download
             sam: [open("SAM"), open("SAM", {download: true})].map(out => out.reasonCode),
             changed: open("BOB", {revision: "other"}).reasonCode,
@@ -261,7 +266,7 @@ feature("a file is sent by its revision to who sees it: a photo as it is, or wit
             absent: ["GONE", "BARE", "LEFT"].flatMap(fileName =>
                 ["CAROL", "BOB"].map(name => open(name, {}, fileName).reasonCode)
             ),
-            voice: ["BOB", "CAROL"].map(name => open(name, {}, "VOICE").reasonCode),
+            voice: played("VOICE"),
             others: [openIn(OTHER, "ERIN"), open("BOB", {}, "NONE")].map(out => out.reasonCode),
             anywhere: openIn(undefined, "BOB").location
         }
@@ -272,12 +277,12 @@ feature("a file is sent by its revision to who sees it: a photo as it is, or wit
         manager.fileName == "Shore.png"
         !!plain.location && plain.location !== location && plain.reasonCode == null
         again.location == plain.location && again.inline == false
-        film == [null, "notFound"]
+        film == [null, "noCopy"]
         sam == ["notFound", "notFound"]
         changed == "changed"
         replaced == ["changed", "changed"]
         absent.every(reasonCode => reasonCode === "notFound")
-        voice == [null, "notFound"]
+        voice == [null, "noCopy"]
         others == ["notFound", "notFound"]
         anywhere == location
     }
