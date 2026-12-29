@@ -10,7 +10,7 @@
 // inviteListMembers); a site sends only as a sender of its own host name or one the operator names for it, checked again
 // at send time (storeMailSettings, ForumCore.js mailSettings); a list's archive is named only in the site's own import
 // directory, with one answer for a missing file and a wrong checksum, read once for its size and time and a bounded number
-// of times a day (importMbox); a topic links and shows only what is the site's (linkDiscussion, getTopicLinks); and a
+// of times a day (importMbox); an account without a person joins with one of its own (ensureParty); a topic links and shows only what is the site's (linkDiscussion, getTopicLinks); and a
 // member's HTML keeps an image only of the site's attachment downloads under its forum mount, in mail none (ForumCore.js
 // memberHtml); and a post keeps a random id while its internal rows take sequenced ones (ForumCore.js seqId).
 // Spec-local site, categories and accounts, through the PASS authority as a page's call arrives. Regression suite:
@@ -266,6 +266,31 @@ feature("a member who left joins again with a membership in effect; one who left
         gone.stateSetByPartyId == "FSR_HELD"
         rejoined.state == "active"
         joined == true
+    }
+})
+feature("an account that has no person yet, as the Register page makes it, joins with one of its own; without a verified address it gets neither", {
+    when() {
+        const registration = lib.row("mantle.public.PublicSite", {siteId: SITE}).registrationModeEnumId
+        lib.set("mantle.public.PublicSite", {siteId: SITE}, {registrationModeEnumId: "PrmOpen"})
+        const join = (userId, more) => {
+            lib.account(SITE, userId, more)
+            lib.set("moqui.security.UserAccount", {userId}, {partyId: null})
+            const out = op(userId, "joinSite"),
+                {partyId} = lib.row("moqui.security.UserAccount", {userId}),
+                person = partyId && lib.row("mantle.party.Person", {partyId})
+            return {...out, partyId, name: person && [person.firstName, person.lastName].join(" ")}
+        }
+        const joined = join("FSR_NEW"),
+            open = join("FSR_NEWOPEN", {unconfirmed: true})
+        lib.set("mantle.public.PublicSite", {siteId: SITE}, {registrationModeEnumId: registration})
+        return {joined, member: lib.row("mantle.public.PublicSiteParty", {siteId: SITE, partyId: joined.partyId})?.statusId, open}
+    },
+    then({joined, member, open}) {
+        joined.state == "active"
+        joined.name == "Community member"
+        member == "PspActive"
+        open.kind == "Unauthorized"
+        open.partyId == null
     }
 })
 feature("SEC-PFS-98: GET tags counts at most 50 topics of a tag, and says when there are more", {

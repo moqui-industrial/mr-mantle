@@ -262,7 +262,7 @@ function ensureParty() {
         .sync()
         .throwOnError(true)
         .name('mantle.party.PartyServices.create#Person')
-        .parameters({ firstName: 'Community member' })
+        .parameters({ firstName: 'Community', lastName: 'member' })
         .call()
     if (!person.partyId)
         fail('Unavailable', 'Account membership is not available')
