@@ -160,11 +160,16 @@ function pageUrl(siteId, app, path) {
 }
 /* The site of a customer's account, for the links of what the server tells its user (user-facade/account-notices@site-service):
  * the published one they signed in at last, else joined last, whose account pages have an address. Null for an account in a
- * user group, whose user signs in to this server's own applications, and for one of no site. */
+ * user group, whose user signs in to this server's own applications, and for one of no site. A group with the permission
+ * SITE_CUSTOMER is for customers and counts for nothing here; one other group beside it is enough for null. */
 function accountSite(userId) {
     const lib = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
     const groups = lib.rows('moqui.security.UserGroupMember', { userId })
-    if (groups.some((row) => row.userGroupId !== 'ALL_USERS' && lib.active(row))) return null
+    const isForCustomers = (userGroupId) =>
+        lib
+            .rows('moqui.security.UserGroupPermission', { userGroupId, userPermissionId: 'SITE_CUSTOMER' })
+            .some((row) => lib.active(row))
+    if (groups.some((row) => row.userGroupId !== 'ALL_USERS' && lib.active(row) && !isForCustomers(row.userGroupId))) return null
     const partyId = lib.one('moqui.security.UserAccount', { userId })?.partyId
     const signIns = lib
         .find('moqui.security.public.DelegatedSession', { userId })
