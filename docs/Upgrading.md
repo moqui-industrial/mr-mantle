@@ -2010,6 +2010,7 @@ answers that it is not available. Nothing changes for a business's tasks, or on 
 - `WorkItemChanged` tells nobody of a change of status of a household's work, and of its other changes those who follow it with changes on.
 - The feed of all changes (`mantle.party.PartyServices.send#DataDocumentNotifications`, topic `MantleTask`) tells nobody of a household's task any more, nor
   subscribers of the topic. Notices it has sent already stay. For your own notice of such a task follow it with changes on, or ask `get#UserTodayItems`.
+- `nameHere` of `HouseholdTasks.js` and the history of a task name who left the household too, to its members and children. A guest reads "Someone".
 - The words of a status for a person come from `mantle/work/StatusWords.js`: a home's (To do, Working on it, Waiting, Done, Skipped) in a household's request or for
   its record, and the description of the status otherwise.
 

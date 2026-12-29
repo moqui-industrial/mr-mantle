@@ -75,10 +75,15 @@ function partyRefusal(row, partyId) {
     if (isOutside(row, partyId)) return L(OUTSIDE)
     return isPrivate(row) && ![row.ownerPartyId, me()].includes(String(partyId)) ? L(ONLY_YOURS) : null
 }
-// The name of a person of the household in use, a guest too; null for anybody else and in every other request
+// The name of a person of the household in use, a guest too, and for its own people that of who left, as what they did keeps it; null for
+// anybody else and in every other request
 function nameHere(partyId) {
-    const home = households.mode()?.householdPartyId
-    return home && partyId && isOfHousehold(home, partyId) ? partyName(partyId, {stored: true}) : null
+    const now = households.mode()
+    const home = now?.householdPartyId
+    if (!home || !partyId) return null
+    const wasHere = () =>
+        find("mantle.party.HouseholdMember", {organizationPartyId: home, partyId: String(partyId)}).disableAuthz().count() > 0
+    return isOfHousehold(home, partyId) || (households.inside(now) && wasHere()) ? partyName(partyId, {stored: true}) : null
 }
 // Who sees a task (a row of a request of HOME), as its pages say it
 function seenByText(row) {

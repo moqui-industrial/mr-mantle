@@ -22,6 +22,7 @@ const {dateText} = ec.resource.script("component://mr-mantle/service/mantle/ledg
 const {nameOf: statusName, isHome} = ec.resource.script("component://mr-mantle/service/mantle/work/StatusWords.js")
 const {LEAD} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkComponents.js")
 const customs = ec.resource.script("component://mr-mantle/service/mantle/work/WorkCustomFields.js")
+const {nameHere} = ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdTasks.js")
 const AUDIT = "moqui.entity.EntityAuditLog"
 const TIME = "mantle.work.time.TimeEntry"
 const ASSOC = WORK + "Assoc"
@@ -353,9 +354,12 @@ function reader(visible) {
                     ? id + (row.workEffortName ? " " + row.workEffortName : "")
                     : row.workEffortName || id
             }),
-        // a party under the user's own filters; one they may not see, or another user's private contact, is not named
+        // a party under the user's own filters; one they may not see, or another user's private contact, is not named. In a household's
+        // request who left it keeps their name
         party: id =>
             known("party|" + id, () => {
+                const here = nameHere(id)
+                if (here) return here
                 const row = ec.entity.find("mantle.party.PartyDetail").condition("partyId", id).one()
                 if (!row || (row.privateOwnerUserId && row.privateOwnerUserId !== ec.user.userId)) return L("Someone")
                 return row.organizationName || [row.firstName, row.lastName].filter(Boolean).join(" ") || id

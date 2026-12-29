@@ -1,6 +1,7 @@
 // The notices of the changes of a household's work are quiet (service/mantle/work/WorkNotices.js; mr-home plan/design-projects.md
 // HP-NOTICE): a change of status tells nobody, and other changes those who chose to follow them, in the words of a home. A business's
 // notices are as they were. Bob, Carol and Sam are of Jones Household; Bob and Erin work at Bob Jones Consulting.
+// And whose name a task keeps when they have left.
 // Run: ./moq test mr-mantle --spec HouseholdNotices
 const prefix = "HNQ"
 const HOME = prefix + "_HOME",
@@ -159,5 +160,58 @@ feature("a business's task tells its assignees of its status, in a business's wo
     },
     then({status}) {
         status == ["BOB: Status: In Planning → In Progress"]
+    }
+})
+
+feature("a done task and its history keep the name of who left, a guest's too, for the household's people alone", {
+    when() {
+        const PEOPLE = ["NED", "GUS"]
+        const OTHER = prefix + "_HOME2"
+        system(() => {
+            organization(OTHER, "Smith Household", true)
+            for (const [name, home, kind] of [
+                ["NED", HOME, "HmkMember"],
+                ["GUS", HOME, "HmkGuest"],
+                ["DAN", HOME, "HmkGuest"],
+                ["FINN", OTHER, "HmkMember"]
+            ]) {
+                person(name, "_NA_", [])
+                member(name, home, kind)
+            }
+        })
+        const workEffortId = item(HOME, [], [])
+        for (const name of ["NED", "GUS", "DAN"])
+            told("CAROL", HOME, workEffortId, W + "add#WorkEffortParty", {partyId: id(name), roleTypeId: "Assignee"})
+        told("CAROL", HOME, workEffortId, T + "set#TaskStatus", {statusId: "WeComplete"})
+        const script = file => ec.resource.script("component://mr-mantle/service/mantle/work/" + file)
+        const names = (name, household) =>
+            as(name, household, () => PEOPLE.map(who => script("HouseholdTasks.js").nameHere(id(who)) || "-").join())
+        const history = name =>
+            as(name, HOME, () => {
+                const said = JSON.stringify(Array.from(script("WorkHistory.js").entries(workEffortId, null, 50)))
+                return PEOPLE.filter(who => said.includes(who + " Household mode")).join()
+            })
+        const before = names("DAN", HOME)
+        system(() => {
+            for (const name of PEOPLE)
+                call("update#mantle.party.HouseholdMember", {
+                    householdMemberId: id(name) + "_" + HOME,
+                    thruDate: ec.user.nowTimestamp
+                })
+        })
+        return {
+            before,
+            inside: [names("CAROL", HOME), names("SAM", HOME)],
+            saved: [history("CAROL"), history("SAM")],
+            // a guest who is on it, another household, a business
+            others: [names("DAN", HOME), names("FINN", OTHER), names("BOB", undefined)]
+        }
+    },
+    then({before, inside, saved, others}) {
+        const both = "NED Household mode,GUS Household mode"
+        before == both
+        inside == [both, both]
+        saved == ["NED,GUS", "NED,GUS"]
+        others == ["-,-", "-,-", "-,-"]
     }
 })
