@@ -241,7 +241,7 @@ function isLongerLink(shareId, thruDate) {
 function limitRoomLinks(results, {chatRoomId}) {
     if (!ec.user.userId || !households.ids().length || !results?.linkList) return
     const home = householdOfCall(chatRoomId, null)
-    if (asksNone(home) || !linkHouseholds(home).length) return
+    if (asksNone(home)) return
     const may = mayLink(home)
     if (!may) results.canMake = false
     if (may && !linkWaits(home)) return

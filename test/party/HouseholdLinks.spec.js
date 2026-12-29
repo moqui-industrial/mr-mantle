@@ -242,8 +242,16 @@ feature(
                     .updateAll({roleEnumId: "CmrModerator"})
             })
             const {chatInviteLinkId} = answered("BOB", HOME, INVITES + "create#InviteLink", {chatRoomId})
-            const list = (name, minutes) => {
-                const {canMake, linkList} = answered(name, HOME, INVITES + "find#InviteLinks", {chatRoomId}, minutes)
+            answered("BOB", WORK, INVITES + "create#InviteLink", {chatRoomId: shared.BOB})
+            const list = (name, minutes, workRoomId) => {
+                const home = workRoomId ? WORK : HOME
+                const {canMake, linkList} = answered(
+                    name,
+                    home,
+                    INVITES + "find#InviteLinks",
+                    {chatRoomId: workRoomId || chatRoomId},
+                    minutes
+                )
                 return [
                     canMake,
                     ...Array.from(linkList || [], row => (row.path ? "shown" : row.pathWaits ? "waits" : "none"))
@@ -255,13 +263,16 @@ feature(
                 carol: list("CAROL"),
                 bob: list("BOB"),
                 bobLater: list("BOB", 30),
+                // in a business's request it is the household's all the same, and that of any other room is as before
+                work: [list("BOB", 30, chatRoomId), list("BOB", 30, shared.BOB)],
                 pictures: [picture("CAROL").error, picture("BOB", 30).error, picture("BOB").url]
             }
         },
-        then({carol, bob, bobLater, pictures}) {
+        then({carol, bob, bobLater, work, pictures}) {
             carol == "false,none"
             bob == "true,shown"
             bobLater == "true,waits"
+            work == ["true,waits", "true,shown,shown"]
             pictures[0].includes(REFUSED) == true
             pictures[1].includes("Confirm it is you") == true
             pictures[2].startsWith("https://home.example.com/join/") == true
