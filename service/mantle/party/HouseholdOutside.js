@@ -163,7 +163,8 @@ const calls = {
     },
     end: ([callLinkId]) => call(CALLS + "revoke#CallLink", {callLinkId})
 }
-// Whether a room is of somebody's work or of another household: by its record or its board, or as somebody in it is there from elsewhere
+// Whether a room is of the user's work or of another household: by its record or its board, or as somebody in it is there from elsewhere. One of a
+// record of no household, or that every user may read, is of work for who works for a business here, and of nobody else's
 function isOfWork(chatRoomId, wikiPageId = null) {
     const {householdOf} = routes()
     const now = households.mode().householdPartyId
@@ -173,7 +174,7 @@ function isOfWork(chatRoomId, wikiPageId = null) {
     if (!room) return false
     const home = householdOf(ROOM, chatRoomId) || (room.recordEntityName && householdOf(room.recordEntityName, room.recordId))
     if (home) return isElsewhere(home)
-    if (room.recordEntityName || room.roomTypeEnumId === "CrtPublic") return true
+    if (room.recordEntityName || room.roomTypeEnumId === "CrtPublic") return shares.businessesOf(me()).length > 0
     return rows(ROOM_MEMBER, {chatRoomId, leftDate: null}).some(
         ({userId}) => userId && userId !== ec.user.userId && shares.isFromElsewhere(userId)
     )
@@ -309,7 +310,7 @@ function outside({organizationPartyId}, kinds = KINDS) {
         householdList: found.flatMap(each => each.ofHousehold).map(shown),
         noteList: [
             ...found.flatMap(each => each.notes),
-            ...(shares.businessesOf(me()).length ? [L("What you share at work is not listed here.")] : [])
+            ...(shares.businessesOf(me()).length ? [L("What you share at work may not be listed here.")] : [])
         ]
     }
 }
@@ -326,4 +327,4 @@ function endOne({organizationPartyId, shareKey}) {
     kind.end(ids)
 }
 
-;({outside, endOne, asking, KINDS})
+;({outside, endOne, asking, isOfWork, KINDS})

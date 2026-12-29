@@ -10,7 +10,7 @@ const access = ec.resource.script("component://mr-mantle/service/mantle/Access.j
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const household = ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
-const {asking} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdOutside.js")
+const {asking, isOfWork} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdOutside.js")
 const {text, unique, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {one, rows, call, probe, denied, ms, active, partyName} = lib
 
@@ -65,7 +65,7 @@ const rooms = {
                     ? id
                     : room.recordEntityName && householdOf(room.recordEntityName, room.recordId)
             const isOurs = organizes && home === id
-            if (!isOurs && addedByUserId !== ec.user.userId) return []
+            if (!isOurs && (addedByUserId !== ec.user.userId || isOfWork(chatRoomId))) return []
             const found = probe(CHAT + "get#RoomAccess", {chatRoomId})
             const canEnd = !!found.canModerate && (roleEnumId !== "CmrOwner" || !!found.isOwner)
             return [

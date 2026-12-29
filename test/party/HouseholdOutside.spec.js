@@ -3,7 +3,7 @@
 // Bob at Bob Jones Consulting.
 // Run: ./moq test mr-mantle --spec HouseholdOutside
 const prefix = "HHO"
-const [HOME, WORKS] = [prefix + "_HOME", prefix + "_WORKS"]
+const [HOME, OTHER_HOME, WORKS] = [prefix + "_HOME", prefix + "_HOME2", prefix + "_WORKS"]
 const OUTSIDE = "mantle.party.HouseholdOutsideServices."
 const FILES = "org.moqui.resource.FileServices."
 const CHAT = "org.moqui.chat.ChatServices."
@@ -73,6 +73,9 @@ function linkedFolder(name, driveId, folder, options) {
     done(name, FILES + "share#Resource", {driveId, path: folder, isLink: "Y"}, options)
 }
 const room = (name, roomName) => done(name, CHAT + "create#Room", {roomTypeEnumId: "CrtPrivate", roomName}).chatRoomId
+// a room made the room of a task or an event, by its id
+const ofRecord = (chatRoomId, recordId) =>
+    system(() => call("update#moqui.chat.ChatRoom", {chatRoomId, recordEntityName: WORK, recordId}))
 const calendar = (name, calendarName, options) => done(name, CALENDARS + "create#Calendar", {calendarName}, options).calendarId
 const event = (name, workEffortName, calendarId) => {
     const estimatedStartDate = Date.now() + 7 * day
@@ -90,6 +93,7 @@ spec({
     setupSpec() {
         system(() => {
             organization(HOME, "Jones Household", true)
+            organization(OTHER_HOME, "Smith Household", true)
             organization(WORKS, "Bob Jones Consulting", false)
             make("mantle.party.HouseholdProfile", {organizationPartyId: HOME})
             make("moqui.security.UserGroup", {userGroupId: prefix + "_USERS", description: "Household outside users"})
@@ -150,6 +154,10 @@ spec({
         done("BOB", CALENDARS + "share#Calendar", {calendarId: things.calendarId, publish: true})
         done("BOB", INVITES + "create#InviteLink", {chatRoomId: things.chatRoomId})
         done("CAROL", CALLS + "create#CallLink", {name: "Home call", chatRoomId: things.chatRoomId})
+        // a call about an event of Carol's own, who works for no business
+        const party = room("CAROL", "Birthday room")
+        ofRecord(party, event("CAROL", "Birthday", things.CAROL.calendar))
+        done("CAROL", CALLS + "create#CallLink", {name: "Birthday call", chatRoomId: party})
         // what Bob shares where Carol looks after it with him
         const both = done("BOB", FILES + "create#Drive", {driveName: "Garden"}).driveId
         done("BOB", FILES + "add#DriveMember", {driveId: both, userId: id("CAROL"), permissionEnumId: "RdpManage"})
@@ -165,6 +173,7 @@ spec({
         const {chatRoomId} = done("BOB", CHAT + "create#Room", {roomTypeEnumId: "CrtPrivate", roomName: "Work room"}, atWork)
         system(() => call(CHAT + "keep#RoomMember", {chatRoomId, userId: id("WALT"), roleEnumId: "CmrMember"}))
         done("BOB", INVITES + "create#InviteLink", {chatRoomId}, atWork)
+        things.workRoom = chatRoomId
         things.hours = calendar("BOB", "Hours", atWork)
         done("BOB", CALENDARS + "share#Calendar", {calendarId: things.hours, userId: id("WALT")}, atWork)
     }
@@ -182,10 +191,10 @@ feature(
             names(bob.ownList) == "BOB calendar,BOB call,BOB folder,BOB place,BOB room,Garden folder,Garden room,Hours"
             names(bob.householdList) == "Home call,Home folder,Household,Household"
             JSON.stringify(bob).includes("CAROL calendar") == false && JSON.stringify(bob).includes("CAROL folder") == false
-            names(carol.ownList) == "CAROL calendar,CAROL call,CAROL folder,CAROL place,CAROL room,Home call"
+            names(carol.ownList) == "Birthday call,CAROL calendar,CAROL call,CAROL folder,CAROL place,CAROL room,Home call"
             carol.organizes == false && carol.householdList.length == 0
             sam.ownList.length + sam.householdList.length + sam.noteList.length == 0
-            bob.noteList.join() == "What you share at work is not listed here."
+            bob.noteList.join() == "What you share at work may not be listed here."
             carol.noteList.length == 0
             // hers to end, and he reads who does
             call_.canEnd == false && call_.byName.includes("CAROL") && call_.endText.includes("CAROL")
@@ -254,13 +263,13 @@ feature("each row is ended by the service that owns it, and one of another perso
     },
     then(it) {
         // that into the household's room is there, and hers to end
-        it.refused.sort().join() ==
-            "PERMISSION_DENIED,RECORD_UNAVAILABLE,RECORD_UNAVAILABLE,RECORD_UNAVAILABLE,RECORD_UNAVAILABLE,RECORD_UNAVAILABLE"
+        it.refused.sort()[0] == "PERMISSION_DENIED"
+        it.refused.length == 7 && it.refused.slice(1).every(code => code === "RECORD_UNAVAILABLE")
         it.others.join() == "RECORD_UNAVAILABLE,RECORD_UNAVAILABLE,RECORD_UNAVAILABLE"
         it.errors == ""
         it.own == ""
         it.household == "Home call"
-        it.carol == "CAROL calendar,CAROL call,CAROL folder,CAROL place,CAROL room,Home call"
+        it.carol == "Birthday call,CAROL calendar,CAROL call,CAROL folder,CAROL place,CAROL room,Home call"
     }
 })
 
@@ -281,6 +290,28 @@ feature("what a guest reaches is told by the rows: to who organizes what is the 
             done(name, BOOKS + "share#ContactBook", {contactBookId, userId})
         }
         done("BOB", FILES + "share#Resource", {driveId: things.driveId, path: "Home folder", sharedWithUserId: userId})
+        // and into rooms of Bob's work and of another household, which are not of this one
+        const job = organizationPartyId => () =>
+            make(WORK, {
+                workEffortTypeEnumId: "WetTask",
+                workEffortName: "Job",
+                statusId: "WeInPlanning",
+                ownerPartyId: organizationPartyId,
+                organizationPartyId
+            }).workEffortId
+        const [jobRoom, fairRoom] = [room("BOB", "Job room"), room("CAROL", "Fair room")]
+        ofRecord(jobRoom, system(job(WORKS)))
+        ofRecord(fairRoom, system(job(OTHER_HOME)))
+        for (const [name, chatRoomId] of [
+            ["BOB", things.workRoom],
+            ["BOB", jobRoom],
+            ["CAROL", fairRoom]
+        ])
+            system(() => {
+                call(CHAT + "keep#RoomMember", {chatRoomId, userId, roleEnumId: "CmrMember"})
+                const [{chatActorId}] = rows("moqui.chat.ChatRoomMember", {chatRoomId, userId})
+                call("update#moqui.chat.ChatRoomMember", {chatRoomId, chatActorId, addedByUserId: id(name)})
+            })
         const task = system(
             () =>
                 make(WORK, {
@@ -302,9 +333,15 @@ feature("what a guest reaches is told by the rows: to who organizes what is the 
         adds("CAROL", reunion)
         adds("CAROL", lunch)
         adds("CAROL", task)
-        return {bob: guest("BOB"), carol: guest("CAROL"), sam: guest("SAM"), self: guest("GUS").error || ""}
+        return {
+            bob: guest("BOB"),
+            carol: guest("CAROL"),
+            sam: guest("SAM"),
+            self: guest("GUS").error || "",
+            work: endThing("BOB", "room:" + things.workRoom + ":" + userId)
+        }
     },
-    then({bob, carol, sam, self}) {
+    then({bob, carol, sam, self, work}) {
         thingsText(bob) ==
             "Calendar: BOB calendar,Chat room: BOB room,Contact book: BOB book,Drive: BOB drive,Event: Reunion,Folder: BOB folder,Folder: Home folder,Task: Bring the tent"
         thingsText(carol) ==
@@ -313,6 +350,8 @@ feature("what a guest reaches is told by the rows: to who organizes what is the 
         // a child lives there too, and gave nothing
         sam.thingList.length == 0
         self.includes("RECORD_UNAVAILABLE") == true
+        // nor is a room of work ended from here
+        work == "RECORD_UNAVAILABLE"
     }
 })
 
