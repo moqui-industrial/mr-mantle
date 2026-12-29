@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+<!-- What a person did with an item: their own rows only, whoever asks, and no role in a household or on the server widens it (mr-home
+    plan/design-media.md §3, §7). None of it goes in the audit log: a row of what somebody read would be the record that Media promises not to
+    keep. -->
+    <entity entity-name="MediaProgress" package="mantle.media" cache="never" generic-access="none">
+        <description>A person's place in an edition. It stays when the edition is gone, or the person sees it no more, and then answers no
+            title.</description>
+        <field name="userId" type="id" is-pk="true"/>
+        <field name="mediaEditionId" type="id" is-pk="true"/>
+        <field name="stateEnumId" type="id"/>
+        <field name="locatorTypeEnumId" type="id"/>
+        <field name="locator" type="text-long"><description>The place in the edition: an EPUB CFI with its spine member, or a page and the
+            place on it; empty where offsetMs says it.</description></field>
+        <field name="mediaFileId" type="id"><description>The part of an audiobook that offsetMs is in.</description></field>
+        <field name="offsetMs" type="number-integer"/>
+        <field name="fraction" type="number-float"><description>How far through, 0 to 1, to show and to sort by alone.</description></field>
+        <field name="quoteText" type="text-medium"><description>Up to 80 characters of the text there, to find the place again.</description></field>
+        <field name="structureTag" type="text-medium"><description>That of the edition when the place was kept.</description></field>
+        <field name="playbackRate" type="number-float"/>
+        <field name="subtitleChoice" type="text-short"/>
+        <field name="progressRevision" type="number-integer"><description>Goes up by one with each save; a device sends the one it read.</description></field>
+        <field name="savedByDevice" type="text-medium"/>
+        <field name="savedDate" type="date-time"/>
+        <field name="startedDate" type="date-time"/>
+        <field name="finishedDate" type="date-time"/>
+        <field name="finishedCount" type="number-integer"/>
+        <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
+        <relationship type="one-nofk" related="mantle.media.MediaEdition" short-alias="edition"/>
+        <relationship type="one" title="MediaProgressState" related="moqui.basic.Enumeration" short-alias="state">
+            <key-map field-name="stateEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="MediaLocatorType" related="moqui.basic.Enumeration" short-alias="locatorType">
+            <key-map field-name="locatorTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.media.MediaFile" short-alias="file"/>
+        <index name="MEDIA_PROGRESS_GOING"><index-field name="userId"/><index-field name="stateEnumId"/><index-field name="savedDate"/></index>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Media Progress State" enumTypeId="MediaProgressState"/>
+            <moqui.basic.Enumeration enumId="MpsNotStarted" description="Not started" sequenceNum="1" enumTypeId="MediaProgressState"/>
+            <moqui.basic.Enumeration enumId="MpsInProgress" description="In progress" sequenceNum="2" enumTypeId="MediaProgressState"/>
+            <moqui.basic.Enumeration enumId="MpsFinished" description="Finished" sequenceNum="3" enumTypeId="MediaProgressState"/>
+            <moqui.basic.EnumerationType description="Media Locator Type" enumTypeId="MediaLocatorType"/>
+            <moqui.basic.Enumeration enumId="MlocCfi" description="Place in the text" sequenceNum="1" enumTypeId="MediaLocatorType"/>
+            <moqui.basic.Enumeration enumId="MlocPage" description="Page" sequenceNum="2" enumTypeId="MediaLocatorType"/>
+            <moqui.basic.Enumeration enumId="MlocTime" description="Time" sequenceNum="3" enumTypeId="MediaLocatorType"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="MediaProgressDevice" package="mantle.media" cache="never" generic-access="none">
+        <description>The place of a device whose late update was not taken, to offer it once.</description>
+        <field name="userId" type="id" is-pk="true"/>
+        <field name="mediaEditionId" type="id" is-pk="true"/>
+        <field name="deviceKey" type="id-long" is-pk="true"/>
+        <field name="deviceName" type="text-medium"/>
+        <field name="locatorTypeEnumId" type="id"/>
+        <field name="locator" type="text-long"><description>The place in the edition: an EPUB CFI with its spine member, or a page and the
+            place on it; empty where offsetMs says it.</description></field>
+        <field name="mediaFileId" type="id"><description>The part of an audiobook that offsetMs is in.</description></field>
+        <field name="offsetMs" type="number-integer"/>
+        <field name="fraction" type="number-float"><description>How far through, 0 to 1, to show and to sort by alone.</description></field>
+        <field name="quoteText" type="text-medium"><description>Up to 80 characters of the text there, to find the place again.</description></field>
+        <field name="structureTag" type="text-medium"><description>That of the edition when the place was kept.</description></field>
+        <field name="savedDate" type="date-time"/>
+        <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
+        <relationship type="one-nofk" related="mantle.media.MediaEdition" short-alias="edition"/>
+        <relationship type="one" title="MediaLocatorType" related="moqui.basic.Enumeration" short-alias="locatorType">
+            <key-map field-name="locatorTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.media.MediaFile" short-alias="file"/>
+    </entity>
+    <entity entity-name="MediaBookmark" package="mantle.media" cache="never" generic-access="none">
+        <description>A bookmark, a highlight or a short note of a person at a place in an edition.</description>
+        <field name="mediaBookmarkId" type="id" is-pk="true"/>
+        <field name="userId" type="id" not-null="true" create-only="true"/>
+        <field name="mediaEditionId" type="id" not-null="true"/>
+        <field name="locatorTypeEnumId" type="id"/>
+        <field name="locator" type="text-long"><description>The place in the edition: an EPUB CFI with its spine member, or a page and the
+            place on it; empty where offsetMs says it.</description></field>
+        <field name="mediaFileId" type="id"><description>The part of an audiobook that offsetMs is in.</description></field>
+        <field name="offsetMs" type="number-integer"/>
+        <field name="fraction" type="number-float"><description>How far through, 0 to 1, to show and to sort by alone.</description></field>
+        <field name="quoteText" type="text-medium"><description>Up to 80 characters of the text there, to find the place again.</description></field>
+        <field name="structureTag" type="text-medium"><description>That of the edition when the place was kept.</description></field>
+        <field name="noteText" type="text-long"/>
+        <field name="color" type="text-short"/>
+        <field name="clientRef" type="id-long"><description>The device's own key of it, so that a send that is tried again adds one row.</description></field>
+        <field name="createdDate" type="date-time"/>
+        <field name="changedDate" type="date-time"/>
+        <field name="removedDate" type="date-time"/>
+        <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
+        <relationship type="one-nofk" related="mantle.media.MediaEdition" short-alias="edition"/>
+        <relationship type="one" title="MediaLocatorType" related="moqui.basic.Enumeration" short-alias="locatorType">
+            <key-map field-name="locatorTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.media.MediaFile" short-alias="file"/>
+        <index name="MEDIA_BOOKMARK_REF" unique="true"><index-field name="userId"/><index-field name="clientRef"/></index>
+        <index name="MEDIA_BOOKMARK_ED"><index-field name="userId"/><index-field name="mediaEditionId"/></index>
+    </entity>
+    <entity entity-name="MediaItemUser" package="mantle.media" cache="never" generic-access="none">
+        <description>A person's favorite and rating of an item, with how often and when last they opened it. No average is made of ratings.</description>
+        <field name="userId" type="id" is-pk="true"/>
+        <field name="mediaItemId" type="id" is-pk="true"/>
+        <field name="isFavorite" type="text-indicator"/>
+        <field name="rating" type="number-integer"/>
+        <field name="playCount" type="number-integer"/>
+        <field name="lastOpenedDate" type="date-time"/>
+        <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
+        <relationship type="one-nofk" related="mantle.media.MediaItem" short-alias="item"/>
+        <index name="MEDIA_ITEM_USER_FAV"><index-field name="userId"/><index-field name="isFavorite"/></index>
+    </entity>
+</entities>

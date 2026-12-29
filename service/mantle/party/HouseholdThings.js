@@ -13,6 +13,7 @@ const households = ec.resource.script("component://mr-mantle/service/mantle/part
 const {find, one, rows, uncheckedCall} = lib
 const shares = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
 const household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
+const media = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaPeople.js")
 
 const PROFILE = "mantle.party.HouseholdProfile"
 const MEMBER = "mantle.party.HouseholdMember"
@@ -226,7 +227,8 @@ function settleSpace(wikiSpaceId, persons) {
         const row = held.find(member => member.userId === userId)
         const allowAdmin = manages ? "Y" : "N"
         if (!row) make(SPACE_USER, {wikiSpaceId, userId, allowView: "Y", allowUpdate: "Y", allowAdmin, receiveNotifications: "N"})
-        else if (row.allowAdmin !== allowAdmin || row.allowView !== "Y") change(SPACE_USER, {wikiSpaceId, userId, allowView: "Y", allowAdmin})
+        else if (row.allowAdmin !== allowAdmin || row.allowView !== "Y")
+            change(SPACE_USER, {wikiSpaceId, userId, allowView: "Y", allowAdmin})
     }
 }
 const inRoom = (chatRoomId, userId, roleEnumId = null) =>
@@ -283,7 +285,8 @@ function leave(organizationPartyId, userIds) {
     if (driveId) settleOwner(driveId, organizationPartyId)
     for (const userId of userIds) {
         for (const kind of SHARED)
-            if (profile[kind.field]) for (const row of current(kind.entity, {[kind.field]: profile[kind.field], userId})) endShare(kind, row)
+            if (profile[kind.field])
+                for (const row of current(kind.entity, {[kind.field]: profile[kind.field], userId})) endShare(kind, row)
         if (driveId) for (const share of rows(SHARE, {driveId, createdByUserId: userId, revokedDate: null})) revoke(share)
         if (wikiSpaceId && one(SPACE_USER, {wikiSpaceId, userId})) uncheckedCall("delete#" + SPACE_USER, {wikiSpaceId, userId})
         if (chatRoomId) inRoom(chatRoomId, userId)
@@ -298,10 +301,12 @@ function endSharedBy(organizationPartyId, partyId, userIds) {
     const profile = one(PROFILE, {organizationPartyId})
     const userGroupId = profile?.audienceUserGroupId
     if (!userGroupId) return
+    media().endSharedBy(userGroupId, userIds)
     const isOurs = row => row.userGroupId === userGroupId || row.partyId === organizationPartyId
     for (const userId of userIds) {
         for (const {driveId} of rows(DRIVE, {ownerUserId: userId}))
-            if (driveId !== profile.driveId) for (const row of current(DRIVE_MEMBERS.entity, {driveId, userGroupId})) endShare(DRIVE_MEMBERS, row)
+            if (driveId !== profile.driveId)
+                for (const row of current(DRIVE_MEMBERS.entity, {driveId, userGroupId})) endShare(DRIVE_MEMBERS, row)
         for (const share of rows(SHARE, {createdByUserId: userId, revokedDate: null})) if (isOurs(share)) revoke(share)
         for (const {contactBookId} of current(BOOK_SHARES.entity, {userId, permissionEnumId: BOOK_SHARES.manage})) {
             const isTheirs = !one("mantle.party.contact.ContactBook", {contactBookId})?.organizationPartyId
@@ -368,6 +373,7 @@ function endSharedWith(organizationPartyId, partyId, userIds, isGuest) {
                 endShare(CALENDAR_SHARES, row)
         }
     }
+    media().endSharedWith(organizationPartyId, userIds, isOverFor)
     const others = staying.filter(isOver).flatMap(id => rows("moqui.security.UserAccount", {partyId: id}).map(row => row.userId))
     for (const userId of userIds) {
         endPlaces(userId, others)
@@ -380,11 +386,7 @@ function endSharedWith(organizationPartyId, partyId, userIds, isGuest) {
 // userId sees no more where these people are, each share on its own once the leaving is committed
 const endPlaces = (userId, ownerUserIdList) =>
     ownerUserIdList.length &&
-    ec.service
-        .special()
-        .name("org.moqui.maps.LocationServices.end#SharesWithUser")
-        .parameters({userId, ownerUserIdList})
-        .registerOnCommit()
+    ec.service.special().name("org.moqui.maps.LocationServices.end#SharesWithUser").parameters({userId, ownerUserIdList}).registerOnCommit()
 // The rooms that somebody who is or was of the household took the guest into, while anybody of it is there and nobody from outside. A
 // conversation of two stays, and so does a room that somebody took them into whom they also work with or are in another household with.
 function leaveRooms(organizationPartyId, partyId, userIds, wasHere) {
@@ -452,17 +454,24 @@ function once(answer) {
 function follow({organizationPartyId, leaverUserIds, leaverPartyId, leaverIsGuest}) {
     const gone = Array.from(leaverUserIds || [])
     asSystem(() => {
-        if (gone.length) leave(organizationPartyId, gone)
+        if (gone.length) {
+            leave(organizationPartyId, gone)
+            media().leave(organizationPartyId, gone)
+        }
         if (leaverPartyId) {
+            media().takeAlbums(organizationPartyId, gone)
             endSharedBy(organizationPartyId, leaverPartyId, gone)
             endSharedWith(organizationPartyId, leaverPartyId, gone, leaverIsGuest === true)
         }
-        if (!gone.length) settle(organizationPartyId)
+        if (!gone.length) {
+            settle(organizationPartyId)
+            media().settle(organizationPartyId)
+        }
     })
 }
 const FOLLOW = "mantle.party.HouseholdServices.follow#HouseholdPeople"
 // Whether there is anything to follow, asked before the service is
-const concerns = organizationPartyId => hasAny(one(PROFILE, {organizationPartyId}))
+const concerns = organizationPartyId => hasAny(one(PROFILE, {organizationPartyId})) || media().concerns(organizationPartyId)
 
 ;({
     stateOf,

@@ -1,0 +1,189 @@
+// The bytes of a file of Media for the route /apps/mediaFile (mr-home plan/design-media.md §8; MediaItemServices.xml open#MediaFile): whether the user may
+// have what is asked for, in any household of theirs, and where it is, pinned to the revision that the address names. What is not there and what is not
+// theirs have one answer. The file is asked of its storage first, so one that went away is not there, and one that was changed since the last scan has
+// changed, with no error that names a place in the storage.
+//
+// The original of a photo is a download. Sound, a film, a book and subtitles are played or read from theirs, with no right to download. Who is not to
+// see where a photo was taken has a copy that says nothing of it, made once and kept with the variants of the framework (media@variant-location). Who is not to
+// see where a film or a sound was made has a copy too, which the media helper makes on the first ask and the framework keeps (media/plain-copies): until it is
+// there they are to ask again, and where none can be made there is nothing for them. A smaller picture is drawn anew, and says nothing either. Subtitles and other
+// text go to them only in a library of films, music or books: in one with photos they come from a camera or a drone, which writes its position into them in
+// many ways. A PDF and an EPUB are sent as they are.
+//
+// The address and the ETag of a file on a disk have a name in place of its tag, which is its size and the time it was changed. Pages take it from
+// revisionOf.
+// CC0 plus patent grant.
+const {one, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
+const {uncheckedProbe} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const SERVICES = "org.moqui.media.MediaServices."
+const SIZES = [320, 960, 2048]
+const EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+const PLAYED = {
+    "video/mp4": "mp4",
+    "video/webm": "webm",
+    "video/x-matroska": "mkv",
+    "audio/mp4": "m4a",
+    "audio/ogg": "ogg",
+    "audio/wav": "wav",
+    "audio/mpeg": "mp3"
+}
+const NOT_THERE = {reasonCode: "notFound"}
+// The file is theirs to play, and there is no copy that leaves out where it was made
+const NO_COPY = {reasonCode: "noCopy"}
+const BUSY = {reasonCode: "busy"}
+const CHANGED = {reasonCode: "changed"}
+// What of theirs is sent as it is to who is not to see the place. A PDF and an EPUB may name an author, a program and dates, and have pictures with
+// metadata of their own: they are books here, and a copy of one without is not made
+const BOOK = /^application\/(pdf|epub\+zip)$/
+const TEXT = /^(text\/|application\/x-subrip$)/
+// The libraries whose text is of what somebody published, not of a camera
+const PUBLISHED = ["MlkVideos", "MlkMusic", "MlkBooks"]
+
+const locationOf = ({driveId, path}) => {
+    const root = one("moqui.resource.ResourceDrive", {driveId})?.rootLocation
+    return root ? root.replace(/\/+$/, "") + "/" + path : null
+}
+// What the storage has there now: a reason to send nothing, or null for the content that the catalog has. Storage that keeps versions is asked for the
+// version alone
+function changeOf({mediaFileId, contentTag, versionName}, location) {
+    try {
+        const now = ec.resource.getContentAddress(versionName ? location + "#" + versionName : location)
+        if (!now || (!versionName && now.kind !== "file-time")) return NOT_THERE
+        return now.tag === contentTag ? null : CHANGED
+    } catch (error) {
+        ec.logger.warn(`Media file ${mediaFileId} could not be read: ${error.message}`)
+        return NOT_THERE
+    }
+}
+// What an address of the file has as its revision
+const revisionOf = ({contentTag}) => contentTag && ec.resource.getPublicTag(contentTag)
+const nameOf = path => path.slice(path.lastIndexOf("/") + 1)
+const renamed = (name, contentType) => {
+    const extension = EXTENSIONS[contentType] || PLAYED[contentType]
+    return extension ? name.replace(/\.[^.]*$/, "") + "." + extension : name
+}
+
+// open#MediaFile
+function open({mediaFileId, revision, size, download}) {
+    const ask = media.reader({everywhere: true})
+    const file = ask && mediaFileId ? one("mantle.media.MediaFile", {mediaFileId}) : null
+    const found = file ? ask.files([file]).get(mediaFileId) : null
+    if (!found?.level || (download && !found.mayDownload)) return NOT_THERE
+    const location = locationOf(file)
+    if (!location || !file.contentTag) return NOT_THERE
+    if (text(revision) !== revisionOf(file)) return CHANGED
+    const change = changeOf(file, location)
+    if (change) return change
+    const asked = {file, location, inline: !download}
+    if (size != null) return SIZES.includes(Number(size)) ? picture(asked, Number(size)) : NOT_THERE
+    return original(asked, found)
+}
+function original({file, location, inline}, found) {
+    const kind = String(file.contentType || ec.resource.getContentType(file.path) || "")
+    const isImage = kind.startsWith("image/")
+    if (isImage && !found.mayDownload) return NOT_THERE
+    // a file beside another says what that one's metadata does
+    if (file.fileRoleEnumId === "MfrSidecar" && !found.givesOriginal) return NOT_THERE
+    if (!found.seesPlace) {
+        if (isImage) return withoutMetadata({file, location, inline})
+        if (/^(video|audio)\//.test(kind)) return played({file, location, inline})
+        if (TEXT.test(kind)) {
+            if (!isPublished(file)) return NO_COPY
+        } else if (!BOOK.test(kind)) return NOT_THERE
+    }
+    return {
+        location: file.versionName ? location + "#" + file.versionName : location,
+        checksum: file.contentTag,
+        fileSize: file.fileSize,
+        fileName: nameOf(file.path),
+        inline
+    }
+}
+
+function isPublished({mediaSourceId}) {
+    const mediaLibraryId = one("mantle.media.MediaSource", {mediaSourceId})?.mediaLibraryId
+    return PUBLISHED.includes(mediaLibraryId && one("mantle.media.MediaLibrary", {mediaLibraryId})?.mediaKindEnumId)
+}
+
+// ----- made of the original -----
+// A file that was made, as the answer. Its address in the storage of this server names no revision, so it is one of the original's, and of what was made
+const made = (location, checksum, fileName, inline) => {
+    const change = ec.resource.getLastChange(location)
+    return change?.isFile ? {location, checksum, fileSize: change.size, fileName, inline} : NOT_THERE
+}
+function picture({file, location, inline}, size) {
+    const {contentTag, versionName, path} = file
+    const out = attempt(() => uncheckedProbe(SERVICES + "get#DerivedPicture", {location, versionName, contentTag, size}), file)
+    if (out?.reasonCode === "busy") return BUSY
+    if (!out?.pictureLocation) return NOT_THERE
+    // drawn of what was there then, which may no longer be the content that the catalog has
+    const change = changeOf(file, location)
+    if (change) return change
+    return made(out.pictureLocation, contentTag + "-" + size, renamed(nameOf(path), out.contentType), inline)
+}
+// A film or a sound without what it says of itself. The answer never waits for one that is being made
+function played({file, location, inline}) {
+    const {contentTag, versionName, path} = file
+    const out = attempt(
+        () => uncheckedProbe(SERVICES + "copy#MediaWithoutMetadata", {location, versionName, start: true}),
+        file
+    )
+    // of the content that is there now, which may no longer be the one that the catalog has
+    const change = changeOf(file, location)
+    if (change) return change
+    if (["preparing", "busy"].includes(out?.reasonCode)) return BUSY
+    if (!out?.copyLocation) return NO_COPY
+    return made(out.copyLocation, contentTag + "-plain", renamed(nameOf(path), out.contentType), inline)
+}
+function withoutMetadata({file, location, inline}) {
+    const {contentTag, versionName, path} = file
+    const root = String(ec.factory.getConfValue("media@variant-location") || "runtime://tmp/media-variant").replace(/\/+$/, "")
+    // by its place too: the tag of a file on disk is its size and time, which another may have
+    const key = ec.resource.digestText(["withoutMetadata", location, versionName || "", contentTag].join("\n")).slice(0, 40)
+    const folder = root + "/" + key.slice(0, 2)
+    const kept = () =>
+        Object.entries(EXTENSIONS)
+            .map(([contentType, extension]) => ({contentType, location: `${folder}/${key}.${extension}`}))
+            .find(copy => ec.resource.getLastChange(copy.location)?.isFile)
+    const refused = kept() ? null : makeCopy()
+    if (refused) return refused
+    const copy = kept()
+    if (!copy) return NOT_THERE
+    return made(copy.location, contentTag + "-plain", renamed(nameOf(path), copy.contentType), inline)
+
+    // Written under another name first, as somebody else may ask for it meanwhile, and kept only when the file is still the one that the catalog has. With
+    // no outputLocation there is no copy, and the original is not sent. A reason to send nothing, or null
+    function makeCopy() {
+        const part = `${key}.part-${ec.user.randomString(8).replace(/\W/g, "x")}`
+        const out = attempt(
+            () =>
+                uncheckedProbe(SERVICES + "copy#ImageWithoutMetadata", {
+                    location,
+                    versionName,
+                    outputLocation: `${folder}/${part}`
+                }),
+            file
+        )
+        const extension = out?.outputLocation && EXTENSIONS[out.contentType]
+        if (!extension) return NOT_THERE
+        const change = changeOf(file, location)
+        const changes = ec.resource.makeChangeSet(folder)
+        if (change) changes.delete(part)
+        else changes.move(part, `${key}.${extension}`)
+        const {failures} = changes.commit(null)
+        if (failures.length)
+            ec.logger.warn(`Copy without metadata of media file ${file.mediaFileId} not kept: ${failures[0].error}`)
+        return change
+    }
+}
+function attempt(work, file) {
+    try {
+        return work()
+    } catch (error) {
+        ec.logger.warn(`Media file ${file.mediaFileId} could not be drawn: ${error.message}`)
+        return null
+    }
+}
+
+;({open, revisionOf})

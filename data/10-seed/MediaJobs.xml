@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- The jobs of Media (service/mantle/media/MediaWorkServices.xml; mr-home plan/design-media.md §4). With no library each costs a find. Those that run every minute
+    keep only the runs that failed. -->
+<entity-facade-xml type="seed">
+    <moqui.service.job.ServiceJob jobName="scan_MediaSources_frequent" description="Look for changes in the folders of media libraries"
+            serviceName="mantle.media.MediaWorkServices.start#MediaScans" cronExpression="20 * * * * ?" paused="N" errorHistoryOnly="Y"/>
+    <moqui.service.job.ServiceJob jobName="drain_MediaWork_frequent" description="Read the details of new media files and make their small pictures"
+            serviceName="mantle.media.MediaWorkServices.drain#MediaWork" cronExpression="40 * * * * ?" paused="N" transactionTimeout="3600" errorHistoryOnly="Y"/>
+    <moqui.service.job.ServiceJob jobName="hash_MediaFiles_daily" description="Compare media files that may be the same"
+            serviceName="mantle.media.MediaWorkServices.hash#MediaFiles" cronExpression="0 40 2 * * ?" paused="N" transactionTimeout="21600"/>
+    <moqui.service.job.ServiceJob jobName="clean_MediaCatalog_daily" description="Clear the media catalog of folders disconnected 30 days ago"
+            serviceName="mantle.media.MediaWorkServices.clean#MediaCatalog" cronExpression="0 10 3 * * ?" paused="N" transactionTimeout="7200"/>
+</entity-facade-xml>

@@ -1,12 +1,12 @@
 // What reaches somebody who has no place in the household (mr-home plan/design-core-apps.md §4.7; HouseholdOutsideServices.xml): the user's own links
-// to files, into calls and chat rooms and to live locations, their published calendars, and the files and calendars they shared by name with somebody
-// who is not there. Who organizes the household has those of its drive, its calendars and its room as well, and is told of nothing that a person shares
-// of their own, nor that there is anything. What the household's guests have is HouseholdGuests.js's.
+// to files, into calls and chat rooms and to live locations, their published calendars, and the files, calendars, and libraries and albums of Media
+// they shared by name with somebody who is not there. Who organizes the household has those of its drive, its calendars and its room as well,
+// and is told of nothing that a person shares of their own, nor that there is anything. What the household's guests have is HouseholdGuests.js's.
 //
 // Each kind is read by the service that owns it, as the user, in the household's request, and ended by it. One that fails is logged and named, and the others are
 // there. What gives nothing now (ran out, revoked, its file in the trash) is not listed, nor what is of somebody's work, as HOME's files say it.
 //
-// A share is known to a form by its key: file:<id>, call:<id>, room:<id>, location:<id>:<seqId>, calendar:<id>:<shareId>. CC0 plus patent grant.
+// A share is known to a form by its key: file:<id>, call:<id>, room:<id>, location:<id>:<seqId>, calendar:<id>:<shareId>, media:<id>. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
@@ -88,6 +88,7 @@ const files = {
             }
             return {
                 shareKey: "file:" + row.shareId,
+                isLink,
                 typeText: L(isLink ? "Link to a " + what : row.isDirectory ? "Folder" : "File"),
                 name,
                 whereText: row.name ? driveName(row.driveId) : null,
@@ -260,6 +261,7 @@ const calendars = {
                 if (isNamed ? !isOutside(share) : !share.publishToken || !row.hasPublishLink) return null
                 return {
                     shareKey: "calendar:" + calendarId + ":" + share.calendarShareId,
+                    isLink: !isNamed,
                     typeText: L(isNamed ? "Calendar" : "Link to a calendar"),
                     name: row.calendarName,
                     withText: isNamed ? withName(share) : byLink(!!share.passwordHash),
@@ -275,7 +277,29 @@ const calendars = {
     },
     end: ([calendarId, calendarShareId]) => call(CALENDARS + "unshare#Calendar", {calendarId, calendarShareId})
 }
-const KINDS = {file: files, call: calls, room: rooms, location: locations, calendar: calendars}
+// Of a household's own libraries nobody has anything who has no place there
+const mediaShares = isByName => {
+    const people = ec.resource.script("component://mr-mantle/service/mantle/media/MediaPeople.js")
+    return isByName ? people.named : people.outside
+}
+const media = {
+    title: "Media",
+    read: ({isOutside, isByName}) => ({
+        own: mediaShares(isByName)(isOutside).map(({share, typeText, name, whereText}) => ({
+            shareKey: "media:" + share.mediaShareId,
+            typeText,
+            name,
+            whereText,
+            withText: withName(share),
+            byUserId: share.createdByUserId,
+            untilDate: ms(share.thruDate),
+            canEnd: true
+        })),
+        ofHousehold: []
+    }),
+    end: ([mediaShareId]) => call("mantle.media.MediaAccessServices.end#MediaShare", {mediaShareId})
+}
+const KINDS = {file: files, call: calls, room: rooms, location: locations, calendar: calendars, media}
 
 // ===== the services =====
 const NONE = {own: [], ofHousehold: [], notes: []}
@@ -297,7 +321,7 @@ function outside({organizationPartyId}, kinds = KINDS) {
         return names.get(userId)
     }
     // who made it, where that is somebody else
-    const shown = ({byUserId, ...row}) => ({
+    const shown = ({byUserId, isLink: ignored, ...row}) => ({
         whereText: null,
         endText: null,
         url: null,
@@ -327,4 +351,37 @@ function endOne({organizationPartyId, shareKey}) {
     kind.end(ids)
 }
 
-;({outside, endOne, asking, isOfWork, KINDS})
+// ===== what is shared with one person by name =====
+// It stays as somebody leaves a household, for the two of them, so it is listed whatever household the user is in, and in none: their own files, calendars and Media
+const NAMED = ["file", "calendar", "media"]
+const byName = () => ({
+    isByName: true,
+    id: null,
+    organizes: false,
+    profile: {},
+    isOutside: ({userId, partyId}) => !!(userId || partyId) && userId !== ec.user.userId && !households.isHousehold(partyId)
+})
+const namedOf = ({own}) => own.filter(row => !row.isLink && row.canEnd)
+// find#NamedShares
+function named(parameters, kinds = KINDS) {
+    const found = NAMED.map(kind => read(kinds[kind], byName()))
+    return {
+        namedList: found
+            .flatMap(namedOf)
+            .map(({shareKey, typeText, name, withText, untilDate}) => ({shareKey, typeText, name, withText, untilDate})),
+        noteList: [
+            ...found.flatMap(each => each.notes),
+            ...(shares.businessesOf(me()).length ? [L("What you share at work may not be listed here.")] : [])
+        ]
+    }
+}
+// end#NamedShare
+function endNamed({shareKey}) {
+    const [name, ...ids] = text(shareKey).split(":")
+    const kind = NAMED.includes(name) ? KINDS[name] : null
+    if (!kind || !namedOf(kind.read(byName())).some(row => row.shareKey === text(shareKey)))
+        denied("RECORD_UNAVAILABLE", "That is not available")
+    kind.end(ids)
+}
+
+;({outside, endOne, named, endNamed, asking, isOfWork, KINDS})

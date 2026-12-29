@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- The items of Media and their files (mr-home plan/design-media.md §9). -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="open" noun="MediaFile" allow-remote="false" read-only="true" transaction="ignore">
+        <description>Where the bytes of a file of Media are for the current user, whatever household the request is of, for the route /apps/mediaFile: the
+            original, or with size (320, 960 or 2048) a picture of it, to be shown or, with download, to be saved. revision is what
+            MediaBytes.js revisionOf(file) says (the file's contentTag, or a name for it), which its address names; the file has to be what the storage has there now. Answers location, with checksum, fileSize, fileName and inline for
+            ec.web.sendPinnedResourceResponse. With reasonCode there is nothing to send: notFound, for one that is not there and one that is not theirs
+            alike, changed, for another revision than the file has, in the catalog or in its storage, busy, for a picture that is to be asked for again in a second
+            or two, as others are drawn first, or for a copy that is being made, or noCopy, below. It has no transaction, so that no connection is held while a picture is drawn. A file whose storage keeps versions needs its versionName. The original of a photo takes the right to download. Who is not to see where a photo
+            was taken has a copy without its metadata, and so of a video or a sound: that copy is made by the media helper at the first ask, in some seconds for a
+            film, while the answer is busy. The title, artist, album and track of music stay in it, as the catalog shows them. noCopy says that the file is
+            theirs to play but that none can be made (no helper, a file too large or of a kind that no copy is made of), or that it is a text, as subtitles,
+            in a library that takes photos (MlkPhotos or MlkMixed), where a camera or a drone may have written the place into it, which a page may tell. A PDF or an EPUB is sent as it is. The caller sends the location with authorization disabled.</description>
+        <in-parameters>
+            <parameter name="mediaFileId"/>
+            <parameter name="revision"/>
+            <parameter name="size" type="Integer"/>
+            <parameter name="download" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="location"/>
+            <parameter name="checksum"/>
+            <parameter name="fileSize" type="Long"/>
+            <parameter name="fileName"/>
+            <parameter name="inline" type="Boolean"/>
+            <parameter name="reasonCode"/>
+        </out-parameters>
+        <!-- size by its name: context.size is a method of the map -->
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBytes.js')
+            .open({mediaFileId, revision, size, download}))</script></actions>
+    </service>
+    <service verb="get" noun="MediaPlaces" allow-remote="false" read-only="true">
+        <description>Where the photos and videos of a list of items were taken, of those alone whose place the current user may see in this request. An
+            item with no known place, one whose place is hidden and one that is not there are left out alike.</description>
+        <in-parameters><parameter name="mediaItemIdList" type="List" required="true"/></in-parameters>
+        <out-parameters><parameter name="placeList" type="List"><description>{mediaItemId, latitude, longitude}</description></parameter></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaAccess.js').places(context))</script></actions>
+    </service>
+    <service verb="remove" noun="MediaItem" allow-remote="false">
+        <description>Take items out of a library, for who manages their library, or who added them and may add to it still. Their files stay where they are, and a scan does not add them again.</description>
+        <in-parameters>
+            <parameter name="mediaItemIdList" type="List" required="true"><description>An album brings its tracks along</description></parameter>
+            <parameter name="shownList" type="List"><description>What the page showed, {mediaFileId, contentTag, statusId} of each file: refused when one of them is another now</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="removedCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').remove(context))</script></actions>
+    </service>
+    <service verb="restore" noun="MediaItem" allow-remote="false">
+        <description>Put items back that were taken out of a library, for who manages their library, or who added them and may add to it still.</description>
+        <in-parameters>
+            <parameter name="mediaItemIdList" type="List" required="true"><description>An album brings its tracks along</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="restoredCount" type="Integer"><description>Files of theirs that are in the library again</description></parameter>
+            <parameter name="trashedCount" type="Integer"><description>Files of theirs that are in the trash, and stay there</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').restore(context))</script></actions>
+    </service>
+    <service verb="get" noun="MediaRemoved" allow-remote="false" read-only="true">
+        <description>What was taken out of a library, and what of it is in the trash, the newest first: all of it for who manages the library, and for who adds to it what they added.
+            restore#MediaItem, restore#MediaOriginal and delete#MediaOriginal take the mediaItemId of a row.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId" required="true"/>
+            <parameter name="limit" type="Integer" default="100"><description>Of each list, 500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="library" type="Map"><description>{mediaLibraryId, libraryName, manages}</description></parameter>
+            <parameter name="removedList" type="List"><description>Taken out, with their files where they were: {mediaItemId, title, itemTypeEnumId, mediaSourceId, path, fileCount, addedByName,
+                removedDate, isThere (whether the first of its files is there now)}. The songs of an album are one row for who manages the library</description></parameter>
+            <parameter name="trashedList" type="List"><description>With files in the trash: the same, and trashedDate, trashedByName, trashIdList (of its files), goneDate (when the trash lets it go; empty when it keeps it),
+                hasHistory (the storage keeps the content in earlier versions), isOpen (it can be put back or deleted here, else reasonText says why not) and isPlaceTaken (another file is where it was)</description></parameter>
+            <parameter name="hasMore" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaRemoved.js').removed(context))</script></actions>
+    </service>
+    <service verb="trash" noun="MediaOriginal" allow-remote="false">
+        <description>Put the files of items in the trash of their drive, for who manages their library, or who added them and may add to it still, where the source may be written to. All files of an item go, with
+            its subtitles, and the item leaves the library.</description>
+        <in-parameters>
+            <parameter name="mediaItemIdList" type="List" required="true"><description>An album brings its tracks along</description></parameter>
+            <parameter name="shownList" type="List"><description>What the page showed, {mediaFileId, contentTag, statusId} of each file: refused when one of them is another now</description></parameter>
+            <parameter name="keptFile" type="Map"><description>{mediaFileId, contentTag} of the copy that stays, as get#MediaProblems lists files that are the same: refused unless it is
+                there now, in the same library, with the content of every file that goes</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="trashedCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').trash(context))</script></actions>
+    </service>
+    <service verb="restore" noun="MediaOriginal" allow-remote="false">
+        <description>Bring the files of items back from the trash, for who may put them there. The items are in the library again as they were.</description>
+        <in-parameters>
+            <parameter name="mediaItemIdList" type="List" required="true"><description>An album brings its tracks along</description></parameter>
+            <parameter name="trashIdList" type="List"><description>What the page showed, the trashIdList of a row of get#MediaRemoved: refused unless these are the files in the trash now</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="restoredCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').restoreOriginal(context))</script></actions>
+    </service>
+    <service verb="delete" noun="MediaOriginal" allow-remote="false">
+        <description>Delete the files of items that are in the trash for good, for who manages their library: with the items, their small pictures, and everybody's places, ratings and
+            bookmarks in them. hasHistory says that the storage keeps the content in its earlier versions.</description>
+        <in-parameters>
+            <parameter name="mediaItemIdList" type="List" required="true"><description>An album brings its tracks along</description></parameter>
+            <parameter name="trashIdList" type="List"><description>What the page showed, the trashIdList of a row of get#MediaRemoved: refused unless these are the files in the trash now</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="deletedCount" type="Integer"/>
+            <parameter name="hasHistory" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').deleteOriginal(context))</script></actions>
+    </service>
+    <service verb="move" noun="MediaItems" allow-remote="false" transaction="ignore">
+        <description>Move items to another library or folder, for who manages their library, or who added them and may add to it still, and may add to the other library, whose source files may be added to. Each item on its own:
+            its files are copied and the copies compared, then the item has them, and then the old files go to the trash or, with keepOriginals, stay where they are and out
+            of their library. The ids stay, so collections, shares, links and everybody's places do. As it may take long, a page starts it as a mantle.record.BackgroundRun of the
+            kind MediaMove.</description>
+        <in-parameters>
+            <parameter name="mediaItemIdList" type="List" required="true"><description>An album brings its tracks along</description></parameter>
+            <parameter name="mediaSourceId" required="true"><description>Where they go</description></parameter>
+            <parameter name="keepOriginals" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="movedCount" type="Integer"/>
+            <parameter name="failureList" type="List"><description>{mediaItemId, reasonCode, message} of those that stayed as they were</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaTransfers.js').move(context))</script></actions>
+    </service>
+    <service verb="join" noun="MediaEditions" allow-remote="false">
+        <description>Make two books, two videos or two photos of one library one item, for who manages their library, or who added them and may add to it still: the editions of the second, with everybody's places in them, its collections
+            and its tags go to the first. The shares of the second end, since they would open more than they did. Scans leave it so.</description>
+        <in-parameters>
+            <parameter name="mediaItemId" required="true"/>
+            <parameter name="fromMediaItemId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="endedShareCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').joinEditions(context))</script></actions>
+    </service>
+    <service verb="separate" noun="MediaEdition" allow-remote="false">
+        <description>Make an edition of an item an item of its own, for who manages their library, or who added them and may add to it still. Everybody's places in it stay. Scans leave it so.</description>
+        <in-parameters>
+            <parameter name="mediaEditionId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="mediaItemId"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').separateEdition(context))</script></actions>
+    </service>
+    <service verb="get" noun="MediaProblems" allow-remote="false" read-only="true">
+        <description>What the scans of a library could not settle, for who manages it: files that are missing, new files that several missing ones may be or whose old storage is not
+            there (unclear), files that could not be read (unreadable), and files with the same content within this library (duplicate).</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId" required="true"/>
+            <parameter name="problemKind"><description>missing, unclear, unreadable or duplicate; all when empty</description></parameter>
+            <parameter name="limit" type="Integer" default="100"><description>Of each kind, 500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="problemList" type="List"><description>{problemKind, mediaFileId, mediaSourceId, mediaItemId, title, path, fileSize, contentTag, statusId, itemTypeEnumId, isWholeMissing (nothing else of the item is there)}, with missingDate, message and nextWorkDate, or candidateList (of unclear: the files that it may be) with isReplaced and a message when it is in the place of a photo or video that is shared;
+                of duplicate {problemKind, fileSize, fileList}, of files that are there now, each with isAlone (its item has no other file)</description></parameter>
+            <parameter name="unreadList" type="List"><description>{mediaSourceId, path, isFolder, isEmpty, reason} of what the last scans could not read, where nothing is taken for deleted. isEmpty: a folder that is there with none of its files, which confirm#EmptySource settles</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProblems.js').problems(context))</script></actions>
+    </service>
+    <service verb="find" noun="LibraryFiles" allow-remote="false" read-only="true">
+        <description>Files that are there in a library, for who manages it, by a part of their path: to say with settle#MediaFile which of them is one that is missing.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId" required="true"/>
+            <parameter name="term"/>
+            <parameter name="mediaFileId"><description>One that is missing: with no term, the files that have its name</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="fileList" type="List"><description>{mediaFileId, path, contentTag, statusId}, 30 at the most</description></parameter></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProblems.js').libraryFiles(context))</script></actions>
+    </service>
+    <service verb="settle" noun="MediaFile" allow-remote="false">
+        <description>Say what a file is, for who manages its library: one that the library had and that is gone (knownMediaFileId), whose item has it from now on with all that people did
+            with it, or without that a new one. Of files that are in the place of a shared photo or video (isReplaced), one answer goes for many: shownList with isSame.</description>
+        <in-parameters>
+            <parameter name="mediaFileId"/>
+            <parameter name="knownMediaFileId"/>
+            <parameter name="shownList" type="List"><description>What the page showed, {mediaFileId, contentTag, statusId} of each. With mediaFileId of the files that are asked of, and it is
+                refused when one is another now. Without it of those that the answer is for, 1000 at the most; one with another content since, or that was answered, is left out</description></parameter>
+            <parameter name="isSame" type="Boolean"><description>With the list: true when each is the one whose place it has, edited, which keeps its shares and albums; false when each is a new one</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="mediaItemId"/>
+            <parameter name="settledCount" type="Integer"><description>Of the list</description></parameter>
+            <parameter name="changedCount" type="Integer"><description>Of the list, those that are other files since: they are asked still</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProblems.js').settle(context))</script></actions>
+    </service>
+    <service verb="keep" noun="MediaProblems" allow-remote="false">
+        <description>Leave files as they are, for who manages their library: they are in no list of problems until their state changes. An unclear one is a new file from then on.</description>
+        <in-parameters>
+            <parameter name="shownList" type="List" required="true"><description>{mediaFileId, contentTag, statusId} of each, as the page showed them</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="keptCount" type="Integer"/>
+            <parameter name="changedCount" type="Integer"><description>Those that are other files, or there again, since: they are asked still</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProblems.js').keep(context))</script></actions>
+    </service>
+</services>

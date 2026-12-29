@@ -1,0 +1,371 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+<!-- What is in a library (mr-home plan/design-media.md §3, §4): an item is what a person opens, an edition one form of it, and a file where
+    its bytes are. Who finds an item, a creator, a series, a tag and a file is service/mantle/media/MediaScope.js; an edition, a chapter and what links
+    something to an item are found as the item is (relationship@filter-through). The services of mantle.media alone write them, and no data tool has
+    them (generic-access), as the names tell of the life of who has them. -->
+    <entity entity-name="MediaItem" package="mantle.media" generic-access="none">
+        <description>A photo, a video, a music album, a track or a book, with what its files say of it or a person corrected.</description>
+        <field name="mediaItemId" type="id" is-pk="true"/>
+        <field name="mediaLibraryId" type="id" not-null="true"/>
+        <field name="mediaSourceId" type="id"><description>The source that its first file is in, or of an album the first of its tracks. While that does
+            not count (MediaAccess.js isConnected) the item is there for who manages the library alone.</description></field>
+        <field name="itemTypeEnumId" type="id" not-null="true"/>
+        <field name="parentItemId" type="id"><description>The album of a track, which is seen by who sees the album.</description></field>
+        <field name="title" type="text-medium"/>
+        <field name="sortTitle" type="text-medium"/>
+        <field name="description" type="text-long"/>
+        <field name="takenDate" type="date-time"><description>The instant, when the zone is known.</description></field>
+        <field name="takenDay" type="date"><description>The day where it was taken, which the timeline groups by.</description></field>
+        <field name="takenLocal" type="text-short"><description>The clock's time there, 2026-07-04T18:30:05, by which the photos of a day are in their
+            order: a text, as many cameras say no zone. Empty when the day alone is known.</description></field>
+        <field name="takenZone" type="text-short"><description>The offset from UTC there, as +02:00.</description></field>
+        <field name="takenSourceEnumId" type="id"/>
+        <field name="durationMs" type="number-integer"/>
+        <field name="width" type="number-integer"/>
+        <field name="height" type="number-integer"/>
+        <field name="discNum" type="number-integer"/>
+        <field name="trackNum" type="number-integer"/>
+        <field name="releaseYear" type="number-integer"/>
+        <field name="coverFileId" type="id"/>
+        <field name="placeholder" type="text-short"><description>A few colors to paint until its picture is there, as
+            MediaServices.make#DerivedPictures answers them.</description></field>
+        <field name="groupKey" type="text-medium"><description>The SHA-256 of what its files agree on, by which a scan finds the album or the book that
+            a further file is of (MediaGrouping.js).</description></field>
+        <field name="fromItemId" type="id"><description>Of a book that the tags of sound files made: the book that all of its files were of. Empty once another
+            file is of it.</description></field>
+        <field name="heldFields" type="text-medium" enable-audit-log="true"><description>The names of the fields that a person corrected, comma
+            separated, which a scan leaves alone. editions is among them when somebody joined or separated what the item is made
+            of: no file then joins or leaves it by itself.</description></field>
+        <field name="addedDate" type="date-time"/>
+        <field name="addedByUserId" type="id"/>
+        <field name="removedDate" type="date-time"><description>When it was removed from the library: from then only who contributes to the
+            library finds it, to put it back, and a scan does not add it again.</description></field>
+        <field name="missingDate" type="date-time"><description>Since when none of its files is there any more. Empty while one is.</description></field>
+        <relationship type="one" related="mantle.media.MediaLibrary" short-alias="library"/>
+        <relationship type="one-nofk" related="mantle.media.MediaSource" short-alias="source"/>
+        <relationship type="one" title="MediaItemType" related="moqui.basic.Enumeration" short-alias="itemType">
+            <key-map field-name="itemTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Parent" related="mantle.media.MediaItem" short-alias="parent">
+            <key-map field-name="parentItemId" related="mediaItemId"/></relationship>
+        <relationship type="one" title="MediaTakenSource" related="moqui.basic.Enumeration" short-alias="takenSource">
+            <key-map field-name="takenSourceEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Cover" related="mantle.media.MediaFile" short-alias="coverFile">
+            <key-map field-name="coverFileId" related="mediaFileId"/></relationship>
+        <relationship type="one-nofk" title="AddedBy" related="moqui.security.UserAccount">
+            <key-map field-name="addedByUserId" related="userId"/></relationship>
+        <relationship type="many" related="mantle.media.MediaEdition" short-alias="editions">
+            <key-map field-name="mediaItemId"/></relationship>
+        <!-- the timeline, what was added last, and the lists by title -->
+        <index name="MEDIA_ITEM_TAKEN"><index-field name="mediaLibraryId"/><index-field name="takenDay"/><index-field name="takenLocal"/></index>
+        <index name="MEDIA_ITEM_ADDED"><index-field name="mediaLibraryId"/><index-field name="addedDate"/></index>
+        <index name="MEDIA_ITEM_GROUP"><index-field name="mediaLibraryId"/><index-field name="groupKey"/></index>
+        <index name="MEDIA_ITEM_COVER"><index-field name="coverFileId"/></index>
+        <index name="MEDIA_ITEM_TITLE"><index-field name="mediaLibraryId"/><index-field name="itemTypeEnumId"/><index-field name="sortTitle"/></index>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Media Item Type" enumTypeId="MediaItemType"/>
+            <moqui.basic.Enumeration enumId="MitPhoto" description="Photo" sequenceNum="1" enumTypeId="MediaItemType"/>
+            <moqui.basic.Enumeration enumId="MitVideo" description="Video" sequenceNum="2" enumTypeId="MediaItemType"/>
+            <moqui.basic.Enumeration enumId="MitMusicAlbum" description="Music album" sequenceNum="3" enumTypeId="MediaItemType"/>
+            <moqui.basic.Enumeration enumId="MitTrack" description="Track" sequenceNum="4" enumTypeId="MediaItemType"/>
+            <moqui.basic.Enumeration enumId="MitBook" description="Book" sequenceNum="5" enumTypeId="MediaItemType"/>
+            <moqui.basic.EnumerationType description="Media Taken Source" enumTypeId="MediaTakenSource"/>
+            <moqui.basic.Enumeration enumId="MtsCamera" description="Date from the camera" sequenceNum="1" enumTypeId="MediaTakenSource"/>
+            <moqui.basic.Enumeration enumId="MtsName" description="Date from the file's name" sequenceNum="2" enumTypeId="MediaTakenSource"/>
+            <moqui.basic.Enumeration enumId="MtsFile" description="Date from the file" sequenceNum="3" enumTypeId="MediaTakenSource"/>
+            <moqui.basic.Enumeration enumId="MtsPerson" description="Set by a person" sequenceNum="4" enumTypeId="MediaTakenSource"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="MediaItemPlace" package="mantle.media" cache="never" generic-access="none">
+        <description>Where a photo or a video was taken. No find of a user has it, by its filters: MediaItemServices.get#MediaPlaces answers it, and any other
+            service that does, or that searches by it, asks first whether the user may see the place (maySeeLocation of get#MediaAccess).</description>
+        <field name="mediaItemId" type="id" is-pk="true"/>
+        <field name="latitude" type="number-float" not-null="true"/>
+        <field name="longitude" type="number-float" not-null="true"/>
+        <relationship type="one" related="mantle.media.MediaItem" short-alias="item"/>
+    </entity>
+    <entity entity-name="MediaEdition" package="mantle.media" generic-access="none">
+        <description>One form of an item, which has at least one: the original of a photo, or the EPUB, the PDF and the audiobook of a book. A
+            person's place in a book is a place in an edition.</description>
+        <field name="mediaEditionId" type="id" is-pk="true"/>
+        <field name="mediaItemId" type="id" not-null="true"/>
+        <field name="editionTypeEnumId" type="id" not-null="true"/>
+        <field name="editionName" type="text-medium"/>
+        <field name="languageTag" type="text-short"/>
+        <field name="publisher" type="text-medium"/>
+        <field name="publishedYear" type="number-integer"/>
+        <field name="identifier" type="text-medium"/>
+        <field name="abridged" type="text-indicator"/>
+        <field name="layoutEnumId" type="id"/>
+        <field name="durationMs" type="number-integer"/>
+        <field name="pageCount" type="number-integer"/>
+        <field name="structureTag" type="text-medium"><description>A hash of what a place in it depends on: the spine, the page count, or the
+            parts and their lengths.</description></field>
+        <field name="sequenceNum" type="number-integer"/>
+        <relationship type="one" related="mantle.media.MediaItem" filter-through="all" short-alias="item"/>
+        <relationship type="one" title="MediaEditionType" related="moqui.basic.Enumeration" short-alias="editionType">
+            <key-map field-name="editionTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="MediaLayout" related="moqui.basic.Enumeration" short-alias="layout">
+            <key-map field-name="layoutEnumId" related="enumId"/></relationship>
+        <relationship type="many" related="mantle.media.MediaFile" short-alias="files">
+            <key-map field-name="mediaEditionId"/></relationship>
+        <index name="MEDIA_EDITION_IDENT"><index-field name="identifier"/></index>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Media Edition Type" enumTypeId="MediaEditionType"/>
+            <moqui.basic.Enumeration enumId="MetOriginal" description="Original" sequenceNum="1" enumTypeId="MediaEditionType"/>
+            <moqui.basic.Enumeration enumId="MetEdited" description="Edited" sequenceNum="2" enumTypeId="MediaEditionType"/>
+            <moqui.basic.Enumeration enumId="MetMotion" description="Motion" sequenceNum="3" enumTypeId="MediaEditionType"/>
+            <moqui.basic.Enumeration enumId="MetAlternate" description="Another version" sequenceNum="4" enumTypeId="MediaEditionType"/>
+            <moqui.basic.Enumeration enumId="MetEpub" description="EPUB" sequenceNum="5" enumTypeId="MediaEditionType"/>
+            <moqui.basic.Enumeration enumId="MetPdf" description="PDF" sequenceNum="6" enumTypeId="MediaEditionType"/>
+            <moqui.basic.Enumeration enumId="MetAudiobook" description="Audiobook" sequenceNum="7" enumTypeId="MediaEditionType"/>
+            <moqui.basic.EnumerationType description="Media Layout" enumTypeId="MediaLayout"/>
+            <moqui.basic.Enumeration enumId="MelReflowable" description="Text that fits the page" sequenceNum="1" enumTypeId="MediaLayout"/>
+            <moqui.basic.Enumeration enumId="MelFixed" description="Fixed pages" sequenceNum="2" enumTypeId="MediaLayout"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="MediaFile" package="mantle.media" cache="never" generic-access="none">
+        <description>A file of a source, known by its drive and path and kept as the same row when it moves. While it is Present, who may see its
+            item may open it, by /apps/mediaFile and, where the share lets them have the original, at its path in the drive
+            (MediaAccess.js). One with no edition yet is its source's library's alone. The row, with its path, its state and why it could not be read,
+            is found by who contributes to the library: a service tells who only sees what it is.</description>
+        <field name="mediaFileId" type="id" is-pk="true"/>
+        <field name="mediaSourceId" type="id" not-null="true"/>
+        <field name="driveId" type="id" not-null="true"><description>That of the source.</description></field>
+        <field name="path" type="text-long" not-null="true"><description>From the drive's top, clean (no empty or . part), as the file services
+            have it.</description></field>
+        <field name="pathHash" type="text-medium" not-null="true"><description>The SHA-256 of path in lower-case hex (ec.resource.digestText), which
+            the unique index and a file's lookup use.</description></field>
+        <field name="folderHash" type="text-medium"><description>The same of the folder that the file is in ('' for the drive's top), by which a
+            scan reads the files of one folder.</description></field>
+        <field name="nameHash" type="text-medium"><description>The same of the folder and the name in lower case without its extension, and of
+            a subtitle without its language: files with the same one belong together, as a photo and its motion video.</description></field>
+        <field name="mediaEditionId" type="id"><description>Empty for one that a scan found and has not yet made part of an item.</description></field>
+        <field name="fileRoleEnumId" type="id"/>
+        <field name="partNum" type="number-integer"/>
+        <field name="contentType" type="text-medium"/>
+        <field name="fileSize" type="number-integer"/>
+        <field name="modifiedDate" type="date-time"/>
+        <field name="versionName" type="text-medium"><description>The version that was read, where the storage keeps versions: the location is
+            path#versionName.</description></field>
+        <field name="contentTag" type="text-medium"><description>What the storage names that content by (the tag of
+            ec.resource.getContentAddress), which is the revision in the address of the file.</description></field>
+        <field name="quickTag" type="text-medium"><description>The SHA-256 of its size, first and last 64 KiB, by which a file that moved is known
+            where the storage has no hash of its own. Of a disk's file from the start, of another once its details were read.</description></field>
+        <field name="contentHash" type="text-medium"><description>The SHA-256 of the whole, once it is known.</description></field>
+        <field name="languageTag" type="text-short"/>
+        <field name="statusId" type="id" not-null="true"/>
+        <field name="missingDate" type="date-time"/>
+        <field name="trashId" type="id"><description>The moqui.resource.ResourceTrash that it went to the trash with, itself or its folder.</description></field>
+        <field name="insteadOfFileId" type="id"><description>Of a new file that waits (MwsUnclear) in the place of one of an item that others are shown: that one, which is
+            missing until somebody says whether this is the same photo, edited, or another. While nextWorkDate is set its time is still to be
+            read, and nobody is asked.</description></field>
+        <field name="keptDate" type="date-time"><description>When somebody said to leave it as it is, so that it is in no list of
+            problems until its state changes.</description></field>
+        <field name="workStepEnumId" type="id"/>
+        <field name="nextWorkDate" type="date-time"><description>When the step is due; empty with nothing to do. A server that works on it moves
+            it ahead first, so that no other does. MwsDetails with none waits for the media helper, which this server had not.</description></field>
+        <field name="workFailCount" type="number-integer"/>
+        <field name="workMessage" type="text-medium"><description>Why it could not be read, in words for who manages the library.</description></field>
+        <relationship type="one" related="mantle.media.MediaSource" filter-through="all" short-alias="source"/>
+        <relationship type="one" related="moqui.resource.ResourceDrive" short-alias="drive"/>
+        <relationship type="one" related="mantle.media.MediaEdition" short-alias="edition"/>
+        <relationship type="one-nofk" related="moqui.resource.ResourceTrash" short-alias="trash"/>
+        <relationship type="one" title="MediaFileRole" related="moqui.basic.Enumeration" short-alias="fileRole">
+            <key-map field-name="fileRoleEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="MediaFile" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one" title="MediaWorkStep" related="moqui.basic.Enumeration" short-alias="workStep">
+            <key-map field-name="workStepEnumId" related="enumId"/></relationship>
+        <index name="MEDIA_FILE_PATH" unique="true"><index-field name="driveId"/><index-field name="pathHash"/></index>
+        <index name="MEDIA_FILE_FOLDER"><index-field name="driveId"/><index-field name="folderHash"/></index>
+        <!-- a file that moved, by its hash or its quick tag, and those of one size that may be the same -->
+        <index name="MEDIA_FILE_HASH"><index-field name="contentHash"/></index>
+        <index name="MEDIA_FILE_QUICK"><index-field name="quickTag"/></index>
+        <index name="MEDIA_FILE_TAG"><index-field name="contentTag"/></index>
+        <index name="MEDIA_FILE_NAME"><index-field name="driveId"/><index-field name="nameHash"/></index>
+        <index name="MEDIA_FILE_INSTEAD"><index-field name="insteadOfFileId"/></index>
+        <index name="MEDIA_FILE_TRASH"><index-field name="trashId"/></index>
+        <index name="MEDIA_FILE_SIZE"><index-field name="fileSize"/><index-field name="mediaSourceId"/></index>
+        <index name="MEDIA_FILE_WORK"><index-field name="workStepEnumId"/><index-field name="modifiedDate"/><econdition field-name="nextWorkDate" operator="is-not-null"/></index>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Media File Role" enumTypeId="MediaFileRole"/>
+            <moqui.basic.Enumeration enumId="MfrContent" description="Content" sequenceNum="1" enumTypeId="MediaFileRole"/>
+            <moqui.basic.Enumeration enumId="MfrCover" description="Cover" sequenceNum="2" enumTypeId="MediaFileRole"/>
+            <moqui.basic.Enumeration enumId="MfrSubtitle" description="Subtitle" sequenceNum="3" enumTypeId="MediaFileRole"/>
+            <moqui.basic.Enumeration enumId="MfrSidecar" description="Details beside a file" sequenceNum="4" enumTypeId="MediaFileRole"/>
+            <moqui.basic.EnumerationType description="Media Work Step" enumTypeId="MediaWorkStep"/>
+            <moqui.basic.Enumeration enumId="MwsDetails" description="Read details" sequenceNum="1" enumTypeId="MediaWorkStep"/>
+            <moqui.basic.Enumeration enumId="MwsPictures" description="Make pictures" sequenceNum="2" enumTypeId="MediaWorkStep"/>
+            <moqui.basic.Enumeration enumId="MwsDone" description="Done" sequenceNum="3" enumTypeId="MediaWorkStep"/>
+            <moqui.basic.Enumeration enumId="MwsUnreadable" description="Cannot be read" sequenceNum="4" enumTypeId="MediaWorkStep"/>
+            <!-- it has the content of several files that are gone, or several have that of one, or it has the place of a photo that others are shown: a person says
+                which it was -->
+            <moqui.basic.Enumeration enumId="MwsUnclear" description="Moved, and it is unclear from where" sequenceNum="5" enumTypeId="MediaWorkStep"/>
+            <moqui.basic.StatusType statusTypeId="MediaFile" description="Media file"/>
+            <moqui.basic.StatusItem statusId="MfilPresent" statusTypeId="MediaFile" description="Present" sequenceNum="1"/>
+            <moqui.basic.StatusItem statusId="MfilMissing" statusTypeId="MediaFile" description="Missing" sequenceNum="2"/>
+            <moqui.basic.StatusItem statusId="MfilLeftOut" statusTypeId="MediaFile" description="Left out" sequenceNum="3"/>
+            <moqui.basic.StatusItem statusId="MfilTrashed" statusTypeId="MediaFile" description="In the trash" sequenceNum="4"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MfilPresent" toStatusId="MfilMissing" transitionName="Not found"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MfilPresent" toStatusId="MfilLeftOut" transitionName="Leave out"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MfilPresent" toStatusId="MfilTrashed" transitionName="Move to the trash"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MfilMissing" toStatusId="MfilPresent" transitionName="Found again"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MfilMissing" toStatusId="MfilLeftOut" transitionName="Leave out"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MfilMissing" toStatusId="MfilTrashed" transitionName="Found in the trash"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MfilLeftOut" toStatusId="MfilPresent" transitionName="Put back"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MfilLeftOut" toStatusId="MfilTrashed" transitionName="Move to the trash"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MfilTrashed" toStatusId="MfilPresent" transitionName="Restore"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MfilTrashed" toStatusId="MfilMissing" transitionName="Deleted for good"/>
+        </seed-data>
+    </entity>
+    <!-- For the services of mantle.media alone, which count with authorization disabled -->
+    <view-entity entity-name="MediaFolderCount" package="mantle.media" generic-access="none">
+        <description>The files of a source by folder, which a scan compares with what it saw. onePath is of one of them, to tell the folder by.</description>
+        <member-entity entity-alias="FIL" entity-name="mantle.media.MediaFile"/>
+        <alias name="mediaSourceId" entity-alias="FIL"/>
+        <alias name="folderHash" entity-alias="FIL"/>
+        <alias name="statusId" entity-alias="FIL"/>
+        <alias name="fileCount" entity-alias="FIL" field="mediaFileId" function="count" type="number-integer"/>
+        <alias name="onePath" entity-alias="FIL" field="path" function="min"/>
+    </view-entity>
+    <view-entity entity-name="MediaFileSame" package="mantle.media" generic-access="none">
+        <description>The files of a library that are there, by size, by quick tag or by content, to count those that may be, or are, the same.</description>
+        <member-entity entity-alias="FIL" entity-name="mantle.media.MediaFile"/>
+        <member-entity entity-alias="SRC" entity-name="mantle.media.MediaSource" join-from-alias="FIL">
+            <key-map field-name="mediaSourceId"/></member-entity>
+        <alias name="mediaLibraryId" entity-alias="SRC"/>
+        <alias name="sourceStatusId" entity-alias="SRC" field="statusId"/>
+        <alias name="statusId" entity-alias="FIL"/>
+        <alias name="fileRoleEnumId" entity-alias="FIL"/>
+        <alias name="keptDate" entity-alias="FIL"/>
+        <alias name="fileSize" entity-alias="FIL"/>
+        <alias name="quickTag" entity-alias="FIL"/>
+        <alias name="contentHash" entity-alias="FIL"/>
+        <alias name="fileCount" entity-alias="FIL" field="mediaFileId" function="count" type="number-integer"/>
+        <alias name="hashCount" entity-alias="FIL" field="contentHash" function="count" type="number-integer"/>
+    </view-entity>
+    <view-entity entity-name="MediaSourceFileCount" package="mantle.media" generic-access="none">
+        <description>How many files of a source are in each state, and what they take, for the pages of a library and of the storage that is offered.</description>
+        <member-entity entity-alias="FIL" entity-name="mantle.media.MediaFile"/>
+        <alias name="mediaSourceId" entity-alias="FIL"/>
+        <alias name="statusId" entity-alias="FIL"/>
+        <alias name="fileCount" entity-alias="FIL" field="mediaFileId" function="count" type="number-integer"/>
+        <alias name="fileBytes" entity-alias="FIL" field="fileSize" function="sum" type="number-integer"/>
+    </view-entity>
+    <view-entity entity-name="MediaItemFile" package="mantle.media" generic-access="none">
+        <description>Items with their files, to find those whose files are of another source than they are.</description>
+        <member-entity entity-alias="FIL" entity-name="mantle.media.MediaFile"/>
+        <member-entity entity-alias="EDT" entity-name="mantle.media.MediaEdition" join-from-alias="FIL">
+            <key-map field-name="mediaEditionId"/></member-entity>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem" join-from-alias="EDT">
+            <key-map field-name="mediaItemId"/></member-entity>
+        <alias name="mediaItemId" entity-alias="ITM"/>
+        <alias name="itemSourceId" entity-alias="ITM" field="mediaSourceId"/>
+        <alias name="fileSourceId" entity-alias="FIL" field="mediaSourceId"/>
+        <alias name="statusId" entity-alias="FIL"/>
+        <alias name="fileRoleEnumId" entity-alias="FIL"/>
+    </view-entity>
+    <entity entity-name="MediaChapter" package="mantle.media" generic-access="none">
+        <description>A chapter of an audiobook, by its part and the times in it, or of an EPUB, by the place its table of contents names.</description>
+        <field name="mediaEditionId" type="id" is-pk="true"/>
+        <field name="chapterSeqId" type="id" is-pk="true"/>
+        <field name="title" type="text-medium"/>
+        <field name="depth" type="number-integer"/>
+        <field name="mediaFileId" type="id"/>
+        <field name="startMs" type="number-integer"/>
+        <field name="endMs" type="number-integer"/>
+        <field name="href" type="text-long"/>
+        <relationship type="one" related="mantle.media.MediaEdition" filter-through="all" short-alias="edition"/>
+        <relationship type="one-nofk" related="mantle.media.MediaFile" short-alias="file"/>
+    </entity>
+    <!-- Creators, series and tags are kept for each library, so that a name in a private one shows to nobody else, and are found with an item that the
+        user sees. -->
+    <entity entity-name="MediaCreator" package="mantle.media" generic-access="none">
+        <description>An artist, an author or another who made something in one library: a name, and no contact.</description>
+        <field name="mediaCreatorId" type="id" is-pk="true"/>
+        <field name="mediaLibraryId" type="id" not-null="true" create-only="true"/>
+        <field name="creatorName" type="text-medium" not-null="true"/>
+        <field name="sortName" type="text-medium"/>
+        <relationship type="one" related="mantle.media.MediaLibrary" short-alias="library"/>
+        <index name="MEDIA_CREATOR_NAME"><index-field name="mediaLibraryId"/><index-field name="creatorName"/></index>
+    </entity>
+    <entity entity-name="MediaItemCreator" package="mantle.media" generic-access="none">
+        <description>What a creator is to an item, or to one edition of it, as the narrator of an audiobook.</description>
+        <field name="mediaItemCreatorId" type="id" is-pk="true"/>
+        <field name="mediaItemId" type="id" not-null="true"/>
+        <field name="mediaEditionId" type="id"/>
+        <field name="mediaCreatorId" type="id" not-null="true"/>
+        <field name="roleEnumId" type="id" not-null="true"/>
+        <field name="sequenceNum" type="number-integer"/>
+        <relationship type="one" related="mantle.media.MediaItem" filter-through="all" short-alias="item"/>
+        <relationship type="one" related="mantle.media.MediaEdition" short-alias="edition"/>
+        <relationship type="one" related="mantle.media.MediaCreator" short-alias="creator"/>
+        <relationship type="one" title="MediaCreatorRole" related="moqui.basic.Enumeration" short-alias="role">
+            <key-map field-name="roleEnumId" related="enumId"/></relationship>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Media Creator Role" enumTypeId="MediaCreatorRole"/>
+            <moqui.basic.Enumeration enumId="McroArtist" description="Artist" sequenceNum="1" enumTypeId="MediaCreatorRole"/>
+            <moqui.basic.Enumeration enumId="McroAlbumArtist" description="Album artist" sequenceNum="2" enumTypeId="MediaCreatorRole"/>
+            <moqui.basic.Enumeration enumId="McroComposer" description="Composer" sequenceNum="3" enumTypeId="MediaCreatorRole"/>
+            <moqui.basic.Enumeration enumId="McroAuthor" description="Author" sequenceNum="4" enumTypeId="MediaCreatorRole"/>
+            <moqui.basic.Enumeration enumId="McroNarrator" description="Narrator" sequenceNum="5" enumTypeId="MediaCreatorRole"/>
+            <moqui.basic.Enumeration enumId="McroDirector" description="Director" sequenceNum="6" enumTypeId="MediaCreatorRole"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="MediaSeries" package="mantle.media" generic-access="none">
+        <description>A book series or a show in one library.</description>
+        <field name="mediaSeriesId" type="id" is-pk="true"/>
+        <field name="mediaLibraryId" type="id" not-null="true" create-only="true"/>
+        <field name="seriesName" type="text-medium" not-null="true"/>
+        <relationship type="one" related="mantle.media.MediaLibrary" short-alias="library"/>
+        <index name="MEDIA_SERIES_NAME"><index-field name="mediaLibraryId"/><index-field name="seriesName"/></index>
+    </entity>
+    <entity entity-name="MediaItemSeries" package="mantle.media" generic-access="none">
+        <description>An item's place in a series.</description>
+        <field name="mediaItemId" type="id" is-pk="true"/>
+        <field name="mediaSeriesId" type="id" is-pk="true"/>
+        <field name="groupText" type="text-short"><description>A season.</description></field>
+        <field name="sequenceText" type="text-short"><description>As it is written, "2.5".</description></field>
+        <field name="sequenceNum" type="number-decimal"><description>To sort by.</description></field>
+        <relationship type="one" related="mantle.media.MediaItem" filter-through="all" short-alias="item"/>
+        <relationship type="one" related="mantle.media.MediaSeries" short-alias="series"/>
+    </entity>
+    <entity entity-name="MediaTag" package="mantle.media" generic-access="none">
+        <description>A genre, a keyword or a person in the picture, in one library.</description>
+        <field name="mediaTagId" type="id" is-pk="true"/>
+        <field name="mediaLibraryId" type="id" not-null="true" create-only="true"/>
+        <field name="tagTypeEnumId" type="id" not-null="true"/>
+        <field name="tagName" type="text-medium" not-null="true"/>
+        <relationship type="one" related="mantle.media.MediaLibrary" short-alias="library"/>
+        <relationship type="one" title="MediaTagType" related="moqui.basic.Enumeration" short-alias="tagType">
+            <key-map field-name="tagTypeEnumId" related="enumId"/></relationship>
+        <index name="MEDIA_TAG_NAME"><index-field name="mediaLibraryId"/><index-field name="tagTypeEnumId"/><index-field name="tagName"/></index>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Media Tag Type" enumTypeId="MediaTagType"/>
+            <moqui.basic.Enumeration enumId="MttGenre" description="Genre" sequenceNum="1" enumTypeId="MediaTagType"/>
+            <moqui.basic.Enumeration enumId="MttKeyword" description="Keyword" sequenceNum="2" enumTypeId="MediaTagType"/>
+            <moqui.basic.Enumeration enumId="MttPerson" description="Person in the picture" sequenceNum="3" enumTypeId="MediaTagType"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="MediaItemTag" package="mantle.media" generic-access="none">
+        <description>A tag on an item.</description>
+        <field name="mediaItemId" type="id" is-pk="true"/>
+        <field name="mediaTagId" type="id" is-pk="true"/>
+        <relationship type="one" related="mantle.media.MediaItem" filter-through="all" short-alias="item"/>
+        <relationship type="one" related="mantle.media.MediaTag" short-alias="tag"/>
+    </entity>
+</entities>

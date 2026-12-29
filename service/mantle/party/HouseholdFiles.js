@@ -2,7 +2,7 @@
 // personal one, a shared drive that has nobody but people of the household on it, and what one of them shared with the user. A drive of the user's
 // own stays theirs there when somebody on it left the household, so that they can take them off it. Not there, whatever right the user has to
 // it at work, an administrator's too: the drive of the records, a mirror, a drive kept in git, a business's and another household's. A new drive there is a plain folder. A business's request is as the framework answers it. FileHousehold.secas.xml asks here for every
-// service of the files, which all ask get#DriveAccess. CC0 plus patent grant.
+// service of the files, which all ask get#DriveAccess. A file that Media shares is opened by the same rule, in a business's request too. CC0 plus patent grant.
 const {find, one} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const shares = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
@@ -60,7 +60,23 @@ function sharedIn(drive, isOurs) {
     return mine(person(ec.user.userId)).some(share => knowsShared(drive, share.createdByUserId, isOurs) && counts(share))
 }
 
-// The answer of get#DriveAccess (results, changed in place) as the request may know it
+// The answer of get#DriveAccess (results, changed in place): limited first to what the request may know, and then with what a share of Media gives
+function settleAccess(results, parameters) {
+    const {drive} = results
+    limitAccess(results, parameters)
+    openMedia(results, parameters, drive)
+}
+// A file of a library of Media (media/MediaAccess.js pathAccess), for who gets nothing else at its path: to view, in every request, and never the drive, the
+// drive of the records, the trash, or a name that a folder of the server hides
+function openMedia(results, {driveId, path, userId}, drive) {
+    if (!drive || results.level > 0 || !path || drive.driveKindEnumId === "RdkRecords" || !(userId || ec.user.userId)) return
+    const {inTrash, hidden: isHiddenName} = ec.resource.script("component://framework/service/org/moqui/resource/DrivePaths.js")
+    if (inTrash(path) || (drive.storage === "disk" && isHiddenName(path))) return
+    const {pathAccess} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
+    const {level, permissionEnumId} = pathAccess({driveId, path, userId})
+    if (level > 0) Object.assign(results, {level, permissionEnumId, drive})
+}
+// The answer of get#DriveAccess as the request may know it
 function limitAccess(results, {userId, internal}) {
     if (!households.mode() || !results.drive || !asksForSelf(userId) || (internal && hidden())) return
     const isOurs = people()
@@ -169,4 +185,4 @@ function found(rows) {
     return rows.filter(row => !homes.has(row.driveId))
 }
 
-;({shared, householdOf, placesApart, found, limitAccess, limitShares, checkCreate, checkShare, checkMember})
+;({shared, householdOf, placesApart, found, settleAccess, limitAccess, limitShares, checkCreate, checkShare, checkMember})

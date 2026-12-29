@@ -16,6 +16,11 @@
     <!-- Who looks after a household's money (mr-home plan/design-money.md §1.1): never part of what makes an organizer. No service asks
         for it yet; it is here for the bundle that names who does. -->
     <moqui.security.UserPermission userPermissionId="PERSONAL_FINANCE_MANAGE" description="Personal Finance Manage (a household's books, categories, rules and shared budget)"/>
+    <!-- Media (mr-home plan/design-media.md §1): who has a library, and what they do in it, is by its shares (service/mantle/media/MediaAccess.js) and not
+        by these. Everybody has a library of their own without one. -->
+    <moqui.security.UserPermission userPermissionId="MEDIA_LIBRARY_ADD" description="Media Library Add (make a library of the household)"/>
+    <moqui.security.UserPermission userPermissionId="MEDIA_SOURCE_USE" description="Media Source Use (connect a library to storage that who runs the server offered)"/>
+    <moqui.security.UserPermission userPermissionId="MEDIA_SHARE_OUTSIDE" description="Media Share Outside (share with a guest, who is no member of the household)"/>
 
     <!-- What somebody may use or do in a household was changed by another: told to them alone, without what it was (Household.js tell).
         The message holds organizationPartyId, householdName, householdMemberId and changedByName, and as an organizer ended

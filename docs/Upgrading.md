@@ -2089,3 +2089,30 @@ For code of your own:
 - `Households.groupIds()` has the groups of all households.
 - **Searches of people at work.** `PartyReach.js` `reached(rows or ids)` leaves out who is here by a household alone and who is only an applicant; `search#Person` asks it. Ask it in a search or
   a page of your own that names people. On a server with no household it leaves out only the applicants, as `withoutApplicants` does.
+
+## Libraries of photos, music, videos and books (December 2026)
+
+The package `mantle.media` is new: libraries, their sources, items, editions and files, collections, shares, and what a person did with an item. The table check makes the tables. Their
+enumerations, statuses and the permissions `MEDIA_LIBRARY_ADD`, `MEDIA_SOURCE_USE` and `MEDIA_SHARE_OUTSIDE` are seed data, and so are the row filters (`data/10-seed/MediaFilters.xml`): load them
+(`moqui load types=seed`) before anybody makes a library, or a grant with an organization filter set finds everybody's. Nothing changes on a server with no library.
+
+- **Who has what** is one rule, `media/MediaAccess.js`: a person's own library, and what a `MediaShare` gives them or a group of theirs; of a household's, in its own request alone. Ask
+  `MediaAccessServices.get#MediaAccess` for one thing or a list of items, and in a service's own find take `condition` of `media/MediaScope.js`. Where a photo was taken is `MediaItemPlace`,
+  which no find of a user has: `MediaItemServices.get#MediaPlaces` answers it. `MediaFile` and `MediaSource`, with their paths and messages, are found by who contributes to the library, and a creator, a series or
+  a tag by who sees an item with it.
+- **A source counts while who connected it may** (`MediaSource.connectedByUserId`): they own its drive, or may edit in the drive or in the source's folder; or while its `MediaSourceOffer` is in effect. For a household's library they live there too. Otherwise
+  its files are there for nobody, and its items (`MediaItem.mediaSourceId`) for who manages the library. A service that makes a source or an item writes these fields.
+- **`get#DriveAccess` answers more.** Where it gives a user nothing at a path, and a file of a library is there that is shared with them with the right to download and with its place, it gives level 1, in a
+  business's request too (`settleAccess` of `party/HouseholdFiles.js`, by the service ECA `DriveAccessAtHome`). It gives nothing for the drive or a folder. A service ECA of your own on that
+  service runs before or after this one, so let it take away and not add.
+- **A drive with no owner and no members** is one of a household's library (`MediaLibraryServices.create#LibraryDrive`). `get#DriveAccess` gives every user level 0 there, also with authorization disabled; a service that has
+  checked its caller works in it with `ec.artifactExecution.runAsSystem`.
+- **Scans and jobs** ([Media](Media.md)). `data/10-seed/MediaJobs.xml` has four new jobs, which start with the seed data: `scan_MediaSources_frequent` and `drain_MediaWork_frequent` each minute,
+  `hash_MediaFiles_daily` and `clean_MediaCatalog_daily` at night. With no library each costs a find. Their limits are the new element `media-library` within `mantle` in `MoquiConf.xml`.
+- **Rules on Files.** `index#DriveFiles`, `move#DriveMetadata`, `remove#DriveMetadata`, `trash#Resource` and `trash#Location` have a service ECA each (`service/Media.secas.xml`), and a push to a drive's repository a git ECA. On a server with no
+  library they cost one look into the cache. Code of your own that writes into a drive past `FileServices` calls `index#DriveFiles` after it, or its files wait for the daily scan.
+- **The data tools** (Tools › Data, REST, exports that are not whole) have no entity of the package. An administrator can still read the names of files there, in `DbResource`, as of any file that is kept in the database. The drive of a
+  library is named by the library's id and not by its name; `clean_MediaCatalog_daily` renames those there are.
+- **People who leave** take what is theirs out of the household's Media ([Media](Media.md#people-who-come-and-go)). `data/10-seed/MediaNotices.xml` has two notification topics, whose links an application adds. An application's own leaving calls `copy#LeavingFolder` in no transaction.
+- **New fields.** `MediaItem` has `takenLocal`, `placeholder`, `groupKey`, `fromItemId` and `missingDate`, `MediaFile` has `nameHash`, `trashId`, `insteadOfFileId` and `keptDate`, and `MediaSource` has the scan's claim and problems, and `emptyPaths`. The index
+  `MEDIA_ITEM_TAKEN` is on `takenLocal` in place of `takenDate`, and `MEDIA_FILE_WORK` on the step and the file's date: on a database with the earlier ones drop both, and the table check makes them again.

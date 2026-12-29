@@ -34,7 +34,7 @@ It has no screens of its own. To see it at work, run one of those applications.
   filter sets. Their definitions load first in `10-seed/`, and their customizable filter rules load in `15-seed-initial/`.
 - **The Universal Service Library** (`service/mantle/<package>/`): the business logic, in service XML with
   JavaScript, by package: `account`, `ledger`, `order`, `party`, `product`, `facility`, `shipment`, `work`,
-  `humanres`, `approval` (the one approval model the domains' approvals use), `request`, `sales`, `marketing`,
+  `humanres`, `approval` (the one approval model the domains' approvals use), `media` (a household's libraries), `request`, `sales`, `marketing`,
   `forum`, `smithy`, `public`, `pass`, `search` and `other`. The ECA rules that tie them together (an invoice
   posting to the ledger, for one) are in `service/`, with the REST API in `mantle.rest.xml`. Only `ADMIN` is granted
   that API (`MANTLE_API`), but for `/mantle/my` and `/mantle/gitRepositories`. A grant of it to another group needs an
