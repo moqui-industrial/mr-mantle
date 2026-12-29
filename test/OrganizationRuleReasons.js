@@ -145,6 +145,9 @@
     },
     views: {
         "a filter on the view itself holds it": ["mantle.party.InternalOrganization"],
+        "an account has no organization; CustomerAccounts.js alone reads it, past the filters, to say that somebody is of one": [
+            "mantle.party.AccountStanding"
+        ],
         "one lot may be in the stock of two organizations and has no owner, and a plain read of Lot gives the same rows": [
             "mantle.product.asset.LotAndMfgParty"
         ],

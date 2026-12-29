@@ -165,10 +165,7 @@ function pageUrl(siteId, app, path) {
 function accountSite(userId) {
     const lib = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
     const groups = lib.rows('moqui.security.UserGroupMember', { userId })
-    const isForCustomers = (userGroupId) =>
-        lib
-            .rows('moqui.security.UserGroupPermission', { userGroupId, userPermissionId: 'SITE_CUSTOMER' })
-            .some((row) => lib.active(row))
+    const { isForCustomers } = ec.resource.script('component://mr-mantle/service/mantle/party/CustomerAccounts.js')
     if (groups.some((row) => row.userGroupId !== 'ALL_USERS' && lib.active(row) && !isForCustomers(row.userGroupId))) return null
     const partyId = lib.one('moqui.security.UserAccount', { userId })?.partyId
     const signIns = lib
