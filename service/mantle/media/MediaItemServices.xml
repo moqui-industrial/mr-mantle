@@ -128,7 +128,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').deleteOriginal(context))</script></actions>
     </service>
     <service verb="move" noun="MediaItems" allow-remote="false" transaction="ignore">
-        <description>Move items to another library or folder, for who manages their library, or who added them and may add to it still, and may add to the other library, whose source files may be added to. Each item on its own:
+        <description>Move items to another library or folder, for who manages their library, or who added them and may add to it still, and may add to the other library, whose source files may be added to. An account from outside (ec.user.isOutsideAccount) puts nothing into a drive that such an account owns (SOURCE_READ_ONLY). Each item on its own:
             its files are copied and the copies compared, then the item has them, and then the old files go to the trash or, with keepOriginals, stay where they are and out
             of their library. The ids stay, so collections, shares, links and everybody's places do. As it may take long, a page starts it as a mantle.record.BackgroundRun of the
             kind MediaMove.</description>

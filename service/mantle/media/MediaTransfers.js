@@ -23,6 +23,10 @@ function targetFor(mediaSourceId) {
     const library = libraryFor(target.mediaLibraryId, CONTRIBUTE)
     if (library.closedDate || target.statusId === "MsoDisconnected")
         denied("SOURCE_DISCONNECTED", L("Connect the folder again first"))
+    // As get#DriveAccess has it, which is not asked here: nothing new comes from an account from outside into the drive of one
+    const isOutside = userId => ec.user.isOutsideAccount(userId)
+    if (isOutside(ec.user.userId) && isOutside(one("moqui.resource.ResourceDrive", {driveId: target.driveId})?.ownerUserId))
+        denied("SOURCE_READ_ONLY", L("The files of that folder are only read here"))
     return asSystem(() => writable(catalog.placeOf(target)))
 }
 // What move#MediaItems refuses at once; what it says of each item is in its answer

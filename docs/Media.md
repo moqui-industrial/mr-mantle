@@ -11,7 +11,7 @@ caller's right itself, whatever the authorization and the row filters.
 
 | To do this | A person needs |
 | --- | --- |
-| Make a library of their own | To be signed in |
+| Make a library of their own | To be signed in; one with files is in My files, which an account from outside (`ec.user.isOutsideAccount`) has not |
 | Make one of a household | `MEDIA_LIBRARY_ADD` there; they get an `MshManage` share |
 | Offer a folder of a disk of the server (`diskRoot`), or of a drive, to a household | To run the server (`ADMIN`, or `ADMIN_OVERVIEW_VIEW`), and for a drive to manage it |
 | End an offer | To run the server, and for one of a person's drive to manage that drive |
@@ -19,7 +19,7 @@ caller's right itself, whatever the authorization and the row filters.
 | Connect a folder of a drive | To manage the library and the folder, since the library's shares then open its files |
 | Look for changes | To add to the library |
 | End a share | To manage the library, to have made the share, or to be the person it names; the last that lets somebody of a household manage its library stays |
-| Remove, trash, move, join, separate | To manage the library, or to have added the item and still add to the library |
+| Remove, trash, move, join, separate | To manage the library, or to have added the item and still add to the library. An account from outside moves nothing into a folder of a drive that such an account owns |
 | Delete for good, Problems | To manage the library |
 
 A folder of a `disk-root` is offered by a drive that `offer#MediaSource` makes for that folder. It has no owner and no members, so nobody has it in
