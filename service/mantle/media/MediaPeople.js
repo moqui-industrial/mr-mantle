@@ -497,6 +497,7 @@ function opens(guest, {kind, row, library}, share) {
     endSharedBy,
     endSharedWith,
     settle,
+    tell,
     leavingFolders,
     copyFolder,
     leavingAlbums,

@@ -6,7 +6,9 @@ const {find, one, rows, partyName} = ec.resource.script("component://mr-mantle/s
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const {audience} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
 const {counts} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaProblems.js")
-const {libraryFor, countingOffers, mayWrite} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLibraries.js")
+const {libraryFor, countingOffers, mayWrite, mayConnectAgain} = ec.resource.script(
+    "component://mr-mantle/service/mantle/media/MediaLibraries.js"
+)
 const {TEXTS, isClaimed, waitingBefore} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScan.js")
 const {SOURCE, ITEM, FILE, DRIVE} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const {VIEW, CONTRIBUTE, MANAGE, PERMISSIONS} = media
@@ -71,7 +73,7 @@ function libraries({withSizes}) {
         const waits = row.closedDate ? {} : counts(own)
         const {audienceEnumId, audienceText} = row.closedDate ? {} : audience({mediaLibraryId: row.mediaLibraryId})
         const kept = every.filter(source => source.mediaLibraryId === row.mediaLibraryId && isKept(source))
-        const goneCount = row.closedDate ? 0 : latestOf(kept, own).filter(source => source.statusMessage).length
+        const goneCount = row.closedDate ? 0 : latestOf(kept, own).filter(source => needsAnswer(source, row)).length
         return {...told(row, grant, ask), ...size, ...state, ...waits, goneCount, audienceEnumId, audienceText}
     })
     const order = row => (row.closedDate ? 3 : row.isMine ? 0 : row.organizationPartyId ? 1 : 2)
@@ -121,7 +123,7 @@ function library({mediaLibraryId, mediaSourceId}) {
     shown.waitingCount = work()?.condition("nextWorkDate", "is-not-null", null).count() || 0
     shown.helperCount = work({nextWorkDate: null})?.count() || 0
     if (level >= MANAGE)
-        shown.problems = {...counts(used), goneCount: latestOf(kept, used).filter(source => source.statusMessage).length}
+        shown.problems = {...counts(used), goneCount: latestOf(kept, used).filter(source => needsAnswer(source, row)).length}
     return shown
 }
 // Whether a folder that was taken away can come back with all that the library knew of it
@@ -135,7 +137,14 @@ function latestOf(kept, used) {
         if (!there.has(placeOf(row))) latest.set(placeOf(row), row)
     return Array.from(latest.values())
 }
-function sourceOf(source, {uploadSourceId}, size, ask, level) {
+// What the library lists of a folder that was taken away, and opens no more
+const lostOf = ({mediaSourceId}) => find(ITEM, {mediaSourceId, removedDate: null, parentItemId: null}).count()
+// Whether it waits for who manages the library: nobody of the library took it away, items of it are listed still, and the user can connect it again, or copies of its files
+// bring them back, as of one that went with somebody
+const needsAnswer = (source, library) =>
+    !!source.statusMessage && lostOf(source) > 0 && (source.statusMessage === TEXTS.went || mayConnectAgain(library, source))
+function sourceOf(source, library, size, ask, level) {
+    const {uploadSourceId} = library
     const manages = level >= MANAGE
     const isOpen = isIn(source) && ask.connected(source)
     const running = isClaimed(source)
@@ -163,10 +172,9 @@ function sourceOf(source, {uploadSourceId}, size, ask, level) {
         isUpload: source.mediaSourceId === uploadSourceId,
         disconnectedDate: source.disconnectedDate,
         disconnectedByName: nameOf(source.disconnectedByUserId),
-        // what the library lists of it still, and opens no more
-        lostCount: isIn(source)
-            ? 0
-            : find(ITEM, {mediaSourceId: source.mediaSourceId, removedDate: null, parentItemId: null}).count(),
+        lostCount: isIn(source) ? 0 : lostOf(source),
+        mayConnect: !isIn(source) && mayConnectAgain(library, source),
+        needsAnswer: !isIn(source) && needsAnswer(source, library),
         goneDate: isIn(source) ? null : goneAt(source)
     }
 }
@@ -179,7 +187,7 @@ function messageOf(source) {
     const wasHere = !!partyId && rows("mantle.party.HouseholdMember", {organizationPartyId, partyId}).length > 0
     return ec.resource.expand(TEXTS.went, "", {
         memberName: wasHere ? partyName(partyId, {stored: true}) : textOf("somebody who left"),
-        untilDay: ec.l10n.format(goneAt(source), "yyyy-MM-dd")
+        untilDay: ec.l10n.format(goneAt(source), "MMM d, yyyy")
     })
 }
 // Where a folder is, for who adds to the library. storageKind: home, homeHistory and diskHistory, a drive that Media made for the library; offer, what the operator

@@ -66,6 +66,10 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="mediaItemIdList" type="List" required="true"><description>An album brings its tracks along</description></parameter>
         </in-parameters>
+        <out-parameters>
+            <parameter name="restoredCount" type="Integer"><description>Files of theirs that are in the library again</description></parameter>
+            <parameter name="trashedCount" type="Integer"><description>Files of theirs that are in the trash, and stay there</description></parameter>
+        </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').restore(context))</script></actions>
     </service>
     <service verb="get" noun="MediaRemoved" allow-remote="false" read-only="true">
@@ -79,7 +83,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="library" type="Map"><description>{mediaLibraryId, libraryName, manages}</description></parameter>
             <parameter name="removedList" type="List"><description>Taken out, with their files where they were: {mediaItemId, title, itemTypeEnumId, mediaSourceId, path, fileCount, addedByName,
                 removedDate, isThere (whether the first of its files is there now)}. The songs of an album are one row for who manages the library</description></parameter>
-            <parameter name="trashedList" type="List"><description>With files in the trash: the same, and trashedDate, trashedByName, goneDate (when the trash lets it go; empty when it keeps it),
+            <parameter name="trashedList" type="List"><description>With files in the trash: the same, and trashedDate, trashedByName, trashIdList (of its files), goneDate (when the trash lets it go; empty when it keeps it),
                 hasHistory (the storage keeps the content in earlier versions), isOpen (it can be put back or deleted here, else reasonText says why not) and isPlaceTaken (another file is where it was)</description></parameter>
             <parameter name="hasMore" type="Boolean"/>
         </out-parameters>
@@ -103,6 +107,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Bring the files of items back from the trash, for who may put them there. The items are in the library again as they were.</description>
         <in-parameters>
             <parameter name="mediaItemIdList" type="List" required="true"><description>An album brings its tracks along</description></parameter>
+            <parameter name="trashIdList" type="List"><description>What the page showed, the trashIdList of a row of get#MediaRemoved: refused unless these are the files in the trash now</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="restoredCount" type="Integer"/>
@@ -114,6 +119,7 @@ along with this software (see the LICENSE.md file). If not, see
             bookmarks in them. hasHistory says that the storage keeps the content in its earlier versions.</description>
         <in-parameters>
             <parameter name="mediaItemIdList" type="List" required="true"><description>An album brings its tracks along</description></parameter>
+            <parameter name="trashIdList" type="List"><description>What the page showed, the trashIdList of a row of get#MediaRemoved: refused unless these are the files in the trash now</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="deletedCount" type="Integer"/>

@@ -323,10 +323,18 @@ feature("a member manages each library of the household: a child may too, and do
     when() {
         done("CAROL", SHARING + "share#Media", {mediaLibraryId: at.films, userId: id("SAM"), permissionEnumId: "MshManage"})
         const lowered = by("SAM", SHARING + "share#Media", {mediaLibraryId: at.films, userId: id("CAROL")})
-        return {lowered: code(lowered), managers: managers(at.films)}
+        // nor is the last one's right made to end on a day
+        const dated = by("SAM", SHARING + "share#Media", {
+            mediaLibraryId: at.films,
+            userId: id("CAROL"),
+            permissionEnumId: "MshManage",
+            thruDate: Date.now() + 86400000
+        })
+        return {lowered: code(lowered), dated: code(dated), managers: managers(at.films)}
     },
-    then({lowered, managers: held}) {
+    then({lowered, dated, managers: held}) {
         lowered == "LAST_MANAGER"
+        dated == "LAST_MANAGER"
         held == "CAROL,SAM"
     }
 })

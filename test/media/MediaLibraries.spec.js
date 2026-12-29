@@ -416,6 +416,15 @@ feature("a folder in or around the drive of somebody is not offered, and an offe
     when() {
         for (const path of ["own/Dan/letter.pdf", "later/new.mkv"])
             ec.resource.getLocationReference("runtime://tmp/spec-media-own/" + path).putText(path)
+        const rowsOf = (entity, conditions) =>
+            system(() =>
+                Array.from(
+                    ec.entity
+                        .find("moqui.security.user." + entity)
+                        .condition(conditions)
+                        .list()
+                )
+            )
         const driveOf = (who, path) =>
             system(() =>
                 call("create#moqui.resource.ResourceDrive", {
@@ -446,14 +455,25 @@ feature("a folder in or around the drive of somebody is not offered, and an offe
         driveOf("DAN", "own/Dan")
         const refused = [offer("own"), offer("own/Dan")].map(code)
         const listed = [folders("own"), folders("own/Dan")]
-        const before = offered()
+        const before = [offered(), add()].join()
         driveOf("CAROL", "later")
-        return {refused, listed, before, after: offered(), added: add()}
+        // who offered it and who manages the library are told, once
+        for (let i = 0; i < 2; i++) system(() => call(W + "start#MediaScans", {}))
+        ec.factory.waitWorkerPoolEmpty(100)
+        const told = [
+            ["FRANK", "MediaOfferStopped"],
+            ["ERIN", "MediaFolderStopped"]
+        ].map(([who, topic]) => {
+            const ids = rowsOf("NotificationMessageUser", {userId: id(who)}).map(row => row.notificationMessageId)
+            return ids.filter(key => rowsOf("NotificationMessage", {notificationMessageId: key})[0].topic === topic).length
+        })
+        return {refused, listed, before, told, after: offered(), added: add()}
     },
-    then({refused, listed, before, after, added}) {
+    then({refused, listed, before, told, after, added}) {
         refused == ["FOLDER_OF_SOMEBODY", "FOLDER_OF_SOMEBODY"]
         listed == [["Dan,true"], []]
-        before == 1
+        before == "1,"
+        told == [1, 1]
         after == 0
         added == "OFFER_UNAVAILABLE"
     }

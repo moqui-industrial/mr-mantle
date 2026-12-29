@@ -335,6 +335,22 @@ function again(library, mediaSourceId) {
     const found = folder()
     return {...found, canWrite: found.canWrite && row.canWrite === "Y"}
 }
+// Whether the user could have it back now by again, but for a storage that is away
+function mayConnectAgain({organizationPartyId}, source) {
+    const {driveId, path, mediaSourceOfferId} = source
+    const isTheirs = () => {
+        if (mediaSourceOfferId)
+            return (
+                !!organizationPartyId &&
+                countingOffers({mediaSourceOfferId, organizationPartyId}).length > 0 &&
+                Access.hasIn("MEDIA_SOURCE_USE", organizationPartyId)
+            )
+        if (isLibraryDrive(one(DRIVE, {driveId}))) return true
+        const access = uncheckedAccess(driveId, path || "")
+        return !!access?.drive && access.level >= 3 && access.drive.driveKindEnumId !== "RdkRecords"
+    }
+    return isTheirs() && !overlapping(locationOf(source)).length
+}
 function offered({organizationPartyId}, mediaSourceOfferId, {path}) {
     const row = organizationPartyId ? countingOffers({mediaSourceOfferId, organizationPartyId})[0] : null
     if (!row || !Access.hasIn("MEDIA_SOURCE_USE", organizationPartyId))
@@ -540,6 +556,7 @@ function confirmEmpty({mediaSourceId, path}) {
     takeAway,
     currentOffers,
     countingOffers,
+    mayConnectAgain,
     locationOf,
     mustOperate,
     mayWrite

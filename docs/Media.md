@@ -26,7 +26,8 @@ A folder of a `disk-root` is offered by a drive that `offer#MediaSource` makes f
 Files, and every operator may end the offer. No offer is made of a folder that is in or around a drive with an owner or members, unless who offers
 it manages that drive (`FOLDER_OF_SOMEBODY`), and `get#StorageFolders` does not list into one; places are compared where they are on the disk, links
 followed (`ec.resource.isDiskWithin`). When such a drive is made after the offer, the offer counts no more, and its sources are not available, until that
-drive is gone or has neither owner nor members.
+drive is gone or has neither owner nor members. `start#MediaScans` sees that within a minute (`MediaSourceOffer.stoppedDate`) and tells who made the
+offer (`MediaOfferStopped`) and who manages a library with a folder by it (`MediaFolderStopped`), who learns of no drive.
 
 No two sources in use have a file in common, on whatever drive. `remove#MediaSource` and `close#MediaLibrary` touch no file and keep
 the rows for 30 days: connecting the same folder again, or `reopen#MediaLibrary`, brings the items back as they were. A source whose offer ended, or
@@ -54,7 +55,7 @@ What a page shows comes from read services, which say no more than their caller 
 | Somebody leaves altogether | The shares of their own libraries and albums with the whole household end, and what its people shared with them by name, but between two who have another place together. What they shared by name with one person stays, as in Files (`HouseholdOutsideServices.find#NamedShares` lists it, with their own albums of any household and what others shared of their libraries; `end#NamedShare` ends it). An album of the household that was shared with them by name ends in any case. Their albums of the household lose its `organizationPartyId`, so they and whom they shared them with by name have them in any household or none. Of a member who becomes a guest they stay, with their shares |
 | They put items into albums of others | An item of the household's libraries is there in the name of the album's owner from now, if both may add to its library; else it leaves the album, and so does an item of another library in an album of the household |
 | They connected a folder to a library of the household | Of the household's own drive it stays, and stands on the right of whose the drive is now. An offered folder and a drive that Media made stay. Any other is disconnected |
-| No member manages a library any more | The first who organizes the household does, and is told (`MediaLibraryManager`). A child who may manage it keeps that and does not count. The last member's share neither ends nor is lowered by hand (`LAST_MANAGER`); for one that ran out and an account that was closed `clean_MediaCatalog_daily` looks each night |
+| No member manages a library any more | The first who organizes the household does, and is told (`MediaLibraryManager`). A child who may manage it keeps that and does not count. The last member's share with no end neither ends, nor is lowered or given an end by hand (`LAST_MANAGER`); for one that ran out and an account that was closed `clean_MediaCatalog_daily` looks each night |
 
 A folder that went with somebody keeps its rows for 30 days, as any that is disconnected. Who manages the library is told so (`MediaSourceProblem`, and the source's
 `statusMessage`, which `get#MediaLibrary` answers with the name and the day, in the reader's language). A notice has ids and no names. Copies of its files that a scan finds in another folder of the library by then take the items back, with their albums, shares and everybody's
@@ -99,6 +100,10 @@ An answer is about what a person was shown. A page sends `shownList`, the `media
 `settle#MediaFile`, `keep#MediaProblems`, `remove#MediaItem` and `trash#MediaOriginal`. Of an answer for many, those that changed since stay asked
 (`changedCount`); one about a single thing is refused (`FILE_THERE`, `FILE_CHANGED`). Of files that are the same, `trash#MediaOriginal` takes the one that
 stays as `keptFile`, and refuses unless that one is there with the same content (`COPY_GONE`, `OTHER_CONTENT`).
+`restore#MediaOriginal` and `delete#MediaOriginal` take the `trashIdList` of a row of `get#MediaRemoved`, and refuse when other files of the item are in the
+trash since (`TRASH_CHANGED`).
+
+A folder that is disconnected keeps its files in the trash until their own day. They can be put back or deleted once the folder is connected again.
 
 `run#MediaScan` does one source, and the next that is due starts as it ends, so that many folders do not wait a minute for each other.
 
