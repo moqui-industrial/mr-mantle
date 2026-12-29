@@ -14,12 +14,13 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <!-- The items of Media and their files (mr-home plan/design-media.md §9). -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
-    <service verb="open" noun="MediaFile" allow-remote="false" read-only="true">
+    <service verb="open" noun="MediaFile" allow-remote="false" read-only="true" transaction="ignore">
         <description>Where the bytes of a file of Media are for the current user, whatever household the request is of, for the route /apps/mediaFile: the
             original, or with size (320, 960 or 2048) a picture of it, to be shown or, with download, to be saved. revision is the file's
             contentTag, which its address names, and has to be what the storage has there now. Answers location, with checksum, fileSize, fileName and inline for
             ec.web.sendPinnedResourceResponse. With reasonCode there is nothing to send: notFound, for one that is not there and one that is not theirs
-            alike, or changed, for another revision than the file has, in the catalog or in its storage. A file whose storage keeps versions needs its versionName. The original of a photo takes the right to download. Who is not to see where a photo
+            alike, changed, for another revision than the file has, in the catalog or in its storage, or busy, for a picture that is to be asked for again in a second
+            or two, as others are drawn first. It has no transaction, so that no connection is held while a picture is drawn. A file whose storage keeps versions needs its versionName. The original of a photo takes the right to download. Who is not to see where a photo
             was taken has a copy without its metadata, and of a video, or of sound but MP3, none. The caller sends the location with authorization disabled.</description>
         <in-parameters>
             <parameter name="mediaFileId"/>

@@ -84,7 +84,11 @@ const made = (location, checksum, fileName, inline) => {
 function picture({file, location, inline}, size) {
     const {contentTag, versionName, path} = file
     const out = attempt(() => uncheckedProbe(SERVICES + "get#DerivedPicture", {location, versionName, contentTag, size}), file)
+    if (out?.reasonCode === "busy") return {reasonCode: "busy"}
     if (!out?.pictureLocation) return NOT_THERE
+    // drawn of what was there then, which may no longer be the content that the catalog has
+    const change = changeOf(file, location)
+    if (change) return change
     return made(out.pictureLocation, contentTag + "-" + size, renamed(nameOf(path), out.contentType), inline)
 }
 function withoutMetadata({file, location, inline}) {
