@@ -9,6 +9,7 @@ const INVITES = "mantle.party.HouseholdInvitationServices."
 const FILES = "org.moqui.resource.FileServices."
 const CHAT = "org.moqui.chat.ChatServices."
 const WORK = "mantle.work.effort.WorkEffort"
+const BOOK_SHARE = "mantle.party.contact.ContactBookShare"
 const PASSWORD = "Lantern-quartz-41!"
 const Household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 const {id, system, make, organization, person, as, grant} = ec.resource
@@ -600,7 +601,7 @@ feature("what somebody has already is not made less by an invitation", {
 })
 
 feature(
-    "what is of work stays as a guest goes: a room, a drive and a meeting with somebody from outside, a conversation of two and a room without the household; and a room keeps an owner",
+    "what is of work stays as a guest goes: a room, a drive, a calendar, a contact book and a meeting with somebody from outside, a conversation of two and a room without the household; and a room keeps an owner",
     {
         when() {
             const {householdInvitationId, token} = invited("BOB", "Gus", ["room:" + things.room])
@@ -643,9 +644,27 @@ feature(
                         permissionEnumId: "RdpView",
                         fromDate: 0
                     })
+                // contact books and a calendar of Bob's: with Pat on it too, of the business, and with Gus alone
+                const shared = (entity, key, permissionEnumId, name) =>
+                    make(entity, {...key, userId: id(name), permissionEnumId, fromDate: 0})
+                const book = (organizationPartyId, names) => {
+                    const {contactBookId} = make("mantle.party.contact.ContactBook", {
+                        contactBookName: "Suppliers",
+                        visibilityEnumId: "CbvShared",
+                        organizationPartyId
+                    })
+                    shared(BOOK_SHARE, {contactBookId}, "CbpManage", "BOB")
+                    for (const name of names) shared(BOOK_SHARE, {contactBookId}, "CbpView", name)
+                    return contactBookId
+                }
+                const visits = calendar("Visits", id("BOB"))
+                for (const name of ["GUS", "PAT"])
+                    shared("mantle.work.calendar.CalendarShare", {calendarId: visits}, "CalpView", name)
                 return {
                     call,
                     driveId,
+                    visits,
+                    books: [book(null, ["GUS", "PAT"]), book(WORKS, ["GUS"]), book(null, ["GUS"])],
                     work: room("CrtPrivate", [
                         ["BOB", "CmrOwner"],
                         ["GUS", "CmrMember"],
@@ -685,6 +704,8 @@ feature(
                 stays: [own.work, own.two, own.left, own.owned].map(chatRoomId => isIn(chatRoomId).length).join(),
                 drive: open(rows("moqui.resource.ResourceDriveMember", {driveId: own.driveId, userId: id("GUS")})).length,
                 call: on(own.call),
+                calendar: open(rows("mantle.work.calendar.CalendarShare", {calendarId: own.visits, userId: id("GUS")})).length,
+                books: own.books.map(contactBookId => open(rows(BOOK_SHARE, {contactBookId, userId: id("GUS")})).length).join(),
                 folder: rows("moqui.resource.ResourceShare", {
                     driveId: profile().driveId,
                     userId: id("WALT"),
@@ -700,6 +721,8 @@ feature(
             it.stays == "1,1,1,0"
             it.drive == 1
             it.call == 1
+            it.calendar == 1
+            it.books == "1,1,0"
             it.folder == 0
             it.owner == "CmrOwner"
             it.meeting == 1

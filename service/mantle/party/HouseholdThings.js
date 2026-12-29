@@ -314,9 +314,10 @@ function endSharedBy(organizationPartyId, partyId, userIds) {
         for (const row of current(CALENDAR_SHARES.entity, {calendarId})) if (isOurs(row)) endShare(CALENDAR_SHARES, row)
 }
 // The other way: what the people of the household shared with who leaves by name, which they could do because they were in it together. It ends too,
-// but between two who also work for one business or are in another household together, and what is on a drive of a business. A guest was
-// there for such things alone, so their rooms and events end as well, and the places they showed to its people. A room, a drive or an event of no
-// organization is the household's while everybody else on it is or was of the household; with anybody else on it, it may be of work and stays.
+// but between two who also work for one business or are in another household together, and what is of a business. A guest was
+// there for such things alone, so their rooms and events end as well, and the places they showed to its people. A thing of no organization (a
+// room, a drive, a calendar, a contact book, an event) is the household's while everybody else on it is or was of the household; with anybody
+// else on it, it may be of work and stays.
 function endSharedWith(organizationPartyId, partyId, userIds, isGuest) {
     const profile = one(PROFILE, {organizationPartyId}) || {}
     const staying = households.peopleOf(organizationPartyId, true)
@@ -324,14 +325,24 @@ function endSharedWith(organizationPartyId, partyId, userIds, isGuest) {
     const isOverFor = once(userId => isOver(one("moqui.security.UserAccount", {userId})?.partyId))
     const wasHere = once(id => !!id && rows(MEMBER, {organizationPartyId, partyId: id}).length > 0)
     const isUserOfHome = once(userId => wasHere(one("moqui.security.UserAccount", {userId})?.partyId))
+    // of who it is shared with, nobody from outside; the link of a published calendar is nobody
+    const isOurs = ({userId, partyId: sharedWith, userGroupId}) =>
+        userId
+            ? isUserOfHome(userId)
+            : sharedWith
+              ? sharedWith === organizationPartyId || wasHere(sharedWith)
+              : !userGroupId || userGroupId === profile.audienceUserGroupId
+    const isAmongUs = (kind, id) => current(kind.entity, {[kind.field]: id}).every(isOurs)
     const isAtHome = once(driveId => {
         const {driveKindEnumId, repositoryId} = one(DRIVE, {driveId}) || {}
         if (["RdkRecords", "RdkMirror"].includes(driveKindEnumId) || repositoryId) return false
-        return current(DRIVE_MEMBERS.entity, {driveId}).every(row =>
-            row.userId ? isUserOfHome(row.userId) : row.userGroupId === profile.audienceUserGroupId
-        )
+        return isAmongUs(DRIVE_MEMBERS, driveId)
     })
     const manages = contactBookId => current(BOOK_SHARES.entity, {contactBookId, permissionEnumId: BOOK_SHARES.manage})
+    const isBookAtHome = contactBookId => {
+        const owner = one("mantle.party.contact.ContactBook", {contactBookId})?.organizationPartyId
+        return owner ? owner === organizationPartyId : isAmongUs(BOOK_SHARES, contactBookId)
+    }
     const named = [{partyId}, ...userIds.map(userId => ({userId}))]
 
     for (const userId of userIds) {
@@ -342,14 +353,19 @@ function endSharedWith(organizationPartyId, partyId, userIds, isGuest) {
             for (const share of rows(SHARE, {driveId: row.driveId, createdByUserId: userId, revokedDate: null})) revoke(share)
         }
         for (const row of current(BOOK_SHARES.entity, {userId}))
-            if (manages(row.contactBookId).some(other => other.userId !== userId && isOverFor(other.userId))) endShare(BOOK_SHARES, row)
+            if (
+                manages(row.contactBookId).some(other => other.userId !== userId && isOverFor(other.userId)) &&
+                isBookAtHome(row.contactBookId)
+            )
+                endShare(BOOK_SHARES, row)
     }
     for (const whom of named) {
         for (const share of rows(SHARE, {...whom, revokedDate: null}))
             if (share.driveId === profile.driveId || (isAtHome(share.driveId) && isOverFor(share.createdByUserId))) revoke(share)
         for (const row of current(CALENDAR_SHARES.entity, whom)) {
             const {ownerPartyId} = one("mantle.work.calendar.Calendar", {calendarId: row.calendarId}) || {}
-            if (ownerPartyId === organizationPartyId || isOver(ownerPartyId)) endShare(CALENDAR_SHARES, row)
+            if (ownerPartyId === organizationPartyId || (isOver(ownerPartyId) && isAmongUs(CALENDAR_SHARES, row.calendarId)))
+                endShare(CALENDAR_SHARES, row)
         }
     }
     const others = staying.filter(isOver).flatMap(id => rows("moqui.security.UserAccount", {partyId: id}).map(row => row.userId))
