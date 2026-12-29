@@ -142,7 +142,14 @@ feature("a membership that would make an account of ours one from outside is ref
             there = unruled(() => make(S + "UserGroupMember", {userGroupMemberId: "CUSACC_THERE", userGroupId: OUTSIDE, userId: idOf("employee"), fromDate: at(-1)})),
             revision = () => String(ec.entity.find(S + "UserGroupMember").condition("userGroupMemberId", "CUSACC_THERE").one().lastUpdatedStamp),
             one = {userGroupId: OUTSIDE, userId: idOf("employee"), userGroupMemberId: there.userGroupMemberId}
+        // who may give no membership is told nothing of the account
+        login("joe@public.com")
+        ec.artifactExecution.disableAuthz()
+        const stranger = add("laterhire").error
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
         return {
+            stranger,
             given: add("partyless").applied,
             again: add("partyless").reasonCode,
             hire: add("laterhire").error,
@@ -154,7 +161,8 @@ feature("a membership that would make an account of ours one from outside is ref
             ended: access("end#Membership", {...one, expectedRevision: revision()}).applied
         }
     },
-    then({given, again, hire, staff, other, proposed, changed, ended}) {
+    then({stranger, given, again, hire, staff, other, proposed, changed, ended}) {
+        stranger.includes("ADMIN_ACCESS_MANAGE") && !stranger.includes("works for")
         given == true
         again == "MEMBERSHIP_EXISTS"
         // the reason alone, with no "Error: " of a script before it

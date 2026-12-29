@@ -120,9 +120,10 @@ function checkMember(value, original) {
     throw refused(tells() ? reason : ec.l10n.localize("This account is given no group for people from outside. Who manages access can say why"))
 }
 // Before Admin gives a membership (AccountGroups.secas.xml): the same reason as a message, as an error thrown at the row has "Error: " before it once for each
-// script that it goes through. The row is held to the rule with it and without.
+// script that it goes through. The row is held to the rule with it and without. Who may not give the group has the service's own answer.
 function tellMember({userGroupId, userId}) {
-    if (!tells() || !outsideGroupIds(isOpen).has(userGroupId) || rows(MEMBER, {userGroupId, userId}).some(isOpen)) return
+    if (!ec.user.hasPermission("ADMIN_ACCESS_MANAGE") || !outsideGroupIds(isOpen).has(userGroupId) || rows(MEMBER, {userGroupId, userId}).some(isOpen)) return
+    if (!ec.service.sync().name("org.moqui.admin.AccessServices.check#GrantProposal").parameters({bundleGroupIdList: [userGroupId]}).call()?.allowed) return
     const reason = against(userId, userGroupId)
     if (reason) ec.message.addError(reason)
 }
