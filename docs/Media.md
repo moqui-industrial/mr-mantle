@@ -18,6 +18,7 @@ caller's right itself, whatever the authorization and the row filters.
 | Connect an offered folder | To manage the library, and `MEDIA_SOURCE_USE` in its household |
 | Connect a folder of a drive | To manage the library and the folder, since the library's shares then open its files |
 | Look for changes | To add to the library |
+| End a share | To manage the library, to have made the share, or to be the person it names; the last that lets somebody of a household manage its library stays |
 | Remove, trash, move, join, separate | To manage the library, or to have added the item and still add to the library |
 | Delete for good, Problems | To manage the library |
 
