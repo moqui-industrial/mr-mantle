@@ -454,6 +454,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!['CalpFreeBusy', 'CalpView'].includes(permissionEnumId)) { ec.message.addError('A publish link gives view or free/busy only'); return }
                 if (!ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').opensFor(calendar.ownerPartyId)) {
                     ec.message.addError(ec.l10n.localize("The account of this calendar's owner is closed, so a link would open nothing. Hand the calendar on first.")); return }
+                // a guarded account's policy (mr-moqui docs/ai/Guarded-Accounts.md), and then the household's right
+                if (ec.resource.script('component://framework/service/org/moqui/agent/AccountPolicy.js').refuses('allowLinks')) return
                 if (!sharing.givesLink(calendar.ownerPartyId)) return
                 const existing = current.find((share) => share.publishToken && !share.userId && !share.userGroupId && !share.partyId)
                 const hash = password == null ? undefined : (String(password) ? ec.user.hashPassword(String(password)) : null)
