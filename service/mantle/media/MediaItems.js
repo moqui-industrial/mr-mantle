@@ -22,6 +22,8 @@ const says = (words, values) => ec.resource.expand(words, "", values)
 const missing = () => denied("RECORD_UNAVAILABLE", L("That is not available"))
 
 // ----- who may -----
+// Whether who has a level in its library may change, move and take away an item: who manages it, and who added it and may add to it still
+const mayTakeOf = (row, level) => level >= MANAGE || (level >= CONTRIBUTE && row.addedByUserId === ec.user.userId)
 // The items of a list, each of which the user manages, or added and may still add to its library. An album brings its tracks along
 function itemsFor(mediaItemIdList, {withTracks = true} = {}) {
     const ids = unique(Array.from(mediaItemIdList || [], text).filter(Boolean))
@@ -40,10 +42,7 @@ function itemsFor(mediaItemIdList, {withTracks = true} = {}) {
         ).map(row => [row.mediaLibraryId, ask.library(row)])
     )
     if (items.length < ids.length || items.some(row => grants.get(row.mediaItemId).level < VIEW)) missing()
-    const mayTake = row => {
-        const {level} = libraries.get(row.mediaLibraryId) || media.NOTHING
-        return level >= MANAGE || (level >= CONTRIBUTE && row.addedByUserId === ec.user.userId)
-    }
+    const mayTake = row => mayTakeOf(row, (libraries.get(row.mediaLibraryId) || media.NOTHING).level)
     if (!all.every(mayTake)) denied("PERMISSION_DENIED", L("Who manages the library does that, or who added it"))
     return all
 }
@@ -353,6 +352,7 @@ function separateEdition({mediaEditionId}) {
     joinEditions,
     separateEdition,
     itemsFor,
+    mayTakeOf,
     filesOf,
     fileFor,
     placesOf,

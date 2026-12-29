@@ -73,6 +73,12 @@ function drain({mostSeconds = null} = {}) {
     delete out.files
     return out
 }
+// read#MediaDetails
+function readNow(mediaFileIdList) {
+    const places = new Map()
+    for (const row of rowsIn(FILE, "mediaFileId", Array.from(mediaFileIdList)))
+        if (row.workStepEnumId === "MwsDetails" && row.statusId === "MfilPresent") workOn(row, places)
+}
 function workOn(row, places) {
     const {mediaFileId, mediaSourceId} = row
     try {
@@ -238,6 +244,25 @@ function setPlace({mediaItemId}, latitude, longitude) {
 }
 const number = value => (value == null || value === "" ? NaN : Number(value))
 
+// "Canon EOS R6", of a make that the model says again
+function cameraOf({cameraMake, cameraModel}) {
+    const [make, model] = [names.clip(cameraMake), names.clip(cameraModel)]
+    const isSaid = make && model && model.toLowerCase().startsWith(make.split(" ")[0].toLowerCase())
+    return names.clip([isSaid ? null : make, model].filter(Boolean).join(" "))
+}
+function exposureOf({aperture, exposureSeconds, iso, focalLength35, focalLength}) {
+    const [stop, seconds, most, length] = [aperture, exposureSeconds, iso, focalLength35 || focalLength].map(
+        value => Number(value) || 0
+    )
+    const rounded = value => String(Math.round(value * 10) / 10)
+    const time = seconds > 0 && seconds < 0.4 ? "1/" + Math.round(1 / seconds) : rounded(seconds)
+    return names.clip(
+        [stop && "f/" + rounded(stop), seconds && time + " s", most && "ISO " + most, length && rounded(length) + " mm"]
+            .filter(Boolean)
+            .join(", ")
+    )
+}
+
 function ofPhoto({file, edition, item, out}) {
     // of a raw file beside its photo the photo speaks for both
     if (edition.editionTypeEnumId !== "MetOriginal" || item.itemTypeEnumId !== "MitPhoto") return
@@ -258,7 +283,10 @@ function ofPhoto({file, edition, item, out}) {
         height: out.height ?? null,
         title: names.clip(out.title) || undefined,
         sortTitle: names.clip(out.title) ? names.sortable(out.title) : undefined,
-        description: out.caption ? String(out.caption).slice(0, 4000) : undefined
+        description: out.caption ? String(out.caption).slice(0, 4000) : undefined,
+        cameraName: cameraOf(out),
+        lensName: names.clip(out.lens),
+        exposureText: exposureOf(out)
     })
     grouping.setTags(item, "MttKeyword", Array.from(out.keywordList || []))
 }
@@ -400,4 +428,4 @@ function requeueWaiting() {
     }
 }
 
-;({drain, requeueWaiting})
+;({drain, readNow, requeueWaiting})

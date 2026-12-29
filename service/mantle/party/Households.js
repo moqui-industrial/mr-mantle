@@ -70,12 +70,14 @@ function elsewhere(partyId) {
 // and hold a household's request to its own. A record with no organization stays, for the other filters and the services: a
 // not-in list alone finds no empty field. On a server with no household they are no condition at all.
 const either = (...parts) => ({_join: "or", _list: parts})
-// A map as the condition of a service's own find, which has none with _exists
-function conditionOf({_join = "and", _list = [], _comp, ...fields}) {
+// A map as the condition of a service's own find; one with _not is a filter's alone
+function conditionOf({_join = "and", _list = [], _comp, _exists, _on, _where, ...fields}) {
+    if ("_not" in fields) throw new Error("A condition is made of no map with _not")
     const factory = ec.entity.conditionFactory
     const parts = Object.entries(fields).map(([field, value]) =>
         factory.makeCondition(field, _comp || (value === null ? "is-null" : Array.isArray(value) ? "in" : "equals"), value)
     )
+    if (_exists) parts.push(factory.makeConditionExists(_exists, _on, conditionOf(_where)))
     return factory.makeCondition(parts.concat(_list.map(conditionOf)), _join)
 }
 // By the field that names a record's organization; own is a further map of the user's own records, wherever they are

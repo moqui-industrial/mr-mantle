@@ -20,6 +20,8 @@ caller's right itself, whatever the authorization and the row filters.
 | Look for changes | To add to the library |
 | End a share | To manage the library, to have made the share, or to be the person it names; the last that lets somebody of a household manage its library stays |
 | Remove, trash, move, join, separate | To manage the library, or to have added the item and still add to the library |
+| Correct a title, a description, a date | To manage the library, or to have added the item and still add to the library |
+| Add photos and videos from a page | To add to the library, one for photos or for everything with a folder that takes files |
 | Delete for good, Problems | To manage the library |
 
 A folder of a `disk-root` is offered by a drive that `offer#MediaSource` makes for that folder. It has no owner and no members, so nobody has it in
@@ -40,6 +42,8 @@ What a page shows comes from read services, which say no more than their caller 
 | --- | --- |
 | `get#MediaLibraries`, `get#MediaLibrary` | Who has the library. Its folders and counts of files are for who adds to it, who can see it for who manages it |
 | `get#MediaProblems`, `find#LibraryFiles` | Who manages the library: what waits for an answer, and a file to answer with |
+| `get#MediaTimeline`, `get#MediaTimelineItems`, `get#MediaTimelinePlace`, `get#MediaTimelineChoices`, `get#MediaHighlights`, `get#MediaItem`, `get#MediaItemList` | Everybody, of the photos and videos that they see ([Photos by month](#photos-by-month)) |
+| `get#MediaUploadLibraries` | Everybody, of the libraries that they add to |
 | `get#MediaRemoved` | Who adds to the library: what was taken out and the files in the trash, for who does not manage it those that they added |
 | `get#StorageFolders`, `get#MediaStorage` | Who runs the server: folders to offer, never those in an offered one, and the offers with counts of files and bytes, no library and no title |
 | `get#OfferedFolders`, `check#MediaFolder` | Who would connect a folder: what is in an offer, and whether `add#MediaSource` would take it |
@@ -116,6 +120,33 @@ mount point has something else in it do count as deleted, so give such a disk a 
 What Files, WebDAV, SFTP and pushes do is known at once and not at the next scan: `service/Media.secas.xml` and
 `service/Media.gitecas.xml` note the change, and `MediaChanges.js` follows it after the commit. Code that writes into a drive
 past `FileServices` calls `index#DriveFiles` after that, as they do, or the file waits for the daily scan.
+
+## Photos by month
+
+`service/mantle/media/MediaTimeline.js` answers what a page of photos asks: the photos and videos of every library, album and share that the
+user has, or of one library, the favorites, one kind, one year, or what one person added. Films (`MlkVideos`), closed libraries and removed
+items are not in it. Who sees what is one condition of the find (`MediaScope.condition`), with no list of ids and no check for each item, so
+a month of 100,000 photos costs what one of 1,000 does.
+
+- `get#MediaTimeline`: the months, newest first, `{groupId: "2026-07", itemCount, version}`, and `none` for what has no day. A `version` is
+  another one after any change of an item of the month and after a change of what the user has, so a page reads again only the months that
+  changed. Favorites change it only where favorites are what is asked for.
+- `get#MediaTimelineItems`: some items of a month by their place in it, in one order, by `takenDay`, `takenLocal` and `mediaItemId`, newest
+  first. Each file is `{mediaFileId, revision}` for `/apps/mediaFile`, the `revision` from `revisionOf` of `MediaBytes.js`; `originalFile`
+  only where the user may have the original.
+- `get#MediaTimelinePlace`: where one item is in that list, for a page that opens at it.
+
+`MediaEditing.js` has one item with its details, and what is done with up to 1000 at once: `set#MediaItemUser` for the user's own favorites
+and `update#MediaItem`, which writes the catalog and never the file. What a person corrects is held (`heldFields`); `fileFieldList` gives a
+field back to the file, which is read again after the commit, or by the job where they are many. `undoList` of a change of dates, given back
+as `backList`, takes it back. All items are changed or none.
+
+A page adds photos with the framework's uploads ([Uploads](https://github.com/moqui/mr-moqui/blob/master/docs/data/Uploads.md)), whose
+`start#Upload` names `target#MediaUpload` and `written#MediaUpload` (`MediaUploads.js`) and the target `{mediaLibraryId}`. A file goes to
+the library's `uploadSourceId`, or its first folder that takes files, in a folder by year and month: the date in its name, else the time of
+the person's own file. Both services find the library again when the last part is there; that request names no household, so all of the
+person's are looked in. `written#MediaUpload` answers `same`, an item of that library with the same content, `isRemoved` for one that was
+taken out, and leaves both. `settle#MediaCopies` puts the new one in the trash when the person says so, after it put a removed one back.
 
 ## Work on files
 

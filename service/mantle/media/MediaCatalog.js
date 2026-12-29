@@ -289,7 +289,15 @@ function refresh(row, file, contentOf, out) {
     // whose place it has is looked at again
     if (isChanged && row.insteadOfFileId) Object.assign(values, {nextWorkDate: now(), workFailCount: 0})
     if (isChanged && !isBack) out.changed++
+    if (isChanged && row.mediaEditionId && row.fileRoleEnumId === "MfrContent") forgetPicture([row.mediaEditionId])
     if (Object.keys(values).length) row.setAll(values).update()
+}
+
+// The colors of items whose file has another content now are not theirs any more. By this change of the item a timeline has its month anew (MediaTimeline.js),
+// with the address of the content that is there
+function forgetPicture(editionIds) {
+    const itemIds = readIn(EDITION, "mediaEditionId", editionIds).map(edition => edition.mediaItemId)
+    for (const item of readIn(ITEM, "mediaItemId", itemIds)) write(item, {placeholder: null})
 }
 
 // ----- who sees an item beside its library -----
@@ -619,6 +627,7 @@ const holding = (item, ...fields) => Array.from(new Set([...heldOf(item), ...fie
     wanting,
     hasContent,
     withWork,
+    forgetPicture,
     firstStep,
     takeFiles,
     settleItems,
