@@ -459,6 +459,7 @@ function follow({organizationPartyId, leaverUserIds, leaverPartyId, leaverIsGues
             media().leave(organizationPartyId, gone)
         }
         if (leaverPartyId) {
+            media().takeAlbums(organizationPartyId, gone)
             endSharedBy(organizationPartyId, leaverPartyId, gone)
             endSharedWith(organizationPartyId, leaverPartyId, gone, leaverIsGuest === true)
         }

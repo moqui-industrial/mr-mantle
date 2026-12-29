@@ -149,11 +149,13 @@ const currentShares = conditions =>
 function endRow({mediaShareId}) {
     uncheckedCall("update#" + SHARE, {mediaShareId, thruDate: now()})
 }
-// end#MediaShare: by who manages the thing, or the library of an item, who made the share, and the person it names
+// end#MediaShare: by who manages the thing, or the library of an item, whose the album is, of whatever household it is, who made the share, and the person it names
 function end({mediaShareId}) {
     const row = currentShares({mediaShareId})[0]
     if (!row || !ec.user.userId) missing()
-    if (![row.userId, row.createdByUserId].includes(ec.user.userId)) {
+    const {mediaCollectionId} = row
+    const ownerUserId = mediaCollectionId ? one(KINDS.collection.entity, {mediaCollectionId})?.ownerUserId : null
+    if (![row.userId, row.createdByUserId, ownerUserId].includes(ec.user.userId)) {
         const ask = media.reader()
         if (!managesAll(shareable(row, ask), ask)) missing()
     }

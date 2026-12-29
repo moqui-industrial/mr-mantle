@@ -14,7 +14,7 @@ const media = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const {KINDS, kindOf, currentShares, endRow, managersOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/media/MediaShares.js"
 )
-const quota = ec.resource.script("component://framework/service/org/moqui/resource/DriveQuota.js")
+const {noRoomText} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaDrives.js")
 const {isConnected, isOfMedia, CONTRIBUTE, MANAGE} = media
 const libraries = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaLibraries.js")
 const household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
@@ -83,7 +83,6 @@ function leave(organizationPartyId, userIds) {
     }
     settle(organizationPartyId)
     for (const source of taken) takeOut(source, organizationPartyId)
-    takeAlbums(organizationPartyId, userIds)
     passItems(organizationPartyId, userIds, addedTo)
 }
 // Which of the household's libraries each of them could add to until now, by the shares, as their place is over already: "userId mediaLibraryId"
@@ -91,14 +90,18 @@ function librariesAddedTo(organizationPartyId, userIds) {
     const {audienceUserGroupId} = profileOf(organizationPartyId)
     const wasGuest = userId => {
         const places = rows("mantle.party.HouseholdMember", {organizationPartyId, partyId: partyOf(userId)})
-        return places.sort((left, right) => toMillis(right.fromDate) - toMillis(left.fromDate))[0]?.memberKindEnumId === "HmkGuest"
+        return (
+            places.sort((left, right) => toMillis(right.fromDate) - toMillis(left.fromDate))[0]?.memberKindEnumId === "HmkGuest"
+        )
     }
     const found = new Set()
     for (const {mediaLibraryId} of librariesOf(organizationPartyId)) {
         const shares = currentShares({mediaLibraryId}).filter(share => media.levelOf(share.permissionEnumId) >= CONTRIBUTE)
         for (const userId of userIds)
             if (
-                shares.some(share => share.userId === userId || (audienceUserGroupId && share.userGroupId === audienceUserGroupId)) &&
+                shares.some(
+                    share => share.userId === userId || (audienceUserGroupId && share.userGroupId === audienceUserGroupId)
+                ) &&
                 !wasGuest(userId)
             )
                 found.add(userId + " " + mediaLibraryId)
@@ -106,7 +109,7 @@ function librariesAddedTo(organizationPartyId, userIds) {
     return found
 }
 // The albums of who has no place there at all are of no household, so that their owner has them wherever they are at home, and so has who they were shared with by
-// name. The household as a whole has them no more
+// name. The household as a whole has them no more. Not as somebody becomes a guest, whose albums stay there with their shares
 function takeAlbums(organizationPartyId, userIds) {
     const {audienceUserGroupId: userGroupId} = profileOf(organizationPartyId)
     for (const ownerUserId of userIds.filter(userId => !households.membershipOf(organizationPartyId, partyOf(userId))))
@@ -270,11 +273,12 @@ function leavingFolders({organizationPartyId}) {
     }
 }
 // Why copies of the files do not go into a folder of the library, or null: its drive has a limit
-function refusalOf({driveId}, files) {
-    const drive = one("moqui.resource.ResourceDrive", {driveId})
-    const bytes = files.reduce((sum, row) => sum + Number(row.fileSize || 0), 0)
-    return quota.refusal({...drive.getMap(), ...quota.limits(drive)}, bytes, files.length, "There is no room for it on")
-}
+const refusalOf = (source, files) =>
+    noRoomText(
+        source,
+        files.reduce((sum, row) => sum + Number(row.fileSize || 0), 0),
+        files.length
+    )
 const folderNameOf = ({driveId, path}) =>
     text(path).split("/").pop() || one("moqui.resource.ResourceDrive", {driveId})?.driveName || ""
 // copy#LeavingFolder: the library's items of the folder have copies of its files, in a folder that stays, and are the same items with their albums and everybody's
@@ -300,9 +304,8 @@ function copyFolder({organizationPartyId, mediaSourceId}) {
         keepOriginals: true
     })
     if (failureList.length) {
-        const reasons = unique(Array.from(failureList, failure => failure.message))
-            .slice(0, 3)
-            .join(". ")
+        const byReason = new Map(Array.from(failureList, failure => [failure.reasonCode, failure.message]))
+        const reasons = unique(Array.from(byReason.values())).slice(0, 3).join(". ")
         const words = "Not everything could be copied, so you are still in the household. What was copied is kept: ${reasons}"
         denied("COPY_FAILED", says(words, {reasons}))
     }
@@ -321,7 +324,8 @@ function itemsIn(mediaSourceId) {
 }
 
 // The albums of the user that the household as a whole is shown, and what a copy of each would have: the items of the household's libraries that it is shown there,
-// by who may add to the library, or as the library is all of the household's to see. {row, links}
+// by who may add to the library, or as the library is all of the household's to see. {row, links, heirUserId}: whose the copy is, an organizer who may add to all of
+// these libraries; else the one who can show the household most of it, and links are these alone, as the others would be there for nobody
 function leavingAlbumRows(organizationPartyId) {
     const ask = media.reader()
     const {audienceUserGroupId: userGroupId} = profileOf(organizationPartyId)
@@ -331,42 +335,50 @@ function leavingAlbumRows(organizationPartyId) {
     if (!shown.length) return []
     const open = librariesOf(organizationPartyId).filter(row => !row.closedDate)
     const ofHome = new Map(open.map(row => [row.mediaLibraryId, {row, isAll: isShown({mediaLibraryId: row.mediaLibraryId})}]))
+    const heirIds = household()
+        .organizers(organizationPartyId)
+        .filter(userId => userId !== ec.user.userId)
     return shown.map(row => {
         const links = rows(COLLECTION_ITEM, {mediaCollectionId: row.mediaCollectionId})
         const ids = unique(links.map(link => link.mediaItemId))
         const items = new Map((ids.length ? rowsIn(ITEM, "mediaItemId", ids) : []).map(item => [item.mediaItemId, item]))
-        const isKept = ({mediaItemId, addedByUserId}) => {
-            const {mediaLibraryId, removedDate} = items.get(mediaItemId) || {}
-            const library = ofHome.get(mediaLibraryId)
-            return !!library && !removedDate && (library.isAll || ask.contributes(addedByUserId, library.row))
-        }
-        return {row, links: links.filter(isKept)}
+        const libraryOf = link => ofHome.get(items.get(link.mediaItemId)?.mediaLibraryId)
+        const adds = (userId, link) => ask.contributes(userId, libraryOf(link).row)
+        const showing = (userId, some) => some.filter(link => libraryOf(link).isAll || adds(userId || link.addedByUserId, link))
+        const kept = showing(
+            null,
+            links.filter(link => libraryOf(link) && !items.get(link.mediaItemId).removedDate)
+        )
+        const copies = heirIds.map(heirUserId => ({row, heirUserId, links: showing(heirUserId, kept)}))
+        return (
+            copies.find(({heirUserId}) => kept.every(link => adds(heirUserId, link))) ||
+            copies.reduce((most, copy) => (copy.links.length > most.links.length ? copy : most), {
+                row,
+                heirUserId: null,
+                links: []
+            })
+        )
     })
 }
-// Who organizes the household beside the user, whose a copy is
-const heirOf = organizationPartyId =>
-    household()
-        .organizers(organizationPartyId)
-        .find(userId => userId !== ec.user.userId) || null
 // find#LeavingAlbums
 function leavingAlbums({organizationPartyId}) {
-    const found = leavingAlbumRows(organizationPartyId)
-    const hasHeir = found.length > 0 && !!heirOf(organizationPartyId)
     return {
-        albumList: found.map(({row, links}) => ({
+        albumList: leavingAlbumRows(organizationPartyId).map(({row, links}) => ({
             mediaCollectionId: row.mediaCollectionId,
             collectionName: row.collectionName,
             itemCount: links.length,
-            canCopy: hasHeir && links.length > 0
+            canCopy: links.length > 0
         }))
     }
 }
 // copy#LeavingAlbum: a new album of an organizer, shown to all of the household. The user's own is not any more, so that asked again there is no second copy
 function copyAlbum({organizationPartyId, mediaCollectionId}) {
+    // two that ask at once wait for each other, and the second finds that it is not shown any more
+    if (one(COLLECTION, {mediaCollectionId})?.ownerUserId === ec.user.userId)
+        find(COLLECTION, {mediaCollectionId}).forNoKeyUpdate(true).one()
     const found = leavingAlbumRows(organizationPartyId).find(({row}) => row.mediaCollectionId === mediaCollectionId)
-    const ownerUserId = found?.links.length ? heirOf(organizationPartyId) : null
-    if (!ownerUserId) denied("RECORD_UNAVAILABLE", L("That is not available"))
-    const {row, links} = found
+    if (!found?.links.length) denied("RECORD_UNAVAILABLE", L("That is not available"))
+    const {row, links, heirUserId: ownerUserId} = found
     const {audienceUserGroupId: userGroupId} = profileOf(organizationPartyId)
     return ec.artifactExecution.runAsSystem(() => {
         const {collectionTypeEnumId, collectionName, description, sortEnumId, coverItemId} = row
@@ -420,12 +432,30 @@ function outside(isOutside) {
             currentShares({[KINDS[kind].field]: row[KINDS[kind].field]})
         )
     )
-    const made = currentShares({createdByUserId: ec.user.userId})
-    const byId = new Map(owned.concat(made).map(share => [share.mediaShareId, share]))
+    return listed(owned, isOutside, target => !target.organizationPartyId)
+}
+// For what the user shares by name (party/HouseholdOutside.js), whatever household is in use: the same, with their own albums of any household, and with what others
+// who may add to a library of theirs shared of it
+function named(isNamed) {
+    const {userId: ownerUserId} = ec.user
+    const mine = rows(LIBRARY, {ownerUserId, organizationPartyId: null}).map(row => row.mediaLibraryId)
+    const albums = rows(COLLECTION, {ownerUserId}).map(row => row.mediaCollectionId)
+    const items = rowsIn("mantle.media.MediaItemShare", "mediaLibraryId", mine).map(row => row.mediaShareId)
+    const owned = [
+        ...mine.flatMap(mediaLibraryId => currentShares({mediaLibraryId})),
+        ...albums.flatMap(mediaCollectionId => currentShares({mediaCollectionId})),
+        ...unique(items).flatMap(mediaShareId => currentShares({mediaShareId}))
+    ]
+    const isTheirs = target => !target.organizationPartyId || (target.kind === "collection" && target.ownerUserId === ownerUserId)
+    return listed(owned, isNamed, isTheirs)
+}
+// These shares and those that the user made, of what isOf and is there, with whom it isWith
+function listed(owned, isWith, isOf) {
+    const byId = new Map(owned.concat(currentShares({createdByUserId: ec.user.userId})).map(share => [share.mediaShareId, share]))
     return Array.from(byId.values()).flatMap(share => {
         const target = targetOf(share)
-        const isOpen = target && !target.organizationPartyId && !target.library?.closedDate && !target.row.removedDate
-        if (!isOpen || !isOutside({userId: share.userId, userGroupId: share.userGroupId})) return []
+        const isOpen = target && isOf(target) && !target.library?.closedDate && !target.row.removedDate
+        if (!isOpen || !isWith({userId: share.userId, userGroupId: share.userGroupId})) return []
         return [{share, ...said(target)}]
     })
 }
@@ -463,6 +493,7 @@ function opens(guest, {kind, row, library}, share) {
 ;({
     concerns,
     leave,
+    takeAlbums,
     endSharedBy,
     endSharedWith,
     settle,
@@ -471,5 +502,6 @@ function opens(guest, {kind, row, library}, share) {
     leavingAlbums,
     copyAlbum,
     outside,
+    named,
     given
 })

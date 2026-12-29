@@ -10,7 +10,7 @@ const {libraryFor} = ec.resource.script("component://mr-mantle/service/mantle/me
 const {itemsFor, filesOf, placesOf, writable, groupBy, missing} = ec.resource.script(
     "component://mr-mantle/service/mantle/media/MediaItems.js"
 )
-const quota = ec.resource.script("component://framework/service/org/moqui/resource/DriveQuota.js")
+const {noRoomText} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaDrives.js")
 const {M, SOURCE, ITEM, EDITION, FILE, asSystem, apart, join, covers, readIn} = catalog
 const FILES = "org.moqui.resource.FileServices."
 const TRASH = "moqui.resource.ResourceTrash"
@@ -44,13 +44,13 @@ function move(parameters) {
             itemsFor([item.mediaItemId], {withTracks: false})
             if (asSystem(() => moveItem(item, place, {keepOriginals, userId, albumIds}))) moved.add(item.mediaItemId)
         } catch (error) {
-            const {reason, message} = error
+            const {reason, message, told} = error
             if (!reason) ec.logger.error(`Media item ${item.mediaItemId} was not moved: ${catalog.told(error)}`)
             failures.push({
                 mediaItemId: item.mediaItemId,
                 reasonCode: reason || "FAILED",
                 // in the user's language, which the system has not
-                message: L(reason ? message.replace(/^[A-Z_]+: /, "") : "It could not be moved")
+                message: told ? told() : L(reason ? message.replace(/^[A-Z_]+: /, "") : "It could not be moved")
             })
         }
     }
@@ -88,14 +88,9 @@ function moveItem(item, place, {keepOriginals, userId, albumIds}) {
             denied("FILE_CHANGED", L("A file was changed since the library looked at it. Look for changes first"))
     }
     const bytes = files.reduce((sum, file) => sum + (Number(file.fileSize) || 0), 0)
-    const {quotaBytes, quotaFiles} = quota.limits(place.drive)
-    const refused = quota.refusal(
-        {...place.drive.getMap(), quotaBytes, quotaFiles},
-        bytes,
-        files.length,
-        "There is no room for it on"
-    )
-    if (refused) denied("QUOTA_EXCEEDED", refused)
+    const used = {}
+    const noRoom = () => noRoomText(target, bytes, files.length, used)
+    if (noRoom()) throw Object.assign(new Error("QUOTA_EXCEEDED"), {reason: "QUOTA_EXCEEDED", moquiRefusal: true, told: noRoom})
 
     const paths = freePaths(files, places, place)
     // what follows is committed step by step, so the copies are too, whatever becomes of a transaction of the caller

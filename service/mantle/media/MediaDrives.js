@@ -3,6 +3,7 @@
 const {one, rows, denied, uncheckedCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const quota = ec.resource.script("component://framework/service/org/moqui/resource/DriveQuota.js")
 const STORAGES = ["folder", "gitDb", "gitLocal"]
 
 // create#LibraryDrive. Made as the system, as a drive that a user makes is theirs
@@ -34,6 +35,15 @@ function renameLibraryDrives() {
     }
 }
 
+// Why so much more does not go into a folder of a library, or null: its drive has a limit. The drive is said as the storage of the library, which who may put
+// something there knows, and a drive's own name is not for them. used is as quota.refusal has it
+function noRoomText({driveId, mediaLibraryId}, bytes, fileCount, used = {}) {
+    const drive = one("moqui.resource.ResourceDrive", {driveId})
+    const driveName = one("mantle.media.MediaLibrary", {mediaLibraryId})?.libraryName || ""
+    const words = "There is no room for it in the storage of the library"
+    return quota.refusal({...drive.getMap(), ...quota.limits(drive), driveName}, bytes, fileCount, words, used)
+}
+
 // Who runs this server
 const isOperator = () => !!ec.user.userId && (ec.user.isInGroup("ADMIN") || ec.user.hasPermission("ADMIN_OVERVIEW_VIEW"))
 // Whether a drive is one that was made for a folder of this server alone
@@ -60,4 +70,14 @@ function serverDrive(diskRoot, path) {
     return one("moqui.resource.ResourceDrive", {driveId})
 }
 
-;({createLibraryDrive, nameFor, renameLibraryDrives, isOperator, isServerDrive, isLibraryDrive, isOnDisk, serverDrive})
+;({
+    createLibraryDrive,
+    nameFor,
+    noRoomText,
+    renameLibraryDrives,
+    isOperator,
+    isServerDrive,
+    isLibraryDrive,
+    isOnDisk,
+    serverDrive
+})

@@ -93,6 +93,14 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="MshManage" description="Manage" sequenceNum="3" enumTypeId="MediaPermission"/>
         </seed-data>
     </entity>
+    <view-entity entity-name="MediaItemShare" package="mantle.media" generic-access="none">
+        <description>The shares of single items with the library of each, for what is shared of somebody's own libraries.</description>
+        <member-entity entity-alias="SHR" entity-name="mantle.media.MediaShare"/>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem" join-from-alias="SHR"><key-map field-name="mediaItemId"/></member-entity>
+        <alias name="mediaShareId" entity-alias="SHR"/>
+        <alias name="mediaItemId" entity-alias="SHR"/>
+        <alias name="mediaLibraryId" entity-alias="ITM"/>
+    </view-entity>
     <entity entity-name="MediaSourceOffer" package="mantle.media" cache="never" generic-access="none">
         <description>Storage that who runs the server offers a household: a folder of a drive under a name that people know. It lets nobody
             open a file; the household's organizers may connect it to a library, whose source then counts while the offer is in effect. The

@@ -278,22 +278,23 @@ const calendars = {
     end: ([calendarId, calendarShareId]) => call(CALENDARS + "unshare#Calendar", {calendarId, calendarShareId})
 }
 // Of a household's own libraries nobody has anything who has no place there
+const mediaShares = isByName => {
+    const people = ec.resource.script("component://mr-mantle/service/mantle/media/MediaPeople.js")
+    return isByName ? people.named : people.outside
+}
 const media = {
     title: "Media",
-    read: ({isOutside}) => ({
-        own: ec.resource
-            .script("component://mr-mantle/service/mantle/media/MediaPeople.js")
-            .outside(isOutside)
-            .map(({share, typeText, name, whereText}) => ({
-                shareKey: "media:" + share.mediaShareId,
-                typeText,
-                name,
-                whereText,
-                withText: withName(share),
-                byUserId: share.createdByUserId,
-                untilDate: ms(share.thruDate),
-                canEnd: true
-            })),
+    read: ({isOutside, isByName}) => ({
+        own: mediaShares(isByName)(isOutside).map(({share, typeText, name, whereText}) => ({
+            shareKey: "media:" + share.mediaShareId,
+            typeText,
+            name,
+            whereText,
+            withText: withName(share),
+            byUserId: share.createdByUserId,
+            untilDate: ms(share.thruDate),
+            canEnd: true
+        })),
         ofHousehold: []
     }),
     end: ([mediaShareId]) => call("mantle.media.MediaAccessServices.end#MediaShare", {mediaShareId})
@@ -354,6 +355,7 @@ function endOne({organizationPartyId, shareKey}) {
 // It stays as somebody leaves a household, for the two of them, so it is listed whatever household the user is in, and in none: their own files, calendars and Media
 const NAMED = ["file", "calendar", "media"]
 const byName = () => ({
+    isByName: true,
     id: null,
     organizes: false,
     profile: {},

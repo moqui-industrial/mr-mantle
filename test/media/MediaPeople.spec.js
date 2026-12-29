@@ -82,8 +82,8 @@ const album = (name, owner, organizationPartyId) =>
             }).mediaCollectionId
     )
 // somebody puts an item into an album
-const puts = (name, mediaCollectionId, mediaItemId) =>
-    system(() => make(M + "MediaCollectionItem", {mediaCollectionId, itemSeqId: "01", mediaItemId, addedByUserId: id(name)}))
+const puts = (name, mediaCollectionId, mediaItemId, itemSeqId = "01") =>
+    system(() => make(M + "MediaCollectionItem", {mediaCollectionId, itemSeqId, mediaItemId, addedByUserId: id(name)}))
 const adders = mediaCollectionId => rows(M + "MediaCollectionItem", {mediaCollectionId}).map(row => row.addedByUserId)
 // Someone's things of Media, as Shared outside or the page of the guest names them
 const listed = list =>
@@ -450,5 +450,79 @@ feature("a child's library is closed to who organizes the household, and stays t
         it.found == 0
         it.sam == 3
         it.bob == 1
+    }
+})
+
+feature(
+    "a copied album is an organizer's who may add to the libraries of its items, or has what one of them can show the household",
+    {
+        when() {
+            const {driveId} = done("BOB", FILES + "ensure#PersonalDrive")
+            system(() => {
+                for (const name of ["FAY", "GIL"]) {
+                    person(name, HOME, [])
+                    joins(name, HOME, "Member", "ORGANIZER")
+                }
+            })
+            // a library that one of them alone may add to, and nobody else is shown
+            const itemsFor = (name, ...films) => {
+                const values = {
+                    libraryName: "With " + name,
+                    mediaKindEnumId: "MlkVideos",
+                    organizationPartyId: HOME,
+                    storage: "folder"
+                }
+                const {mediaLibraryId} = done("BOB", L + "create#MediaLibrary", values)
+                done("BOB", SHARING + "share#Media", {mediaLibraryId, userId: id(name), permissionEnumId: "MshContribute"})
+                connected("BOB", mediaLibraryId, driveId, "With " + name, ...films)
+                return itemsOf(mediaLibraryId).map(row => row.mediaItemId)
+            }
+            const ofFay = itemsFor("FAY", "Speed (1994).mkv")
+            const ofGil = itemsFor("GIL", "Twister (1996).mkv", "Fargo (1996).mkv")
+            const albums = [ofFay, ofGil, ofFay.concat(ofGil)].map((items, index) => {
+                const mediaCollectionId = album("Copied " + index, "BOB", HOME)
+                items.forEach((mediaItemId, at) => puts("BOB", mediaCollectionId, mediaItemId, "0" + (at + 1)))
+                done("BOB", SHARING + "share#Media", {mediaCollectionId, withHousehold: true})
+                return mediaCollectionId
+            })
+            const {albumList} = done("BOB", PEOPLE + "find#LeavingAlbums", {organizationPartyId: HOME})
+            const copies = albums.map(asked => {
+                const said = Array.from(albumList).find(row => row.mediaCollectionId === asked).itemCount
+                const {mediaCollectionId} = done("BOB", PEOPLE + "copy#LeavingAlbum", {
+                    organizationPartyId: HOME,
+                    mediaCollectionId: asked
+                })
+                const items = rows(M + "MediaCollectionItem", {mediaCollectionId})
+                const seen = items.filter(({mediaItemId}) => level("SAM", {mediaItemId}) === 1)
+                const [{ownerUserId}] = rows(M + "MediaCollection", {mediaCollectionId})
+                return [ownerUserId, said, items.length, seen.length].join()
+            })
+            return {copies}
+        },
+        then({copies}) {
+            copies == [id("FAY") + ",1,1,1", id("GIL") + ",2,2,2", id("GIL") + ",2,2,2"]
+        }
+    }
+)
+
+feature("a member who becomes a guest keeps what they shared of Media there", {
+    when() {
+        const mediaCollectionId = album("Fay's", "FAY", HOME)
+        done("FAY", SHARING + "share#Media", {mediaCollectionId, withHousehold: true})
+        done("BOB", HOUSEHOLDS + "change#MemberKind", {
+            organizationPartyId: HOME,
+            householdMemberId: members.FAY,
+            memberKindEnumId: "HmkGuest",
+            householdBundleId: prefix + "_GUEST"
+        })
+        const target = {mediaCollectionId}
+        return {
+            of: rows(M + "MediaCollection", target)[0].organizationPartyId,
+            levels: ["FAY", "SAM"].map(name => level(name, target))
+        }
+    },
+    then({of, levels}) {
+        of == HOME
+        levels == [3, 1]
     }
 })
