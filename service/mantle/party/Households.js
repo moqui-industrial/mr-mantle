@@ -199,6 +199,11 @@ const namedGroups = () =>
         .split(",")
         .map(id => id.trim())
         .filter(Boolean)
+// Whether a user group is one of those an application with households names, for a list of groups
+function opensApp() {
+    const named = new Set(namedGroups())
+    return userGroupId => named.has(userGroupId)
+}
 function isHouseholdGroup(userGroupId) {
     if (namedGroups().includes(userGroupId)) return true
     return find("mantle.party.HouseholdProfile", {audienceUserGroupId: userGroupId}).limit(1).list().length > 0
@@ -252,6 +257,7 @@ function enter(organizationPartyId) {
     membershipsOf,
     wasInOne,
     peopleOf,
+    opensApp,
     isHouseholdGroup,
     groupIds,
     NO_ORGANIZATION,

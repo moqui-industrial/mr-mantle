@@ -98,6 +98,42 @@ function limitGroups(results, {groupIds}) {
     const named = Array.from(groupIds || []).filter(id => ids.includes(id))
     results.refusedGroupIds = Array.from(new Set([...Array.from(results.refusedGroupIds || []), ...named]))
 }
+// ----- a location share (MapsHousehold.secas.xml) -----
+// The answer of LocationServices.find#ShareGroups, changed in place: a household's own group has the household's name, and among the
+// groups to share with there is none that opens an app of a household: the people of every household are in it
+function nameLocationGroups(results, {userGroupIdList}) {
+    if (!households.ids().length) return
+    const isAppGroup = households.opensApp()
+    results.groupList = Array.from(results.groupList || [])
+        .filter(group => userGroupIdList || !isAppGroup(group.userGroupId))
+        .map(({userGroupId, groupName: description}) => ({userGroupId, groupName: groupName(userGroupId) || description}))
+}
+
+// The answer of MapServices.find#SavedViews, changed in place: a view that is shared goes to everybody who has Maps, so one of somebody in a
+// household is there for who lives with them or works where they do, and so are others' for them
+function limitSavedViews(results) {
+    const shared = Array.from(results.savedViewList || []).filter(view => !view.isOwn)
+    if (!shared.length || !households.ids().length) return
+    const own = ec.user.userAccount?.partyId || null
+    const owners = new Map(
+        Array.from(
+            find("moqui.maps.MapSavedView")
+                .condition(
+                    "mapSavedViewId",
+                    "in",
+                    shared.map(view => view.savedViewId)
+                )
+                .disableAuthz()
+                .list(),
+            row => [row.mapSavedViewId, partyOf(row.ownerUserId)]
+        )
+    )
+    // once for each person who shares some
+    const isNear = owner => ![own, owner].some(households.wasInOne) || meetElsewhere(own, owner, null)
+    const near = new Set(Array.from(new Set(owners.values())).filter(isNear))
+    results.savedViewList = Array.from(results.savedViewList).filter(({isOwn, savedViewId}) => isOwn || near.has(owners.get(savedViewId)))
+}
+
 // Before one is saved, with an error that stops it: the groups it names now, but those it had
 function checkGroups(userGroupIds, kept = []) {
     const isOffered = offered()
@@ -155,6 +191,8 @@ const linkWaits = (organizationPartyId = null) =>
     meetElsewhere,
     isFromElsewhere,
     limitGroups,
+    nameLocationGroups,
+    limitSavedViews,
     checkDefinition,
     checkSchedule
 })
