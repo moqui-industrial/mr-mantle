@@ -28,7 +28,7 @@ const asksForSelf = userId => !userId || userId === ec.user.userId
 // The answer of get#WikiPageAccess and of get#WikiViewScope (results, changed in place) as the request may know it
 function limitAccess(results, userId) {
     if (!isHome() || !asksForSelf(userId) || !results.canView || knows(results.wikiSpaceId)) return
-    if (!roomSpaces([results.wikiSpaceId]).length) results.canView = results.canUpdate = results.canAdmin = false
+    if (!roomSpaces([results.wikiSpaceId]).length) results.canView = results.canUpdate = results.canDelete = results.canAdmin = false
 }
 function limitScope(results, userId) {
     if (!isHome() || !asksForSelf(userId)) return
