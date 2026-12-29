@@ -108,8 +108,7 @@ feature("the chat part of the shell counts: the unread messages from others by e
         at(2)
         settled()
         const notificationsBefore = as("Tia", () => call("mantle.party.PartyServices.count#UserNotifications", {}))
-        seq.report = send("Uri", room.ops, `<p>Hey ${mention("Tia")}, the report is due</p>`,
-                { roomUrl: `/qapps/Comms/Chat?chatRoomId=${room.ops}` }).eventSeq
+        seq.report = send("Uri", room.ops, `<p>Hey ${mention("Tia")}, the report is due</p>`).eventSeq
         settled()
         const notificationsAfter = as("Tia", () => call("mantle.party.PartyServices.count#UserNotifications", {}))
         const tia = counts("Tia")
