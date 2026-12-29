@@ -52,7 +52,8 @@ const pathOf = row =>
         .split("?")[0]
         .replace(/^\/q?apps\//, "")
 const isThere = row => ec.screen.pathTarget("", "apps/" + pathOf(row)) != null
-function appIsOn(row) {
+// Whether an app of HOME (its root, as HomeComms) is on for the person in the household in use; with none in use there is nobody to ask
+function isAppOn(appKey) {
     const householdPartyId = access.household()
     if (!householdPartyId) return true
     const member = households.membershipOf(householdPartyId, me())
@@ -61,13 +62,14 @@ function appIsOn(row) {
         Array.from(
             find("mantle.party.HouseholdMemberApp", {
                 householdMemberId: member.householdMemberId,
-                appKey: pathOf(row).split("/")[0]
+                appKey
             })
                 .useCache(false)
                 .list()
         ).some(on => active(on))
     )
 }
+const appIsOn = row => isAppOn(pathOf(row).split("/")[0])
 const mayOpen = row => once(row, "open", () => maps.opens(row) && isThere(row) && appIsOn(row))
 
 // The URL of a row, with the values its template has no place for after it, as a mounted screen reads them
@@ -227,4 +229,4 @@ function noticeLinks(url, recordEntityName, recordId, parameters) {
     return [url, home].filter(Boolean)
 }
 
-;({page, personPages, sees, householdOf, recordRoute, openRecord, openUrl, noticeLinks})
+;({page, isAppOn, personPages, sees, householdOf, recordRoute, openRecord, openUrl, noticeLinks})
