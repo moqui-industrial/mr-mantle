@@ -1,0 +1,522 @@
+// The items that the files of a source are (mr-home plan/design-media.md §4, Grouping). A scan has a first answer by their names (group): a photo with its motion
+// video and its raw file, a film with its subtitles, a song, a book's file, and a folder of sound files as one book. What is read in the files corrects it
+// (MediaDetails.js): the album of a song (placeTrack), the book of a sound file (placePart), and a video that is no motion video (partVideo). An item whose
+// editions somebody joined or separated (editions in MediaItem.heldFields) is left as it is: nothing joins or leaves it by itself. Runs as the system.
+// CC0 plus patent grant.
+const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
+const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
+const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
+const {find, rows, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {M, ITEM, EDITION, FILE, now, digest, make, readIn, withWork, firstStep, heldOf} = catalog
+const {folderOf, nameOf, extensionOf, plain, clip} = names
+const PAGE = 500
+// A video beside a photo that is longer is a video of its own
+const MOTION_MOST_MS = 10000
+const MOTION = ["mov", "mp4"]
+const FIRST = ["heic", "heif", "jpg", "jpeg"]
+const isHeld = item => heldOf(item).has("editions")
+
+// ----- rows -----
+function addEdition(mediaItemId, editionTypeEnumId, values = {}) {
+    return make(EDITION, {mediaItemId, editionTypeEnumId, sequenceNum: 1, ...values}).mediaEditionId
+}
+function addItem(work, row, itemTypeEnumId, title, values = {}) {
+    const {mediaLibraryId} = work.place.library
+    const item = make(ITEM, {
+        mediaLibraryId,
+        mediaSourceId: row.mediaSourceId,
+        itemTypeEnumId,
+        title: clip(title),
+        sortTitle: names.sortable(title),
+        addedDate: now(),
+        addedByUserId: work.addedByUserId,
+        ...values
+    })
+    return item
+}
+const attach = (row, mediaEditionId, fileRoleEnumId = "MfrContent", values = {}) =>
+    row.setAll({mediaEditionId, fileRoleEnumId, ...withWork(firstStep(fileRoleEnumId)), ...values}).update()
+// The day of a photo or a video before its details are read, and where they say none
+function dayOf(row) {
+    const named = names.dateIn(row.path)
+    if (named) return {...named, takenSourceEnumId: "MtsName", takenDate: null, takenZone: null}
+    if (!row.modifiedDate) return {}
+    const takenLocal = ec.l10n.format(row.modifiedDate, "yyyy-MM-dd'T'HH:mm:ss")
+    return {takenDay: takenLocal.slice(0, 10), takenLocal, takenSourceEnumId: "MtsFile", takenDate: null, takenZone: null}
+}
+
+// ----- what names say -----
+// New files of a source, those that share a name in one go. ids: only these. Answers {itemCount}
+function group(place, {ids = null, addedByUserId = null, beat = () => {}, isInside = false} = {}) {
+    const work = {place, addedByUserId, isInside, itemCount: 0, audiobooks: new Set()}
+    let last = null
+    for (;;) {
+        const read = after => {
+            const query = moves.bareFiles({mediaSourceId: place.source.mediaSourceId, workStepEnumId: null})
+            if (after) query.condition("nameHash", "greater", after)
+            if (ids) query.condition("mediaFileId", "in", ids)
+            const slice = Array.from(query.orderBy("nameHash,mediaFileId").limit(PAGE).list())
+            // files of one name are not parted by the page
+            const end = slice.at(-1)?.nameHash
+            const whole = slice.length < PAGE ? slice : slice.filter(row => row.nameHash !== end)
+            return whole.length ? whole : slice
+        }
+        const slice = read(last)
+        if (!slice.length) break
+        beat()
+        const byName = groupBy(slice)
+        try {
+            settleNames(work, byName)
+        } catch (error) {
+            // one that cannot be written stops no other
+            for (const [nameHash, some] of byName)
+                try {
+                    settleNames(work, new Map([[nameHash, some]]))
+                } catch (error) {
+                    ec.logger.error(
+                        `Media source ${place.source.mediaSourceId}: files ${some.map(row => row.mediaFileId).join()} are part of no item: ${catalog.told(error)}`
+                    )
+                }
+        }
+        last = Array.from(byName.keys()).at(-1)
+    }
+    placeCovers(work)
+    return {itemCount: work.itemCount}
+}
+function groupBy(list) {
+    const groups = new Map()
+    for (const row of list) groups.set(row.nameHash, (groups.get(row.nameHash) || []).concat([row]))
+    return groups
+}
+// The files with the same names that are part of an item already, or wait for one
+function knownBeside(place, nameHashes) {
+    // nothing before a first scan
+    const files = place.isFresh
+        ? []
+        : readIn(FILE, "nameHash", nameHashes, {driveId: place.source.driveId}).filter(
+              row => row.mediaSourceId === place.source.mediaSourceId && !moves.isBare(row) && row.statusId !== "MfilLeftOut"
+          )
+    const editions = new Map(
+        readIn(
+            EDITION,
+            "mediaEditionId",
+            files.map(row => row.mediaEditionId)
+        ).map(row => [row.mediaEditionId, row])
+    )
+    const items = new Map(
+        readIn(
+            ITEM,
+            "mediaItemId",
+            Array.from(editions.values(), row => row.mediaItemId)
+        ).map(row => [row.mediaItemId, row])
+    )
+    const all = files.map(row => {
+        const edition = editions.get(row.mediaEditionId) || null
+        return {row, edition, item: edition ? items.get(edition.mediaItemId) : null}
+    })
+    return nameHash => all.filter(({row}) => row.nameHash === nameHash)
+}
+function settleNames(work, byName) {
+    const before = work.itemCount
+    const ids = Array.from(byName.values()).flatMap(files => files.map(row => row.mediaFileId))
+    try {
+        moves.holdingLibrary(
+            work.place.library.mediaLibraryId,
+            () => {
+                work.audiobooks.clear()
+                // as they are now: another server may have had them meanwhile
+                const files = groupBy(readIn(FILE, "mediaFileId", ids).filter(row => moves.isBare(row) && !row.workStepEnumId))
+                const known = knownBeside(work.place, Array.from(files.keys()))
+                for (const [nameHash, some] of files) settleName(work, some, known(nameHash))
+                for (const mediaEditionId of work.audiobooks) orderParts(mediaEditionId)
+            },
+            work.isInside
+        )
+    } catch (error) {
+        work.itemCount = before
+        throw error
+    }
+}
+function settleName(work, files, known) {
+    const {mediaKindEnumId} = work.place.library
+    const isBooks = mediaKindEnumId === "MlkBooks"
+    const of = {photo: [], raw: [], video: [], subtitle: [], sidecar: [], audio: [], audiobook: [], book: [], cover: []}
+    // one that its library's kind has no place for was there before the kind changed, and is left alone
+    for (const row of files) of[names.kindIn(mediaKindEnumId, row.path)]?.push(row)
+    const main = pictures(work, of, known)
+    for (const row of of.audio) isBooks ? addPart(work, row) : addSong(work, row)
+    for (const row of of.audiobook) addPart(work, row)
+    for (const row of of.book) addBook(work, row)
+    for (const row of of.cover) row.setAll({fileRoleEnumId: "MfrCover"}).update()
+    // beside the picture or the film of that name, or waiting for one
+    const waiting = known.filter(({row, edition}) => !edition && ["MfrSubtitle", "MfrSidecar"].includes(row.fileRoleEnumId))
+    const besides = of.subtitle
+        .concat(of.sidecar)
+        .concat(main ? waiting.map(({row}) => row) : [])
+        .map(row => [row, names.typeOf(row.path).kind === "subtitle"])
+    for (const [row, isSubtitle] of besides)
+        row.setAll({
+            mediaEditionId: main?.mediaEditionId || null,
+            fileRoleEnumId: isSubtitle ? "MfrSubtitle" : "MfrSidecar",
+            languageTag: isSubtitle ? names.subtitleOf(nameOf(row.path)).languageTag : null
+        }).update()
+}
+
+// ----- photos and videos -----
+// Photos, raw files and videos of one name: a photo with its motion video and its raw file is one item. Answers the edition that others go beside
+function pictures(work, of, known) {
+    const kindOf = ({row}) => names.typeOf(row.path)?.kind
+    const own = known.filter(({item, edition}) => item && edition.editionTypeEnumId === "MetOriginal")
+    const free = own.filter(({item}) => !isHeld(item) && !item.removedDate)
+    const photo = free.find(part => kindOf(part) === "photo")
+    const raw = free.find(part => kindOf(part) === "raw")
+    const video = free.find(part => kindOf(part) === "video")
+    const rank = row => (FIRST.indexOf(extensionOf(row.path)) + 1 || FIRST.length + 1) + row.path
+    const photos = of.photo.sort((left, right) => (rank(left) < rank(right) ? -1 : 1))
+    let main = photo
+        ? {mediaItemId: photo.item.mediaItemId, mediaEditionId: photo.edition.mediaEditionId, item: photo.item}
+        : null
+    const isNewMain = !main && photos.length > 0
+    for (const row of photos) {
+        if (!main && raw) {
+            // the camera's raw file was there first: the photo is what is shown
+            const {item, edition} = raw
+            edition.setAll({editionTypeEnumId: "MetAlternate", editionName: "Raw", sequenceNum: 2}).update()
+            main = {mediaItemId: item.mediaItemId, mediaEditionId: addEdition(item.mediaItemId, "MetOriginal"), item}
+        } else {
+            const made = addPhoto(work, row)
+            if (!main) main = made
+            else {
+                attach(row, made.mediaEditionId)
+                continue
+            }
+        }
+        attach(row, main.mediaEditionId)
+    }
+    let rawMain = main
+    for (const row of of.raw) {
+        const beside = rawMain || (raw ? {mediaItemId: raw.item.mediaItemId} : null)
+        if (beside) attach(row, addEdition(beside.mediaItemId, "MetAlternate", {editionName: "Raw", sequenceNum: 2}))
+        else {
+            rawMain = addPhoto(work, row)
+            attach(row, rawMain.mediaEditionId)
+        }
+    }
+    const hasMotion = main && rows(EDITION, {mediaItemId: main.mediaItemId, editionTypeEnumId: "MetMotion"}).length > 0
+    const isMotion = row => !!main && !hasMotion && of.video.length === 1 && !video && MOTION.includes(extensionOf(row.path))
+    let film = null
+    for (const row of of.video) {
+        if (isMotion(row)) {
+            attach(row, addEdition(main.mediaItemId, "MetMotion", {sequenceNum: 3}))
+            continue
+        }
+        const made = addVideo(work, row)
+        attach(row, made.mediaEditionId)
+        film = film || made
+    }
+    // the video came before its photo
+    if (isNewMain && video && !of.video.length && !hasMotion && MOTION.includes(extensionOf(video.row.path))) {
+        const {item, edition} = video
+        if (!item.durationMs || Number(item.durationMs) <= MOTION_MOST_MS) {
+            catalog.mergeItem(item.mediaItemId, main.mediaItemId)
+            const [kept] = rowsIn(EDITION, "mediaEditionId", [edition.mediaEditionId])
+            kept.setAll({editionTypeEnumId: "MetMotion", sequenceNum: 3}).update()
+        }
+    }
+    return (
+        main ||
+        rawMain ||
+        film ||
+        (video ? {mediaEditionId: video.edition.mediaEditionId} : null) ||
+        (raw ? {mediaEditionId: raw.edition.mediaEditionId} : null)
+    )
+}
+function added(work, item, editionType = "MetOriginal") {
+    work.itemCount++
+    return {mediaItemId: item.mediaItemId, mediaEditionId: addEdition(item.mediaItemId, editionType), item}
+}
+const addPhoto = (work, row) => added(work, addItem(work, row, "MitPhoto", names.stemOf(nameOf(row.path)), dayOf(row)))
+function addVideo(work, row) {
+    const day = dayOf(row)
+    const isFilm = work.place.library.mediaKindEnumId === "MlkVideos" && day.takenSourceEnumId !== "MtsName"
+    const {title, releaseYear} = isFilm ? names.filmOf(row.path) : {title: names.stemOf(nameOf(row.path)), releaseYear: null}
+    return added(work, addItem(work, row, "MitVideo", title, {...day, releaseYear}))
+}
+// A motion video whose details say that it is none: longer than one, or of another time than its photo. It is an item of its own then
+function partVideo(place, fileRow, edition, item, {durationMs, takenLocal}) {
+    const seconds = text => (text ? Date.parse(text.slice(0, 19) + "Z") / 1000 : null)
+    const [mine, photos] = [seconds(takenLocal), item.takenSourceEnumId === "MtsCamera" ? seconds(item.takenLocal) : null]
+    const isLong = Number(durationMs) > MOTION_MOST_MS
+    const isOther = mine != null && photos != null && Math.abs(mine - photos) > 60 && Math.abs(mine - photos) % 900 > 60
+    if (edition.editionTypeEnumId !== "MetMotion" || isHeld(item) || (!isLong && !isOther)) return null
+    const work = {place, addedByUserId: item.addedByUserId, itemCount: 0}
+    const own = addItem(work, fileRow, "MitVideo", names.stemOf(nameOf(fileRow.path)), dayOf(fileRow))
+    edition.setAll({mediaItemId: own.mediaItemId, editionTypeEnumId: "MetOriginal", sequenceNum: 1}).update()
+    return own
+}
+
+// ----- creators and tags -----
+function named(entityName, key, mediaLibraryId, conditions, values) {
+    const [found] = rows(M + entityName, {mediaLibraryId, ...conditions})
+    return (found || make(M + entityName, {mediaLibraryId, ...conditions, ...values}))[key]
+}
+// Who made an item in a role, in place of those it had in it
+function setCreators(item, roleEnumId, list, mediaEditionId = null) {
+    const wanted = unique(list.map(name => clip(name))).slice(0, 20)
+    if (heldOf(item).has("creators")) return
+    const {mediaItemId, mediaLibraryId} = item
+    const ids = wanted.map(creatorName =>
+        named("MediaCreator", "mediaCreatorId", mediaLibraryId, {creatorName}, {sortName: names.sortable(creatorName)})
+    )
+    const link = M + "MediaItemCreator"
+    const old = rows(link, {mediaItemId, roleEnumId, mediaEditionId})
+    if (old.map(row => row.mediaCreatorId).join() === ids.join()) return
+    catalog.withoutUnused([mediaItemId], () => {
+        for (const row of old) row.delete()
+        for (const [index, mediaCreatorId] of ids.entries())
+            make(link, {mediaItemId, mediaEditionId, mediaCreatorId, roleEnumId, sequenceNum: index + 1})
+    })
+}
+function setTags(item, tagTypeEnumId, list) {
+    if (heldOf(item).has("tags")) return
+    const {mediaItemId, mediaLibraryId} = item
+    const ids = new Set(
+        unique(list.map(name => clip(name)))
+            .slice(0, 200)
+            .map(tagName => named("MediaTag", "mediaTagId", mediaLibraryId, {tagTypeEnumId, tagName}, {}))
+    )
+    const link = M + "MediaItemTag"
+    const old = rows(link, {mediaItemId})
+    const ofType = new Set(
+        readIn(
+            M + "MediaTag",
+            "mediaTagId",
+            old.map(row => row.mediaTagId),
+            {tagTypeEnumId}
+        ).map(row => row.mediaTagId)
+    )
+    const has = new Set(old.map(row => row.mediaTagId))
+    catalog.withoutUnused([mediaItemId], () => {
+        for (const row of old) if (ofType.has(row.mediaTagId) && !ids.has(row.mediaTagId)) row.delete()
+        for (const mediaTagId of ids)
+            if (!has.has(mediaTagId)) ec.entity.makeValue(link).setAll({mediaItemId, mediaTagId}).create()
+    })
+}
+
+// ----- songs -----
+function addSong(work, row) {
+    const {title, trackNum, discNum} = names.songOf(row.path, work.place.top)
+    attach(row, added(work, addItem(work, row, "MitTrack", title, {trackNum, discNum})).mediaEditionId)
+}
+// The album that a song is on, by the artist and the title of the album that its tags name, whatever its folder, and with no artist of the album by its folder;
+// without tags by the names of its folders
+function placeTrack(place, fileRow, track, {album, albumArtist, artist, releaseYear, hasPicture}) {
+    if (heldOf(track).has("parentItemId")) return
+    const byName = names.songOf(fileRow.path, place.top)
+    const title = clip(album) || byName.album
+    const folder = digest(albumFolder(fileRow.path))
+    const by = clip(albumArtist) || (album ? null : byName.albumArtist)
+    const wanted = title ? digest(["album", by ? plain(by) : folder, plain(title) || title].join("\n")) : null
+    const old = track.parentItemId
+    const {mediaLibraryId} = track
+    const [found] = wanted ? rows(ITEM, {mediaLibraryId, groupKey: wanted, itemTypeEnumId: "MitMusicAlbum"}) : []
+    const work = {place, addedByUserId: track.addedByUserId, itemCount: 0}
+    const parent =
+        found ||
+        (wanted
+            ? added(work, addItem(work, fileRow, "MitMusicAlbum", title, {groupKey: wanted, releaseYear: releaseYear ?? null}))
+                  .item
+            : null)
+    if (parent) {
+        const performer = by || clip(artist) || byName.albumArtist
+        const has = rows(M + "MediaItemCreator", {mediaItemId: parent.mediaItemId, roleEnumId: "McroAlbumArtist"})
+        // one that only its songs' artists speak for has none once they differ
+        if (!found) setCreators(parent, "McroAlbumArtist", [performer])
+        else if (!by && has.length && performer) {
+            const [creator] = rowsIn(M + "MediaCreator", "mediaCreatorId", [has[0].mediaCreatorId])
+            if (plain(creator?.creatorName) !== plain(performer)) setCreators(parent, "McroAlbumArtist", [])
+        }
+        if (releaseYear && !parent.releaseYear && !heldOf(parent).has("releaseYear")) parent.setAll({releaseYear}).update()
+        coverOf(place, parent, fileRow.path)
+        if (hasPicture) coverIn(parent, fileRow)
+    }
+    if ((old || null) !== (parent?.mediaItemId || null)) {
+        track.setAll({parentItemId: parent?.mediaItemId || null}).update()
+        catalog.settleAlbums([old, parent?.mediaItemId])
+    }
+}
+// Without the folder of one disc
+const albumFolder = path => {
+    const folder = folderOf(path)
+    return names.isDiscFolder(nameOf(folder)) ? folderOf(folder) : folder
+}
+
+// ----- books -----
+// The book of a title in a folder. One that only the names of sound files speak for has ~ before it, until a file says its title
+const bookKey = (path, title) => digest(["book", albumFolder(path), plain(title) || title].join("\n"))
+function bookBy(place, key) {
+    const {mediaLibraryId} = place.library
+    const found = rowsIn(ITEM, "groupKey", [key, "~" + key], {mediaLibraryId, itemTypeEnumId: "MitBook"})
+    return found.find(item => !isHeld(item) && !item.removedDate) || null
+}
+function addBook(work, row) {
+    const {title, author} = names.bookOf(row.path, work.place.top)
+    const type = extensionOf(row.path) === "pdf" ? "MetPdf" : "MetEpub"
+    const key = bookKey(row.path, title)
+    const book = bookBy(work.place, key)
+    // two files of one kind and title are two books
+    const isFree = book && !rows(EDITION, {mediaItemId: book.mediaItemId, editionTypeEnumId: type}).length
+    if (isFree) return attach(row, addEdition(book.mediaItemId, type, {sequenceNum: 2}))
+    const made = added(work, addItem(work, row, "MitBook", title, {groupKey: book ? null : key}), type)
+    if (author) setCreators(made.item, "McroAuthor", [author])
+    attach(row, made.mediaEditionId)
+}
+// A sound file of a book: a file of its own (.m4b), with others whose names say that they are its parts, or one of a folder that is a book
+function addPart(work, row) {
+    const isOwn = extensionOf(row.path) === "m4b"
+    const folder = names.bookFolderOf(row.path, work.place.top)
+    const named = names.partOf(nameOf(row.path))
+    const {title, author} = isOwn || !folder ? {title: named.title, author: folder?.author} : folder
+    const {book, mediaEditionId} = audiobookOf(work, row, title, author, false)
+    attach(row, mediaEditionId)
+    work.audiobooks.add(mediaEditionId)
+    return book
+}
+// The audiobook edition of the book of a title in the folder of a file, made when there is none
+function audiobookOf(work, row, title, author, isTold) {
+    const key = bookKey(row.path, title)
+    const found = bookBy(work.place, key)
+    const book = found || addItem(work, row, "MitBook", title, {groupKey: (isTold ? "" : "~") + key})
+    if (!found) {
+        work.itemCount++
+        if (author) setCreators(book, "McroAuthor", [author])
+    }
+    const [edition] = rows(EDITION, {mediaItemId: book.mediaItemId, editionTypeEnumId: "MetAudiobook"})
+    const mediaEditionId = edition?.mediaEditionId || addEdition(book.mediaItemId, "MetAudiobook", {sequenceNum: found ? 2 : 1})
+    return {book, mediaEditionId}
+}
+// The book that the tags of a sound file name. The first file that says a title gives it to the book that its folder's name made; a file of another title in
+// that folder is of another book
+function placePart(place, fileRow, edition, item, {title, author}) {
+    const told = clip(title)
+    if (!told || isHeld(item)) return item
+    const key = bookKey(fileRow.path, told)
+    if (item.groupKey === key) return item
+    const isByName = String(item.groupKey || "").startsWith("~")
+    const other = bookBy(place, key)
+    if (isByName && (!other || other.mediaItemId === item.mediaItemId)) {
+        const values = {groupKey: key}
+        if (!heldOf(item).has("title")) Object.assign(values, {title: told, sortTitle: names.sortable(told)})
+        item.setAll(values).update()
+        if (author) setCreators(item, "McroAuthor", [author])
+        return item
+    }
+    const work = {place, addedByUserId: item.addedByUserId, itemCount: 0}
+    const {book, mediaEditionId} = audiobookOf(work, fileRow, told, author, true)
+    fileRow.setAll({mediaEditionId}).update()
+    for (const id of [edition.mediaEditionId, mediaEditionId]) orderParts(id)
+    dropEmpty(edition)
+    return book
+}
+// An edition that no file is of any more, with its item when that has nothing else
+function dropEmpty({mediaEditionId, mediaItemId}) {
+    if (rows(FILE, {mediaEditionId}).length) return
+    for (const entityName of [
+        "MediaChapter",
+        "MediaItemCreator",
+        "MediaProgress",
+        "MediaProgressDevice",
+        "MediaBookmark",
+        "MediaEdition"
+    ])
+        find(M + entityName, {mediaEditionId}).deleteAll()
+    if (!rows(EDITION, {mediaItemId}).length) catalog.dropItems([mediaItemId])
+}
+// The parts of an audiobook in the order of their names, 2 before 10
+const natural = path => path.toLowerCase().replace(/\d+/g, digits => digits.padStart(8, "0"))
+function orderParts(mediaEditionId) {
+    const parts = rows(FILE, {mediaEditionId, fileRoleEnumId: "MfrContent"}).map(row => ({row, key: natural(row.path)}))
+    parts.sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0))
+    for (const [index, {row}] of parts.entries()) if (Number(row.partNum) !== index + 1) row.setAll({partNum: index + 1}).update()
+}
+
+// ----- covers -----
+const waitingCovers = driveId => find(FILE, {driveId, fileRoleEnumId: "MfrCover", mediaEditionId: null, statusId: "MfilPresent"})
+// The cover in the folder of an album's song, or in the one above for a disc's folder
+function coverOf(place, item, path) {
+    if (item.coverFileId || heldOf(item).has("coverFileId")) return
+    const folders = unique([folderOf(path), albumFolder(path)])
+        .concat(folderOf(path) ? [] : [""])
+        .map(digest)
+    const [cover] = Array.from(
+        waitingCovers(place.source.driveId).condition("folderHash", "in", folders).orderBy("path").limit(1).list()
+    )
+    if (cover) giveCover(item, cover)
+}
+// The picture in a sound file itself, when there is no cover beside it
+function coverIn(item, fileRow) {
+    const [row] = rowsIn(ITEM, "mediaItemId", [item.mediaItemId])
+    if (!row.coverFileId && !heldOf(row).has("coverFileId")) row.setAll({coverFileId: fileRow.mediaFileId}).update()
+}
+function giveCover(item, cover) {
+    const editions = rows(EDITION, {mediaItemId: item.mediaItemId})
+    if (!editions.length) return
+    cover.setAll({mediaEditionId: editions[0].mediaEditionId, ...withWork("MwsPictures")}).update()
+    const [row] = rowsIn(ITEM, "mediaItemId", [item.mediaItemId])
+    if (!row.coverFileId && !heldOf(row).has("coverFileId")) row.setAll({coverFileId: cover.mediaFileId}).update()
+}
+// Covers that wait: of the one film or book in their folder. That of an album waits until a song's tags name it. In a library of everything one beside
+// photos alone is a photo
+function placeCovers(work) {
+    const {place} = work
+    const {mediaSourceId, driveId} = place.source
+    const covers = Array.from(waitingCovers(driveId).condition("mediaSourceId", mediaSourceId).orderByKey().limit(5000).list())
+    if (!covers.length) return
+    const beside = readIn(
+        FILE,
+        "folderHash",
+        covers.map(cover => cover.folderHash),
+        {driveId, fileRoleEnumId: "MfrContent"}
+    )
+    const editions = new Map(
+        readIn(
+            EDITION,
+            "mediaEditionId",
+            beside.map(row => row.mediaEditionId)
+        ).map(row => [row.mediaEditionId, row.mediaItemId])
+    )
+    const items = new Map(readIn(ITEM, "mediaItemId", Array.from(editions.values())).map(row => [row.mediaItemId, row]))
+    for (const cover of covers) {
+        const own = unique(beside.filter(row => row.folderHash === cover.folderHash).map(row => editions.get(row.mediaEditionId)))
+            .map(id => items.get(id))
+            .filter(Boolean)
+        const others = own.filter(item => item.itemTypeEnumId !== "MitPhoto")
+        moves.holdingLibrary(
+            place.library.mediaLibraryId,
+            () => {
+                const [row] = rowsIn(FILE, "mediaFileId", [cover.mediaFileId])
+                if (!row || row.mediaEditionId) return
+                if (others.length === 1 && ["MitVideo", "MitBook"].includes(others[0].itemTypeEnumId)) {
+                    if (!others[0].coverFileId && !isHeld(others[0])) giveCover(others[0], row)
+                } else if (own.length && !others.length) attach(row, addPhoto(work, row).mediaEditionId)
+            },
+            work.isInside
+        )
+    }
+}
+
+;({
+    group,
+    coverIn,
+    placeTrack,
+    placePart,
+    partVideo,
+    orderParts,
+    dropEmpty,
+    setCreators,
+    setTags,
+    dayOf,
+    addItem,
+    isHeld,
+    waitingCovers
+})

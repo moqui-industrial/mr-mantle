@@ -92,7 +92,14 @@
             calendar-feed-max-bytes="2097152" rate-provider="" payment-approval-days="7"
             payment-not-done-days="30" work-commit-text-chars="20000" term-end-notice-days="14" leaver-resources-service=""
             record-files-per-user="0" record-bytes-per-user="0" forum-files-per-member="0" forum-bytes-per-member="0"
-            request-form-min-seconds="0" household-account-groups="" household-staff-groups="ADMIN"/>
+            request-form-min-seconds="0" household-account-groups="" household-staff-groups="ADMIN">
+        <!-- The scans of media libraries and the work on their files (service/mantle/media/MediaScan.js, MediaDetails.js, MediaUpkeep.js).
+            scan-every-minutes: how often a folder of the server is looked through, until who manages the library says otherwise.
+            scans-at-once: on one server. scan-seconds: after which a scan leaves the rest to the next minute.
+            work-seconds: how long the job that reads details and makes pictures goes on in one run.
+            hash-seconds: how long the nightly job reads files that may be the same as another. -->
+        <media-library scan-every-minutes="60" scans-at-once="2" scan-seconds="900" work-seconds="600" hash-seconds="7200"/>
+    </mantle>
     <!-- the framework's CalDAV and CardDAV servers serve Mantle's calendars, tasks and contact books (mr-moqui docs/interfaces/Sync.md) -->
     <dav-server calendar-services="mantle.work.CalendarDavServices" contact-services="mantle.party.ContactDavServices"/>
     <!-- an internal organization's own Constitution for agent runs and readers (service/mantle/party/ConstitutionServices.xml) -->

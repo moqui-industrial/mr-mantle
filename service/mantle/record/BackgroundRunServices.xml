@@ -26,7 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
             run#Requested. The run ends done or failed, and who asked is told by a notification on the topic BackgroundRun.</description>
         <in-parameters>
             <parameter name="runKind" required="true"><description>ChannelImport, AudienceImport, ListMerge, EventCancellation, ReviewCycle,
-                PayrollExchange, CostRepair or ShipmentLoads</description></parameter>
+                PayrollExchange, CostRepair, ShipmentLoads, MediaScan or MediaMove</description></parameter>
             <parameter name="parameters" type="Map" required="true"><description>Of the kind's service</description></parameter>
         </in-parameters>
         <out-parameters>

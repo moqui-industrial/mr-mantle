@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- The work of Media in the background, for its jobs (data/10-seed/MediaJobs.xml) and rules (service/Media.secas.xml): as the system, and called by nothing that a person
+    has their parameters in (mr-home plan/design-media.md §4). -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="start" noun="MediaScans" allow-remote="false" authenticate="anonymous-all">
+        <description>Start the scans that are due (scan_MediaSources_frequent), each on its own, as many at once as mantle/media-library@scans-at-once says of a server.</description>
+        <out-parameters>
+            <parameter name="startedCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.artifactExecution.runAsSystem(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/media/MediaScan.js').startDue()))</script></actions>
+    </service>
+    <service verb="run" noun="MediaScan" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
+        <description>One scan, as the system: what start#MediaScans starts. A person's is MediaLibraryServices.scan#MediaSource.</description>
+        <in-parameters>
+            <parameter name="mediaSourceId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="reasonCode"/>
+            <parameter name="isDone" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.artifactExecution.runAsSystem(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/media/MediaScan.js').scan(mediaSourceId)))</script></actions>
+    </service>
+    <service verb="drain" noun="MediaWork" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
+        <description>Read the details of new and changed files and make their small pictures (drain_MediaWork_frequent), the newest first, for mantle/media-library@work-seconds at the most.</description>
+        <in-parameters>
+            <parameter name="mostSeconds" type="Integer"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="doneCount" type="Integer"/>
+            <parameter name="failedCount" type="Integer"/>
+            <parameter name="waitingCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.artifactExecution.runAsSystem(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/media/MediaDetails.js').drain({mostSeconds})))</script></actions>
+    </service>
+    <service verb="hash" noun="MediaFiles" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
+        <description>Read the whole content of files that may be the same as another one of their library, as their quick tags are equal, to know whether they are (hash_MediaFiles_daily), for
+            mantle/media-library@hash-seconds at the most.</description>
+        <out-parameters>
+            <parameter name="hashedCount" type="Integer"/>
+            <parameter name="isDone" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.artifactExecution.runAsSystem(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/media/MediaUpkeep.js').hash()))</script></actions>
+    </service>
+    <service verb="clean" noun="MediaCatalog" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
+        <description>Take the items of folders that were disconnected 30 days ago out of the catalog, and have the files looked at that waited for the media helper
+            (clean_MediaCatalog_daily). The pictures over the limit go by the framework's own sweep, and shares and offers end by their date.</description>
+        <out-parameters>
+            <parameter name="droppedCount" type="Integer"/>
+            <parameter name="queuedCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.artifactExecution.runAsSystem(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/media/MediaUpkeep.js').clean()))</script></actions>
+    </service>
+    <service verb="follow" noun="DriveChange" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
+        <description>Bring the catalog to what was just done in a drive: what the rules in Media.secas.xml and Media.gitecas.xml noted, after its commit (MediaChanges.js).</description>
+        <in-parameters>
+            <parameter name="driveId"/>
+            <parameter name="change" type="Map" required="true"><description>kind: files (pathList, removePathList), move (fromPath, toPath), gone (path, trashId) or ask (ids of sources)</description></parameter>
+            <parameter name="userId"><description>Who did it</description></parameter>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaChanges.js').follow({driveId, change, userId})</script></actions>
+    </service>
+</services>

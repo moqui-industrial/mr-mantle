@@ -100,9 +100,12 @@ const kinds = {
                 expand("Registrations cancelled: ${cancelled}", {cancelled: out.cancelledCount}),
                 out.refundCount ? expand("Refunds handed to Accounting: ${refunds}", {refunds: out.refundCount}) : null,
                 out.refundFailedCount
-                    ? expand("Refunds not confirmed: ${count}. Their registrations are cancelled, and the page says which refunds can be sent again", {
-                          count: out.refundFailedCount
-                      })
+                    ? expand(
+                          "Refunds not confirmed: ${count}. Their registrations are cancelled, and the page says which refunds can be sent again",
+                          {
+                              count: out.refundFailedCount
+                          }
+                      )
                     : null,
                 out.attendedCount
                     ? expand("Checked in to a date that had begun: ${count}. Their registrations are left as they are", {
@@ -203,6 +206,54 @@ const kinds = {
             problems: Array.from(out.groupResults || []).some(group => !group.ok)
         }),
         lost: "A picklist it had made was kept: preview the rest again."
+    },
+    // counts alone: who reads how it ended may see the library no more
+    MediaScan: {
+        service: "mantle.media.MediaLibraryServices.scan#MediaSource",
+        entity: "mantle.media.MediaSource",
+        field: "mediaSourceId",
+        title: "Look for changes",
+        check: p => script("media/MediaLibraries.js").checkScan(p),
+        told: out => ({
+            message: out.reasonCode
+                ? ec.l10n.localize(
+                      out.reasonCode === "running"
+                          ? "It is being looked through already"
+                          : "The storage is not there now, so nothing was changed"
+                  )
+                : [
+                      expand("${added} new, ${changed} changed, ${moved} moved, ${missing} missing", {
+                          added: out.newCount,
+                          changed: out.changedCount,
+                          moved: out.movedCount,
+                          missing: out.missingCount
+                      }),
+                      out.unclearCount
+                          ? expand("Moved, and it is unclear from where: ${count}", {count: out.unclearCount})
+                          : null,
+                      out.problemCount ? expand("Could not be read: ${count}", {count: out.problemCount}) : null,
+                      out.isDone ? null : ec.l10n.localize("The rest goes on by itself")
+                  ],
+            problems: out.reasonCode === "unavailable" || out.unclearCount > 0 || out.problemCount > 0
+        }),
+        lost: "What it had found was kept, and the next look for changes goes on from there."
+    },
+    MediaMove: {
+        service: "mantle.media.MediaItemServices.move#MediaItems",
+        entity: "mantle.media.MediaSource",
+        field: "mediaSourceId",
+        title: "Move to another library",
+        check: p => script("media/MediaTransfers.js").checkMove(p),
+        told: out => ({
+            message: [
+                expand("Moved: ${count}", {count: out.movedCount}),
+                ...Array.from(new Set(Array.from(out.failureList || [], failure => failure.message))).map(message =>
+                    expand("Not moved: ${message}", {message})
+                )
+            ],
+            problems: out.failureList?.length > 0
+        }),
+        lost: "What had been moved is moved: choose the rest again."
     }
 }
 function kindOf(runKind) {

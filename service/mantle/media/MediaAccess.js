@@ -401,4 +401,4 @@ function pathAccess({driveId, path, userId}) {
     return isOpen ? {level: VIEW, permissionEnumId: PERMISSIONS[VIEW], mediaFileId: file.mediaFileId} : none
 }
 
-;({reader, access, places, pathAccess, levelOf, PERMISSIONS, VIEW, CONTRIBUTE, MANAGE, NOTHING})
+;({isConnected, reader, access, places, pathAccess, levelOf, PERMISSIONS, VIEW, CONTRIBUTE, MANAGE, NOTHING})

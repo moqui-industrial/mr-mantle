@@ -129,10 +129,17 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusMessage" type="text-medium"><description>Why it is not available, in words for who manages the library.</description></field>
         <field name="scanEveryMinutes" type="number-integer"/>
         <field name="nextScanDate" type="date-time"><description>When it is due; at once when somebody asks or the drive changed.</description></field>
-        <field name="excludePatterns" type="text-long"><description>Paths to leave out, one to a line.</description></field>
+        <field name="excludePatterns" type="text-long"><description>Paths to leave out from the source's folder, one to a line: * is any text in
+            a name, ** any folders too. What is in the library already stays until it is removed.</description></field>
         <field name="scannedVersionName" type="text-medium"><description>The commit that the last whole scan of a git drive read.</description></field>
-        <field name="scanCursor" type="text-long"><description>The folder that the scan is at, where one that was cut off goes on; empty
-            with none running.</description></field>
+        <field name="scanCursor" type="text-long"><description>The place that the scan is at (ec.resource.walkChanges), where one that was cut off
+            goes on; empty with none running.</description></field>
+        <field name="scanClaimKey" type="text-medium"><description>Of the server and the run that scans it now, which alone goes on with it.</description></field>
+        <field name="scanClaimDate" type="date-time"><description>When that run was last heard of. Ten minutes later another may begin.</description></field>
+        <field name="scanProblems" type="text-very-long"><description>What the scan could not read, as JSON: a list of path, isFolder and reason.
+            Nothing there is taken for deleted.</description></field>
+        <field name="emptyConfirmedDate" type="date-time"><description>When somebody who manages the library said that its folder is empty indeed; the
+            next scan goes by it once.</description></field>
         <field name="scanStartedDate" type="date-time"/>
         <field name="scanSeenCount" type="number-integer"/>
         <field name="scanNewCount" type="number-integer"/>

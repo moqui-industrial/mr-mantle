@@ -44,6 +44,7 @@ a shared calendar's password (`CalendarShare.passwordHash`), a registration's cr
 | `PostalAddress.directions` | The way to a home | Not encrypted | As the address |
 | The rows of `PartyGeoPoint` | Where a person lives or is | Not encrypted | As the person's record |
 | `MediaItemPlace.latitude`, `MediaItemPlace.longitude` | Where a photo was taken, often a home | Not encrypted | Who contributes to the library, and whom a share shows the place, by `MediaItemServices.get#MediaPlaces` and in no find; anybody else has a picture without it |
+| `MediaFile.path`, `MediaItem.title`, `MediaSource.scanProblems` | The names of a family's files, which tell of its life | Not encrypted | Who sees the item, and a path who contributes to the library. A run in the background and the log have ids and counts alone |
 | The rows of `MediaProgress`, `MediaProgressDevice`, `MediaBookmark` and `MediaItemUser` | What a person reads, hears and watches, and what they noted | Not encrypted, and never in the audit log | The person alone, nobody by a role in the household or on the server |
 | `CommunicationEvent.subject`, `CommunicationEvent.body`, `CommunicationEvent.note`; `Request.description`; `ForumHeldMail.body`; forum posts that not everyone may read, with their `ForumPostRevision` rows | The content of messages: mail, notes, cases, private conversations | Not encrypted | The people it was sent to or shared with, by the service that owns it |
 
@@ -65,6 +66,7 @@ These jobs remove personal data:
 | `purge_MarketingAudienceImports` | The file of an audience import | 30 days |
 | `run_MarketingRetention` | The rows of those imports, public subscription requests not confirmed, expired links; tracking events | With the import; 7 days past the end of the request; `MarketingPolicy.statisticsRetentionDays`, and never where that is empty |
 | `expire_StoreCheckouts`, `run_ShopOperations` | Nothing: they close checkouts and carts left behind | Their own end date |
+| `clean_MediaCatalog_daily` | What a media library knew of a folder that was disconnected, with everybody's places and ratings in it; no file | 30 days |
 | `pass_cleanup_staged_media`, `pass_cleanup_cursors` | Forum uploads on no post; expired cursors, opt-out tokens and export files; drafts nobody changed | Their own end date; a draft, `mantle@forum-draft-days` (90) |
 | `pass_expire_held_mail` | Forum mail from a sender with no account | 30 days |
 | `expire_ReportEvidence_hourly` (mr-pass) | The evidence of an anonymous problem report | 7 days |

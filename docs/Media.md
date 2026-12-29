@@ -1,0 +1,68 @@
+# Media libraries
+
+How `mantle.media` keeps its catalog in step with the storage: libraries and the folders they are connected to, scans, moved
+files, the work on new files, and what is done with items. The access rule is in `service/mantle/media/MediaAccess.js`; the
+design is mr-home's `plan/design-media.md`.
+
+## Libraries and sources
+
+`MediaLibraryServices` makes, changes, closes and opens libraries, and connects folders to them. Each service asks its
+caller's right itself, whatever the authorization and the row filters.
+
+| To do this | A person needs |
+| --- | --- |
+| Make a library of their own | To be signed in |
+| Make one of a household | `MEDIA_LIBRARY_ADD` there; they get an `MshManage` share |
+| Offer a folder of a drive to a household | To run the server (`ADMIN`, or `ADMIN_OVERVIEW_VIEW`) and to manage the drive |
+| Connect an offered folder | To manage the library, and `MEDIA_SOURCE_USE` in its household |
+| Connect a folder of a drive | To manage the library and the folder, since the library's shares then open its files |
+| Look for changes | To add to the library |
+| Remove, trash, move, join, separate | To manage the library, or to have added the item and still add to the library |
+| Delete for good, Problems | To manage the library |
+
+No two sources in use have a file in common, on whatever drive. `remove#MediaSource` and `close#MediaLibrary` touch no file and keep
+the rows for 30 days: connecting the same folder again, or `reopen#MediaLibrary`, brings the items back as they were.
+
+## A scan
+
+`scan#MediaSource` compares a source's folder with its `MediaFile` rows and never writes to the storage.
+
+1. It walks the folder with `ec.resource.walkChanges`, 500 files a transaction, with the place kept in `MediaSource.scanCursor`. A scan
+   that was cut off goes on there. On git it goes by the commits since `scannedVersionName`.
+2. After the walk, new files with the content of a file that is gone take that one's row, so the item, its collections and
+   everybody's place in it stay (`MediaMoves.js`). Content is the storage's hash, else `quickTag`. With several candidates
+   nobody guesses: the file waits as `MwsUnclear` for `settle#MediaFile`.
+3. A file is `MfilMissing` only when the walk ended, nothing at its path or above it could not be read, the storage answers
+   that nothing is there, and on a disk a file that the walk saw is there after that.
+4. The rest becomes items (`MediaGrouping.js`).
+
+A file of other content at the path of one that is missing, in the trash or left out is another file, as cameras use their names again.
+A file changed in place keeps its item, and its details are read again.
+
+A folder that cannot be read, or that is empty while the catalog has files in it, makes the source `MsoUnavailable` and marks
+nothing. `confirm#EmptySource` says that it is empty indeed. A disk mounted in a folder below a source looks like an empty folder
+when it is taken away, so give it a `disk-root` and a source of its own.
+
+What Files, WebDAV, SFTP and pushes do is known at once and not at the next scan: `service/Media.secas.xml` and
+`service/Media.gitecas.xml` note the change, and `MediaChanges.js` follows it after the commit. Code that writes into a drive
+past `FileServices` calls `index#DriveFiles` after that, as they do, or the file waits for the daily scan.
+
+## Work on files
+
+`drain_MediaWork_frequent` reads the details of new and changed files (`read#ImageInfo`, `probe#Media`) and then makes their pictures of
+320 pixels, the newest first. It claims 20 files at a time by moving `nextWorkDate` ahead. A file that cannot be read is
+`MwsUnreadable` and tried again after a day, a week and a month, then only when it changes. Without the media helper the names
+of files and folders are all that is known of videos and sound, and the files wait for it.
+
+Details come from what a person corrected (`MediaItem.heldFields`), then the file, then its name and folders. `takenDay` is the day where the
+photo was taken, never shifted by a zone; `takenLocal` orders a day. What was joined or separated by hand has `editions` in
+`heldFields`, and scans leave it.
+
+| Job | Does |
+| --- | --- |
+| `scan_MediaSources_frequent` | Starts the scans that are due |
+| `drain_MediaWork_frequent` | Details and pictures |
+| `hash_MediaFiles_daily` | Reads files with one `quickTag` in a library whole, to know which are the same |
+| `clean_MediaCatalog_daily` | Drops the items of folders disconnected 30 days ago |
+
+The limits are the attributes of `mantle/media-library` in `MoquiConf.xml`. Log lines have ids and counts, no path and no title.

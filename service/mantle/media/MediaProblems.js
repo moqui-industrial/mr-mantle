@@ -1,0 +1,185 @@
+// What the scans of a library could not settle, and what who manages it says of that (mr-home plan/design-media.md §4, "Missing files, duplicates and failures";
+// MediaItemServices.xml get#MediaProblems, settle#MediaFile, keep#MediaProblems). Files are compared within the one library alone, so nobody learns here that
+// somebody else has the same. CC0 plus patent grant.
+const {text, unique, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {find, one, rows, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
+const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
+const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
+const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
+const {MANAGE} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
+const {libraryFor} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLibraries.js")
+const {filesOf, fileFor, placesOf, groupBy, missing} = ec.resource.script(
+    "component://mr-mantle/service/mantle/media/MediaItems.js"
+)
+const {M, SOURCE, ITEM, EDITION, FILE, now, asSystem, readIn} = catalog
+const L = words => ec.l10n.localize(words)
+
+const PROBLEMS = {missing: missingFiles, unclear: unclearFiles, unreadable: unreadableFiles, duplicate: sameFiles}
+// get#MediaProblems: of one library, for who manages it
+function problems({mediaLibraryId, problemKind, limit}) {
+    const library = libraryFor(mediaLibraryId, MANAGE)
+    const kinds = text(problemKind) ? [text(problemKind)] : Object.keys(PROBLEMS)
+    if (!kinds.every(kind => Object.hasOwn(PROBLEMS, kind))) denied("KIND_UNKNOWN", L("There is no such list"))
+    const most = Math.min(Math.max(1, Math.floor(Number(limit) || 100)), 500)
+    return asSystem(() => {
+        const sources = rows(SOURCE, {mediaLibraryId: library.mediaLibraryId}).filter(row => row.statusId !== "MsoDisconnected")
+        const ids = sources.map(row => row.mediaSourceId)
+        const problemList = ids.length ? kinds.flatMap(kind => PROBLEMS[kind](ids, most, library)) : []
+        const unreadList = sources.flatMap(({mediaSourceId, scanProblems}) =>
+            (scanProblems ? JSON.parse(scanProblems) : []).map(({path, isFolder, reason}) => ({
+                mediaSourceId,
+                path,
+                isFolder,
+                reason
+            }))
+        )
+        return {problemList, unreadList: unreadList.slice(0, most)}
+    })
+}
+const ofSources = (ids, conditions) => find(FILE, conditions).condition("mediaSourceId", "in", ids)
+// What a problem says of files: with their item, for who manages the library, who sees every path in it
+function told(problemKind, files, more = () => ({})) {
+    const editions = new Map(
+        readIn(
+            EDITION,
+            "mediaEditionId",
+            files.map(file => file.mediaEditionId)
+        ).map(row => [row.mediaEditionId, row])
+    )
+    const items = new Map(
+        readIn(
+            ITEM,
+            "mediaItemId",
+            Array.from(editions.values(), row => row.mediaItemId)
+        ).map(row => [row.mediaItemId, row])
+    )
+    return files.map(file => {
+        const item = items.get(editions.get(file.mediaEditionId)?.mediaItemId)
+        return {
+            problemKind,
+            mediaFileId: file.mediaFileId,
+            mediaSourceId: file.mediaSourceId,
+            mediaItemId: item?.mediaItemId || null,
+            title: item?.title || names.nameOf(file.path),
+            path: file.path,
+            fileSize: file.fileSize,
+            ...more(file)
+        }
+    })
+}
+const listOf = (query, most) => Array.from(query.limit(most).list())
+function missingFiles(ids, most) {
+    const query = ofSources(ids, {statusId: "MfilMissing", fileRoleEnumId: "MfrContent", keptDate: null})
+    return told("missing", listOf(query.orderBy("-missingDate,mediaFileId"), most), ({missingDate}) => ({missingDate}))
+}
+function unreadableFiles(ids, most) {
+    const query = ofSources(ids, {statusId: "MfilPresent", workStepEnumId: "MwsUnreadable", keptDate: null})
+    return told("unreadable", listOf(query.orderBy("-modifiedDate,mediaFileId"), most), ({workMessage, nextWorkDate}) => ({
+        message: workMessage ? L(workMessage) : null,
+        nextWorkDate
+    }))
+}
+// A new file with each that it may have been. A file is known by its content, so those have the same one
+function unclearFiles(ids, most) {
+    const files = listOf(
+        ofSources(ids, {statusId: "MfilPresent", workStepEnumId: "MwsUnclear", keptDate: null}).orderByKey(),
+        most
+    )
+    return told("unclear", files, file => ({
+        candidateList: told("missing", candidatesOf(file, ids), ({missingDate}) => ({missingDate}))
+    }))
+}
+function candidatesOf(file, ids) {
+    const places = placesOf()
+    const quickTag = file.quickTag || catalog.quickTagOf(places.locationOf(file), Number(file.fileSize) || 0)
+    const isSame = row =>
+        file.contentHash && row.contentHash
+            ? file.contentHash === row.contentHash
+            : (catalog.namesContent(row.contentTag) && row.contentTag === file.contentTag) ||
+              (!!quickTag && row.quickTag === quickTag)
+    return listOf(
+        ofSources(ids, {fileSize: file.fileSize}).condition("mediaEditionId", "is-not-null", null).orderByKey(),
+        1000
+    ).filter(row => isSame(row) && !(row.statusId === "MfilPresent" && catalog.fileThere(places.locationOf(row))))
+}
+// Files of one content in the library, as their whole hash says. One group stays in no list once all of it is to be kept
+function sameFiles(ids, most, {mediaLibraryId}) {
+    const groups = Array.from(
+        find(M + "MediaFileSame", {mediaLibraryId, statusId: "MfilPresent", fileRoleEnumId: "MfrContent"})
+            .condition("sourceStatusId", "not-equals", "MsoDisconnected")
+            .condition("contentHash", "is-not-null", null)
+            .havingCondition(ec.entity.conditionFactory.makeCondition("fileCount", "greater", 1))
+            .selectField("contentHash,fileCount")
+            .orderBy("contentHash")
+            .limit(1000)
+            .list()
+    )
+    const files = readIn(
+        FILE,
+        "contentHash",
+        groups.map(row => row.contentHash),
+        {statusId: "MfilPresent", fileRoleEnumId: "MfrContent"}
+    )
+    const own = files.filter(file => ids.includes(file.mediaSourceId))
+    return Array.from(groupBy(own, file => file.contentHash).values())
+        .filter(same => same.some(file => !file.keptDate))
+        .slice(0, most)
+        .map(same => ({problemKind: "duplicate", fileSize: same[0].fileSize, fileList: told("duplicate", same)}))
+}
+// keep#MediaProblems: files whose problem is left as it is, until their state changes
+function keep({mediaFileIdList}) {
+    const files = readIn(FILE, "mediaFileId", Array.from(mediaFileIdList || [], text))
+    if (!files.length) missing()
+    const sources = readIn(
+        SOURCE,
+        "mediaSourceId",
+        files.map(file => file.mediaSourceId)
+    )
+    for (const mediaLibraryId of unique(sources.map(row => row.mediaLibraryId))) libraryFor(mediaLibraryId, MANAGE)
+    asSystem(() => {
+        for (const file of files) file.setAll({keptDate: now()}).update()
+    })
+    return {}
+}
+// settle#MediaFile: a file is one that the library had and that is gone (knownMediaFileId), whose item it is from now on with all that people did with it; or
+// it is a new one
+function settle({mediaFileId, knownMediaFileId}) {
+    const {file, edition, item} = fileFor(mediaFileId)
+    const source = one(SOURCE, {mediaSourceId: file.mediaSourceId})
+    const library = libraryFor(source.mediaLibraryId, MANAGE)
+    if (file.statusId !== "MfilPresent") denied("FILE_MISSING", L("That file is not there now"))
+    const known = text(knownMediaFileId) ? fileFor(knownMediaFileId) : null
+    return asSystem(() => {
+        const place = catalog.placeOf(source)
+        if (known) {
+            const isOfLibrary = one(SOURCE, {mediaSourceId: known.file.mediaSourceId}).mediaLibraryId === library.mediaLibraryId
+            if (!isOfLibrary || !known.edition || known.file.mediaFileId === file.mediaFileId) missing()
+            const isThere =
+                known.file.pathHash === catalog.digest(known.file.path) && catalog.fileThere(placesOf().locationOf(known.file))
+            if (isThere) denied("FILE_THERE", L("That file is where it was, so this is another one"))
+            const isOther = !!item && item.mediaItemId !== known.item.mediaItemId
+            if (isOther && filesOf([item]).length > 1) denied("ITEM_HAS_MORE", L("It has other files too. Join the two instead"))
+            // what people did with it since goes along
+            if (isOther) catalog.mergeItem(item.mediaItemId, known.item.mediaItemId)
+            const [content, itsOwn] = [known.file.contentTag, rowsIn(FILE, "mediaFileId", [file.mediaFileId])[0]]
+            moves.take(rowsIn(FILE, "mediaFileId", [known.file.mediaFileId])[0], itsOwn)
+            if (edition && edition.mediaEditionId !== known.edition.mediaEditionId)
+                grouping.dropEmpty(rowsIn(EDITION, "mediaEditionId", [edition.mediaEditionId])[0])
+            const kept = one(FILE, {mediaFileId: known.file.mediaFileId})
+            if (kept.statusId === "MfilLeftOut") kept.setAll({statusId: "MfilPresent"}).update()
+            if (kept.contentTag !== content) kept.setAll(catalog.withWork(catalog.firstStep(kept.fileRoleEnumId))).update()
+            catalog.settleItems([known.item.mediaItemId], {isBack: true})
+            return {mediaItemId: known.item.mediaItemId}
+        }
+        if (file.workStepEnumId !== "MwsUnclear") return {mediaItemId: item?.mediaItemId || null}
+        file.setAll({workStepEnumId: null, keptDate: null}).update()
+        groupInside(place, [file.mediaFileId])
+        const made = one(FILE, {mediaFileId: file.mediaFileId})
+        return {mediaItemId: made.mediaEditionId ? one(EDITION, {mediaEditionId: made.mediaEditionId}).mediaItemId : null}
+    })
+}
+// In this transaction, whose change of the file no other sees yet
+const groupInside = (place, ids) => grouping.group(place, {ids, isInside: true})
+
+;({problems, keep, settle})

@@ -30,6 +30,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-long"/>
         <field name="takenDate" type="date-time"><description>The instant, when the zone is known.</description></field>
         <field name="takenDay" type="date"><description>The day where it was taken, which the timeline groups by.</description></field>
+        <field name="takenLocal" type="text-short"><description>The clock's time there, 2026-07-04T18:30:05, by which the photos of a day are in their
+            order: a text, as many cameras say no zone. Empty when the day alone is known.</description></field>
         <field name="takenZone" type="text-short"><description>The offset from UTC there, as +02:00.</description></field>
         <field name="takenSourceEnumId" type="id"/>
         <field name="durationMs" type="number-integer"/>
@@ -39,12 +41,18 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="trackNum" type="number-integer"/>
         <field name="releaseYear" type="number-integer"/>
         <field name="coverFileId" type="id"/>
+        <field name="placeholder" type="text-short"><description>A few colors to paint until its picture is there, as
+            MediaServices.make#DerivedPictures answers them.</description></field>
+        <field name="groupKey" type="text-medium"><description>The SHA-256 of what its files agree on, by which a scan finds the album or the book that
+            a further file is of (MediaGrouping.js).</description></field>
         <field name="heldFields" type="text-medium" enable-audit-log="true"><description>The names of the fields that a person corrected, comma
-            separated, which a scan leaves alone.</description></field>
+            separated, which a scan leaves alone. editions is among them when somebody joined or separated what the item is made
+            of: no file then joins or leaves it by itself.</description></field>
         <field name="addedDate" type="date-time"/>
         <field name="addedByUserId" type="id"/>
         <field name="removedDate" type="date-time"><description>When it was removed from the library: from then only who contributes to the
             library finds it, to put it back, and a scan does not add it again.</description></field>
+        <field name="missingDate" type="date-time"><description>Since when none of its files is there any more. Empty while one is.</description></field>
         <relationship type="one" related="mantle.media.MediaLibrary" short-alias="library"/>
         <relationship type="one-nofk" related="mantle.media.MediaSource" short-alias="source"/>
         <relationship type="one" title="MediaItemType" related="moqui.basic.Enumeration" short-alias="itemType">
@@ -60,8 +68,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="many" related="mantle.media.MediaEdition" short-alias="editions">
             <key-map field-name="mediaItemId"/></relationship>
         <!-- the timeline, what was added last, and the lists by title -->
-        <index name="MEDIA_ITEM_TAKEN"><index-field name="mediaLibraryId"/><index-field name="takenDay"/><index-field name="takenDate"/></index>
+        <index name="MEDIA_ITEM_TAKEN"><index-field name="mediaLibraryId"/><index-field name="takenDay"/><index-field name="takenLocal"/></index>
         <index name="MEDIA_ITEM_ADDED"><index-field name="mediaLibraryId"/><index-field name="addedDate"/></index>
+        <index name="MEDIA_ITEM_GROUP"><index-field name="mediaLibraryId"/><index-field name="groupKey"/></index>
+        <index name="MEDIA_ITEM_COVER"><index-field name="coverFileId"/></index>
         <index name="MEDIA_ITEM_TITLE"><index-field name="mediaLibraryId"/><index-field name="itemTypeEnumId"/><index-field name="sortTitle"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Media Item Type" enumTypeId="MediaItemType"/>
@@ -139,7 +149,9 @@ along with this software (see the LICENSE.md file). If not, see
             the unique index and a file's lookup use.</description></field>
         <field name="folderHash" type="text-medium"><description>The same of the folder that the file is in ('' for the drive's top), by which a
             scan reads the files of one folder.</description></field>
-        <field name="mediaEditionId" type="id"/>
+        <field name="nameHash" type="text-medium"><description>The same of the folder and the name in lower case without its extension, and of
+            a subtitle without its language: files with the same one belong together, as a photo and its motion video.</description></field>
+        <field name="mediaEditionId" type="id"><description>Empty for one that a scan found and has not yet made part of an item.</description></field>
         <field name="fileRoleEnumId" type="id"/>
         <field name="partNum" type="number-integer"/>
         <field name="contentType" type="text-medium"/>
@@ -149,18 +161,24 @@ along with this software (see the LICENSE.md file). If not, see
             path#versionName.</description></field>
         <field name="contentTag" type="text-medium"><description>What the storage names that content by (the tag of
             ec.resource.getContentAddress), which is the revision in the address of the file.</description></field>
-        <field name="quickTag" type="text-medium"><description>Of a disk folder's file: SHA-256 of its size, first and last 64 KiB.</description></field>
+        <field name="quickTag" type="text-medium"><description>The SHA-256 of its size, first and last 64 KiB, by which a file that moved is known
+            where the storage has no hash of its own. Of a disk's file from the start, of another once its details were read.</description></field>
         <field name="contentHash" type="text-medium"><description>The SHA-256 of the whole, once it is known.</description></field>
         <field name="languageTag" type="text-short"/>
         <field name="statusId" type="id" not-null="true"/>
         <field name="missingDate" type="date-time"/>
+        <field name="trashId" type="id"><description>The moqui.resource.ResourceTrash that it went to the trash with, itself or its folder.</description></field>
+        <field name="keptDate" type="date-time"><description>When somebody said to leave it as it is, so that it is in no list of
+            problems until its state changes.</description></field>
         <field name="workStepEnumId" type="id"/>
-        <field name="nextWorkDate" type="date-time"><description>When the step is due; empty with nothing to do.</description></field>
+        <field name="nextWorkDate" type="date-time"><description>When the step is due; empty with nothing to do. A server that works on it moves
+            it ahead first, so that no other does. MwsDetails with none waits for the media helper, which this server had not.</description></field>
         <field name="workFailCount" type="number-integer"/>
         <field name="workMessage" type="text-medium"><description>Why it could not be read, in words for who manages the library.</description></field>
         <relationship type="one" related="mantle.media.MediaSource" filter-through="all" short-alias="source"/>
         <relationship type="one" related="moqui.resource.ResourceDrive" short-alias="drive"/>
         <relationship type="one" related="mantle.media.MediaEdition" short-alias="edition"/>
+        <relationship type="one-nofk" related="moqui.resource.ResourceTrash" short-alias="trash"/>
         <relationship type="one" title="MediaFileRole" related="moqui.basic.Enumeration" short-alias="fileRole">
             <key-map field-name="fileRoleEnumId" related="enumId"/></relationship>
         <relationship type="one" title="MediaFile" related="moqui.basic.StatusItem" short-alias="status"/>
@@ -171,8 +189,11 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- a file that moved, by its hash or its quick tag, and those of one size that may be the same -->
         <index name="MEDIA_FILE_HASH"><index-field name="contentHash"/></index>
         <index name="MEDIA_FILE_QUICK"><index-field name="quickTag"/></index>
-        <index name="MEDIA_FILE_SIZE"><index-field name="mediaSourceId"/><index-field name="fileSize"/></index>
-        <index name="MEDIA_FILE_WORK"><index-field name="nextWorkDate"/><econdition field-name="nextWorkDate" operator="is-not-null"/></index>
+        <index name="MEDIA_FILE_TAG"><index-field name="contentTag"/></index>
+        <index name="MEDIA_FILE_NAME"><index-field name="driveId"/><index-field name="nameHash"/></index>
+        <index name="MEDIA_FILE_TRASH"><index-field name="trashId"/></index>
+        <index name="MEDIA_FILE_SIZE"><index-field name="fileSize"/><index-field name="mediaSourceId"/></index>
+        <index name="MEDIA_FILE_WORK"><index-field name="workStepEnumId"/><index-field name="modifiedDate"/><econdition field-name="nextWorkDate" operator="is-not-null"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Media File Role" enumTypeId="MediaFileRole"/>
             <moqui.basic.Enumeration enumId="MfrContent" description="Content" sequenceNum="1" enumTypeId="MediaFileRole"/>
@@ -184,6 +205,8 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="MwsPictures" description="Make pictures" sequenceNum="2" enumTypeId="MediaWorkStep"/>
             <moqui.basic.Enumeration enumId="MwsDone" description="Done" sequenceNum="3" enumTypeId="MediaWorkStep"/>
             <moqui.basic.Enumeration enumId="MwsUnreadable" description="Cannot be read" sequenceNum="4" enumTypeId="MediaWorkStep"/>
+            <!-- it has the content of several files that are gone, or several have that of one: a person says which it was -->
+            <moqui.basic.Enumeration enumId="MwsUnclear" description="Moved, and it is unclear from where" sequenceNum="5" enumTypeId="MediaWorkStep"/>
             <moqui.basic.StatusType statusTypeId="MediaFile" description="Media file"/>
             <moqui.basic.StatusItem statusId="MfilPresent" statusTypeId="MediaFile" description="Present" sequenceNum="1"/>
             <moqui.basic.StatusItem statusId="MfilMissing" statusTypeId="MediaFile" description="Missing" sequenceNum="2"/>
@@ -201,6 +224,32 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MfilTrashed" toStatusId="MfilMissing" transitionName="Deleted for good"/>
         </seed-data>
     </entity>
+    <!-- For the services of mantle.media alone, which count with authorization disabled -->
+    <view-entity entity-name="MediaFolderCount" package="mantle.media" generic-access="none">
+        <description>The files of a source by folder, which a scan compares with what it saw. onePath is of one of them, to tell the folder by.</description>
+        <member-entity entity-alias="FIL" entity-name="mantle.media.MediaFile"/>
+        <alias name="mediaSourceId" entity-alias="FIL"/>
+        <alias name="folderHash" entity-alias="FIL"/>
+        <alias name="statusId" entity-alias="FIL"/>
+        <alias name="fileCount" entity-alias="FIL" field="mediaFileId" function="count" type="number-integer"/>
+        <alias name="onePath" entity-alias="FIL" field="path" function="min"/>
+    </view-entity>
+    <view-entity entity-name="MediaFileSame" package="mantle.media" generic-access="none">
+        <description>The files of a library that are there, by size, by quick tag or by content, to count those that may be, or are, the same.</description>
+        <member-entity entity-alias="FIL" entity-name="mantle.media.MediaFile"/>
+        <member-entity entity-alias="SRC" entity-name="mantle.media.MediaSource" join-from-alias="FIL">
+            <key-map field-name="mediaSourceId"/></member-entity>
+        <alias name="mediaLibraryId" entity-alias="SRC"/>
+        <alias name="sourceStatusId" entity-alias="SRC" field="statusId"/>
+        <alias name="statusId" entity-alias="FIL"/>
+        <alias name="fileRoleEnumId" entity-alias="FIL"/>
+        <alias name="keptDate" entity-alias="FIL"/>
+        <alias name="fileSize" entity-alias="FIL"/>
+        <alias name="quickTag" entity-alias="FIL"/>
+        <alias name="contentHash" entity-alias="FIL"/>
+        <alias name="fileCount" entity-alias="FIL" field="mediaFileId" function="count" type="number-integer"/>
+        <alias name="hashCount" entity-alias="FIL" field="contentHash" function="count" type="number-integer"/>
+    </view-entity>
     <entity entity-name="MediaChapter" package="mantle.media" generic-access="read">
         <description>A chapter of an audiobook, by its part and the times in it, or of an EPUB, by the place its table of contents names.</description>
         <field name="mediaEditionId" type="id" is-pk="true"/>

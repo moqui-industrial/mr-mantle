@@ -1,0 +1,271 @@
+// Who makes a library and connects folders to it, and what the jobs do with them (service/mantle/media/MediaLibraries.js, MediaScan.js startDue, MediaUpkeep.js;
+// mr-home plan/design-media.md §4): the operator's offer of a folder of the server to one household, no folder in two sources, an offer that ended, a library
+// that is closed and opened again. Run: ./moq test mr-mantle --spec MediaLibraries
+const prefix = "MLI"
+const {HOME, OTHER, id, system, as, people, allow, by, M} = ec.resource
+    .script("component://mr-mantle/test/media/MediaFixture.js")
+    .fixture({prefix, call, login})
+const [L, W] = ["MediaLibraryServices.", "mantle.media.MediaWorkServices."]
+const DISK = "runtime://tmp/spec-media-libraries"
+const F = "org.moqui.resource.FileServices."
+const code = answer => /\b([A-Z]+_[A-Z_]+):/.exec(answer.error || "")?.[1] || answer.error || null
+const rows = (entityName, conditions) =>
+    system(() =>
+        Array.from(
+            ec.entity
+                .find(M + entityName)
+                .condition(conditions)
+                .orderByKey()
+                .list()
+        )
+    )
+const write = (path, text) => ec.resource.getLocationReference(DISK + "/" + path).putText(text)
+const at = {}
+const level = (who, home, mediaFileId) => by(who, home, "MediaAccessServices.get#MediaAccess", {mediaFileId}).level
+const sourceOf = mediaSourceId => rows("MediaSource", {mediaSourceId})[0]
+const scan = (mediaSourceId, who = "BOB", home = HOME) => by(who, home, L + "scan#MediaSource", {mediaSourceId})
+
+spec({
+    stepwise: true,
+    setupSpec() {
+        setConf("resource-facade/disk-root[specmedialib]@path", ec.factory.getRuntimePath() + "/tmp/spec-media-libraries")
+        for (const [path, text] of [
+            ["films/Heat (1995).mkv", "a film"],
+            ["films/Heat (1995).en.srt", "its words"],
+            ["music/Ann Lee/Blue/01 - Rain.mp3", "rain"],
+            ["music/Ann Lee/Blue/02 - Snow.mp3", "snow"],
+            ["music/Ann Lee/Blue/cover.jpg", "a cover"],
+            ["music/Ann Lee/Copies/Rain again.mp3", "rain"]
+        ])
+            write(path, text)
+        system(() => {
+            people()
+            allow("BOB", HOME, "MEDIA_SOURCE_USE")
+            allow("ERIN", OTHER, "MEDIA_SOURCE_USE")
+            allow("ERIN", OTHER, "MEDIA_LIBRARY_ADD")
+            // who runs the server
+            call("create#moqui.security.UserGroupMember", {userGroupId: "ADMIN", userId: id("FRANK"), fromDate: 0})
+            const drive = {driveId: id("DISK"), driveName: "Video disk", driveKindEnumId: "RdkShared"}
+            call("create#moqui.resource.ResourceDrive", {...drive, rootLocation: "disk://specmedialib", ownerUserId: id("FRANK")})
+        })
+        const make = (name, who, home, values) =>
+            by(who, home, L + "create#MediaLibrary", {libraryName: name, ...values}).mediaLibraryId
+        at.films = make("Films", "BOB", HOME, {organizationPartyId: HOME, mediaKindEnumId: "MlkVideos"})
+        at.music = make("Music", "BOB", HOME, {organizationPartyId: HOME, mediaKindEnumId: "MlkMusic"})
+        at.smith = make("Films", "ERIN", OTHER, {organizationPartyId: OTHER, mediaKindEnumId: "MlkVideos"})
+    },
+    cleanup() {
+        ec.message.clearErrors()
+    },
+    cleanupSpec() {
+        ec.resource.makeChangeSet("runtime://tmp").delete("spec-media-libraries").commit(null)
+    }
+})
+
+feature("a library of a household takes the permission there, and a change of one takes who manages it", {
+    when() {
+        const make = (who, home, organizationPartyId) =>
+            code(by(who, home, L + "create#MediaLibrary", {libraryName: "More", organizationPartyId}))
+        const change = who => code(by(who, HOME, L + "update#MediaLibrary", {mediaLibraryId: at.films, libraryName: "Mine"}))
+        return {
+            made: [make("CAROL", HOME, HOME), make("BOB", HOME, OTHER), make("CAROL", HOME, null)],
+            changed: [change("CAROL"), change("BOB")],
+            closed: code(by("CAROL", HOME, L + "close#MediaLibrary", {mediaLibraryId: at.films}))
+        }
+    },
+    then({made, changed, closed}) {
+        made == ["PERMISSION_DENIED", "PERMISSION_DENIED", null]
+        changed == ["RECORD_UNAVAILABLE", null]
+        closed == "RECORD_UNAVAILABLE"
+    }
+})
+
+feature("who runs the server offers a folder to one household, whose organizer connects it and no other folder of the drive", {
+    when() {
+        const offer = (who, values) =>
+            by(who, undefined, L + "offer#MediaSource", {
+                driveId: id("DISK"),
+                label: "Video disk",
+                organizationPartyId: HOME,
+                ...values
+            })
+        const refused = code(offer("BOB", {path: "films"}))
+        const made = offer("FRANK", {path: "films"})
+        at.offer = made.mediaSourceOfferId
+        at.musicOffer = offer("FRANK", {path: "music", label: "Music disk"}).mediaSourceOfferId
+        const add = (who, home, values) => by(who, home, L + "add#MediaSource", values)
+        const shown = by("BOB", HOME, L + "get#MediaSourceOffers", {organizationPartyId: HOME}).offerList
+        const source = add("BOB", HOME, {mediaLibraryId: at.films, mediaSourceOfferId: at.offer})
+        at.source = source.mediaSourceId
+        return {
+            refused,
+            made: code(made),
+            twice: code(offer("FRANK", {path: "", organizationPartyId: OTHER})),
+            shown: shown.map(row => Object.keys(row).sort().join() + " " + row.label),
+            source: code(source),
+            others: [
+                add("ERIN", OTHER, {mediaLibraryId: at.smith, mediaSourceOfferId: at.offer}),
+                add("BOB", HOME, {mediaLibraryId: at.films, driveId: id("DISK"), path: "music"}),
+                add("BOB", HOME, {mediaLibraryId: at.films, mediaSourceOfferId: at.offer, path: "../music"}),
+                add("BOB", HOME, {mediaLibraryId: at.films, mediaSourceOfferId: at.offer, canWrite: true}),
+                // in a source already
+                add("BOB", HOME, {mediaLibraryId: at.music, mediaSourceOfferId: at.offer})
+            ].map(code),
+            kept: [
+                sourceOf(at.source).connectedByUserId,
+                Number(sourceOf(at.source).scanEveryMinutes),
+                sourceOf(at.source).canWrite
+            ]
+        }
+    },
+    then({refused, made, twice, shown, source, others, kept}) {
+        refused == "PERMISSION_DENIED"
+        made == null
+        twice == "FOLDER_OFFERED"
+        shown ==
+            [
+                "canWrite,isConnected,label,mediaSourceOfferId,thruDate Video disk",
+                "canWrite,isConnected,label,mediaSourceOfferId,thruDate Music disk"
+            ]
+        source == null
+        others == ["OFFER_UNAVAILABLE", "FOLDER_UNAVAILABLE", "FOLDER_UNAVAILABLE", "STORAGE_READ_ONLY", "SOURCE_OVERLAPS"]
+        kept == [id("BOB"), 60, "N"]
+    }
+})
+
+feature("an offer that ended opens no file, and its folder is unavailable with nothing marked", {
+    when() {
+        const out = scan(at.source)
+        const film = rows("MediaFile", {mediaSourceId: at.source}).find(row => row.fileRoleEnumId === "MfrContent")
+        const words = rows("MediaFile", {mediaSourceId: at.source}).find(row => row.fileRoleEnumId === "MfrSubtitle")
+        const before = level("BOB", HOME, film.mediaFileId)
+        const refused = code(by("BOB", HOME, L + "end#MediaSourceOffer", {mediaSourceOfferId: at.offer}))
+        by("FRANK", undefined, L + "end#MediaSourceOffer", {mediaSourceOfferId: at.offer})
+        const after = level("BOB", HOME, film.mediaFileId)
+        const next = scan(at.source)
+        const [row] = rows("MediaFile", {mediaFileId: film.mediaFileId})
+        return {
+            count: out.newCount,
+            words: [words.mediaEditionId === film.mediaEditionId, words.languageTag].join(),
+            before,
+            refused,
+            after,
+            next: next.reasonCode,
+            state: [sourceOf(at.source).statusId, row.statusId].join()
+        }
+    },
+    then({count, words, before, refused, after, next, state}) {
+        count == 2
+        words == "true,en"
+        before == 3
+        refused == "PERMISSION_DENIED"
+        after == 0
+        next == "unavailable"
+        state == "MsoUnavailable,MfilPresent"
+    }
+})
+
+feature(
+    "songs are albums by their folders until they are read, with the cover there, and files of one content are told to who manages the library",
+    {
+        when() {
+            const {mediaSourceId} = by("BOB", HOME, L + "add#MediaSource", {
+                mediaLibraryId: at.music,
+                mediaSourceOfferId: at.musicOffer
+            })
+            at.musicSource = mediaSourceId
+            scan(mediaSourceId)
+            system(() => call(W + "hash#MediaFiles", {}))
+            const {problemList} = by("BOB", HOME, "MediaItemServices.get#MediaProblems", {
+                mediaLibraryId: at.music,
+                problemKind: "duplicate"
+            })
+            const tracks = rows("MediaItem", {mediaLibraryId: at.music, itemTypeEnumId: "MitTrack"})
+            const hashed = rows("MediaFile", {mediaSourceId}).filter(row => row.contentHash).length
+            return {
+                tracks: tracks.map(row => [row.trackNum ?? "", row.title].join(" ")).sort(),
+                same: Array.from(problemList, group =>
+                    group.fileList
+                        .map(row => row.title)
+                        .sort()
+                        .join()
+                ),
+                hashed
+            }
+        },
+        then({tracks, same, hashed}) {
+            tracks == [" Rain again", "1 Rain", "2 Snow"]
+            same == ["Rain,Rain again"]
+            // no other is read whole
+            hashed == 2
+        }
+    }
+)
+
+feature("a folder that is taken away or a library that is closed comes back as it was, and after a month it is gone", {
+    when() {
+        const [file] = rows("MediaFile", {mediaSourceId: at.musicSource, fileRoleEnumId: "MfrContent"})
+        by("BOB", HOME, L + "remove#MediaSource", {mediaSourceId: at.musicSource})
+        const removed = level("BOB", HOME, file.mediaFileId)
+        const again = by("BOB", HOME, L + "add#MediaSource", {
+            mediaLibraryId: at.music,
+            mediaSourceOfferId: at.musicOffer
+        }).mediaSourceId
+        const back = level("BOB", HOME, file.mediaFileId)
+        by("BOB", HOME, L + "close#MediaLibrary", {mediaLibraryId: at.music})
+        const closed = level("BOB", HOME, file.mediaFileId)
+        const opened = by("BOB", HOME, L + "reopen#MediaLibrary", {mediaLibraryId: at.music}).reconnectedCount
+        const open = level("BOB", HOME, file.mediaFileId)
+        by("BOB", HOME, L + "remove#MediaSource", {mediaSourceId: at.musicSource})
+        const clean = () => system(() => call(W + "clean#MediaCatalog", {}).droppedCount)
+        const soon = clean()
+        system(() =>
+            call("update#" + M + "MediaSource", {
+                mediaSourceId: at.musicSource,
+                disconnectedDate: new Date(Date.now() - 31 * 86400000)
+            })
+        )
+        return {
+            same: again === at.musicSource,
+            levels: [removed, back, closed, open],
+            opened,
+            soon,
+            later: clean(),
+            left: rows("MediaItem", {mediaLibraryId: at.music}).length
+        }
+    },
+    then({same, levels, opened, soon, later, left}) {
+        same == true
+        levels == [0, 3, 0, 3]
+        opened == 1
+        soon == 0
+        later == 4
+        left == 0
+    }
+})
+
+feature("a scan that is due is started, and one that a server left is gone on with", {
+    when() {
+        // beside those of other specs
+        setConf("mantle/media-library@scans-at-once", "100")
+        const personal = by("CAROL", null, L + "create#MediaLibrary", {libraryName: "Trips", storage: "folder"})
+        const start = () => {
+            const count = system(() => call(W + "start#MediaScans", {}).startedCount)
+            ec.factory.waitWorkerPoolEmpty(100)
+            return [count > 0, !!sourceOf(personal.mediaSourceId).lastScanDate].join()
+        }
+        const set = values =>
+            system(() => call("update#" + M + "MediaSource", {mediaSourceId: personal.mediaSourceId, ...values}))
+        const due = start()
+        set({nextScanDate: null, lastScanDate: null, scanClaimKey: "gone:1", scanClaimDate: new Date(Date.now() - 60000)})
+        const running = scan(personal.mediaSourceId, "CAROL", null).reasonCode
+        set({scanClaimDate: new Date(Date.now() - 3600000)})
+        return {due, running, left: start(), next: sourceOf(personal.mediaSourceId).nextScanDate != null}
+    },
+    then({due, running, left, next}) {
+        due == "true,true"
+        running == "running"
+        left == "true,true"
+        next == true
+    }
+})
