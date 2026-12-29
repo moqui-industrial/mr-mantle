@@ -485,6 +485,48 @@ feature("a household's calendar that a person turned off is not on their day, bu
     }
 })
 
+feature("of the events marked for all users a home has those of nobody, as the holidays, and not one that somebody marked so at work", {
+    when() {
+        const [allUsers, start] = [{visibilityEnumId: "WevAllUsers"}, 40 * day]
+        system(() => {
+            event("HOLIDAY", "EVE", [], [], {...from(start, start + 1), ...allUsers, ownerPartyId: null})
+            event("STANDUP", "EVE", [TEAM], [], {...from(start + 1, start + 2), ...allUsers})
+        })
+        const seenBy = (name, household) =>
+            as(name, household, () => {
+                const both = ["HOLIDAY", "STANDUP"].map(id)
+                const {eventList} = ec.service
+                    .sync()
+                    .name("mantle.work.EventServices.get#FullCalendarData")
+                    .parameters({start: at(start - 1), end: at(start + 3), partyIdList: [id(name)], includeAllUsers: true})
+                    .call()
+                const may = workEffortId =>
+                    ec.service
+                        .sync()
+                        .name("mantle.work.EventServices.check#EventAccess")
+                        .parameters({workEffortId, permission: "none"})
+                        .call().canView
+                const found = ec.entity.find(WORK).condition("workEffortId", "in", both).list()
+                return [Array.from(eventList || []), Array.from(found), both.filter(may).map(workEffortId => ({workEffortId}))]
+                    .map(list => sorted(list.map(row => row.workEffortId.substring(prefix.length + 1))))
+                    .join(" / ")
+            })
+        return {
+            home: ["CAROL", "SAM"].map(name => seenBy(name, HOME)),
+            // who reads the calendar of work it is in may open it wherever they are; it is not listed at home
+            reader: seenBy("BOB", HOME),
+            owner: seenBy("EVE", HOME),
+            business: seenBy("BOB", undefined)
+        }
+    },
+    then({home, reader, owner, business}) {
+        home.join("; ") == "HOLIDAY / HOLIDAY / HOLIDAY; HOLIDAY / HOLIDAY / HOLIDAY"
+        reader == "HOLIDAY / HOLIDAY / HOLIDAY,STANDUP"
+        owner.endsWith("HOLIDAY,STANDUP") == true
+        business == "HOLIDAY,STANDUP / HOLIDAY,STANDUP / HOLIDAY,STANDUP"
+    }
+})
+
 feature(
     "a private task that names nobody is its owner's to do; what a business or an app keeps, a snooze and other work hold in a home",
     {

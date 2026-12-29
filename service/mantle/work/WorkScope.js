@@ -22,12 +22,14 @@ const visibleProjects = () =>
 
 // Who sees work marked for all users (WevAllUsers): the people of its organization, and everyone only when it has none, as the
 // holidays and a person's own event. The filter, the calendar, check#EventAccess and the look-ups all ask here. A project so
-// marked is its organizations' people's (get#VisibleProjectInfo).
+// marked is its organizations' people's (get#VisibleProjectInfo). In a request of HOME everyone's is what nobody owns, as the holidays: an event
+// that somebody marked so at work is not every household's. One's own and those of the household's calendars are found by other rules.
 const SHARED = "WevAllUsers"
+const everyones = () => ({organizationPartyId: null, ...(households.mode() ? {ownerPartyId: null} : {})})
 // orgIds: null for an administrator limited to none.
 function allUsersMap(orgIds) {
     const shared = {visibilityEnumId: SHARED}
-    return orgIds == null ? shared : all(shared, any({organizationPartyId: null}, {organizationPartyId: orgIds}))
+    return orgIds == null ? shared : all(shared, any(everyones(), {organizationPartyId: orgIds}))
 }
 // The same for a service, by the user's own organizations: condition() for its find of work, sees(row) for one row.
 function allUsers() {
@@ -37,11 +39,12 @@ function allUsers() {
     const {foreign, ids: homeIds} = households
     const homes = homeIds().filter(foreign)
     const orgIds = Array.from(scope.orgIds || [])
+    const open = everyones()
     return {
         condition() {
             const cf = ec.entity.conditionFactory
             const shared = cf.makeCondition("visibilityEnumId", "equals", SHARED)
-            const none = cf.makeCondition("organizationPartyId", "is-null", null)
+            const none = households.conditionOf(open)
             if (every)
                 return homes.length
                     ? cf.makeCondition(shared, "and", cf.makeCondition(none, "or", cf.makeCondition("organizationPartyId", "not-in", homes)))
@@ -50,7 +53,9 @@ function allUsers() {
             return cf.makeCondition(shared, "and", theirs)
         },
         sees: row =>
-            row?.visibilityEnumId === SHARED && ((every && !homes.includes(row.organizationPartyId)) || !row.organizationPartyId || orgIds.includes(row.organizationPartyId))
+            row?.visibilityEnumId === SHARED && ((every && !homes.includes(row.organizationPartyId)) ||
+                Object.keys(open).every(field => !row[field]) ||
+                orgIds.includes(row.organizationPartyId))
     }
 }
 

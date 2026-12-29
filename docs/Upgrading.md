@@ -1525,7 +1525,8 @@ What some people notice:
   the task is given a project or an organization.
 - A request's or an opportunity's task that has an organization does not move into another organization's project.
 - An event or a task of no project marked for all users is shown to the people of its organization, and to everyone only when it
-  has none, as the holidays are. An event has an organization when an organization is its organizer.
+  has none, as the holidays are. An event has an organization when an organization is its organizer. In a household's request everyone's
+  are only those with no owner either, as the holidays: what somebody at work marks for all users is on no household's calendar.
 - A calendar shows the bookings of another organization's rooms and equipment, and another organization's bookings of one's own, as
   busy times, without their title and people. A Busy event has no type, status or answer in `get#FullCalendarData` either, and
   parties the user does not reach are left out of it.
