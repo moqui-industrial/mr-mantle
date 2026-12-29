@@ -109,29 +109,20 @@ function nameLocationGroups(results, {userGroupIdList}) {
         .map(({userGroupId, groupName: description}) => ({userGroupId, groupName: groupName(userGroupId) || description}))
 }
 
-// The answer of MapServices.find#SavedViews, changed in place: a view that is shared goes to everybody who has Maps, so one of somebody in a
-// household is there for who lives with them or works where they do, and so are others' for them
-function limitSavedViews(results) {
-    const shared = Array.from(results.savedViewList || []).filter(view => !view.isOwn)
-    if (!shared.length || !households.ids().length) return
+// What MapServices.find#SavedViews is asked, changed in place: a view that is shared goes to everybody who has Maps, so one of somebody in a
+// household is there for who lives with them or works where they do, and so are others' for them. The rest is left out before the service counts
+function limitSavedViews(parameters) {
+    if (!households.ids().length) return
     const own = ec.user.userAccount?.partyId || null
-    const owners = new Map(
-        Array.from(
-            find("moqui.maps.MapSavedView")
-                .condition(
-                    "mapSavedViewId",
-                    "in",
-                    shared.map(view => view.savedViewId)
-                )
-                .disableAuthz()
-                .list(),
-            row => [row.mapSavedViewId, partyOf(row.ownerUserId)]
-        )
-    )
-    // once for each person who shares some
+    const shared = find("moqui.maps.MapSavedView")
+        .condition({isShared: "Y"})
+        .selectField("ownerUserId")
+        .distinct(true)
+        .disableAuthz()
+        .list()
     const isNear = owner => ![own, owner].some(households.wasInOne) || meetElsewhere(own, owner, null)
-    const near = new Set(Array.from(new Set(owners.values())).filter(isNear))
-    results.savedViewList = Array.from(results.savedViewList).filter(({isOwn, savedViewId}) => isOwn || near.has(owners.get(savedViewId)))
+    const far = Array.from(shared, row => row.ownerUserId).filter(userId => userId !== ec.user.userId && !isNear(partyOf(userId)))
+    parameters.exceptOwnerUserIdList = [...Array.from(parameters.exceptOwnerUserIdList || []), ...far]
 }
 
 // Before one is saved, with an error that stops it: the groups it names now, but those it had
