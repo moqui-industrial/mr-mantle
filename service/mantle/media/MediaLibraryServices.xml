@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- The libraries of Media and where their files are (mr-home plan/design-media.md §4, §9). -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="create" noun="LibraryDrive" allow-remote="false">
+        <description>Make a drive for the files of a household's library, with MEDIA_LIBRARY_ADD in the household: in the database (storage folder), or on a git
+            repository, which keeps the full history, in the database (gitDb) or on disk (gitLocal), with large files in Git LFS. It has no owner and no
+            members, so nobody finds it in Files and nobody's leaving takes it along: the shares of the library alone open its files
+            (MediaAccessServices.get#PathAccess). A service of Media changes a file in it after its own check with
+            ec.artifactExecution.runAsSystem, since get#DriveAccess gives every user level 0 there, also with authorization disabled.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="driveName" required="true"/>
+            <parameter name="storage" default-value="folder"/>
+        </in-parameters>
+        <out-parameters><parameter name="driveId"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaDrives.js').createLibraryDrive(context))</script></actions>
+    </service>
+</services>

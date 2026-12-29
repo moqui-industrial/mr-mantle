@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Who may do what with a library, a collection, an item and a file of Media, and who shares one with whom (MediaAccess.js, MediaShares.js;
+    mr-home plan/design-media.md §8). Each checks its caller. A thing that is not there and one that the caller may not know have one answer. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="get" noun="MediaAccess" allow-remote="false" read-only="true">
+        <description>What a user (the current user by default; another user only with authorization disabled) may do with one library, collection,
+            item or file, and with each of a list of items (accessList, in the order asked): level 0 none, 1 view, 2 contribute, 3 manage; mayDownload,
+            the original; maySeeLocation, where a photo was taken. In a household's request of the things of that household and of none, in a business's
+            of none; with everywhere, and for another user, of each household that they are in. A page of a grid asks once with its whole
+            list.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="mediaCollectionId"/>
+            <parameter name="mediaItemId"/>
+            <parameter name="mediaFileId"/>
+            <parameter name="mediaItemIdList" type="List"/>
+            <parameter name="userId"/>
+            <parameter name="everywhere" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="level" type="Integer"/>
+            <parameter name="permissionEnumId"/>
+            <parameter name="mayDownload" type="Boolean"/>
+            <parameter name="maySeeLocation" type="Boolean"/>
+            <parameter name="accessList" type="List"><description>{mediaItemId, level, permissionEnumId, mayDownload, maySeeLocation}</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaAccess.js').access(context))</script></actions>
+    </service>
+    <service verb="get" noun="PathAccess" allow-remote="false" read-only="true">
+        <description>What Media gives a user (another than the current one only with authorization disabled) at a path of a drive, which the rule on
+            FileServices.get#DriveAccess asks (party/HouseholdFiles.js): level 1, to view, where a file of the catalog is and one share, or the right to
+            contribute, lets them have the original with the place it was taken; else 0. Never more, as files are added by Media's own services, and never for a
+            folder.</description>
+        <in-parameters>
+            <parameter name="driveId" required="true"/>
+            <parameter name="path" required="true"/>
+            <parameter name="userId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="level" type="Integer"/>
+            <parameter name="permissionEnumId"/>
+            <parameter name="mediaFileId"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaAccess.js').pathAccess(context))</script></actions>
+    </service>
+    <service verb="share" noun="Media" allow-remote="false">
+        <description>Share a library, a collection or one item with a person of the household (userId or partyId) or with all of it (withHousehold, or its
+            userGroupId), in the household's request. The caller manages the library or the collection, or contributes to the item's library; an item is
+            shared to be seen. A share with a guest, or by one, is to see only and takes MEDIA_SHARE_OUTSIDE. A share there is with the same
+            person or group ends, and this one takes its place. mayDownload and showLocation are for who only sees: without the first they have
+            no original, and without the second they are not shown where a photo was taken, nor told by the file; a library's share that says nothing
+            of the place is as the library says. Refuses with RECORD_UNAVAILABLE, PERMISSION_DENIED, NO_HOUSEHOLD, PERSON_UNAVAILABLE, OWN_SHARE,
+            ITEM_IS_SEEN, GUEST_SEES or DATE_PAST.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="mediaCollectionId"/>
+            <parameter name="mediaItemId"/>
+            <parameter name="userId"/>
+            <parameter name="partyId"/>
+            <parameter name="userGroupId"/>
+            <parameter name="withHousehold" type="Boolean"/>
+            <parameter name="permissionEnumId" default-value="MshView"/>
+            <parameter name="mayDownload" type="Boolean"/>
+            <parameter name="showLocation" type="Boolean"/>
+            <parameter name="thruDate" type="Timestamp"/>
+        </in-parameters>
+        <out-parameters><parameter name="mediaShareId"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaShares.js').share(context))</script></actions>
+    </service>
+    <service verb="end" noun="MediaShare" allow-remote="false">
+        <description>End a share, by who may share the thing, who made the share or the person it names. The next request of who had it is
+            refused.</description>
+        <in-parameters><parameter name="mediaShareId" required="true"/></in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaShares.js').end(context)</script></actions>
+    </service>
+    <service verb="get" noun="MediaShares" allow-remote="false" read-only="true">
+        <description>The shares now of a library, a collection or an item, for who may share it (shareList). With none named, those that the caller was given
+            of things that are there for them (incomingList) and those that they made (outgoingList), newest first. A share is {mediaShareId, targetKind
+            (library, collection, item) with its id, targetName, withKind (person, household, group), withName, userId, userGroupId, permissionEnumId,
+            permissionText, mayDownload, showLocation, fromDate, thruDate, createdByUserId, byName}.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="mediaCollectionId"/>
+            <parameter name="mediaItemId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="shareList" type="List"/>
+            <parameter name="incomingList" type="List"/>
+            <parameter name="outgoingList" type="List"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaShares.js').list(context))</script></actions>
+    </service>
+    <service verb="get" noun="MediaAudience" allow-remote="false" read-only="true">
+        <description>Everybody who sees a library, a collection or an item, for who may share it: its shares and, of an item, those of its library and of
+            the collections it is in (via), the people of the drives that its files are in (driveList), who open them there whatever the library says, and the
+            shares and links made of the files in Files (fileShareList). audienceEnumId is HhaPrivate, HhaChosen or HhaHousehold, and audienceText says
+            it.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="mediaCollectionId"/>
+            <parameter name="mediaItemId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="audienceEnumId"/>
+            <parameter name="audienceText"/>
+            <parameter name="ownerUserId"/>
+            <parameter name="ownerName"/>
+            <parameter name="shareList" type="List"><description>As get#MediaShares, with via (library, collection, item)</description></parameter>
+            <parameter name="driveList" type="List"><description>{driveId, driveName, text, nameList}</description></parameter>
+            <parameter name="fileShareList" type="List"><description>{resourceShareId, path, isLink, withName}</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaShares.js').audience(context))</script></actions>
+    </service>
+</services>

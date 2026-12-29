@@ -2089,3 +2089,18 @@ For code of your own:
 - `Households.groupIds()` has the groups of all households.
 - **Searches of people at work.** `PartyReach.js` `reached(rows or ids)` leaves out who is here by a household alone and who is only an applicant; `search#Person` asks it. Ask it in a search or
   a page of your own that names people. On a server with no household it leaves out only the applicants, as `withoutApplicants` does.
+
+## Libraries of photos, music, videos and books (December 2026)
+
+The package `mantle.media` is new: libraries, their sources, items, editions and files, collections, shares, and what a person did with an item. The table check makes the tables. Their
+enumerations, statuses and the permissions `MEDIA_LIBRARY_ADD`, `MEDIA_SOURCE_USE` and `MEDIA_SHARE_OUTSIDE` are seed data, and so are the row filters (`data/10-seed/MediaFilters.xml`): load them
+(`moqui load types=seed`) before anybody makes a library, or a grant with an organization filter set finds everybody's. Nothing changes on a server with no library.
+
+- **Who has what** is one rule, `media/MediaAccess.js`: a person's own library, and what a `MediaShare` gives them or a group of theirs; of a household's, in its own request alone. Ask
+  `MediaAccessServices.get#MediaAccess` for one thing or a list of items, and in a service's own find take `condition` of `media/MediaScope.js`. An item that is found may hold a place
+  (`latitude`, `longitude`) that its reader is not to have: answer it only with `maySeeLocation`.
+- **`get#DriveAccess` answers more.** Where it gives a user nothing at a path, and a file of a library is there that is shared with them with the right to download and with its place, it gives level 1, in a
+  business's request too (`settleAccess` of `party/HouseholdFiles.js`, by the service ECA `DriveAccessAtHome`). It gives nothing for the drive or a folder. A service ECA of your own on that
+  service runs before or after this one, so let it take away and not add.
+- **A drive with no owner and no members** is one of a household's library (`MediaLibraryServices.create#LibraryDrive`). `get#DriveAccess` gives every user level 0 there, also with authorization disabled; a service that has
+  checked its caller works in it with `ec.artifactExecution.runAsSystem`.
