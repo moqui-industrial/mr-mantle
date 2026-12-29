@@ -29,6 +29,23 @@
         </in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdOutside.js').endOne(context)</script></actions>
     </service>
+    <service verb="find" noun="NamedShares" allow-remote="false" read-only="true">
+        <description>The caller's own files, calendars, and libraries, albums and items of Media that they share with one person by name, whoever that is and
+            whatever household the request is in, or none: these shares stay as either of the two leaves a household by themself or is taken out of it, but
+            where what the household's people shared with who leaves ends (HouseholdServices.end#Member). namedList: [{shareKey, typeText, name,
+            withText, untilDate}].</description>
+        <out-parameters>
+            <parameter name="namedList" type="List"/>
+            <parameter name="noteList" type="List"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdOutside.js').named(context))</script></actions>
+    </service>
+    <service verb="end" noun="NamedShare" allow-remote="false">
+        <description>End one share of find#NamedShares by its shareKey, by the service that owns it. One that the list does not have is refused as one that is not
+            there (RECORD_UNAVAILABLE).</description>
+        <in-parameters><parameter name="shareKey" required="true"/></in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdOutside.js').endNamed(context)</script></actions>
+    </service>
     <service verb="find" noun="GuestThings" allow-remote="false" read-only="true">
         <description>What a guest of the household reaches (householdMemberId), or each guest, as far as the caller may know: the household's own for who
             organizes it (organizes), and for anybody who lives there what they gave the guest or what is theirs. By the rows that open it now, and not by

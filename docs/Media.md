@@ -47,14 +47,17 @@ What a page shows comes from read services, which say no more than their caller 
 | --- | --- |
 | A guest is invited to a library or an album (`library:<id>`, `collection:<id>` of `find#InvitationThings`) | Who invites manages it and has `MEDIA_SHARE_OUTSIDE`, asked again as the guest comes in. The guest gets an `MshView` share without the original and without places |
 | A place ends, or a member becomes a guest | The household's libraries give the account nothing more, also by a share of one item, and the items it shared one by one are shared no more |
-| Somebody leaves altogether | The shares of their own libraries and albums with the whole household end, and what its people shared with them by name, but between two who have another place together. What they shared by name with one person stays, as in Files |
+| Somebody leaves altogether | The shares of their own libraries and albums with the whole household end, and what its people shared with them by name, but between two who have another place together. What they shared by name with one person stays, as in Files (`HouseholdOutsideServices.find#NamedShares` lists it, `end#NamedShare` ends it). Their albums of the household lose its `organizationPartyId`, so they and whom they shared them with by name have them in any household or none |
+| They put items into albums of others | An item of the household's libraries is there in the name of the album's owner from now, if both may add to its library; else it leaves the album, and so does an item of another library in an album of the household |
 | They connected a folder to a library of the household | Of the household's own drive it stays, and stands on the right of whose the drive is now. An offered folder and a drive that Media made stay. Any other is disconnected |
-| Nobody there manages a library any more | The first who organizes the household does, and is told (`MediaLibraryManager`) |
+| No member manages a library any more | The first who organizes the household does, and is told (`MediaLibraryManager`). A child who may manage it keeps that and does not count. The last member's share neither ends nor is lowered by hand (`LAST_MANAGER`); for one that ran out and an account that was closed `clean_MediaCatalog_daily` looks each night |
 
 A folder that went with somebody keeps its rows for 30 days, as any that is disconnected. Who manages the library is told so (`MediaSourceProblem`, and the source's
-`statusMessage`). Copies of its files that a scan finds in another folder of the library by then take the items back, with their albums, shares and everybody's
+`statusMessage`, which `get#MediaLibrary` answers with the name and the day, in the reader's language). A notice has ids and no names. Copies of its files that a scan finds in another folder of the library by then take the items back, with their albums, shares and everybody's
 places. Before they leave, a person is answered their folders by `MediaPeopleServices.find#LeavingFolders`, and `copy#LeavingFolder` leaves copies: up to 500 files
-or 2 GB, as somebody waits. No file is ever moved or deleted by any of this.
+or 2 GB, as somebody waits, and as much as the drive has room for. It commits each item, so it is called in no transaction, and called again after a failure it goes on with the rest.
+`find#LeavingAlbums` answers the albums that the household as a whole is shown; `copy#LeavingAlbum` makes a copy of one that belongs to an organizer, with only the items of the household's libraries, to be seen
+without the originals or places. No file is ever moved or deleted by any of this.
 
 A child's library follows the account: into another household, and when they are a member and no child any more. Every share is read anew with each request,
 so an end counts for the next one. An answer that is being sent goes on to its end.
@@ -118,6 +121,6 @@ another title is that book still, with its shares and everybody's places.
 | `scan_MediaSources_frequent` | Starts the scans that are due |
 | `drain_MediaWork_frequent` | Details and pictures |
 | `hash_MediaFiles_daily` | Reads files with one `quickTag` in a library whole, to know which are the same |
-| `clean_MediaCatalog_daily` | Drops the items of folders disconnected 30 days ago |
+| `clean_MediaCatalog_daily` | Drops the items of folders disconnected 30 days ago. Gives a household's library that no member manages an organizer, and a library's drive its neutral name |
 
 The limits are the attributes of `mantle/media-library` in `MoquiConf.xml`. Log lines have ids and counts, no path and no title.

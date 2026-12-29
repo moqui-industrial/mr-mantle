@@ -77,7 +77,25 @@ function clean() {
                 `Media source ${mediaSourceId}, disconnected a month ago, is still in the catalog: ${catalog.told(error)}`
             )
         }
+    followHouseholds()
+    try {
+        apart(() => ec.resource.script("component://mr-mantle/service/mantle/media/MediaDrives.js").renameLibraryDrives())
+    } catch (error) {
+        ec.logger.error(`Drives of media libraries have the names they had: ${catalog.told(error)}`)
+    }
     return {droppedCount, queuedCount: details.requeueWaiting()}
+}
+// A library whose managers' shares ran out, or their accounts closed, has one again, as when somebody leaves (MediaPeople.js)
+function followHouseholds() {
+    const {settle} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaPeople.js")
+    const query = find(catalog.LIBRARY).condition("organizationPartyId", "is-not-null", null)
+    const ids = Array.from(query.selectField("organizationPartyId").distinct(true).list(), row => row.organizationPartyId)
+    for (const organizationPartyId of ids)
+        try {
+            apart(() => settle(organizationPartyId))
+        } catch (error) {
+            ec.logger.error(`The media libraries of household ${organizationPartyId} were not looked at: ${catalog.told(error)}`)
+        }
 }
 function dropSource(mediaSourceId, before) {
     let count = 0

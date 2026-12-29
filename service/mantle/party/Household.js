@@ -67,9 +67,10 @@ function open(organizationPartyId, forFirst = false) {
     if (!households.membershipOf(id, me()) && !(forFirst && access.serverAdmin() && isNew(id))) missing()
     const profile = find(PROFILE, {organizationPartyId: id}).forUpdate(true).one()
     if (!profile) missing()
-    if (profile.closedDate) denied("HOUSEHOLD_CLOSED", "This household is closed and can only be read")
+    if (profile.closedDate) householdClosed()
     return profile
 }
+const householdClosed = () => denied("HOUSEHOLD_CLOSED", "This household is closed and can only be read")
 // A current member's row of the household
 function memberRow(organizationPartyId, householdMemberId) {
     const row = text(householdMemberId) ? one(MEMBER, {householdMemberId: text(householdMemberId)}) : null
@@ -465,7 +466,7 @@ function tell(member, endReason = null, title = null, more = {}) {
         "HouseholdAccessChanged",
         userIds,
         message,
-        endReason ? "${changedByName} ended your place in ${householdName}: ${endReason}" : title
+        endReason ? "${changedByName} ended your place in ${householdName}: ${endReason} (What you shared with one person by name stays until you end it)" : title
     )
 }
 // Somebody accepted an invitation and is in: told to who invited them and to the organizers
@@ -560,9 +561,9 @@ function renameMember(p) {
 
 // Refuses a change that leaves the household with nobody who may organize it
 function keepOrganizer(organizationPartyId, before) {
-    if (before.length && !organizers(organizationPartyId).length)
-        denied("LAST_ORGANIZER", "Make someone else an organizer first: a household always has one")
+    if (before.length && !organizers(organizationPartyId).length) lastOrganizer()
 }
+const lastOrganizer = () => denied("LAST_ORGANIZER", "Make someone else an organizer first: a household always has one")
 function finish(member, endReason) {
     for (const row of appsOf(member.householdMemberId)) endApp(row)
     for (const row of grantsOf(member)) endGrant(row)
@@ -629,6 +630,17 @@ function changeKind(p) {
     return {householdMemberId: next.householdMemberId}
 }
 
+const childStays = () => denied("PERMISSION_DENIED", "An organizer ends a child's place in the household")
+// What end#Member refuses somebody who leaves by themself, for an application that asks before it copies anything of theirs. Answers their row
+function checkLeave(organizationPartyId) {
+    const member = ownRow(organizationPartyId)
+    if (one(PROFILE, {organizationPartyId})?.closedDate) householdClosed()
+    if (member.memberKindEnumId === CHILD) childStays()
+    const own = accountsOf(member.partyId).map(row => row.userId)
+    const organizing = organizers(organizationPartyId)
+    if (organizing.length && organizing.every(userId => own.includes(userId))) lastOrganizer()
+    return member
+}
 // end#Member: oneself, or an organizer another. A child is ended by an organizer.
 function endMember(p) {
     const {organizationPartyId} = open(p.organizationPartyId)
@@ -636,8 +648,7 @@ function endMember(p) {
     const self = member.partyId === me()
     const before = organizers(organizationPartyId)
     const endReason = text(p.endReason)
-    if (self && member.memberKindEnumId === CHILD)
-        denied("PERMISSION_DENIED", "An organizer ends a child's place in the household")
+    if (self && member.memberKindEnumId === CHILD) childStays()
     if (!self) {
         // also one whose account is closed or another's for a time
         const organizes = grantsOf(member).some(row => row.userPermissionId === ACCESS)
@@ -888,6 +899,7 @@ function getMember(p) {
     addMember,
     renameMember,
     changeKind,
+    checkLeave,
     endMember,
     endPastGuests,
     lastDayOf,

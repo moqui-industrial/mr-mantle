@@ -20,6 +20,20 @@ function createLibraryDrive({organizationPartyId, driveName, storage}) {
     return {driveId}
 }
 
+// A library's drive says nothing of the library in its name, which who runs the server reads
+const nameFor = mediaLibraryId => "Media library " + mediaLibraryId
+// Those that were made with the name of their library have a neutral one (clean_MediaCatalog_daily)
+function renameLibraryDrives() {
+    for (const {driveId, mediaLibraryId} of rows("mantle.media.MediaSource", {mediaSourceOfferId: null})) {
+        const drive = one("moqui.resource.ResourceDrive", {driveId})
+        const driveName = nameFor(mediaLibraryId)
+        if (!drive || drive.driveName === driveName || !isLibraryDrive(drive)) continue
+        uncheckedCall("update#moqui.resource.ResourceDrive", {driveId, driveName})
+        const {repositoryId} = drive
+        if (repositoryId) uncheckedCall("update#moqui.resource.GitRepository", {repositoryId, description: driveName})
+    }
+}
+
 // Who runs this server
 const isOperator = () => !!ec.user.userId && (ec.user.isInGroup("ADMIN") || ec.user.hasPermission("ADMIN_OVERVIEW_VIEW"))
 // Whether a drive is one that was made for a folder of this server alone
@@ -46,4 +60,4 @@ function serverDrive(diskRoot, path) {
     return one("moqui.resource.ResourceDrive", {driveId})
 }
 
-;({createLibraryDrive, isOperator, isServerDrive, isLibraryDrive, isOnDisk, serverDrive})
+;({createLibraryDrive, nameFor, renameLibraryDrives, isOperator, isServerDrive, isLibraryDrive, isOnDisk, serverDrive})

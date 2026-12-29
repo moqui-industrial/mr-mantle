@@ -13,15 +13,15 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <!-- What who manages a library is told as people leave a household (service/mantle/media/MediaPeople.js). The link of each topic is the application's
-    (NotificationTopicLink), by organizationPartyId and mediaLibraryId. No notice names a file. -->
+    (NotificationTopicLink), by organizationPartyId and mediaLibraryId. A notice has ids, and names no library, no person and no file: the page of the library does. -->
 <entity-facade-xml type="seed">
-    <!-- A folder went with who connected it. memberName, libraryName, fileCount, and untilDay, until when the library keeps its items -->
+    <!-- A folder went with who connected it. mediaSourceId, fileCount, and untilDay, until when the library keeps its items -->
     <moqui.security.user.NotificationTopic topic="MediaSourceProblem" inboxEnumId="NinNotifications"
             description="Something is wrong with a folder of a library that you manage" typeString="warning" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y"
-            titleTemplate="${fileCount} files of ${libraryName} went with ${memberName}. With copies of them in the library by ${untilDay}, each has its place again"/>
+            titleTemplate="A folder of a media library that you manage went with somebody who left. If the library has copies of its files by ${untilDay}, their albums and places are as before"/>
     <!-- Nobody managed the library any more, so an organizer does -->
     <moqui.security.user.NotificationTopic topic="MediaLibraryManager" inboxEnumId="NinNotifications"
             description="A library of your household is yours to manage" typeString="info" showAlert="Y" persistOnSend="Y"
-            receiveNotifications="Y" isPrivate="Y" titleTemplate="${libraryName} in ${householdName} is yours to manage now, as nobody else there does"/>
+            receiveNotifications="Y" isPrivate="Y" titleTemplate="A media library of your household is yours to manage now, as nobody else there does"/>
 </entity-facade-xml>

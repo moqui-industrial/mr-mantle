@@ -12,7 +12,7 @@ const households = ec.resource.script("component://mr-mantle/service/mantle/part
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const scans = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScan.js")
-const {createLibraryDrive, isOperator, isServerDrive, isLibraryDrive, serverDrive} = ec.resource.script(
+const {createLibraryDrive, nameFor, isOperator, isServerDrive, isLibraryDrive, serverDrive} = ec.resource.script(
     "component://mr-mantle/service/mantle/media/MediaDrives.js"
 )
 const {pathWithin, hidden} = ec.resource.script("component://framework/service/org/moqui/resource/DrivePaths.js")
@@ -91,7 +91,7 @@ function createLibrary(parameters) {
     if (!storage) return {mediaLibraryId, mediaSourceId: null}
     const library = one(LIBRARY, {mediaLibraryId})
     if (organizationPartyId) {
-        const {driveId} = createLibraryDrive({organizationPartyId, driveName: libraryName, storage})
+        const {driveId} = createLibraryDrive({organizationPartyId, driveName: nameFor(mediaLibraryId), storage})
         return {mediaLibraryId, mediaSourceId: connect(library, {driveId, path: "", canWrite: true})}
     }
     if (storage !== "folder") denied("STORAGE_UNKNOWN", L("Your own library is kept in My files, or in a folder of yours"))

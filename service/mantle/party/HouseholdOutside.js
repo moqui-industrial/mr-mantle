@@ -88,6 +88,7 @@ const files = {
             }
             return {
                 shareKey: "file:" + row.shareId,
+                isLink,
                 typeText: L(isLink ? "Link to a " + what : row.isDirectory ? "Folder" : "File"),
                 name,
                 whereText: row.name ? driveName(row.driveId) : null,
@@ -260,6 +261,7 @@ const calendars = {
                 if (isNamed ? !isOutside(share) : !share.publishToken || !row.hasPublishLink) return null
                 return {
                     shareKey: "calendar:" + calendarId + ":" + share.calendarShareId,
+                    isLink: !isNamed,
                     typeText: L(isNamed ? "Calendar" : "Link to a calendar"),
                     name: row.calendarName,
                     withText: isNamed ? withName(share) : byLink(!!share.passwordHash),
@@ -318,7 +320,7 @@ function outside({organizationPartyId}, kinds = KINDS) {
         return names.get(userId)
     }
     // who made it, where that is somebody else
-    const shown = ({byUserId, ...row}) => ({
+    const shown = ({byUserId, isLink: ignored, ...row}) => ({
         whereText: null,
         endText: null,
         url: null,
@@ -348,4 +350,36 @@ function endOne({organizationPartyId, shareKey}) {
     kind.end(ids)
 }
 
-;({outside, endOne, asking, isOfWork, KINDS})
+// ===== what is shared with one person by name =====
+// It stays as somebody leaves a household, for the two of them, so it is listed whatever household the user is in, and in none: their own files, calendars and Media
+const NAMED = ["file", "calendar", "media"]
+const byName = () => ({
+    id: null,
+    organizes: false,
+    profile: {},
+    isOutside: ({userId, partyId}) => !!(userId || partyId) && userId !== ec.user.userId && !households.isHousehold(partyId)
+})
+const namedOf = ({own}) => own.filter(row => !row.isLink && row.canEnd)
+// find#NamedShares
+function named(parameters, kinds = KINDS) {
+    const found = NAMED.map(kind => read(kinds[kind], byName()))
+    return {
+        namedList: found
+            .flatMap(namedOf)
+            .map(({shareKey, typeText, name, withText, untilDate}) => ({shareKey, typeText, name, withText, untilDate})),
+        noteList: [
+            ...found.flatMap(each => each.notes),
+            ...(shares.businessesOf(me()).length ? [L("What you share at work may not be listed here.")] : [])
+        ]
+    }
+}
+// end#NamedShare
+function endNamed({shareKey}) {
+    const [name, ...ids] = text(shareKey).split(":")
+    const kind = NAMED.includes(name) ? KINDS[name] : null
+    if (!kind || !namedOf(kind.read(byName())).some(row => row.shareKey === text(shareKey)))
+        denied("RECORD_UNAVAILABLE", "That is not available")
+    kind.end(ids)
+}
+
+;({outside, endOne, named, endNamed, asking, isOfWork, KINDS})

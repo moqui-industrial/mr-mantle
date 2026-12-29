@@ -453,12 +453,10 @@ function once(answer) {
 // and, of who left the household itself (leaverPartyId), what they shared with it and it with them; leaverIsGuest: as a guest
 function follow({organizationPartyId, leaverUserIds, leaverPartyId, leaverIsGuest}) {
     const gone = Array.from(leaverUserIds || [])
-    // before the system does the work, which has no language of its own
-    const told = media().inWords()
     asSystem(() => {
         if (gone.length) {
             leave(organizationPartyId, gone)
-            media().leave(organizationPartyId, gone, told)
+            media().leave(organizationPartyId, gone)
         }
         if (leaverPartyId) {
             endSharedBy(organizationPartyId, leaverPartyId, gone)

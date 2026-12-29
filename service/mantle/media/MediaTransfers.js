@@ -16,19 +16,20 @@ const FILES = "org.moqui.resource.FileServices."
 const TRASH = "moqui.resource.ResourceTrash"
 const L = words => ec.l10n.localize(words)
 
-// What move#MediaItems refuses at once; what it says of each item is in its answer
-function checkMove({mediaItemIdList, mediaSourceId}) {
+// The folder that the user may put items into
+function targetFor(mediaSourceId) {
     const target = text(mediaSourceId) ? one(SOURCE, {mediaSourceId: text(mediaSourceId)}) : null
     if (!target) missing()
     const library = libraryFor(target.mediaLibraryId, CONTRIBUTE)
     if (library.closedDate || target.statusId === "MsoDisconnected")
         denied("SOURCE_DISCONNECTED", L("Connect the folder again first"))
-    const place = asSystem(() => writable(catalog.placeOf(target)))
-    const items = itemsFor(mediaItemIdList)
-    return {place, items}
+    return asSystem(() => writable(catalog.placeOf(target)))
 }
+// What move#MediaItems refuses at once; what it says of each item is in its answer
+const checkMove = ({mediaItemIdList, mediaSourceId}) => ({place: targetFor(mediaSourceId), items: itemsFor(mediaItemIdList)})
 // move#MediaItems: each item on its own, so that one that fails stops no other. Its files are copied and compared, then the item has the copies, and then the
-// old ones go to the trash, or with keepOriginals stay where they are and out of their library
+// old ones go to the trash, or with keepOriginals stay where they are and out of their library. As many take long, who may is asked again before each: once the
+// user may not, what is moved stays so and the rest is where it was
 function move(parameters) {
     const {place, items} = checkMove(parameters)
     const keepOriginals = yes(parameters.keepOriginals)
@@ -37,28 +38,30 @@ function move(parameters) {
     const failures = []
     const isAlbum = item => item.itemTypeEnumId === "MitMusicAlbum"
     const albumIds = new Set(items.filter(isAlbum).map(item => item.mediaItemId))
-    asSystem(() => {
-        const attempt = item => {
-            try {
-                if (moveItem(item, place, {keepOriginals, userId, albumIds})) moved.add(item.mediaItemId)
-            } catch (error) {
-                if (!error.reason) ec.logger.error(`Media item ${item.mediaItemId} was not moved: ${catalog.told(error)}`)
-                failures.push({
-                    mediaItemId: item.mediaItemId,
-                    reasonCode: error.reason || "FAILED",
-                    message: error.reason ? error.message.replace(/^[A-Z_]+: /, "") : L("It could not be moved")
-                })
-            }
+    const attempt = item => {
+        try {
+            targetFor(parameters.mediaSourceId)
+            itemsFor([item.mediaItemId], {withTracks: false})
+            if (asSystem(() => moveItem(item, place, {keepOriginals, userId, albumIds}))) moved.add(item.mediaItemId)
+        } catch (error) {
+            const {reason, message} = error
+            if (!reason) ec.logger.error(`Media item ${item.mediaItemId} was not moved: ${catalog.told(error)}`)
+            failures.push({
+                mediaItemId: item.mediaItemId,
+                reasonCode: reason || "FAILED",
+                // in the user's language, which the system has not
+                message: L(reason ? message.replace(/^[A-Z_]+: /, "") : "It could not be moved")
+            })
         }
-        for (const item of items) if (!isAlbum(item)) attempt(item)
-        // an album goes once all of its songs have; else those that went find or make one where they are
-        for (const album of items.filter(isAlbum)) {
-            const songs = rows(ITEM, {parentItemId: album.mediaItemId})
-            const isLeft = song => song.mediaLibraryId !== place.source.mediaLibraryId
-            if (!songs.some(isLeft)) attempt(album)
-            else apart(() => songs.filter(song => !isLeft(song) && moved.has(song.mediaItemId)).forEach(withoutAlbum))
-        }
-    })
+    }
+    for (const item of items) if (!isAlbum(item)) attempt(item)
+    // an album goes once all of its songs have; else those that went find or make one where they are
+    for (const album of items.filter(isAlbum)) {
+        const songs = asSystem(() => rows(ITEM, {parentItemId: album.mediaItemId}))
+        const isLeft = song => song.mediaLibraryId !== place.source.mediaLibraryId
+        if (!songs.some(isLeft)) attempt(album)
+        else asSystem(() => apart(() => songs.filter(song => !isLeft(song) && moved.has(song.mediaItemId)).forEach(withoutAlbum)))
+    }
     return {movedCount: moved.size, failureList: failures}
 }
 // A song in a library where its album is not: its details find one again

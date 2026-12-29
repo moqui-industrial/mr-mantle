@@ -60,11 +60,11 @@ const told = (name, topic) =>
         row =>
             rows("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId})[0].topic === topic
     ).length
-// The folder of a drive with a film in it, connected to a library by whose it is
-function connected(name, mediaLibraryId, driveId, path, film) {
+// The folder of a drive with films in it, connected to a library by whose it is
+function connected(name, mediaLibraryId, driveId, path, ...films) {
     const write = () => {
         const [{rootLocation}] = rows("moqui.resource.ResourceDrive", {driveId})
-        ec.resource.getLocationReference(rootLocation + "/" + path + "/" + film).putText(film)
+        for (const film of films) ec.resource.getLocationReference(rootLocation + "/" + path + "/" + film).putText(film)
     }
     system(write)
     const {mediaSourceId} = done(name, L + "add#MediaSource", {mediaLibraryId, driveId, path})
@@ -81,6 +81,10 @@ const album = (name, owner, organizationPartyId) =>
                 organizationPartyId
             }).mediaCollectionId
     )
+// somebody puts an item into an album
+const puts = (name, mediaCollectionId, mediaItemId) =>
+    system(() => make(M + "MediaCollectionItem", {mediaCollectionId, itemSeqId: "01", mediaItemId, addedByUserId: id(name)}))
+const adders = mediaCollectionId => rows(M + "MediaCollectionItem", {mediaCollectionId}).map(row => row.addedByUserId)
 // Someone's things of Media, as Shared outside or the page of the guest names them
 const listed = list =>
     Array.from(list || [])
@@ -201,6 +205,7 @@ feature(
             return {lists, ended: [end("BOB", key), end("CAROL", key)], level: level("DAN", {mediaCollectionId: at.album})}
         },
         then(it) {
+            // Bob sees the films as they are shared with the household
             it.lists == ["Album: Summer,Media library: Films", "Media library: Films (told)", ""]
             it.ended == ["RECORD_UNAVAILABLE", null]
             it.level == 0
@@ -254,7 +259,8 @@ feature("with a guest's place ends what they had of Media", {
 
 feature("who is to leave is told of their folders in the household's libraries, and leaves copies in one of them", {
     when() {
-        at.copied = connected("CAROL", at.films, at.drive, "Old films", "Heat (1995).mkv")
+        const old = ["Heat (1995).mkv", "Casino (1995).mkv", "Se7en (1995).mkv"]
+        at.copied = connected("CAROL", at.films, at.drive, "Old films", ...old)
         at.taken = connected("CAROL", at.films, at.drive, "New films", "Ronin (1998).mkv")
         const {driveId} = rows("mantle.party.HouseholdProfile", {organizationPartyId: HOME})[0]
         at.homes = connected("CAROL", at.films, driveId, "Films", "Alien (1979).mkv")
@@ -276,9 +282,52 @@ feature("who is to leave is told of their folders in the household's libraries, 
     then(it) {
         it.others == 0
         it.refused == "RECORD_UNAVAILABLE"
-        it.list == ["New films,Films,1,true", "Old films,Films,1,true"]
-        it.copiedCount == 1
+        it.list == ["New films,Films,1,true", "Old films,Films,3,true"]
+        it.copiedCount == 3
         it.kept == "Heat (1995).mkv"
+    }
+})
+
+feature("an album that the household is shown stays as a copy of an organizer's, with what is of the household's libraries", {
+    when() {
+        const films = itemsOf(at.films)
+        at.alien = films.find(row => row.title === "Alien").mediaItemId
+        puts("CAROL", at.album, at.alien)
+        const [{mediaCollectionId, itemCount, canCopy}] = Array.from(
+            done("CAROL", PEOPLE + "find#LeavingAlbums", {organizationPartyId: HOME}).albumList
+        )
+        const target = {
+            mediaCollectionId: done("CAROL", PEOPLE + "copy#LeavingAlbum", {organizationPartyId: HOME, mediaCollectionId})
+                .mediaCollectionId
+        }
+        return {
+            itemCount,
+            canCopy,
+            owner: rows(M + "MediaCollection", target)[0].ownerUserId,
+            adders: adders(target.mediaCollectionId),
+            sam: [level("SAM", target), level("SAM", {mediaCollectionId})],
+            left: done("CAROL", PEOPLE + "find#LeavingAlbums", {organizationPartyId: HOME}).albumList.length
+        }
+    },
+    then(it) {
+        it.itemCount == 1
+        it.canCopy == true
+        it.owner == id("BOB")
+        it.adders == [id("BOB")]
+        it.sam == [1, 0]
+        it.left == 0
+    }
+})
+
+feature("a member manages each library of the household: a child may too, and does not take the last one's right away", {
+    when() {
+        done("CAROL", SHARING + "share#Media", {mediaLibraryId: at.films, userId: id("SAM"), permissionEnumId: "MshManage"})
+        const lowered = by("SAM", SHARING + "share#Media", {mediaLibraryId: at.films, userId: id("CAROL")})
+        return {lowered: code(lowered), managers: managers(at.films)}
+    },
+    then({lowered, managers: held}) {
+        lowered == "LAST_MANAGER"
+        held == "CAROL,SAM"
     }
 })
 
@@ -287,10 +336,18 @@ feature(
     {
         when() {
             const managed = managers(at.films)
+            // Carol put a film into an album of Bob's and one of Erin's, and shares her album with Bob by name
+            const albums = ["BOB", "ERIN"].map(name => album("Films of " + name, name))
+            for (const mediaCollectionId of albums) puts("CAROL", mediaCollectionId, at.alien)
+            done("CAROL", SHARING + "share#Media", {mediaCollectionId: at.album, userId: id("BOB")})
             done("CAROL", HOUSEHOLDS + "end#Member", {organizationPartyId: HOME, householdMemberId: members.CAROL})
-            const titles = itemsOf(at.films).filter(row => level("SAM", {mediaItemId: row.mediaItemId}) === 1)
+            const titles = itemsOf(at.films).filter(
+                row => level("BOB", {mediaItemId: row.mediaItemId}) && sourceOf(row.mediaSourceId).statusId === "MsoActive"
+            )
             return {
                 managers: [managed, managers(at.films)],
+                adders: albums.map(adders),
+                album: [level("CAROL", {mediaCollectionId: at.album}, null), level("BOB", {mediaCollectionId: at.album}, OTHER)],
                 carol: [{mediaLibraryId: at.films}, {mediaLibraryId: at.carols}].map(target => level("CAROL", target, null)),
                 sam: [{mediaLibraryId: at.films}, {mediaLibraryId: at.carols}, {mediaCollectionId: at.album}].map(target =>
                     level("SAM", target)
@@ -300,23 +357,48 @@ feature(
                     .sort()
                     .join(),
                 states: [at.copied, at.taken, at.homes].map(key => sourceOf(key).statusId),
-                message: sourceOf(at.taken).statusMessage,
+                message: Array.from(done("BOB", L + "get#MediaLibrary", {mediaLibraryId: at.films}).sourceList).find(
+                    row => row.mediaSourceId === at.taken
+                ).statusMessage,
                 standsFor: sourceOf(at.homes).connectedByUserId,
                 told: ["MediaLibraryManager", "MediaSourceProblem"].map(topic => told("BOB", topic))
             }
         },
         then(it) {
-            it.managers == ["CAROL", "BOB"]
+            it.managers == ["CAROL,SAM", "BOB,SAM"]
+            // Bob may add to the library, and Erin may not
+            it.adders == [[id("BOB")], []]
+            it.album == [3, 1]
             it.carol == [0, 3]
-            it.sam == [1, 0, 0]
-            it.films == "Alien,Heat"
+            it.sam == [3, 0, 0]
+            it.films == "Alien,Casino,Heat,Se7en"
             it.states == ["MsoDisconnected", "MsoDisconnected", "MsoActive"]
-            it.message.startsWith("This folder went with ")
+            it.message.startsWith("This folder went with CAROL ")
             it.standsFor == id("BOB")
             it.told == [1, 1]
         }
     }
 )
+
+feature("once the last manager's share ran out an organizer has the library, and its drive says nothing of it by its name", {
+    when() {
+        const library = {mediaLibraryId: at.films}
+        const {driveId} = rows(M + "MediaSource", library).find(
+            row => ![at.copied, at.taken, at.homes].includes(row.mediaSourceId)
+        )
+        system(() => {
+            for (const {mediaShareId} of nowOf({...library, userId: id("BOB")}))
+                call("update#" + M + "MediaShare", {mediaShareId, thruDate: Date.now() - 1000})
+            call("update#moqui.resource.ResourceDrive", {driveId, driveName: "Films"})
+            call(M + "MediaWorkServices.clean#MediaCatalog", {})
+        })
+        return {managers: managers(at.films), driveName: rows("moqui.resource.ResourceDrive", {driveId})[0].driveName}
+    },
+    then(it) {
+        it.managers == "BOB,SAM"
+        it.driveName == "Media library " + at.films
+    }
+})
 
 feature("copies of the files of a folder that went with somebody take its items back", {
     when() {
@@ -329,7 +411,9 @@ feature("copies of the files of a folder that went with somebody take its items 
             const [{rootLocation}] = rows("moqui.resource.ResourceDrive", {driveId: source.driveId})
             ec.resource.getLocationReference(rootLocation + "/Ronin (1998).mkv").putText("Ronin (1998).mkv")
         })
-        const [hidden] = [level("SAM", {mediaItemId: before.mediaItemId})]
+        // to who only sees the library
+        done("BOB", SHARING + "share#Media", {mediaLibraryId: at.films, userId: id("SAM")})
+        const hidden = level("SAM", {mediaItemId: before.mediaItemId})
         done("BOB", L + "scan#MediaSource", {mediaSourceId: source.mediaSourceId})
         return {hidden, count: ronin().length, shown: level("SAM", {mediaItemId: before.mediaItemId})}
     },

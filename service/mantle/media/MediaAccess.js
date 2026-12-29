@@ -416,4 +416,4 @@ function isOther({driveId, contentTag}, path) {
     }
 }
 
-;({isConnected, isOfMedia, livesIn, reader, access, places, pathAccess, levelOf, PERMISSIONS, VIEW, CONTRIBUTE, MANAGE, NOTHING})
+;({isConnected, isOfMedia, reader, access, places, pathAccess, levelOf, PERMISSIONS, VIEW, CONTRIBUTE, MANAGE, NOTHING})

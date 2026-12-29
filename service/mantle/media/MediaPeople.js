@@ -2,21 +2,25 @@
 // has nothing of the household's libraries any more, and the household nothing of theirs: the shares of their own libraries and albums with all of it end, and a
 // folder that they connected from a drive of their own is out of its library. No file is touched. A folder that was offered to the household, one on the
 // household's drive and one that Media made stay, and so does whatever is in them. A library that nobody there manages any more is an organizer's to manage, as
-// the household's drive is an organizer's to own. What two people shared by name stays between them as Files has it (party/HouseholdThings.js, which calls this
+// the household's drive is an organizer's to own. An album of theirs is of no household any more, and what they put into an album of somebody else is that person's
+// to have there, or is not. What two people shared by name stays between them as Files has it (party/HouseholdThings.js, which calls this
 // as the system in the transaction of the change). What a person did with an item is theirs, and nobody is told of it. CC0 plus patent grant.
-const {find, one, rows, rowsIn, unique, text, nowMillis, uncheckedCall, enumText} = ec.resource.script(
+const {find, one, rows, rowsIn, unique, text, toMillis, nowMillis, uncheckedCall, enumText} = ec.resource.script(
     "component://framework/service/org/moqui/ScriptLib.js"
 )
 const {denied, partyName} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {closed} = ec.resource.script("component://framework/service/org/moqui/impl/AccountMail.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
-const {KINDS, kindOf, currentShares, endRow} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
-const {isConnected, isOfMedia, livesIn, MANAGE} = media
+const {KINDS, kindOf, currentShares, endRow, managersOf} = ec.resource.script(
+    "component://mr-mantle/service/mantle/media/MediaShares.js"
+)
+const quota = ec.resource.script("component://framework/service/org/moqui/resource/DriveQuota.js")
+const {isConnected, isOfMedia, CONTRIBUTE, MANAGE} = media
 const libraries = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaLibraries.js")
 const household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 const [LIBRARY, SOURCE, ITEM, FILE] = ["Library", "Source", "Item", "File"].map(name => "mantle.media.Media" + name)
 const SHARE = "mantle.media.MediaShare"
+const [COLLECTION, COLLECTION_ITEM] = ["mantle.media.MediaCollection", "mantle.media.MediaCollectionItem"]
 const ACCOUNT = "moqui.security.UserAccount"
 const L = words => ec.l10n.localize(words)
 const says = (words, values) => ec.resource.expand(words, "", values)
@@ -58,9 +62,10 @@ const sharesWith = userIds => userIds.flatMap(userId => currentShares({userId}))
 
 // ----- who leaves -----
 // These accounts are no member's or child's of the household any more, a guest's at most: what its libraries gave them ends, the items of these that they shared
-// one by one, and the folders that they connected. told: the words for whoever manages a library, in the language of who asked (inWords)
-function leave(organizationPartyId, userIds, told) {
+// one by one, and the folders that they connected
+function leave(organizationPartyId, userIds) {
     const isOfHere = target => target.isOfHome && target.organizationPartyId === organizationPartyId
+    const addedTo = librariesAddedTo(organizationPartyId, userIds)
     endWhere(sharesWith(userIds), isOfHere)
     endWhere(
         userIds.flatMap(createdByUserId => currentShares({createdByUserId}).filter(share => share.mediaItemId)),
@@ -77,7 +82,72 @@ function leave(organizationPartyId, userIds, told) {
         else if (!isConnected(source)) taken.push(source)
     }
     settle(organizationPartyId)
-    for (const source of taken) takeOut(source, organizationPartyId, told)
+    for (const source of taken) takeOut(source, organizationPartyId)
+    takeAlbums(organizationPartyId, userIds)
+    passItems(organizationPartyId, userIds, addedTo)
+}
+// Which of the household's libraries each of them could add to until now, by the shares, as their place is over already: "userId mediaLibraryId"
+function librariesAddedTo(organizationPartyId, userIds) {
+    const {audienceUserGroupId} = profileOf(organizationPartyId)
+    const wasGuest = userId => {
+        const places = rows("mantle.party.HouseholdMember", {organizationPartyId, partyId: partyOf(userId)})
+        return places.sort((left, right) => toMillis(right.fromDate) - toMillis(left.fromDate))[0]?.memberKindEnumId === "HmkGuest"
+    }
+    const found = new Set()
+    for (const {mediaLibraryId} of librariesOf(organizationPartyId)) {
+        const shares = currentShares({mediaLibraryId}).filter(share => media.levelOf(share.permissionEnumId) >= CONTRIBUTE)
+        for (const userId of userIds)
+            if (
+                shares.some(share => share.userId === userId || (audienceUserGroupId && share.userGroupId === audienceUserGroupId)) &&
+                !wasGuest(userId)
+            )
+                found.add(userId + " " + mediaLibraryId)
+    }
+    return found
+}
+// The albums of who has no place there at all are of no household, so that their owner has them wherever they are at home, and so has who they were shared with by
+// name. The household as a whole has them no more
+function takeAlbums(organizationPartyId, userIds) {
+    const {audienceUserGroupId: userGroupId} = profileOf(organizationPartyId)
+    for (const ownerUserId of userIds.filter(userId => !households.membershipOf(organizationPartyId, partyOf(userId))))
+        for (const {mediaCollectionId} of rows(COLLECTION, {ownerUserId, organizationPartyId})) {
+            if (userGroupId) currentShares({mediaCollectionId, userGroupId}).forEach(endRow)
+            uncheckedCall("update#" + COLLECTION, {mediaCollectionId, organizationPartyId: null})
+        }
+}
+// What they put into albums of others: an item of the household's libraries is in its owner's name there if both may add to its library, as nobody is to see
+// more by it than before, and else it is not in the album any more; nor is one of another library in an album of the household. One in an album that is somebody's own is as a share by name, which stays
+function passItems(organizationPartyId, userIds, addedTo) {
+    const links = userIds.length ? rowsIn(COLLECTION_ITEM, "addedByUserId", userIds) : []
+    if (!links.length) return
+    const byId = (entity, field, ids) => new Map(rowsIn(entity, field, unique(ids)).map(row => [row[field], row]))
+    const albums = byId(
+        COLLECTION,
+        "mediaCollectionId",
+        links.map(link => link.mediaCollectionId)
+    )
+    const items = byId(
+        ITEM,
+        "mediaItemId",
+        links.map(link => link.mediaItemId)
+    )
+    const ofHome = new Map(librariesOf(organizationPartyId).map(row => [row.mediaLibraryId, row]))
+    const adds = new Map()
+    const mayAdd = (userId, library) => {
+        const key = userId + " " + library.mediaLibraryId
+        if (!adds.has(key)) adds.set(key, media.reader({userId, everywhere: true}).library(library).level >= CONTRIBUTE)
+        return adds.get(key)
+    }
+    for (const link of links) {
+        const {ownerUserId, organizationPartyId: albumOf} = albums.get(link.mediaCollectionId)
+        const library = ofHome.get(items.get(link.mediaItemId).mediaLibraryId)
+        if (userIds.includes(ownerUserId) || !(library || albumOf === organizationPartyId)) continue
+        const values = link.getMap()
+        link.delete()
+        const gave = !!library && addedTo.has(link.addedByUserId + " " + library.mediaLibraryId)
+        if (gave && mayAdd(ownerUserId, library))
+            uncheckedCall("create#" + COLLECTION_ITEM, {...values, addedByUserId: ownerUserId})
+    }
 }
 // The folders in use of these libraries that somebody connected by their own right to them
 const connectedBy = (mediaLibraryIds, userIds) =>
@@ -86,36 +156,23 @@ const connectedBy = (mediaLibraryIds, userIds) =>
               row => row.statusId !== "MsoDisconnected" && !row.mediaSourceOfferId && userIds.includes(row.connectedByUserId)
           )
         : []
-const inWords = () =>
-    L(
-        "This folder went with ${memberName}. Its items are kept until ${untilDay}: with copies of the files in the library by then, each has its albums and places again"
-    )
 // A folder that went with somebody. Its rows are kept as those of any that is disconnected, so copies of its files take their items back, and so does connecting it
 // again. Who manages the library is told how long there is
-function takeOut(source, organizationPartyId, told) {
-    const {mediaSourceId, mediaLibraryId, connectedByUserId} = source
+function takeOut(source, organizationPartyId) {
+    const {mediaSourceId, mediaLibraryId} = source
     const fileCount = filesOf(mediaSourceId).count()
-    // an account that is another person's now names nobody
-    const partyId = partyOf(connectedByUserId)
-    const wasHere = !!partyId && rows("mantle.party.HouseholdMember", {organizationPartyId, partyId}).length > 0
-    const memberName = wasHere ? partyName(partyId, {stored: true}) : L("Somebody")
-    const untilDay = ec.l10n.format(new Date(nowMillis() + KEPT_DAYS * 86400000), "yyyy-MM-dd")
     libraries().takeAway(source)
-    const statusMessage = says(told, {memberName, untilDay}).slice(0, 250)
-    uncheckedCall("update#" + SOURCE, {mediaSourceId, statusMessage})
+    // the words in full, with who and until when, are for the page of who manages the library (MediaViews.js)
+    const {TEXTS} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScan.js")
+    uncheckedCall("update#" + SOURCE, {mediaSourceId, statusMessage: TEXTS.went})
     ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js").rehome(mediaLibraryId)
     if (!fileCount) return
-    const {libraryName} = one(LIBRARY, {mediaLibraryId})
-    tell("MediaSourceProblem", managersOf(mediaLibraryId, organizationPartyId), {
-        organizationPartyId,
-        mediaLibraryId,
-        libraryName,
-        memberName,
-        fileCount,
-        untilDay
-    })
+    const untilDay = ec.l10n.format(new Date(nowMillis() + KEPT_DAYS * 86400000), "yyyy-MM-dd")
+    const message = {organizationPartyId, mediaLibraryId, mediaSourceId, fileCount, untilDay}
+    tell("MediaSourceProblem", managersOf(mediaLibraryId, organizationPartyId), message)
 }
 const filesOf = mediaSourceId => find(FILE, {mediaSourceId, statusId: "MfilPresent", fileRoleEnumId: "MfrContent"})
+// A notice has ids and no name: whoever reads the records of notices is not told of whom or of what library it is
 function tell(topic, userIds, message) {
     if (userIds.length) ec.makeNotificationMessage().topic(topic).userIds(userIds).message(message).send()
 }
@@ -133,30 +190,13 @@ function endSharedWith(organizationPartyId, userIds, isOverFor) {
 }
 
 // ----- who manages -----
-// The accounts of people of the household who manage a library, by a share of their own or of all of it
-function managersOf(mediaLibraryId, organizationPartyId) {
-    const {audienceUserGroupId} = profileOf(organizationPartyId)
-    const shares = currentShares({mediaLibraryId, permissionEnumId: media.PERMISSIONS[MANAGE]})
-    const accountsOf = share =>
-        share.userId
-            ? rows(ACCOUNT, {userId: share.userId})
-            : share.userGroupId === audienceUserGroupId
-              ? households.peopleOf(organizationPartyId).flatMap(partyId => rows(ACCOUNT, {partyId}))
-              : []
-    return unique(
-        shares
-            .flatMap(accountsOf)
-            .filter(account => !closed(account) && livesIn(organizationPartyId, account.partyId))
-            .map(account => account.userId)
-    )
-}
-// Each library of the household has somebody there who manages it: else the first who organizes the household, while there is one. A library that was closed
-// too, as who manages it alone may open it again
+// Each library of the household has a member who manages it: else the first who organizes the household, while there is one, beside a child who may manage it. A
+// library that was closed too, as who manages it alone may open it again. Asked as people change and each night (MediaUpkeep.js)
 function settle(organizationPartyId) {
     const left = librariesOf(organizationPartyId).filter(row => !managersOf(row.mediaLibraryId, organizationPartyId).length)
     const [userId] = left.length ? household().organizers(organizationPartyId) : []
     if (!userId) return
-    for (const {mediaLibraryId, libraryName} of left) {
+    for (const {mediaLibraryId} of left) {
         for (const share of currentShares({mediaLibraryId, userId})) endRow(share)
         uncheckedCall("create#" + SHARE, {
             mediaLibraryId,
@@ -165,8 +205,7 @@ function settle(organizationPartyId) {
             mayDownload: "Y",
             fromDate: now()
         })
-        const householdName = partyName(organizationPartyId, {stored: true})
-        tell("MediaLibraryManager", [userId], {organizationPartyId, mediaLibraryId, libraryName, householdName})
+        tell("MediaLibraryManager", [userId], {organizationPartyId, mediaLibraryId})
     }
 }
 
@@ -216,23 +255,33 @@ function leavingFolders({organizationPartyId}) {
             )
             const isMany =
                 files.length > MOST_FILES || files.reduce((sum, row) => sum + Number(row.fileSize || 0), 0) > MOST_BYTES
-            const hasPlace = manages && !!placeFor(library, goingIds)
+            const place = manages ? placeFor(library, goingIds) : null
+            const refusalText = place && !isMany ? refusalOf(place, files) : null
             return {
                 mediaSourceId: source.mediaSourceId,
                 libraryName: library.libraryName,
                 folderName: folderNameOf(source),
                 fileCount: filesOf(source.mediaSourceId).count(),
-                canCopy: files.length > 0 && hasPlace && !isMany,
-                isMany: hasPlace && isMany
+                canCopy: files.length > 0 && !!place && !isMany && !refusalText,
+                isMany: !!place && isMany,
+                refusalText
             }
         })
     }
 }
+// Why copies of the files do not go into a folder of the library, or null: its drive has a limit
+function refusalOf({driveId}, files) {
+    const drive = one("moqui.resource.ResourceDrive", {driveId})
+    const bytes = files.reduce((sum, row) => sum + Number(row.fileSize || 0), 0)
+    return quota.refusal({...drive.getMap(), ...quota.limits(drive)}, bytes, files.length, "There is no room for it on")
+}
 const folderNameOf = ({driveId, path}) =>
     text(path).split("/").pop() || one("moqui.resource.ResourceDrive", {driveId})?.driveName || ""
 // copy#LeavingFolder: the library's items of the folder have copies of its files, in a folder that stays, and are the same items with their albums and everybody's
-// places. The files stay where they are, the user's own
+// places. The files stay where they are, the user's own. Each item is committed as it is copied, for which no transaction may hold the drive: what fails says why, and
+// asked again it goes on with the rest
 function copyFolder({organizationPartyId, mediaSourceId}) {
+    if (ec.transaction.isTransactionInPlace()) throw new Error("copy#LeavingFolder is called in no transaction")
     const found = leavingSources(organizationPartyId)
     const [folder] = found.filter(({source}) => source.mediaSourceId === mediaSourceId)
     if (!folder) denied("RECORD_UNAVAILABLE", L("That is not available"))
@@ -250,7 +299,13 @@ function copyFolder({organizationPartyId, mediaSourceId}) {
         mediaSourceId: place.mediaSourceId,
         keepOriginals: true
     })
-    if (failureList.length) denied("COPY_FAILED", L("A file could not be copied, so you are still in the household"))
+    if (failureList.length) {
+        const reasons = unique(Array.from(failureList, failure => failure.message))
+            .slice(0, 3)
+            .join(". ")
+        const words = "Not everything could be copied, so you are still in the household. What was copied is kept: ${reasons}"
+        denied("COPY_FAILED", says(words, {reasons}))
+    }
     return {copiedCount: movedCount}
 }
 // The items with a file in a folder, and an album, for its cover, once all of its songs are among them
@@ -263,6 +318,88 @@ function itemsIn(mediaSourceId) {
     const songs = albumIds.length ? rowsIn(ITEM, "parentItemId", albumIds) : []
     const isWhole = albumId => songs.every(song => song.parentItemId !== albumId || ids.includes(song.mediaItemId))
     return ids.concat(albumIds.filter(isWhole))
+}
+
+// The albums of the user that the household as a whole is shown, and what a copy of each would have: the items of the household's libraries that it is shown there,
+// by who may add to the library, or as the library is all of the household's to see. {row, links}
+function leavingAlbumRows(organizationPartyId) {
+    const ask = media.reader()
+    const {audienceUserGroupId: userGroupId} = profileOf(organizationPartyId)
+    if (!organizationPartyId || !ask?.reaches(organizationPartyId) || !userGroupId) return []
+    const isShown = target => currentShares({...target, userGroupId}).length > 0
+    const shown = rows(COLLECTION, {ownerUserId: ec.user.userId}).filter(({mediaCollectionId}) => isShown({mediaCollectionId}))
+    if (!shown.length) return []
+    const open = librariesOf(organizationPartyId).filter(row => !row.closedDate)
+    const ofHome = new Map(open.map(row => [row.mediaLibraryId, {row, isAll: isShown({mediaLibraryId: row.mediaLibraryId})}]))
+    return shown.map(row => {
+        const links = rows(COLLECTION_ITEM, {mediaCollectionId: row.mediaCollectionId})
+        const ids = unique(links.map(link => link.mediaItemId))
+        const items = new Map((ids.length ? rowsIn(ITEM, "mediaItemId", ids) : []).map(item => [item.mediaItemId, item]))
+        const isKept = ({mediaItemId, addedByUserId}) => {
+            const {mediaLibraryId, removedDate} = items.get(mediaItemId) || {}
+            const library = ofHome.get(mediaLibraryId)
+            return !!library && !removedDate && (library.isAll || ask.contributes(addedByUserId, library.row))
+        }
+        return {row, links: links.filter(isKept)}
+    })
+}
+// Who organizes the household beside the user, whose a copy is
+const heirOf = organizationPartyId =>
+    household()
+        .organizers(organizationPartyId)
+        .find(userId => userId !== ec.user.userId) || null
+// find#LeavingAlbums
+function leavingAlbums({organizationPartyId}) {
+    const found = leavingAlbumRows(organizationPartyId)
+    const hasHeir = found.length > 0 && !!heirOf(organizationPartyId)
+    return {
+        albumList: found.map(({row, links}) => ({
+            mediaCollectionId: row.mediaCollectionId,
+            collectionName: row.collectionName,
+            itemCount: links.length,
+            canCopy: hasHeir && links.length > 0
+        }))
+    }
+}
+// copy#LeavingAlbum: a new album of an organizer, shown to all of the household. The user's own is not any more, so that asked again there is no second copy
+function copyAlbum({organizationPartyId, mediaCollectionId}) {
+    const found = leavingAlbumRows(organizationPartyId).find(({row}) => row.mediaCollectionId === mediaCollectionId)
+    const ownerUserId = found?.links.length ? heirOf(organizationPartyId) : null
+    if (!ownerUserId) denied("RECORD_UNAVAILABLE", L("That is not available"))
+    const {row, links} = found
+    const {audienceUserGroupId: userGroupId} = profileOf(organizationPartyId)
+    return ec.artifactExecution.runAsSystem(() => {
+        const {collectionTypeEnumId, collectionName, description, sortEnumId, coverItemId} = row
+        const made = uncheckedCall("create#" + COLLECTION, {
+            collectionTypeEnumId,
+            collectionName,
+            description,
+            sortEnumId,
+            coverItemId: links.some(link => link.mediaItemId === coverItemId) ? coverItemId : null,
+            ownerUserId,
+            organizationPartyId,
+            createdDate: now()
+        })
+        for (const {itemSeqId, mediaItemId, sequenceNum, addedDate} of links)
+            uncheckedCall("create#" + COLLECTION_ITEM, {
+                mediaCollectionId: made.mediaCollectionId,
+                itemSeqId,
+                mediaItemId,
+                sequenceNum,
+                addedByUserId: ownerUserId,
+                addedDate
+            })
+        uncheckedCall("create#" + SHARE, {
+            mediaCollectionId: made.mediaCollectionId,
+            userGroupId,
+            permissionEnumId: media.PERMISSIONS[media.VIEW],
+            mayDownload: "N",
+            showLocation: "N",
+            fromDate: now()
+        })
+        currentShares({mediaCollectionId, userGroupId}).forEach(endRow)
+        return {mediaCollectionId: made.mediaCollectionId}
+    })
 }
 
 // ----- what is shared with somebody from outside -----
@@ -293,7 +430,7 @@ function outside(isOutside) {
     })
 }
 // For a guest's page (party/HouseholdGuests.js): what they were given that the user may know: what is the user's own or their gift, and of the household's
-// libraries what the user manages, and all of it for who organizes. Of what another person gave of their own there is no word
+// libraries what the user manages, and for who organizes that there is something in them. Of what another person gave of their own there is no word
 function given(organizationPartyId, userIds, organizes) {
     const ask = media.reader()
     return userIds.flatMap(userId => {
@@ -304,7 +441,16 @@ function given(organizationPartyId, userIds, organizes) {
             const mine = isMine(target, share)
             const manages = !!target.library && ask.library(target.library).level >= MANAGE
             if (!mine && !(target.isOfHome && (organizes || manages))) return []
-            return opens(guest, target, share) ? [{share, ...said(target), canEnd: mine || manages}] : []
+            if (!opens(guest, target, share)) return []
+            // who organizes and does not see it is told that there is something, and not what
+            const sees =
+                mine ||
+                manages ||
+                (target.kind === "item" ? ask.items([target.row]).get(target.row.mediaItemId) : ask.library(target.row)).level > 0
+            const words = sees
+                ? said(target)
+                : {typeText: L("Media"), name: L("Something in a library of the household"), whereText: null}
+            return [{share, ...words, canEnd: mine || manages}]
         })
     })
 }
@@ -314,4 +460,16 @@ function opens(guest, {kind, row, library}, share) {
     return !row.removedDate && !library.closedDate && guest.contributes(share.createdByUserId, library)
 }
 
-;({concerns, inWords, leave, endSharedBy, endSharedWith, settle, leavingFolders, copyFolder, outside, given})
+;({
+    concerns,
+    leave,
+    endSharedBy,
+    endSharedWith,
+    settle,
+    leavingFolders,
+    copyFolder,
+    leavingAlbums,
+    copyAlbum,
+    outside,
+    given
+})

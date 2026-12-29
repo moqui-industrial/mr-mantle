@@ -2,7 +2,7 @@
 // library alone is told of it and how much is in it; who adds to it, of its folders; who manages it, also of what waits for an answer, of who sees it, and
 // of what was taken away and can come back. The words for a person are the page's. CC0 plus patent grant.
 const {toMillis, nowMillis, rowsIn, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {find, one, rows} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, rows, partyName} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const {audience} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
 const {counts} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaProblems.js")
@@ -141,7 +141,7 @@ function sourceOf(source, {uploadSourceId}, size, ask, level) {
         ...whereOf(source, ask),
         statusId: source.statusId,
         isOpen,
-        statusMessage: isOpen || !isIn(source) ? textOf(source.statusMessage) : textOf(TEXTS.ended),
+        statusMessage: isOpen || !isIn(source) ? messageOf(source) : textOf(TEXTS.ended),
         // the whole folder is taken for away as it is empty, which confirm#EmptySource answers
         isEmpty: manages && source.statusId === "MsoUnavailable" && source.statusMessage === TEXTS.empty,
         isRunning: running,
@@ -158,8 +158,20 @@ function sourceOf(source, {uploadSourceId}, size, ask, level) {
         mayWrite: manages && isOpen && (source.canWrite === "Y" || mayWrite(source)),
         isUpload: source.mediaSourceId === uploadSourceId,
         disconnectedDate: source.disconnectedDate,
-        goneDate: isIn(source) ? null : new Date(toMillis(source.disconnectedDate) + KEPT_MILLIS)
+        goneDate: isIn(source) ? null : goneAt(source)
     }
+}
+const goneAt = source => new Date(toMillis(source.disconnectedDate) + KEPT_MILLIS)
+// What is said of a source, in the language of who reads it. An account that is another person's since, who never was in the household, is not named
+function messageOf(source) {
+    if (source.statusMessage !== TEXTS.went) return textOf(source.statusMessage)
+    const {organizationPartyId} = one("mantle.media.MediaLibrary", {mediaLibraryId: source.mediaLibraryId})
+    const {partyId} = one("moqui.security.UserAccount", {userId: source.connectedByUserId}) || {}
+    const wasHere = !!partyId && rows("mantle.party.HouseholdMember", {organizationPartyId, partyId}).length > 0
+    return ec.resource.expand(TEXTS.went, "", {
+        memberName: wasHere ? partyName(partyId, {stored: true}) : textOf("somebody who left"),
+        untilDay: ec.l10n.format(goneAt(source), "yyyy-MM-dd")
+    })
 }
 // Where a folder is, for who adds to the library. storageKind: home, homeHistory and diskHistory, a drive that Media made for the library; offer, what the operator
 // offered, by its name alone; drive, a drive of Files, with its owner where it is their personal one

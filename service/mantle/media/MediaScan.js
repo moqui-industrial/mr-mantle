@@ -23,7 +23,9 @@ const TEXTS = {
     away: "This storage is not available here",
     empty: "The folder is empty, or its disk is not connected",
     emptyFolder: "This folder is empty. Is a disk not connected?",
-    ended: "This folder is no longer offered to the library, or who connected it may not use it any more"
+    ended: "This folder is no longer offered to the library, or who connected it may not use it any more",
+    // of a source that was disconnected as its person left the household; who shows it says who and until when (MediaViews.js)
+    went: "This folder went with ${memberName}. Its items are kept until ${untilDay}: if the library has copies of the files by then, their albums, shares and places are as before"
 }
 
 // ----- the claim -----
