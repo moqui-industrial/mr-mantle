@@ -14,7 +14,8 @@
 // - Events: of get#FullCalendarData, which expands what recurs, those the person is on and those of the household's calendars that they have on.
 //   An event is there once, however the person has it. What the calendar shows as Busy is Busy here, with nothing to open.
 //
-// What the person put off is on none of it until then: by their own part in it (WorkEffortParty), or where they have none by WorkEffortSnooze.
+// What the person put off is on none of it until then: by their own part in it (WorkEffortParty), or where they have none by WorkEffortSnooze. That one
+// says nothing any more once they have a part: what is given to somebody who put it off while it was anybody's is on their day.
 //
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
 const {find, one, unique, toMillis} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -113,16 +114,14 @@ function dayOf({partyId, day, countOnly, wholeHousehold}) {
         const given = Array.from(own.values()).filter(
             ({row, isAssignee, isSnoozed}) => !isSnoozed && (isAssignee || !row.organizationPartyId)
         )
-        const rows = given
-            .map(entry => entry.row)
-            .concat(ownOfNobody(own))
-            .filter(row => !isPutOff(row.workEffortId))
+        const rows = given.map(entry => entry.row).concat(ownOfNobody(own).filter(row => !isPutOff(row.workEffortId)))
         const rest =
             countOnly || !isInside
                 ? []
-                : listed(openTasks(find(WORK, {organizationPartyId: householdPartyId})).list()).filter(
-                      row => !own.get(row.workEffortId)?.isAssignee && !isPutOff(row.workEffortId)
-                  )
+                : listed(openTasks(find(WORK, {organizationPartyId: householdPartyId})).list()).filter(({workEffortId}) => {
+                      const entry = own.get(workEffortId)
+                      return entry ? !entry.isAssignee && !entry.isSnoozed : !isPutOff(workEffortId)
+                  })
         const items = itemsOf(rows.concat(rest).map(row => row.workEffortId))
         const hidden = keptBack(rows)
         const shown = rows.filter(row => items.has(row.workEffortId) && !hidden.includes(row.workEffortId))
@@ -290,7 +289,9 @@ function dayOf({partyId, day, countOnly, wholeHousehold}) {
             return isOther || !!managedMap?.[id] || own.includes(purposeEnumId) || elsewhere.includes(id)
         }
         const on = peopleOn(ids)
-        const shown = found.filter(event => !idsOf(event).some(id => isKept(id) || isSnoozed(on.get(id)) || isPutOff(id)))
+        const isTheirs = id => on.get(id).some(row => row.partyId === partyId)
+        const isOff = ids => (ids.some(isTheirs) ? ids.some(id => isSnoozed(on.get(id))) : ids.some(isPutOff))
+        const shown = found.filter(event => !idsOf(event).some(isKept) && !isOff(idsOf(event)))
         const shared = countOnly ? null : sharedCalendars(calendars)
         return shown.map(event => {
             const row = rows.get(event.workEffortId)

@@ -137,6 +137,7 @@
         <out-parameters>
             <parameter name="step"/>
             <parameter name="message"/>
+            <parameter name="householdPartyId"><description>Of the household joined, with step done</description></parameter>
             <parameter name="householdName"/>
             <parameter name="inviterName"/>
             <parameter name="invitedName"/>

@@ -946,8 +946,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:data-statement/Calendar#dj3m0 -->
     <entity entity-name="WorkEffortSnooze" package="mantle.work.effort" cache="never" generic-access="none">
         <description>Work that a person put off on a home's Today without a part in it (WorkEffortParty has the date of who has one):
-            a private task that nobody is on, or an event of the household's calendar
-            (mantle.work.WorkEffortServices.snooze#UserTodayItem).</description>
+            a private task that nobody is on, one that anyone can do, or an event of the household's calendar
+            (mantle.work.WorkEffortServices.snooze#UserTodayItem). It says nothing once the person has a part in it.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
         <field name="snoozedThruDate" type="date-time" not-null="true"><description>Off this person's Today until this date</description></field>

@@ -411,7 +411,8 @@ function getSummary(p) {
         signedInName: ec.user.userId ? userName(ec.user.userId) : null
     }
     if (step === "confirming") return {...own, confirmingName: nameOf(row.confirmingOrganizationId)}
-    if (step === "done") return own
+    // for who accepted it, who alone comes this far
+    if (step === "done") return {...own, householdPartyId: row.organizationPartyId}
     const given = givesNow(row, placeOf(row))
     return {
         ...own,

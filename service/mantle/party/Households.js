@@ -129,6 +129,8 @@ const membershipOf = (organizationPartyId, partyId) =>
     (organizationPartyId && partyId && current({organizationPartyId, partyId})[0]) || null
 // The households a person is in now, a row for each
 const membershipsOf = partyId => (partyId ? current({partyId}).filter(row => isHousehold(row.organizationPartyId)) : [])
+// Whether a person has or had a place in any household
+const wasInOne = partyId => !!partyId && find(MEMBER, {partyId}).useCache(false).limit(1).list().length > 0
 // The household's people by party: its members and children, with guests too when asked
 const peopleOf = (organizationPartyId, guests = false) =>
     current({organizationPartyId})
@@ -181,6 +183,7 @@ function enter(organizationPartyId) {
     enter,
     membershipOf,
     membershipsOf,
+    wasInOne,
     peopleOf,
     isHouseholdGroup,
     NO_ORGANIZATION,

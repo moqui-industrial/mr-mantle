@@ -315,16 +315,39 @@ feature("what a person has no part in they put off for themself alone, and nobod
             snooze("SAM", "OWN")
         ].join()
         const off = {eve: shown("EVE", HOME), sam: shown("SAM", HOME), carol: shown("CAROL", HOME)}
+        // given to him since, and followed by her before she put it off
+        system(() => {
+            on("FREE", "SAM")
+            on("FREELATE", "CAROL", "Watcher")
+        })
+        const refusedAfter = snooze("CAROL", "FREELATE")
+        const since = {sam: shown("SAM", HOME), carol: shown("CAROL", HOME)}
+        system(() => {
+            for (const [key, name] of [
+                ["FREE", "SAM"],
+                ["FREELATE", "CAROL"]
+            ])
+                ec.entity
+                    .find(WORK + "Party")
+                    .condition({workEffortId: id(key), partyId: id(name)})
+                    .deleteAll()
+        })
         for (const [name, key] of [
             ["EVE", "MINE"],
             ["SAM", "SOCCER"],
             ["SAM", "FREE"]
         ])
             snooze(name, key, {unsnooze: true})
-        return {refused, off, back: {eve: shown("EVE", HOME), sam: shown("SAM", HOME)}}
+        return {refused, off, refusedAfter, since, back: {eve: shown("EVE", HOME), sam: shown("SAM", HOME)}}
     },
-    then({refused, off, back}) {
+    then({refused, off, refusedAfter, since, back}) {
         refused == "false,false,false,true,true"
+        // what he put off while it was anybody's is on his day once he has it to do
+        since.sam.today.split(",").includes("FREE") == true
+        since.sam.badge == true
+        refusedAfter == false
+        off.carol.anyone == "FREE,FREELATE"
+        since.carol.anyone == ""
         off.eve.today.includes("MINE") == false
         off.sam.later == "DINNER,PARADE,SHARED,SURPRISE"
         off.sam.anyone == "FREELATE"
