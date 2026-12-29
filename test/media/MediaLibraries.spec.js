@@ -29,6 +29,9 @@ spec({
     stepwise: true,
     setupSpec() {
         setConf("resource-facade/disk-root[specmedialib]@path", ec.factory.getRuntimePath() + "/tmp/spec-media-libraries")
+        // one folder of the server by two names
+        for (const name of ["specmediaown", "specmediaown2"])
+            setConf(`resource-facade/disk-root[${name}]@path`, ec.factory.getRuntimePath() + "/tmp/spec-media-own")
         for (const [path, text] of [
             ["films/Heat (1995).mkv", "a film"],
             ["films/Heat (1995).en.srt", "its words"],
@@ -58,7 +61,8 @@ spec({
         ec.message.clearErrors()
     },
     cleanupSpec() {
-        ec.resource.makeChangeSet("runtime://tmp").delete("spec-media-libraries").commit(null)
+        for (const name of ["spec-media-libraries", "spec-media-own"])
+            ec.resource.makeChangeSet("runtime://tmp").delete(name).commit(null)
     }
 })
 
@@ -133,6 +137,106 @@ feature("who runs the server offers a folder to one household, whose organizer c
     }
 })
 
+feature("a folder of a disk is offered by a drive that nobody has in Files, and what is in an offered one is not listed", {
+    when() {
+        const folders = path =>
+            by("FRANK", undefined, L + "get#StorageFolders", {diskRoot: "specmedialib", path}).folderList.map(row =>
+                [row.path, row.isOffered].join()
+            )
+        const values = {diskRoot: "specmedialib", path: "music/Ann Lee/Blue", label: "Blue", organizationPartyId: OTHER}
+        const before = [folders(""), folders("music")]
+        by("FRANK", undefined, L + "end#MediaSourceOffer", {mediaSourceOfferId: at.musicOffer})
+        const {mediaSourceOfferId} = by("FRANK", undefined, L + "offer#MediaSource", values)
+        const [offer] = rows("MediaSourceOffer", {mediaSourceOfferId})
+        const drive = system(() => call(F + "get#DriveAccess", {driveId: offer.driveId, userId: id("ERIN")}))
+        const {offerList} = by("FRANK", undefined, L + "get#MediaStorage", {})
+        const refused = ["get#MediaStorage", "get#StorageFolders"].map(name =>
+            code(by("BOB", HOME, L + name, {diskRoot: "specmedialib"}))
+        )
+        const inOffer = by("ERIN", OTHER, L + "get#OfferedFolders", {mediaSourceOfferId, path: ""})
+        const elsewhere = code(by("BOB", HOME, L + "get#OfferedFolders", {mediaSourceOfferId}))
+        const isFree = [
+            by("ERIN", OTHER, L + "check#MediaFolder", {organizationPartyId: OTHER, mediaSourceOfferId}),
+            by("BOB", HOME, L + "check#MediaFolder", {organizationPartyId: HOME, mediaSourceOfferId})
+        ].map(out => code(out) || out.canWrite)
+        by("FRANK", undefined, L + "end#MediaSourceOffer", {mediaSourceOfferId})
+        at.musicOffer = by("FRANK", undefined, L + "offer#MediaSource", {
+            driveId: id("DISK"),
+            path: "music",
+            label: "Music disk",
+            organizationPartyId: HOME
+        }).mediaSourceOfferId
+        return {
+            before,
+            level: Number(drive.level),
+            shown: offerList.filter(row => row.label === "Blue").map(row => [row.placeName, row.mayEnd, row.isConnected].join()),
+            refused,
+            inOffer: code(inOffer) || inOffer.folderList.length,
+            elsewhere,
+            isFree
+        }
+    },
+    then({before, level, shown, refused, inOffer, elsewhere, isFree}) {
+        before == [["films,true", "music,true"], []]
+        level == 0
+        shown == ["specmedialib/music/Ann Lee/Blue,true,false"]
+        refused == ["PERMISSION_DENIED", "PERMISSION_DENIED"]
+        inOffer == 0
+        elsewhere == "OFFER_UNAVAILABLE"
+        isFree == [false, "OFFER_UNAVAILABLE"]
+    }
+})
+
+feature("each is told of a library as far as they have it, and who manages it alone goes on managing it", {
+    when() {
+        const made = by("BOB", HOME, L + "create#MediaLibrary", {
+            libraryName: "Scans",
+            organizationPartyId: HOME,
+            mediaKindEnumId: "MlkPhotos",
+            storage: "folder"
+        })
+        const {mediaLibraryId, mediaSourceId} = made
+        const read = who => {
+            const out = by(who, HOME, L + "get#MediaLibrary", {mediaSourceId})
+            return (
+                code(out) || [out.library.level, out.sourceList.map(row => row.storageKind + " " + row.statusId).join("+")].join()
+            )
+        }
+        const listed = who =>
+            Array.from(by(who, HOME, L + "get#MediaLibraries", {}).libraryList)
+                .filter(row => row.libraryName === "Scans")
+                .map(row => [row.level, row.sourceCount ?? "", row.audienceText ?? ""].join())
+                .join()
+        const told = [read("BOB"), read("CAROL"), listed("BOB"), listed("CAROL")]
+        system(() => share({mediaLibraryId}, "CAROL"))
+        const shared = [read("CAROL"), listed("BOB"), listed("CAROL")]
+        by("BOB", HOME, L + "remove#MediaSource", {mediaSourceId})
+        const removed = read("BOB")
+        const [managing] = rows("MediaShare", {mediaLibraryId, permissionEnumId: "MshManage"})
+        const last = code(by("BOB", HOME, "MediaAccessServices.end#MediaShare", {mediaShareId: managing.mediaShareId}))
+        const refused = code(by("CAROL", HOME, L + "add#MediaSource", {mediaLibraryId, mediaSourceId}))
+        const again = by("BOB", HOME, L + "add#MediaSource", {mediaLibraryId, mediaSourceId})
+        return {
+            told,
+            shared,
+            removed,
+            last,
+            refused,
+            isSame: again.mediaSourceId === mediaSourceId,
+            canWrite: sourceOf(mediaSourceId).canWrite
+        }
+    },
+    then({told, shared, removed, last, refused, isSame, canWrite}) {
+        last == "LAST_MANAGER"
+        told == ["3,home MsoActive", "RECORD_UNAVAILABLE", "3,1,Only you", ""]
+        shared == ["1,", "3,1,People who were chosen", "1,,"]
+        removed == "3,home MsoDisconnected"
+        refused == "PERMISSION_DENIED"
+        isSame == true
+        canWrite == "Y"
+    }
+})
+
 feature("an offer that ended opens no file, and its folder is unavailable with nothing marked", {
     when() {
         const out = scan(at.source)
@@ -175,7 +279,8 @@ feature("a folder whose offer ended is free: for another household, and by a new
         const film = rows("MediaFile", {mediaSourceId: at.source}).find(row => row.fileRoleEnumId === "MfrContent")
         const theirs = offer(OTHER, "films")
         const smith = add("ERIN", OTHER, at.smith, theirs)
-        const given = [sourceOf(at.source).statusId, /until \d{4}-\d\d-\d\d/.test(sourceOf(at.source).statusMessage)].join()
+        const {statusId, disconnectedByUserId, statusMessage} = sourceOf(at.source)
+        const given = [statusId, disconnectedByUserId || "not said by whom", /connected anew/.test(statusMessage)].join()
         by("FRANK", undefined, L + "end#MediaSourceOffer", {mediaSourceOfferId: theirs})
         const again = add("BOB", HOME, at.films, offer(HOME, "films"))
         const opened = level("BOB", HOME, film.mediaFileId)
@@ -196,7 +301,7 @@ feature("a folder whose offer ended is free: for another household, and by a new
     },
     then({smith, given, isSame, levels}) {
         smith == null
-        given == "MsoDisconnected,true"
+        given == "MsoDisconnected,not said by whom,true"
         isSame == true
         levels == [3, 1, 1]
     }
@@ -304,5 +409,72 @@ feature("a scan that is due is started, and one that a server left is gone on wi
         running == "running"
         left == "true,true"
         next == true
+    }
+})
+
+feature("a folder in or around the drive of somebody is not offered, and an offer counts no more when such a drive is made", {
+    when() {
+        for (const path of ["own/Dan/letter.pdf", "later/new.mkv"])
+            ec.resource.getLocationReference("runtime://tmp/spec-media-own/" + path).putText(path)
+        const rowsOf = (entity, conditions) =>
+            system(() =>
+                Array.from(
+                    ec.entity
+                        .find("moqui.security.user." + entity)
+                        .condition(conditions)
+                        .list()
+                )
+            )
+        const driveOf = (who, path) =>
+            system(() =>
+                call("create#moqui.resource.ResourceDrive", {
+                    driveId: id("DRIVE_" + who),
+                    driveName: who,
+                    driveKindEnumId: "RdkShared",
+                    rootLocation: "disk://specmediaown2/" + path,
+                    ownerUserId: id(who)
+                })
+            )
+        const folders = path =>
+            by("FRANK", undefined, L + "get#StorageFolders", {diskRoot: "specmediaown", path}).folderList.map(row =>
+                [row.name, row.isSomebodys].join()
+            )
+        const offer = path =>
+            by("FRANK", undefined, L + "offer#MediaSource", {
+                diskRoot: "specmediaown",
+                path,
+                label: "More",
+                organizationPartyId: OTHER
+            })
+        const {mediaSourceOfferId} = offer("later")
+        const add = () => code(by("ERIN", OTHER, L + "add#MediaSource", {mediaLibraryId: at.smith, mediaSourceOfferId}))
+        const offered = () =>
+            by("ERIN", OTHER, L + "get#MediaSourceOffers", {organizationPartyId: OTHER}).offerList.filter(
+                row => row.mediaSourceOfferId === mediaSourceOfferId
+            ).length
+        driveOf("DAN", "own/Dan")
+        const refused = [offer("own"), offer("own/Dan")].map(code)
+        const listed = [folders("own"), folders("own/Dan")]
+        const before = [offered(), add()].join()
+        driveOf("CAROL", "later")
+        // who offered it and who manages the library are told, once
+        for (let i = 0; i < 2; i++) system(() => call(W + "start#MediaScans", {}))
+        ec.factory.waitWorkerPoolEmpty(100)
+        const told = [
+            ["FRANK", "MediaOfferStopped"],
+            ["ERIN", "MediaFolderStopped"]
+        ].map(([who, topic]) => {
+            const ids = rowsOf("NotificationMessageUser", {userId: id(who)}).map(row => row.notificationMessageId)
+            return ids.filter(key => rowsOf("NotificationMessage", {notificationMessageId: key})[0].topic === topic).length
+        })
+        return {refused, listed, before, told, after: offered(), added: add()}
+    },
+    then({refused, listed, before, told, after, added}) {
+        refused == ["FOLDER_OF_SOMEBODY", "FOLDER_OF_SOMEBODY"]
+        listed == [["Dan,true"], []]
+        before == "1,"
+        told == [1, 1]
+        after == 0
+        added == "OFFER_UNAVAILABLE"
     }
 })

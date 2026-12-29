@@ -9,6 +9,7 @@ const {yes, unique, text, rowsIn, toMillis, nowMillis, enumText} = ec.resource.s
 const {find, one, rows, denied, uncheckedCall, partyName} = ec.resource.script(
     "component://mr-mantle/service/mantle/ledger/EntityLib.js"
 )
+const {closed} = ec.resource.script("component://framework/service/org/moqui/impl/AccountMail.js")
 const Access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const householdShares = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
@@ -113,7 +114,14 @@ function share(parameters) {
             toMillis(row.thruDate) === thruDate &&
             (kind !== "item" || row.createdByUserId === ec.user.userId)
     )
-    for (const old of held) if (old !== same && (mayEnd || old.createdByUserId === ec.user.userId)) endRow(old)
+    const ending = held.filter(old => old !== same && (mayEnd || old.createdByUserId === ec.user.userId))
+    // one that manages until a day is no more the share that lasts
+    if (level < MANAGE || thruDate != null)
+        keepManager(
+            row,
+            ending.filter(old => old.permissionEnumId === PERMISSIONS[MANAGE] && (level < MANAGE || old.thruDate == null))
+        )
+    for (const old of ending) endRow(old)
     if (same) return {mediaShareId: same.mediaShareId}
     // its createdByUserId, by whom it goes on counting, is the engine's to write
     const made = uncheckedCall("create#" + SHARE, {
@@ -142,15 +150,43 @@ const currentShares = conditions =>
 function endRow({mediaShareId}) {
     uncheckedCall("update#" + SHARE, {mediaShareId, thruDate: now()})
 }
-// end#MediaShare: by who manages the thing, or the library of an item, who made the share, and the person it names
+// end#MediaShare: by who manages the thing, or the library of an item, whose the album is, of whatever household it is, who made the share, and the person it names
 function end({mediaShareId}) {
     const row = currentShares({mediaShareId})[0]
     if (!row || !ec.user.userId) missing()
-    if (![row.userId, row.createdByUserId].includes(ec.user.userId)) {
+    const {mediaCollectionId} = row
+    const ownerUserId = mediaCollectionId ? one(KINDS.collection.entity, {mediaCollectionId})?.ownerUserId : null
+    if (![row.userId, row.createdByUserId, ownerUserId].includes(ec.user.userId)) {
         const ask = media.reader()
         if (!managesAll(shareable(row, ask), ask)) missing()
     }
+    if (row.mediaLibraryId && row.permissionEnumId === PERMISSIONS[MANAGE])
+        keepManager(find(KINDS.library.entity, {mediaLibraryId: row.mediaLibraryId}).forNoKeyUpdate(true).one(), [row])
     endRow(row)
+}
+// The accounts of members of the household that manage a library of it, by a share of their own or of all of it, without these shares. A child may manage one
+// beside them, and is not who answers for it. lasting: only shares with no end
+function managersOf(mediaLibraryId, organizationPartyId, withoutIds = [], {lasting = false} = {}) {
+    const group = audienceGroupOf(organizationPartyId)
+    const accountsOf = ({userId, userGroupId}) => {
+        if (userId) return rows(ACCOUNT, {userId})
+        const people = userGroupId === group ? households.peopleOf(organizationPartyId) : []
+        return people.flatMap(partyId => rows(ACCOUNT, {partyId}))
+    }
+    const isMember = ({partyId}) => households.membershipOf(organizationPartyId, partyId)?.memberKindEnumId === "HmkMember"
+    const shares = currentShares({mediaLibraryId, permissionEnumId: PERMISSIONS[MANAGE]})
+    const accounts = shares
+        .filter(share => !withoutIds.includes(share.mediaShareId) && !(lasting && share.thruDate))
+        .flatMap(accountsOf)
+    return unique(accounts.filter(account => !closed(account) && isMember(account)).map(account => account.userId))
+}
+// A library of a household keeps a member who manages it, so the last share that says so with no end neither ends nor gives less. The library is held, so that two that end at
+// once wait for each other
+function keepManager({mediaLibraryId, organizationPartyId}, ending) {
+    if (!mediaLibraryId || !organizationPartyId || !ending.length) return
+    const withoutIds = ending.map(share => share.mediaShareId)
+    if (!managersOf(mediaLibraryId, organizationPartyId, withoutIds, {lasting: true}).length)
+        denied("LAST_MANAGER", L("Nobody else manages this library. Let somebody of the household manage it first, or close it"))
 }
 
 // ----- lists of shares -----
@@ -261,14 +297,17 @@ function audience(parameters) {
     const fileShareList = fileShares.filter(({share}) => share.isLink === "Y" || knows(share)).map(({row}) => row)
     const hasOthers = own.length < all.length || fileShareList.length < fileShares.length || drives.some(drive => drive.hasOthers)
     const home = shareList.find(share => share.withKind === "household")
-    const isChosen = hasOthers || shareList.length > 0 || driveList.length > 0 || fileShareList.length > 0
+    // who made a library of the household has it by a share of their own
+    const isWithMe = shareList.some(share => share.userId === ec.user.userId)
+    const isChosen =
+        hasOthers || shareList.some(share => share.userId !== ec.user.userId) || driveList.length > 0 || fileShareList.length > 0
     return {
         audienceEnumId: home ? "HhaHousehold" : isChosen ? "HhaChosen" : "HhaPrivate",
         audienceText: home
             ? says("Everyone in ${householdName}", {householdName: home.withName})
             : isChosen
               ? L("People who were chosen")
-              : ownerUserId === ec.user.userId
+              : isWithMe || ownerUserId === ec.user.userId
                 ? L("Only you")
                 : L("Nobody yet"),
         ownerUserId,
@@ -384,4 +423,4 @@ function fileSharesOf(places) {
     })
 }
 
-;({share, end, list, audience})
+;({share, end, list, audience, KINDS, kindOf, currentShares, endRow, managersOf})

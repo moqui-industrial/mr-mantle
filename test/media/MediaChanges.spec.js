@@ -182,24 +182,76 @@ feature("an original goes to the trash, comes back, and is deleted for good with
         const item = itemAt("Family", "hill.jpg")
         const trashed = act("trash#MediaOriginal", item)
         const inTrash = [fileAt("Family", "hill.jpg").statusId, !!itemOf(item.mediaItemId).removedDate].join()
-        act("restore#MediaOriginal", item)
+        // what Carol took out was hers, and is what she is told of
+        const told = who => {
+            const out = by(who, HOME, I + "get#MediaRemoved", {mediaLibraryId: at.Family.mediaLibraryId})
+            const paths = list => Array.from(list, row => [row.path, row.isOpen ?? row.isThere].join())
+            return [...paths(out.removedList), "|", ...paths(out.trashedList)].join(" ")
+        }
+        const listed = [told("BOB"), told("CAROL")]
+        const [{trashIdList}] = Array.from(
+            by("BOB", HOME, I + "get#MediaRemoved", {mediaLibraryId: at.Family.mediaLibraryId}).trashedList
+        )
+        act("restore#MediaOriginal", item, {trashIdList})
         const back = [fileAt("Family", "hill.jpg").statusId, !!itemOf(item.mediaItemId).removedDate].join()
         act("trash#MediaOriginal", item)
+        // a page that was shown before it was put back and trashed again
+        const stale = ["restore", "delete"].map(verb => code(act(verb + "#MediaOriginal", item, {trashIdList})))
         const deleted = act("delete#MediaOriginal", item)
         return {
             trashed: trashed.trashedCount,
             inTrash,
+            listed,
             back,
+            stale,
             deleted: [deleted.deletedCount, deleted.hasHistory].join(),
             left: [itemOf(item.mediaItemId), fileAt("Family", "hill.jpg")]
         }
     },
-    then({trashed, inTrash, back, deleted, left}) {
+    then({trashed, inTrash, listed, back, stale, deleted, left}) {
         trashed == 1
         inTrash == "MfilTrashed,true"
+        listed == ["cake.jpg,true | hill.jpg,true", "cake.jpg,true |"]
         back == "MfilPresent,false"
+        stale == ["TRASH_CHANGED", "TRASH_CHANGED"]
         deleted == "1,false"
         left == [null, null]
+    }
+})
+
+feature("of two files that are the same one goes to the trash while the other is there, and a press is of what was shown", {
+    when() {
+        for (const name of ["one.jpg", "two.jpg"]) write("Family", name, "the same picture")
+        const [one, two] = ["one.jpg", "two.jpg"].map(path => itemAt("Family", path))
+        system(() => call("mantle.media.MediaWorkServices.hash#MediaFiles", {}))
+        const same = () =>
+            by("BOB", HOME, I + "get#MediaProblems", {mediaLibraryId: at.Family.mediaLibraryId, problemKind: "duplicate"})
+                .problemList
+        const [{fileList}] = same()
+        const shown = path => fileList.filter(row => row.path === path)
+        const press = (item, path, kept) => act("trash#MediaOriginal", item, {shownList: shown(path), keptFile: shown(kept)[0]})
+        const first = press(one, "one.jpg", "two.jpg").trashedCount
+        // as another page still shows them
+        const second = code(press(two, "two.jpg", "one.jpg"))
+        const left = same().length
+        write("Family", "two.jpg", "another picture")
+        const other = code(act("remove#MediaItem", two, {shownList: shown("two.jpg")}))
+        return {
+            isAlone: fileList.map(row => row.isAlone),
+            first,
+            second,
+            left,
+            other,
+            state: fileAt("Family", "two.jpg").statusId
+        }
+    },
+    then({isAlone, first, second, left, other, state}) {
+        isAlone == [true, true]
+        first == 1
+        second == "COPY_GONE"
+        left == 0
+        other == "FILE_CHANGED"
+        state == "MfilPresent"
     }
 })
 

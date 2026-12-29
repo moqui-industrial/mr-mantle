@@ -17,8 +17,8 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- A person's and a household's libraries of photos, music, videos and books: who has one, who it and what is in it is shared with, and where
     its files are (mr-home plan/design-media.md §3, §8). Whose rows a user finds is service/mantle/media/MediaScope.js, and what
     they may do with one MediaAccess.js; both ask one rule. A row here lets somebody open a file, so the services of mantle.media alone write
-    them. -->
-    <entity entity-name="MediaLibrary" package="mantle.media" generic-access="read">
+    them; and it tells whose library there is, so no data tool has it (generic-access). -->
+    <entity entity-name="MediaLibrary" package="mantle.media" generic-access="none">
         <description>A library: a person's own, which has ownerUserId and no organization, or a household's, which has organizationPartyId
             and no owner: its shares alone say who opens and who manages it. organizationPartyId never changes.</description>
         <field name="mediaLibraryId" type="id" is-pk="true"/>
@@ -57,7 +57,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="MlkMixed" description="Everything" sequenceNum="5" enumTypeId="MediaKind"/>
         </seed-data>
     </entity>
-    <entity entity-name="MediaShare" package="mantle.media" cache="never" generic-access="read">
+    <entity entity-name="MediaShare" package="mantle.media" cache="never" generic-access="none">
         <description>A library, a collection or one item shared with a user or a group for a period; a household is its audience group
             (HouseholdProfile.audienceUserGroupId), its members now and never its guests. A share that changes ends, and another
             starts. One of an item is to see it alone, and works while who made it may contribute to the item's library.</description>
@@ -93,6 +93,14 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="MshManage" description="Manage" sequenceNum="3" enumTypeId="MediaPermission"/>
         </seed-data>
     </entity>
+    <view-entity entity-name="MediaItemShare" package="mantle.media" generic-access="none">
+        <description>The shares of single items with the library of each, for what is shared of somebody's own libraries.</description>
+        <member-entity entity-alias="SHR" entity-name="mantle.media.MediaShare"/>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem" join-from-alias="SHR"><key-map field-name="mediaItemId"/></member-entity>
+        <alias name="mediaShareId" entity-alias="SHR"/>
+        <alias name="mediaItemId" entity-alias="SHR"/>
+        <alias name="mediaLibraryId" entity-alias="ITM"/>
+    </view-entity>
     <entity entity-name="MediaSourceOffer" package="mantle.media" cache="never" generic-access="none">
         <description>Storage that who runs the server offers a household: a folder of a drive under a name that people know. It lets nobody
             open a file; the household's organizers may connect it to a library, whose source then counts while the offer is in effect. The
@@ -106,18 +114,20 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="offeredByUserId" type="id"/>
         <field name="fromDate" type="date-time" not-null="true"/>
         <field name="thruDate" type="date-time"/>
+        <field name="stoppedDate" type="date-time"><description>When it was seen that somebody has a drive in or around the folder, for which it does not count; empty while it
+            does (MediaUpkeep.js). Those whom it concerns were told then.</description></field>
         <relationship type="one" related="moqui.resource.ResourceDrive" short-alias="drive"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="OfferedBy" related="moqui.security.UserAccount">
             <key-map field-name="offeredByUserId" related="userId"/></relationship>
     </entity>
-    <entity entity-name="MediaSource" package="mantle.media" cache="never" generic-access="read">
+    <entity entity-name="MediaSource" package="mantle.media" cache="never" generic-access="none">
         <description>A folder of a drive that a library's files are in, how it is scanned, and the counts of the scan that runs or ran last.
             Two sources never overlap, so a file is in one library. Who makes one has to manage the folder: from then the library's shares open
-            the files in it, while connectedByUserId could share the folder in Files, or its offer is in effect; one on a drive that Media made, which
-            has no owner and no members, counts always (MediaAccess.js isConnected). Who contributes to the library finds it, and nobody who only
-            sees.</description>
+            the files in it, while connectedByUserId could share the folder in Files, and for a household's library lives in that household, or
+            its offer is in effect; one on a drive that Media made, which has no owner and no members, counts always (MediaAccess.js isConnected).
+            Who contributes to the library finds it, and nobody who only sees.</description>
         <field name="mediaSourceId" type="id" is-pk="true"/>
         <field name="mediaLibraryId" type="id" not-null="true" create-only="true"/>
         <field name="driveId" type="id" not-null="true"/>
@@ -153,11 +163,14 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastScanDate" type="date-time"><description>When the last whole scan ended.</description></field>
         <field name="lastSeenCount" type="number-integer"><description>The files that it saw.</description></field>
         <field name="disconnectedDate" type="date-time"/>
+        <field name="disconnectedByUserId" type="id"><description>Who took it away; empty when somebody connected its folder elsewhere, or their right to it ended.</description></field>
         <relationship type="one" related="mantle.media.MediaLibrary" filter-through="all" short-alias="library"/>
         <relationship type="one" related="moqui.resource.ResourceDrive" short-alias="drive"/>
         <relationship type="one" related="mantle.media.MediaSourceOffer" short-alias="offer"/>
         <relationship type="one-nofk" title="ConnectedBy" related="moqui.security.UserAccount">
             <key-map field-name="connectedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="DisconnectedBy" related="moqui.security.UserAccount">
+            <key-map field-name="disconnectedByUserId" related="userId"/></relationship>
         <relationship type="one" title="MediaSource" related="moqui.basic.StatusItem" short-alias="status"/>
         <index name="MEDIA_SRC_DUE"><index-field name="statusId"/><index-field name="nextScanDate"/></index>
         <seed-data>
@@ -177,7 +190,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MsoDisconnected" toStatusId="MsoActive" transitionName="Connect again"/>
         </seed-data>
     </entity>
-    <entity entity-name="MediaCollection" package="mantle.media" cache="never" generic-access="read">
+    <entity entity-name="MediaCollection" package="mantle.media" cache="never" generic-access="none">
         <description>An album, a playlist or a bookshelf of a person, of items of any library they see; its owner's alone until it is shared. One
             that is made in a household has its organization, and is there in that household's requests.</description>
         <field name="mediaCollectionId" type="id" is-pk="true"/>
@@ -214,7 +227,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="MctsTitle" description="Title" sequenceNum="4" enumTypeId="MediaCollectionSort"/>
         </seed-data>
     </entity>
-    <entity entity-name="MediaCollectionItem" package="mantle.media" cache="never" generic-access="read">
+    <entity entity-name="MediaCollectionItem" package="mantle.media" cache="never" generic-access="none">
         <description>An item in a collection, a song perhaps twice. Whom the collection is shared with sees the item only while addedByUserId may
             contribute to the item's library.</description>
         <field name="mediaCollectionId" type="id" is-pk="true"/>

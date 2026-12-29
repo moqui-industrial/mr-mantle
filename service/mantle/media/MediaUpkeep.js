@@ -77,7 +77,57 @@ function clean() {
                 `Media source ${mediaSourceId}, disconnected a month ago, is still in the catalog: ${catalog.told(error)}`
             )
         }
+    followHouseholds()
+    try {
+        apart(() => ec.resource.script("component://mr-mantle/service/mantle/media/MediaDrives.js").renameLibraryDrives())
+    } catch (error) {
+        ec.logger.error(`Drives of media libraries have the names they had: ${catalog.told(error)}`)
+    }
     return {droppedCount, queuedCount: details.requeueWaiting()}
+}
+// With start#MediaScans, each minute: an offer that counts no more, as somebody has a drive in or around its folder since, is told of once, to who made it and to who
+// manages a library with a folder by it. No notice says that there is a drive but the one to who runs the server, and none whose
+function followOffers() {
+    const {offerCounts} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
+    const {currentOffers} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLibraries.js")
+    const isChanged = offer => offerCounts(offer) === !!offer.stoppedDate
+    for (const row of currentOffers({})) {
+        const {mediaSourceOfferId} = row
+        try {
+            if (!isChanged(row)) continue
+            apart(() => {
+                const offer = find(M + "MediaSourceOffer", {mediaSourceOfferId})
+                    .forUpdate(true)
+                    .one()
+                if (!offer || !isChanged(offer)) return
+                const isStopped = !offer.stoppedDate
+                offer.setAll({stoppedDate: isStopped ? catalog.now() : null}).update()
+                if (isStopped) tellStopped(offer)
+            })
+        } catch (error) {
+            ec.logger.error(`Media offer ${mediaSourceOfferId} was not looked at: ${catalog.told(error)}`)
+        }
+    }
+}
+function tellStopped({mediaSourceOfferId, organizationPartyId, offeredByUserId}) {
+    const {tell} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaPeople.js")
+    const {managersOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
+    tell("MediaOfferStopped", offeredByUserId ? [offeredByUserId] : [], {mediaSourceOfferId})
+    const used = rows(SOURCE, {mediaSourceOfferId}).filter(source => source.statusId !== "MsoDisconnected")
+    for (const mediaLibraryId of new Set(used.map(source => source.mediaLibraryId)))
+        tell("MediaFolderStopped", managersOf(mediaLibraryId, organizationPartyId), {organizationPartyId, mediaLibraryId})
+}
+// A library whose managers' shares ran out, or their accounts closed, has one again, as when somebody leaves (MediaPeople.js)
+function followHouseholds() {
+    const {settle} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaPeople.js")
+    const query = find(catalog.LIBRARY).condition("organizationPartyId", "is-not-null", null)
+    const ids = Array.from(query.selectField("organizationPartyId").distinct(true).list(), row => row.organizationPartyId)
+    for (const organizationPartyId of ids)
+        try {
+            apart(() => settle(organizationPartyId))
+        } catch (error) {
+            ec.logger.error(`The media libraries of household ${organizationPartyId} were not looked at: ${catalog.told(error)}`)
+        }
 }
 function dropSource(mediaSourceId, before) {
     let count = 0
@@ -103,4 +153,4 @@ function dropSource(mediaSourceId, before) {
     return count
 }
 
-;({hash, clean})
+;({hash, clean, followOffers})

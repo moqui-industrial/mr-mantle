@@ -5,7 +5,7 @@
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="find" noun="OutsideShares" allow-remote="false" read-only="true">
         <description>What reaches somebody who has no place in the household: links to files and folders, into calls and chat rooms and to live locations,
-            published calendars, and files and calendars shared by name with somebody who is not there. ownList: the caller's; householdList: for who organizes
+            published calendars, and files, calendars and libraries and albums of Media shared by name with somebody who is not there. ownList: the caller's; householdList: for who organizes
             the household (organizes) those of its drive, its calendars and its chat room, whoever made them, and never that another person shares
             something of their own. Each is {shareKey, typeText, name, whereText, withText, byName: who made it where that is somebody else, untilDate,
             url, canEnd, endText: who ends it where the caller cannot}. What gives nothing now is not there, nor what is of the caller's work. noteList: a
@@ -28,6 +28,23 @@
             <parameter name="shareKey" required="true"/>
         </in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdOutside.js').endOne(context)</script></actions>
+    </service>
+    <service verb="find" noun="NamedShares" allow-remote="false" read-only="true">
+        <description>The caller's own files, calendars, and libraries, albums and items of Media that they share with one person by name, whoever that is and
+            whatever household the request is in, or none: these shares stay as either of the two leaves a household by themself or is taken out of it, but
+            where what the household's people shared with who leaves ends (HouseholdServices.end#Member). namedList: [{shareKey, typeText, name,
+            withText, untilDate}].</description>
+        <out-parameters>
+            <parameter name="namedList" type="List"/>
+            <parameter name="noteList" type="List"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdOutside.js').named(context))</script></actions>
+    </service>
+    <service verb="end" noun="NamedShare" allow-remote="false">
+        <description>End one share of find#NamedShares by its shareKey, by the service that owns it. One that the list does not have is refused as one that is not
+            there (RECORD_UNAVAILABLE).</description>
+        <in-parameters><parameter name="shareKey" required="true"/></in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdOutside.js').endNamed(context)</script></actions>
     </service>
     <service verb="find" noun="GuestThings" allow-remote="false" read-only="true">
         <description>What a guest of the household reaches (householdMemberId), or each guest, as far as the caller may know: the household's own for who

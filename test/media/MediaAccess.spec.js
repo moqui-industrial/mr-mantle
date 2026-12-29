@@ -217,7 +217,7 @@ feature("who sees a library is said with the people of the drive its files are i
 
 feature("a file is sent by its revision to who sees it: a photo as it is, or without what it says of itself", {
     when() {
-        const {location, tag, size} = system(() => {
+        const {location, tag, size, wordsTag} = system(() => {
             const {rootLocation} = ec.entity.find("moqui.resource.ResourceDrive").condition({driveId: drives.FAMILY}).one()
             const location = rootLocation + "/2026/Shore.png"
             ec.resource.getLocationReference(location).putBytes(StringUtilities.base64Decode(PNG))
@@ -229,6 +229,14 @@ feature("a file is sent by its revision to who sees it: a photo as it is, or wit
             item("FILM", "FAMILY", {itemTypeEnumId: "MitVideo"})
             const shore = "2026/Shore.png"
             file("FILM", "FAMILY", drives.FAMILY, shore, {...values, pathHash: "FILM", contentType: "video/mp4"})
+            // the subtitles of the film
+            const words = rootLocation + "/2026/Shore.vtt"
+            ec.resource.getLocationReference(words).putText("WEBVTT\n\n00:01.000 --> 00:03.000\nThe shore at 7.30\n")
+            const lines = {versionName: ec.resource.getLastChange(words).versionName, contentType: "text/vtt"}
+            const address = ec.resource.getContentAddress(words + "#" + lines.versionName)
+            Object.assign(lines, {contentTag: address.tag, fileSize: address.size})
+            item("WORDS", "FAMILY")
+            file("WORDS", "FAMILY", drives.FAMILY, "2026/Shore.vtt", lines)
             // a recording, and rows that the storage does not bear out
             for (const [name, path, more] of [
                 ["VOICE", shore, {contentType: "audio/mp4"}],
@@ -240,11 +248,16 @@ feature("a file is sent by its revision to who sees it: a photo as it is, or wit
                 item(name, "FAMILY")
                 file(name, "FAMILY", drives.FAMILY, path, {...values, pathHash: name, ...more})
             }
-            return {location: location + "#" + versionName, tag, size}
+            return {location: location + "#" + versionName, tag, size, wordsTag: address.tag}
         })
         const openIn = (home, name, more = {}, fileName = "SHORE") =>
             by(name, home, "MediaItemServices.open#MediaFile", {mediaFileId: id(fileName), revision: tag, ...more})
         const open = (...asked) => openIn(HOME, ...asked)
+        // with room for no copy, whether a media helper is there or not
+        const played = fileName =>
+            withConf("media/plain-copies@max-mb", "0", () =>
+                ["BOB", "CAROL"].map(name => open(name, {}, fileName).reasonCode)
+            )
         const [plain, again] = [open("CAROL"), open("CAROL", {download: true})]
         return {
             location,
@@ -252,7 +265,17 @@ feature("a file is sent by its revision to who sees it: a photo as it is, or wit
             manager: open("BOB"),
             plain,
             again,
-            film: ["BOB", "CAROL"].map(name => open(name, {}, "FILM").reasonCode),
+            film: played("FILM"),
+            // the text of a film that somebody published, and what a camera may have written beside a photo
+            words: ["MlkVideos", "MlkPhotos"].map(mediaKindEnumId => {
+                system(() => ec.entity.makeValue("mantle.media.MediaLibrary").setAll({mediaLibraryId: id("FAMILY"), mediaKindEnumId}).update())
+                const {fileName, reasonCode} = open("CAROL", {revision: wordsTag}, "WORDS")
+                return fileName || reasonCode
+            }),
+            // of a file on a disk the address says neither its size nor its time
+            onDisk: ec.resource
+                .script("component://mr-mantle/service/mantle/media/MediaBytes.js")
+                .revisionOf({contentTag: "disk-68-1700000000000000000"}),
             // Sam sees the library and may not download
             sam: [open("SAM"), open("SAM", {download: true})].map(out => out.reasonCode),
             changed: open("BOB", {revision: "other"}).reasonCode,
@@ -261,23 +284,25 @@ feature("a file is sent by its revision to who sees it: a photo as it is, or wit
             absent: ["GONE", "BARE", "LEFT"].flatMap(fileName =>
                 ["CAROL", "BOB"].map(name => open(name, {}, fileName).reasonCode)
             ),
-            voice: ["BOB", "CAROL"].map(name => open(name, {}, "VOICE").reasonCode),
+            voice: played("VOICE"),
             others: [openIn(OTHER, "ERIN"), open("BOB", {}, "NONE")].map(out => out.reasonCode),
             anywhere: openIn(undefined, "BOB").location
         }
     },
-    then({location, size, manager, plain, again, film, sam, changed, replaced, absent, voice, others, anywhere}) {
+    then({location, size, manager, plain, again, film, words, onDisk, sam, changed, replaced, absent, voice, others, anywhere}) {
         manager.location == location
         manager.fileSize == size
         manager.fileName == "Shore.png"
         !!plain.location && plain.location !== location && plain.reasonCode == null
         again.location == plain.location && again.inline == false
-        film == [null, "notFound"]
+        film == [null, "noCopy"]
+        words == ["Shore.vtt", "noCopy"]
+        onDisk.startsWith("file-") && onDisk.length === 37 && !onDisk.includes("17000")
         sam == ["notFound", "notFound"]
         changed == "changed"
         replaced == ["changed", "changed"]
         absent.every(reasonCode => reasonCode === "notFound")
-        voice == [null, "notFound"]
+        voice == [null, "noCopy"]
         others == ["notFound", "notFound"]
         anywhere == location
     }

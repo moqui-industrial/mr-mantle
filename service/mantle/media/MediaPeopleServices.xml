@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- What somebody who leaves a household has in its libraries, before they go (MediaPeople.js; mr-home plan/design-media.md §8). What ends with their place is ended by
+    mantle.party.HouseholdServices.follow#HouseholdPeople. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="find" noun="LeavingFolders" allow-remote="false" read-only="true">
+        <description>The folders of the caller's own that they connected to libraries of the household in use, which are in these no more once they leave. Nobody
+            else is told of them here.</description>
+        <in-parameters><parameter name="organizationPartyId" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="folderList" type="List"><description>{mediaSourceId, libraryName, folderName, fileCount, canCopy: copy#LeavingFolder can be asked now,
+                isMany: there are too many files for that, over 500 or 2 GB, refusalText: the drive of the library has no room for them, or null}</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaPeople.js').leavingFolders(context))</script></actions>
+    </service>
+    <service verb="copy" noun="LeavingFolder" allow-remote="false" transaction="ignore">
+        <description>Leave the library copies of the files of one folder of find#LeavingFolders, in a folder of it that stays: its items stay as they are, with
+            their albums, shares and everybody's places. The caller manages the library. The files themselves stay where they are. Each item is committed as it is
+            copied, also when a later one fails (COPY_FAILED, with the reasons), and asked again it goes on with the rest. Refused within a transaction.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="mediaSourceId" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="copiedCount" type="Integer"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaPeople.js').copyFolder(context))</script></actions>
+    </service>
+    <service verb="find" noun="LeavingAlbums" allow-remote="false" read-only="true">
+        <description>The albums and other collections of the caller that the household in use is shown as a whole, which end for it once they leave.</description>
+        <in-parameters><parameter name="organizationPartyId" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="albumList" type="List"><description>{mediaCollectionId, collectionName, itemCount: the items that a copy would have, canCopy:
+                copy#LeavingAlbum can be asked now}</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaPeople.js').leavingAlbums(context))</script></actions>
+    </service>
+    <service verb="copy" noun="LeavingAlbum" allow-remote="false">
+        <description>Leave the household a copy of one of find#LeavingAlbums: a new one of who organizes it, for all of the household to see, with only the items of
+            the household's libraries. The caller's own is not shown to the household any more.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="mediaCollectionId" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="mediaCollectionId"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaPeople.js').copyAlbum(context))</script></actions>
+    </service>
+</services>

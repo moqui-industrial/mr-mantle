@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- What who manages a library is told as people leave a household (service/mantle/media/MediaPeople.js). The link of each topic is the application's
+    (NotificationTopicLink), by organizationPartyId and mediaLibraryId. A notice has ids, and names no library, no person and no file: the page of the library does. -->
+<entity-facade-xml type="seed">
+    <!-- A folder went with who connected it. mediaSourceId, fileCount, and untilDay, until when the library keeps its items -->
+    <moqui.security.user.NotificationTopic topic="MediaSourceProblem" inboxEnumId="NinNotifications"
+            description="Something is wrong with a folder of a library that you manage" typeString="warning" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y"
+            titleTemplate="A folder of a media library that you manage went with somebody who left. If the library has copies of its files by ${untilDay}, their albums and places are as before"/>
+    <!-- An offer counts no more, as somebody has a drive in or around its folder: to who made it (mediaSourceOfferId), and to who manages a library with a folder by it, who is told
+        of no drive -->
+    <moqui.security.user.NotificationTopic topic="MediaOfferStopped" inboxEnumId="NinNotifications"
+            description="A folder that you offered for media is offered no more" typeString="warning" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y"
+            titleTemplate="A folder of this server that you offered a household for media is offered no more, as somebody has a drive in it or around it now. Media storage says which"/>
+    <moqui.security.user.NotificationTopic topic="MediaFolderStopped" inboxEnumId="NinNotifications"
+            description="A folder of a library that you manage is offered no more" typeString="warning" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y"
+            titleTemplate="A folder of a media library that you manage does not open now, as this server does not offer it to your household any more. Who runs the server can say more"/>
+    <!-- Nobody managed the library any more, so an organizer does -->
+    <moqui.security.user.NotificationTopic topic="MediaLibraryManager" inboxEnumId="NinNotifications"
+            description="A library of your household is yours to manage" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" titleTemplate="A media library of your household is yours to manage now, as nobody else there does"/>
+</entity-facade-xml>

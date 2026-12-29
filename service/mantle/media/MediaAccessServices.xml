@@ -83,7 +83,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="end" noun="MediaShare" allow-remote="false">
         <description>End a share, by who manages the thing, or the library of an item, who made the share or the person it names. The next request of who had it is
-            refused.</description>
+            refused. The last by which a member of the household manages its library stays (LAST_MANAGER), and share#Media does not lower it.</description>
         <in-parameters><parameter name="mediaShareId" required="true"/></in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaShares.js').end(context)</script></actions>
     </service>

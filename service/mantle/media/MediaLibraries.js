@@ -12,10 +12,12 @@ const households = ec.resource.script("component://mr-mantle/service/mantle/part
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const scans = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScan.js")
-const {createLibraryDrive} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaDrives.js")
+const {createLibraryDrive, nameFor, isOperator, isServerDrive, isLibraryDrive, serverDrive} = ec.resource.script(
+    "component://mr-mantle/service/mantle/media/MediaDrives.js"
+)
 const {pathWithin, hidden} = ec.resource.script("component://framework/service/org/moqui/resource/DrivePaths.js")
 const {person, memberLevel} = ec.resource.script("component://framework/service/org/moqui/resource/Shares.js")
-const {LIBRARY, SOURCE, DRIVE, join, covers, asSystem} = catalog
+const {LIBRARY, SOURCE, DRIVE, join, meets, asSystem} = catalog
 const {VIEW, CONTRIBUTE, MANAGE} = media
 const OFFER = "mantle.media.MediaSourceOffer"
 const FILES = "org.moqui.resource.FileServices."
@@ -89,7 +91,7 @@ function createLibrary(parameters) {
     if (!storage) return {mediaLibraryId, mediaSourceId: null}
     const library = one(LIBRARY, {mediaLibraryId})
     if (organizationPartyId) {
-        const {driveId} = createLibraryDrive({organizationPartyId, driveName: libraryName, storage})
+        const {driveId} = createLibraryDrive({organizationPartyId, driveName: nameFor(mediaLibraryId), storage})
         return {mediaLibraryId, mediaSourceId: connect(library, {driveId, path: "", canWrite: true})}
     }
     if (storage !== "folder") denied("STORAGE_UNKNOWN", L("Your own library is kept in My files, or in a folder of yours"))
@@ -141,7 +143,7 @@ function closeLibrary({mediaLibraryId}) {
     if (library.closedDate) return {}
     const closedDate = now()
     for (const source of rows(SOURCE, {mediaLibraryId: library.mediaLibraryId}))
-        if (source.statusId !== "MsoDisconnected") disconnect(source, closedDate)
+        if (source.statusId !== "MsoDisconnected") disconnect(source, {disconnectedDate: closedDate, by: ec.user.userId})
     update(LIBRARY, {mediaLibraryId: library.mediaLibraryId, closedDate})
     return {}
 }
@@ -175,23 +177,24 @@ function around(location) {
         if (!roots.has(driveId)) roots.set(driveId, locationOf({driveId}))
         return roots.get(driveId)
     }
-    return Array.from(find(SOURCE).condition("statusId", "not-equals", "MsoDisconnected").orderByKey().list()).filter(source => {
-        const other = join(rootOf(source.driveId), source.path || "")
-        return other === location || covers(other, location) || covers(location, other)
-    })
+    return Array.from(find(SOURCE).condition("statusId", "not-equals", "MsoDisconnected").orderByKey().list()).filter(source =>
+        meets(join(rootOf(source.driveId), source.path || ""), location)
+    )
 }
 // Those that count. One whose offer ended, or whose connector has the folder no more, keeps it from nobody
 const overlapping = location => around(location).filter(catalog.isConnected)
+// whose it is, is not said
+function mustBeFree(location) {
+    if (overlapping(location).length)
+        denied("SOURCE_OVERLAPS", L("That folder, one in it or one around it is in a library already"))
+}
 // Somebody else has the folder now: sources there that count no more are disconnected, so that none of them comes back beside the new one by itself
 function giveUp(location) {
     for (const source of around(location))
         if (!catalog.isConnected(source)) {
             takeAway(source)
             // which may be of more than the folder that somebody has now. The library is not told who
-            const until = ec.l10n.format(new Date(nowMillis() + 30 * DAY * 60000), "yyyy-MM-dd")
-            const words =
-                "This folder, or a part of it, was connected anew. Connect the rest of it until ${until} to have its items back"
-            update(SOURCE, {mediaSourceId: source.mediaSourceId, statusMessage: ec.resource.expand(words, "", {until})})
+            update(SOURCE, {mediaSourceId: source.mediaSourceId, statusMessage: scans.TEXTS.anew})
         }
 }
 // A folder of a drive as a source has it, or a refusal; the storage has to be there
@@ -209,21 +212,44 @@ function folderAt(driveRow, asked, isTopFree = true) {
 }
 
 // ----- offers of the operator -----
-// Who runs this server, and manages the drive: an offer gives a household what its files are
+// Who runs this server, and manages the drive: an offer gives a household what its files are. A folder of the server itself is every operator's
+const mustOperate = () => isOperator() || denied("PERMISSION_DENIED", L("Who runs this server offers its storage"))
 function operatedDrive(driveId) {
-    const isOperator = !!ec.user.userId && (ec.user.isInGroup("ADMIN") || ec.user.hasPermission("ADMIN_OVERVIEW_VIEW"))
+    mustOperate()
     const row = text(driveId) ? one(DRIVE, {driveId: text(driveId)}) : null
-    if (!isOperator) denied("PERMISSION_DENIED", L("Who runs this server offers its storage"))
-    if (!row || memberLevel(row, person(ec.user.userId)) < 3) denied("DRIVE_UNAVAILABLE", L("Choose a drive that you manage"))
+    if (!row || !(isServerDrive(row) || memberLevel(row, person(ec.user.userId)) >= 3))
+        denied("DRIVE_UNAVAILABLE", L("Choose a drive that you manage"))
     return row
+}
+// Its files are not the operator's to give
+function mustBeNobodys(location, driveId = null) {
+    if (media.somebodysDrive(location, ec.user.userId, driveId))
+        denied("FOLDER_OF_SOMEBODY", L("Somebody has a drive in that folder, or around it. Choose another folder"))
+}
+// A drive with the folder in it that is asked for, by its id or as a folder below a root of the server
+function toOffer({driveId, diskRoot, path: asked}) {
+    if (!text(diskRoot)) {
+        const drive = operatedDrive(driveId)
+        if (["RdkPersonal", "RdkRecords"].includes(drive.driveKindEnumId))
+            denied("DRIVE_UNAVAILABLE", L("Offer a shared drive, not somebody's own files or the records of an application"))
+        const folder = folderAt(drive, asked)
+        mustBeNobodys(folder.location, drive.driveId)
+        return {drive, ...folder}
+    }
+    mustOperate()
+    const root = Array.from(ec.resource.getDiskRoots()).find(({name}) => name === text(diskRoot))
+    if (!root) denied("STORAGE_UNAVAILABLE", L("This storage is not available here"))
+    const {path, location, status} = folderAt({rootLocation: root.location}, asked)
+    mustBeNobodys(location)
+    return {drive: serverDrive(root.name, path), path: "", location, status}
 }
 const currentOffers = conditions =>
     Array.from(find(OFFER, conditions).conditionDate("fromDate", "thruDate", now()).orderByKey().list())
+// Those of them that a household may connect by: not one where somebody has a drive since
+const countingOffers = conditions => currentOffers(conditions).filter(row => media.offerCounts(row))
 // offer#MediaSource
 function offer(parameters) {
-    const drive = operatedDrive(parameters.driveId)
-    if (["RdkPersonal", "RdkRecords"].includes(drive.driveKindEnumId))
-        denied("DRIVE_UNAVAILABLE", L("Offer a shared drive, not somebody's own files or the records of an application"))
+    mustOperate()
     const {organizationPartyId} = parameters
     if (!households.isHousehold(organizationPartyId)) denied("HOUSEHOLD_REQUIRED", L("Choose the household that it is for"))
     const label = text(parameters.label).trim().slice(0, 200)
@@ -231,13 +257,12 @@ function offer(parameters) {
     const thruDate = toMillis(parameters.thruDate)
     if (thruDate != null && thruDate <= nowMillis()) denied("DATE_PAST", L("Choose a later end"))
     lockFolders()
-    const {path, location, status} = folderAt(drive, parameters.path)
+    const {drive, path, location, status} = toOffer(parameters)
     const canWrite = yes(parameters.canWrite)
     if (canWrite && status.readOnly) denied("STORAGE_READ_ONLY", L("This server may not write to that folder"))
-    const others = currentOffers({}).filter(row => {
-        const other = locationOf(row)
-        return row.organizationPartyId !== organizationPartyId && (covers(other, location) || covers(location, other))
-    })
+    const others = currentOffers({}).filter(
+        row => row.organizationPartyId !== organizationPartyId && meets(locationOf(row), location)
+    )
     if (others.length) denied("FOLDER_OFFERED", L("That folder, or a part of it, is offered to another household"))
     const made = uncheckedCall("create#" + OFFER, {
         driveId: drive.driveId,
@@ -263,7 +288,7 @@ function offers({organizationPartyId}) {
     if (!households.isHousehold(organizationPartyId) || !Access.hasIn("MEDIA_SOURCE_USE", organizationPartyId))
         denied("PERMISSION_DENIED", L("An organizer of the household connects storage"))
     return {
-        offerList: currentOffers({organizationPartyId}).map(row => ({
+        offerList: countingOffers({organizationPartyId}).map(row => ({
             mediaSourceOfferId: row.mediaSourceOfferId,
             label: row.label,
             canWrite: row.canWrite === "Y",
@@ -274,19 +299,60 @@ function offers({organizationPartyId}) {
 }
 
 // ----- sources -----
+// check#MediaFolder: before there is a library, the refusals that add#MediaSource would have
+function checkFolder({organizationPartyId, mediaSourceOfferId, driveId, path}) {
+    const offerId = text(mediaSourceOfferId)
+    const found = offerId ? offered({organizationPartyId}, offerId, {path}) : ownFolder({driveId, path})
+    mustBeFree(locationOf(found))
+    return {canWrite: found.canWrite}
+}
 // add#MediaSource
 function addSource(parameters) {
     const library = libraryFor(parameters.mediaLibraryId)
     if (library.closedDate) denied("LIBRARY_CLOSED", L("The library is closed"))
     const offerId = text(parameters.mediaSourceOfferId)
     lockFolders()
-    const found = offerId ? offered(library, offerId, parameters) : ownFolder(parameters)
+    const againId = text(parameters.mediaSourceId)
+    const found = againId ? again(library, againId) : offerId ? offered(library, offerId, parameters) : ownFolder(parameters)
     if (yes(parameters.canWrite) && !found.canWrite) denied("STORAGE_READ_ONLY", L("Files cannot be added to that folder"))
     const canWrite = found.canWrite && !(isGiven(parameters, "canWrite") && !yes(parameters.canWrite))
     return {mediaSourceId: connect(library, {...found, canWrite, ...choices(parameters)})}
 }
+// A folder that was taken away from this library, by the right that it takes now. That of a drive which Media made for the library is nobody's in Files, so who
+// manages the library has it back
+function again(library, mediaSourceId) {
+    const row = one(SOURCE, {mediaSourceId})
+    if (row?.mediaLibraryId !== library.mediaLibraryId || row.statusId !== "MsoDisconnected") missing()
+    const path = row.path || ""
+    const drive = one(DRIVE, {driveId: row.driveId})
+    const folder = () => {
+        if (row.mediaSourceOfferId) {
+            const top = one(OFFER, {mediaSourceOfferId: row.mediaSourceOfferId})?.path || ""
+            return offered(library, row.mediaSourceOfferId, {path: path.slice(top ? top.length + 1 : 0)})
+        }
+        return isLibraryDrive(drive) ? {driveId: row.driveId, path: folderAt(drive, path).path, canWrite: true} : ownFolder(row)
+    }
+    const found = folder()
+    return {...found, canWrite: found.canWrite && row.canWrite === "Y"}
+}
+// Whether the user could have it back now by again, but for a storage that is away
+function mayConnectAgain({organizationPartyId}, source) {
+    const {driveId, path, mediaSourceOfferId} = source
+    const isTheirs = () => {
+        if (mediaSourceOfferId)
+            return (
+                !!organizationPartyId &&
+                countingOffers({mediaSourceOfferId, organizationPartyId}).length > 0 &&
+                Access.hasIn("MEDIA_SOURCE_USE", organizationPartyId)
+            )
+        if (isLibraryDrive(one(DRIVE, {driveId}))) return true
+        const access = uncheckedAccess(driveId, path || "")
+        return !!access?.drive && access.level >= 3 && access.drive.driveKindEnumId !== "RdkRecords"
+    }
+    return isTheirs() && !overlapping(locationOf(source)).length
+}
 function offered({organizationPartyId}, mediaSourceOfferId, {path}) {
-    const row = organizationPartyId ? currentOffers({mediaSourceOfferId, organizationPartyId})[0] : null
+    const row = organizationPartyId ? countingOffers({mediaSourceOfferId, organizationPartyId})[0] : null
     if (!row || !Access.hasIn("MEDIA_SOURCE_USE", organizationPartyId))
         denied("OFFER_UNAVAILABLE", L("That storage is not offered to this household, or an organizer connects it"))
     const below = pathWithin(path)
@@ -335,9 +401,7 @@ function connect(library, {driveId, path, canWrite, mediaSourceOfferId = null, .
     lockFolders()
     const {mediaLibraryId} = library
     const location = locationOf({driveId, path})
-    // whose it is, is not said
-    if (overlapping(location).length)
-        denied("SOURCE_OVERLAPS", L("That folder, one in it or one around it is in a library already"))
+    mustBeFree(location)
     giveUp(location)
     const latest = row => toMillis(row.disconnectedDate) || 0
     const [before] = rows(SOURCE, {mediaLibraryId, driveId, statusId: "MsoDisconnected"})
@@ -367,6 +431,7 @@ function reconnect({mediaSourceId}, values) {
         ...values,
         statusId: "MsoActive",
         disconnectedDate: null,
+        disconnectedByUserId: null,
         statusMessage: null,
         scannedVersionName: null,
         scanCursor: null,
@@ -376,11 +441,13 @@ function reconnect({mediaSourceId}, values) {
     })
     return mediaSourceId
 }
-function disconnect({mediaSourceId}, disconnectedDate = now()) {
+// by: who did it, where who manages the library may know
+function disconnect({mediaSourceId}, {disconnectedDate = now(), by = null} = {}) {
     update(SOURCE, {
         mediaSourceId,
         statusId: "MsoDisconnected",
         disconnectedDate,
+        disconnectedByUserId: by,
         statusMessage: null,
         nextScanDate: null,
         scanCursor: null,
@@ -415,7 +482,7 @@ function updateSource(parameters) {
 function mayWrite(source) {
     if (ec.resource.getStorageStatus(locationOf(source)).readOnly) return false
     if (source.mediaSourceOfferId)
-        return currentOffers({mediaSourceOfferId: source.mediaSourceOfferId}).some(row => row.canWrite === "Y")
+        return countingOffers({mediaSourceOfferId: source.mediaSourceOfferId}).some(row => row.canWrite === "Y")
     const drive = one(DRIVE, {driveId: source.driveId})
     const isOwn = !drive.ownerUserId && !rowsIn("moqui.resource.ResourceDriveMember", "driveId", [source.driveId]).length
     return isOwn || !!uncheckedAccess(source.driveId, source.path || "").canWrite
@@ -424,14 +491,14 @@ function mayWrite(source) {
 function removeSource({mediaSourceId}) {
     const {source} = sourceFor(mediaSourceId)
     if (source.statusId === "MsoDisconnected") return {}
-    takeAway(source)
+    takeAway(source, {by: ec.user.userId})
     // what has files in another folder of the library too is there still
     asSystem(() => catalog.rehome(source.mediaLibraryId))
     return {}
 }
-function takeAway(source) {
+function takeAway(source, who) {
     const {mediaLibraryId, mediaSourceId} = source
-    disconnect(source)
+    disconnect(source, who)
     if (one(LIBRARY, {mediaLibraryId})?.uploadSourceId !== mediaSourceId) return
     const other = rows(SOURCE, {mediaLibraryId, canWrite: "Y"}).find(row => row.statusId !== "MsoDisconnected")
     update(LIBRARY, {mediaLibraryId, uploadSourceId: other?.mediaSourceId || null})
@@ -479,10 +546,18 @@ function confirmEmpty({mediaSourceId, path}) {
     endOffer,
     offers,
     addSource,
+    checkFolder,
     updateSource,
     removeSource,
     checkScan,
     scanSource,
     confirmEmpty,
-    libraryFor
+    libraryFor,
+    takeAway,
+    currentOffers,
+    countingOffers,
+    mayConnectAgain,
+    locationOf,
+    mustOperate,
+    mayWrite
 })

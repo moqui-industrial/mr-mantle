@@ -9,7 +9,7 @@ const moves = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
 const {MANAGE} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const {libraryFor} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLibraries.js")
-const {filesOf, fileFor, placesOf, groupBy, missing} = ec.resource.script(
+const {filesOf, fileFor, placesOf, groupBy, missing, asShown, mustBeAsShown} = ec.resource.script(
     "component://mr-mantle/service/mantle/media/MediaItems.js"
 )
 const {M, SOURCE, ITEM, EDITION, FILE, now, asSystem, readIn} = catalog
@@ -65,12 +65,21 @@ function told(problemKind, files, more = () => ({})) {
             title: item?.title || names.nameOf(file.path),
             path: file.path,
             fileSize: file.fileSize,
+            // for its picture (/apps/mediaFile), and with statusId for what is done with it (shownList)
+            contentTag: file.contentTag,
+            statusId: file.statusId,
+            itemTypeEnumId: item?.itemTypeEnumId || null,
+            isWholeMissing: !!item?.missingDate,
             ...more(file)
         }
     })
 }
 const listOf = (query, most) => Array.from(query.limit(most).list())
 function missingFiles(ids, most) {
+    const files = listOf(missingQuery(ids).orderBy("-missingDate,mediaFileId"), most)
+    return told("missing", files, ({missingDate}) => ({missingDate}))
+}
+function missingQuery(ids) {
     const query = ofSources(ids, {statusId: "MfilMissing", fileRoleEnumId: "MfrContent", keptDate: null})
     // one whose place another has is asked of with that one (unclearFiles)
     const asked = listOf(
@@ -85,22 +94,25 @@ function missingFiles(ids, most) {
             "not-in",
             asked.map(row => row.insteadOfFileId)
         )
-    return told("missing", listOf(query.orderBy("-missingDate,mediaFileId"), most), ({missingDate}) => ({missingDate}))
+    return query
 }
+const unreadableQuery = ids => ofSources(ids, {statusId: "MfilPresent", workStepEnumId: "MwsUnreadable", keptDate: null})
 function unreadableFiles(ids, most) {
-    const query = ofSources(ids, {statusId: "MfilPresent", workStepEnumId: "MwsUnreadable", keptDate: null})
-    return told("unreadable", listOf(query.orderBy("-modifiedDate,mediaFileId"), most), ({workMessage, nextWorkDate}) => ({
-        message: workMessage ? L(workMessage) : null,
-        nextWorkDate
-    }))
+    return told(
+        "unreadable",
+        listOf(unreadableQuery(ids).orderBy("-modifiedDate,mediaFileId"), most),
+        ({workMessage, nextWorkDate}) => ({
+            message: workMessage ? L(workMessage) : null,
+            nextWorkDate
+        })
+    )
 }
 // A new file with each that it may have been. A file is known by its content, so those have the same one; or it is in the place of a photo that others are shown, and
 // may be that one, edited (isReplaced)
+const unclearQuery = ids =>
+    ofSources(ids, {statusId: "MfilPresent", workStepEnumId: "MwsUnclear", keptDate: null, nextWorkDate: null})
 function unclearFiles(ids, most) {
-    const files = listOf(
-        ofSources(ids, {statusId: "MfilPresent", workStepEnumId: "MwsUnclear", keptDate: null, nextWorkDate: null}).orderByKey(),
-        most
-    )
+    const files = listOf(unclearQuery(ids).orderByKey(), most)
     return told("unclear", files, file => {
         const candidateList = told("missing", candidatesOf(file, ids), ({missingDate}) => ({missingDate}))
         if (!moves.insteadOf(file)) return {isReplaced: false, message: null, candidateList}
@@ -129,7 +141,8 @@ function alikeFiles(file, ids) {
         1000
     ).filter(row => isSame(row) && !(row.statusId === "MfilPresent" && catalog.fileThere(places.locationOf(row))))
 }
-// Files of one content in the library, as their whole hash says. One group stays in no list once all of it is to be kept
+// Files of one content in the library that are there now, as their whole hash says. isAlone: its item has no other file of that kind, so taking one away takes no more than
+// it. One group stays in no list once all of it is to be kept
 function sameFiles(ids, most, {mediaLibraryId}) {
     const groups = Array.from(
         find(M + "MediaFileSame", {mediaLibraryId, statusId: "MfilPresent", fileRoleEnumId: "MfrContent"})
@@ -148,28 +161,98 @@ function sameFiles(ids, most, {mediaLibraryId}) {
         {statusId: "MfilPresent", fileRoleEnumId: "MfrContent"}
     )
     const own = files.filter(file => ids.includes(file.mediaSourceId))
-    return Array.from(groupBy(own, file => file.contentHash).values())
-        .filter(same => same.some(file => !file.keptDate))
-        .slice(0, most)
-        .map(same => ({problemKind: "duplicate", fileSize: same[0].fileSize, fileList: told("duplicate", same)}))
+    const places = placesOf()
+    const isThere = file => {
+        const place = places.of(file.mediaSourceId)
+        return catalog.isConnected(place.source) && catalog.isThereAsKnown(place, file)
+    }
+    const found = []
+    for (const same of groupBy(own, file => file.contentHash).values()) {
+        if (found.length >= most) break
+        const there = same.length > 1 && same.some(file => !file.keptDate) ? same.filter(isThere) : []
+        if (there.length > 1) found.push(there)
+    }
+    const editions = editionsBeside(found.flat())
+    const itemIds = new Map(editions.map(row => [row.mediaEditionId, row.mediaItemId]))
+    const contents = groupBy(readIn(FILE, "mediaEditionId", Array.from(itemIds.keys()), {fileRoleEnumId: "MfrContent"}), file =>
+        itemIds.get(file.mediaEditionId)
+    )
+    const isAlone = file => (contents.get(itemIds.get(file.mediaEditionId)) || []).length === 1
+    return found.map(same => ({
+        problemKind: "duplicate",
+        fileSize: same[0].fileSize,
+        fileList: told("duplicate", same, file => ({isAlone: isAlone(file)}))
+    }))
+}
+// Every edition of the items of some files
+const editionsBeside = files =>
+    readIn(
+        EDITION,
+        "mediaItemId",
+        readIn(
+            EDITION,
+            "mediaEditionId",
+            files.map(file => file.mediaEditionId)
+        ).map(row => row.mediaItemId)
+    )
+// find#LibraryFiles: files that are there, by a part of their path, to say which of them is one that was not found; with no term those of its name
+function libraryFiles({mediaLibraryId, term, mediaFileId}) {
+    const library = libraryFor(mediaLibraryId, MANAGE)
+    return asSystem(() => {
+        const ids = rows(SOURCE, {mediaLibraryId: library.mediaLibraryId})
+            .filter(row => row.statusId !== "MsoDisconnected")
+            .map(row => row.mediaSourceId)
+        const known = text(mediaFileId) ? one(FILE, {mediaFileId: text(mediaFileId)}) : null
+        const isOwn = known && ids.includes(known.mediaSourceId)
+        const wanted = text(term).trim() || (isOwn ? names.nameOf(known.path) : "")
+        if (!ids.length || !wanted) return {fileList: []}
+        const query = ofSources(ids, {statusId: "MfilPresent", fileRoleEnumId: "MfrContent"})
+            .condition(ec.entity.conditionFactory.makeCondition("path", "contains", wanted).ignoreCase())
+            .orderBy("path,mediaFileId")
+        return {
+            fileList: listOf(query, 30).map(({mediaFileId, path, contentTag, statusId}) => ({
+                mediaFileId,
+                path,
+                contentTag,
+                statusId
+            }))
+        }
+    })
+}
+// How many files of these sources wait for an answer, for a page of many libraries: without the ones that are the same, which harm nothing
+function counts(sources) {
+    const ids = sources.map(row => row.mediaSourceId)
+    const count = query => (ids.length ? query(ids).count() : 0)
+    return {
+        missingCount: count(missingQuery),
+        unclearCount: count(unclearQuery),
+        unreadableCount:
+            count(unreadableQuery) +
+            sources.reduce((sum, {scanProblems}) => sum + (scanProblems ? JSON.parse(scanProblems).length : 0), 0)
+    }
+}
+const MOST_FILES = 1000
+// The places of the files that a page showed, whose libraries the user manages
+function shownPlaces(shownList) {
+    const ids = unique(Array.from(shownList || [], row => text(row.mediaFileId)).filter(Boolean))
+    if (ids.length > MOST_FILES) denied("TOO_MANY", ec.resource.expand("Choose ${count} at the most", "", {count: MOST_FILES}))
+    const sourceIds = readIn(FILE, "mediaFileId", ids).map(file => file.mediaSourceId)
+    if (!sourceIds.length) missing()
+    const places = readIn(SOURCE, "mediaSourceId", sourceIds).map(source => catalog.placeOf(source))
+    for (const mediaLibraryId of unique(places.map(place => place.source.mediaLibraryId))) libraryFor(mediaLibraryId, MANAGE)
+    return places
 }
 // keep#MediaProblems: files whose problem is left as it is, until their state changes. One that nobody says what it was is a new one
-function keep({mediaFileIdList}) {
-    const files = readIn(FILE, "mediaFileId", Array.from(mediaFileIdList || [], text))
-    if (!files.length) missing()
-    const sources = readIn(
-        SOURCE,
-        "mediaSourceId",
-        files.map(file => file.mediaSourceId)
-    )
-    for (const mediaLibraryId of unique(sources.map(row => row.mediaLibraryId))) libraryFor(mediaLibraryId, MANAGE)
+function keep({shownList}) {
+    shownPlaces(shownList)
     const isUnclear = file => file.statusId === "MfilPresent" && file.workStepEnumId === "MwsUnclear"
-    asSystem(() => {
+    return asSystem(() => {
+        const {files, changedCount} = asShown(shownList)
         for (const file of files.filter(file => !isUnclear(file))) file.setAll({keptDate: now()}).update()
         for (const [mediaSourceId, some] of groupBy(files.filter(isUnclear), file => file.mediaSourceId))
             asNew(catalog.placeOf(one(SOURCE, {mediaSourceId})), some)
+        return {keptCount: files.length, changedCount}
     })
-    return {}
 }
 function asNew(place, files) {
     for (const file of files) file.setAll(moves.ANSWERED).update()
@@ -178,9 +261,9 @@ function asNew(place, files) {
     grouping.group(place, {ids, isInside: true})
 }
 // settle#MediaFile: a file is one that the library had and that is gone (knownMediaFileId), whose item it is from now on with all that people did with it; or
-// it is a new one. With mediaFileIdList one answer for many that are in the place of a photo: each is that one, edited (isSame), or a new one
-function settle({mediaFileId, knownMediaFileId, mediaFileIdList, isSame}) {
-    if (mediaFileIdList) return settleReplaced(unique(Array.from(mediaFileIdList, text).filter(Boolean)), isSame)
+// it is a new one. With no mediaFileId one answer for all of shownList, which are in the place of a photo: each is that one, edited (isSame), or a new one
+function settle({mediaFileId, knownMediaFileId, shownList, isSame}) {
+    if (!text(mediaFileId)) return settleReplaced(shownList, isSame)
     const {file, edition, item} = fileFor(mediaFileId)
     const source = one(SOURCE, {mediaSourceId: file.mediaSourceId})
     const library = libraryFor(source.mediaLibraryId, MANAGE)
@@ -188,6 +271,7 @@ function settle({mediaFileId, knownMediaFileId, mediaFileIdList, isSame}) {
     const known = text(knownMediaFileId) ? fileFor(knownMediaFileId) : null
     return asSystem(() => {
         const place = catalog.placeOf(source)
+        mustBeAsShown(shownList)
         if (known) {
             const isOfLibrary = one(SOURCE, {mediaSourceId: known.file.mediaSourceId}).mediaLibraryId === library.mediaLibraryId
             if (!isOfLibrary || !known.edition || known.file.mediaFileId === file.mediaFileId) missing()
@@ -215,29 +299,26 @@ function settle({mediaFileId, knownMediaFileId, mediaFileIdList, isSame}) {
         return {mediaItemId: made.mediaEditionId ? one(EDITION, {mediaEditionId: made.mediaEditionId}).mediaItemId : null}
     })
 }
-const MOST_FILES = 1000
-function settleReplaced(ids, isSame) {
-    if (ids.length > MOST_FILES) denied("TOO_MANY", ec.resource.expand("Choose ${count} at the most", "", {count: MOST_FILES}))
+// What a page showed, and nothing that came in its place since: that stays asked (changedCount)
+function settleReplaced(shownList, isSame) {
     if (isSame == null) denied("ANSWER_REQUIRED", L("Say whether they are the same, edited, or new ones"))
-    const files = readIn(FILE, "mediaFileId", ids)
-    if (!files.length || files.length < ids.length) missing()
-    const bySource = groupBy(files, file => file.mediaSourceId)
-    const places = readIn(SOURCE, "mediaSourceId", Array.from(bySource.keys())).map(source => catalog.placeOf(source))
-    for (const mediaLibraryId of unique(places.map(place => place.source.mediaLibraryId))) libraryFor(mediaLibraryId, MANAGE)
+    const places = shownPlaces(shownList)
     return asSystem(() => {
+        const {files, changedCount} = asShown(shownList)
+        const bySource = groupBy(files, file => file.mediaSourceId)
         let settledCount = 0
         for (const place of places) {
             // those that nobody answered meanwhile
-            const open = bySource
-                .get(place.source.mediaSourceId)
-                .filter(file => moves.isBare(file) && file.workStepEnumId === "MwsUnclear" && moves.insteadOf(file))
+            const open = (bySource.get(place.source.mediaSourceId) || []).filter(
+                file => moves.isBare(file) && file.workStepEnumId === "MwsUnclear" && moves.insteadOf(file)
+            )
             if (isSame) settledCount += moves.edited(place, open, true)
             else if (open.length) {
                 asNew(place, open)
                 settledCount += open.length
             }
         }
-        return {settledCount}
+        return {settledCount, changedCount}
     })
 }
 // Whether two rows are known to have one content
@@ -245,4 +326,4 @@ const isAlike = (left, right) =>
     (left.contentTag === right.contentTag && catalog.namesContent(left.contentTag)) ||
     (!!left.quickTag && left.quickTag === right.quickTag)
 
-;({problems, keep, settle})
+;({problems, libraryFiles, counts, keep, settle})

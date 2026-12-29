@@ -4,18 +4,19 @@
 // authorization, and an item that somebody may not see is not there for them. What Files does is done as the system then, as the drives of libraries have no
 // member. CC0 plus patent grant.
 const {text, unique, rowsIn, uncheckedCall} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {one, rows, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, rows, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
 const changes = ec.resource.script("component://mr-mantle/service/mantle/media/MediaChanges.js")
 const {libraryFor} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLibraries.js")
-const {M, LIBRARY, SOURCE, ITEM, EDITION, FILE, now, asSystem, join, readIn} = catalog
+const {M, LIBRARY, SOURCE, ITEM, EDITION, FILE, now, asSystem, join, readIn, slices} = catalog
 const {VIEW, CONTRIBUTE, MANAGE} = media
 const FILES = "org.moqui.resource.FileServices."
 const TRASH = "moqui.resource.ResourceTrash"
 const MOST_ITEMS = 1000
+const CHANGED = "That changed since the page was shown, so nothing was done. Look at it again"
 const L = words => ec.l10n.localize(words)
 const says = (words, values) => ec.resource.expand(words, "", values)
 const missing = () => denied("RECORD_UNAVAILABLE", L("That is not available"))
@@ -65,11 +66,52 @@ function fileFor(mediaFileId) {
     return {file, edition: null, item: null}
 }
 
+// ----- what a page showed -----
+// Files read for this change alone, whom nobody else changes until it is done
+function held(mediaFileIds) {
+    const ids = unique(mediaFileIds).sort()
+    return slices(ids, 500).flatMap(some =>
+        Array.from(find(FILE).condition("mediaFileId", "in", some).orderByKey().forUpdate(true).list())
+    )
+}
+// Of what a page showed, {mediaFileId, contentTag, statusId} of each, the files that are now as they were then: {files, changedCount}. A file may have another one in its
+// place since, and one that was not found may be there again
+function asShown(shownList) {
+    const shown = new Map(Array.from(shownList || [], row => [text(row.mediaFileId), row]).filter(([id]) => id))
+    const places = placesOf()
+    const isAs = file => {
+        const {contentTag, statusId} = shown.get(file.mediaFileId)
+        if ((file.contentTag || "") !== text(contentTag) || (statusId && file.statusId !== statusId)) return false
+        return file.statusId !== "MfilMissing" || !isBack(file, places)
+    }
+    const files = held(Array.from(shown.keys())).filter(isAs)
+    return {files, changedCount: shown.size - files.length}
+}
+const isBack = (file, places) => catalog.hasPlace(file) && catalog.fileThere(places.locationOf(file))
+// A press about one thing is refused when that is another now
+function mustBeAsShown(shownList) {
+    if (!shownList) return []
+    const {files, changedCount} = asShown(shownList)
+    if (!changedCount) return files
+    const places = placesOf()
+    const missingIds = Array.from(shownList)
+        .filter(row => row.statusId === "MfilMissing")
+        .map(row => text(row.mediaFileId))
+    const isThere = file => file.statusId === "MfilPresent" || isBack(file, places)
+    if (readIn(FILE, "mediaFileId", missingIds).some(isThere))
+        denied(
+            "FILE_THERE",
+            L("The file is there again, so nothing was done. Look for changes in its folder, and it is in the library as before")
+        )
+    return denied("FILE_CHANGED", L(CHANGED))
+}
+
 // ----- out of the library, and back -----
 // remove#MediaItem: the files stay where they are, and a scan does not add them again
-function remove({mediaItemIdList}) {
+function remove({mediaItemIdList, shownList}) {
     const items = itemsFor(mediaItemIdList)
     asSystem(() => {
+        mustBeOf(items, mustBeAsShown(shownList))
         for (const item of items) catalog.write(item, {removedDate: item.removedDate || now()})
         for (const {file} of filesOf(items))
             if (["MfilPresent", "MfilMissing"].includes(file.statusId))
@@ -78,10 +120,16 @@ function remove({mediaItemIdList}) {
     })
     return {removedCount: items.length}
 }
-// restore#MediaItem
+// What was shown is of the items that are acted on
+function mustBeOf(items, shown) {
+    if (!shown.length) return
+    const ids = new Set(filesOf(items).map(({file}) => file.mediaFileId))
+    if (!shown.every(file => ids.has(file.mediaFileId))) denied("FILE_CHANGED", L(CHANGED))
+}
+// restore#MediaItem. trashedCount: of its files, those that are in the trash meanwhile, which restore#MediaOriginal brings back
 function restore({mediaItemIdList}) {
     const items = itemsFor(mediaItemIdList)
-    asSystem(() => {
+    return asSystem(() => {
         const places = placesOf()
         for (const {file} of filesOf(items)) {
             if (file.statusId !== "MfilLeftOut") continue
@@ -91,15 +139,16 @@ function restore({mediaItemIdList}) {
             if (!catalog.hasPlace(file) || catalog.isAbsent(places.locationOf(file)))
                 file.setAll({statusId: "MfilMissing", missingDate: now()}).update()
         }
-        const kept = filesOf(items).filter(({file}) => file.statusId !== "MfilTrashed")
+        const all = filesOf(items)
+        const kept = all.filter(({file}) => file.statusId !== "MfilTrashed")
         const withFiles = new Set(kept.map(({item}) => item.mediaItemId))
         for (const item of items)
             if (withFiles.has(item.mediaItemId) || item.itemTypeEnumId === "MitMusicAlbum")
                 item.setAll({removedDate: null}).update()
         catalog.settleItems(items.map(item => item.mediaItemId))
         catalog.settleAlbums(items.map(item => item.mediaItemId).concat(items.map(item => item.parentItemId)))
+        return {restoredCount: kept.length, trashedCount: all.length - kept.length}
     })
-    return {}
 }
 function placesOf() {
     const places = new Map()
@@ -121,15 +170,19 @@ function writable(place) {
     if (status.readOnly) denied("SOURCE_READ_ONLY", L("The files of that folder are only read here"))
     return place
 }
-// trash#MediaOriginal: the files go to the trash of their drive, all of an item's, and it leaves the library
-function trash({mediaItemIdList}) {
+// trash#MediaOriginal: the files go to the trash of their drive, all of an item's, and it leaves the library. keptFile: the copy that a page named as the one that stays
+function trash({mediaItemIdList, shownList, keptFile}) {
     const items = itemsFor(mediaItemIdList)
     const userId = ec.user.userId
     return asSystem(() => {
         const places = placesOf()
-        const files = filesOf(items)
-            .map(({file}) => file)
-            .filter(file => ["MfilPresent", "MfilLeftOut"].includes(file.statusId))
+        const all = filesOf(items).map(({file}) => file)
+        const files = all.filter(file => ["MfilPresent", "MfilLeftOut"].includes(file.statusId))
+        // the press of a page that was shown before
+        if (shownList && !files.length && all.some(file => file.statusId === "MfilTrashed"))
+            denied("IN_TRASH", L("It is in the trash already"))
+        if (keptFile) mustStay(keptFile, files, items, places)
+        mustBeOf(items, mustBeAsShown(shownList))
         for (const file of files) {
             writable(places.of(file.mediaSourceId))
             // the catalog's file, and not another one that has its place since
@@ -144,6 +197,26 @@ function trash({mediaItemIdList}) {
         }
         return {trashedCount}
     })
+}
+// The copy that stays: a file of the same library that is there now with the content that was shown, which is that of every file that goes. All are held, so that of two
+// presses that each keep the other's file the second is refused
+function mustStay(keptFile, files, items, places) {
+    const id = text(keptFile.mediaFileId)
+    const all = held(files.map(file => file.mediaFileId).concat(id))
+    const kept = all.find(file => file.mediaFileId === id)
+    const place = kept ? places.of(kept.mediaSourceId) : null
+    const isHere =
+        !!place &&
+        items.every(item => item.mediaLibraryId === place.source.mediaLibraryId) &&
+        !files.some(file => file.mediaFileId === id) &&
+        kept.statusId === "MfilPresent" &&
+        kept.contentTag === text(keptFile.contentTag) &&
+        catalog.isConnected(place.source) &&
+        catalog.isThereAsKnown(place, kept)
+    if (!isHere) denied("COPY_GONE", L("The copy that was to stay is not there as it was, so nothing went to the trash"))
+    const going = all.filter(file => file !== kept && file.fileRoleEnumId === "MfrContent")
+    if (!kept.contentHash || !going.length || going.some(file => file.contentHash !== kept.contentHash))
+        denied("OTHER_CONTENT", L("It has more than the copy that stays, so nothing went to the trash"))
 }
 function groupBy(list, keyOf) {
     const groups = new Map()
@@ -163,11 +236,15 @@ function trashPaths(driveId, files, userId) {
     }
     return files.length
 }
-// The files of items in the trash, each with its own item of the trash
-function inTrash(items) {
-    const files = filesOf(items)
-        .map(({file}) => file)
-        .filter(file => file.statusId === "MfilTrashed" && file.trashId)
+// The files of items in the trash, each with its own item of the trash. trashIdList: those that a page showed, which they have to be still, as a file that was put back may
+// have been changed and be in the trash anew
+function inTrash(items, trashIdList) {
+    const files = held(filesOf(items).map(({file}) => file.mediaFileId)).filter(
+        file => file.statusId === "MfilTrashed" && file.trashId
+    )
+    const shown = trashIdList ? new Set(Array.from(trashIdList, text)) : null
+    if (shown && (shown.size !== files.length || files.some(file => !shown.has(file.trashId))))
+        denied("TRASH_CHANGED", L(CHANGED))
     const rowsOf = new Map(
         readIn(
             TRASH,
@@ -181,10 +258,10 @@ function inTrash(items) {
     return files
 }
 // restore#MediaOriginal: back to where they were, and into the library as soon as that is committed (MediaChanges.js)
-function restoreOriginal({mediaItemIdList}) {
+function restoreOriginal({mediaItemIdList, trashIdList}) {
     const items = itemsFor(mediaItemIdList)
     return asSystem(() => {
-        const files = inTrash(items)
+        const files = inTrash(items, trashIdList)
         const places = placesOf()
         for (const file of files) writable(places.of(file.mediaSourceId))
         for (const {trashId} of files) uncheckedCall(FILES + "restore#Resource", {trashId})
@@ -193,11 +270,11 @@ function restoreOriginal({mediaItemIdList}) {
 }
 // delete#MediaOriginal, for who manages the library: for good, with the item, its small pictures and what everybody did with it. hasHistory: whether the
 // storage keeps the content in earlier versions
-function deleteOriginal({mediaItemIdList}) {
+function deleteOriginal({mediaItemIdList, trashIdList}) {
     const items = itemsFor(mediaItemIdList)
     for (const mediaLibraryId of unique(items.map(item => item.mediaLibraryId))) libraryFor(mediaLibraryId, MANAGE)
     return asSystem(() => {
-        const files = inTrash(items)
+        const files = inTrash(items, trashIdList)
         const places = placesOf()
         for (const file of files) writable(places.of(file.mediaSourceId))
         // the rows and the pictures go with remove#DriveMetadata, which the drive calls for every item of its trash (MediaChanges.js)
@@ -280,6 +357,8 @@ function separateEdition({mediaEditionId}) {
     fileFor,
     placesOf,
     writable,
+    asShown,
+    mustBeAsShown,
     groupBy,
     missing
 })

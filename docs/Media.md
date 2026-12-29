@@ -13,17 +13,59 @@ caller's right itself, whatever the authorization and the row filters.
 | --- | --- |
 | Make a library of their own | To be signed in |
 | Make one of a household | `MEDIA_LIBRARY_ADD` there; they get an `MshManage` share |
-| Offer a folder of a drive to a household | To run the server (`ADMIN`, or `ADMIN_OVERVIEW_VIEW`) and to manage the drive |
+| Offer a folder of a disk of the server (`diskRoot`), or of a drive, to a household | To run the server (`ADMIN`, or `ADMIN_OVERVIEW_VIEW`), and for a drive to manage it |
+| End an offer | To run the server, and for one of a person's drive to manage that drive |
 | Connect an offered folder | To manage the library, and `MEDIA_SOURCE_USE` in its household |
 | Connect a folder of a drive | To manage the library and the folder, since the library's shares then open its files |
 | Look for changes | To add to the library |
+| End a share | To manage the library, to have made the share, or to be the person it names; the last that lets somebody of a household manage its library stays |
 | Remove, trash, move, join, separate | To manage the library, or to have added the item and still add to the library |
 | Delete for good, Problems | To manage the library |
+
+A folder of a `disk-root` is offered by a drive that `offer#MediaSource` makes for that folder. It has no owner and no members, so nobody has it in
+Files, and every operator may end the offer. No offer is made of a folder that is in or around a drive with an owner or members, unless who offers
+it manages that drive (`FOLDER_OF_SOMEBODY`), and `get#StorageFolders` does not list into one; places are compared where they are on the disk, links
+followed (`ec.resource.isDiskWithin`). When such a drive is made after the offer, the offer counts no more, and its sources are not available, until that
+drive is gone or has neither owner nor members. `start#MediaScans` sees that within a minute (`MediaSourceOffer.stoppedDate`) and tells who made the
+offer (`MediaOfferStopped`) and who manages a library with a folder by it (`MediaFolderStopped`), who learns of no drive.
 
 No two sources in use have a file in common, on whatever drive. `remove#MediaSource` and `close#MediaLibrary` touch no file and keep
 the rows for 30 days: connecting the same folder again, or `reopen#MediaLibrary`, brings the items back as they were. A source whose offer ended, or
 whose connector has the folder no more, keeps it from nobody: connecting the folder disconnects that source, and the same library has it back as it was.
 Where only a part of that folder was connected, its `statusMessage` says until when connecting the rest brings the other items back.
+
+What a page shows comes from read services, which say no more than their caller may know:
+
+| Service | For |
+| --- | --- |
+| `get#MediaLibraries`, `get#MediaLibrary` | Who has the library. Its folders and counts of files are for who adds to it, who can see it for who manages it |
+| `get#MediaProblems`, `find#LibraryFiles` | Who manages the library: what waits for an answer, and a file to answer with |
+| `get#MediaRemoved` | Who adds to the library: what was taken out and the files in the trash, for who does not manage it those that they added |
+| `get#StorageFolders`, `get#MediaStorage` | Who runs the server: folders to offer, never those in an offered one, and the offers with counts of files and bytes, no library and no title |
+| `get#OfferedFolders`, `check#MediaFolder` | Who would connect a folder: what is in an offer, and whether `add#MediaSource` would take it |
+
+## People who come and go
+
+`MediaPeople.js` follows the household's people, called by `party/HouseholdThings.js` in the transaction of the change.
+
+| When | What happens |
+| --- | --- |
+| A guest is invited to a library or an album (`library:<id>`, `collection:<id>` of `find#InvitationThings`) | Who invites manages it and has `MEDIA_SHARE_OUTSIDE`, asked again as the guest comes in. The guest gets an `MshView` share without the original and without places |
+| A place ends, or a member becomes a guest | The household's libraries give the account nothing more, also by a share of one item, and the items it shared one by one are shared no more |
+| Somebody leaves altogether | The shares of their own libraries and albums with the whole household end, and what its people shared with them by name, but between two who have another place together. What they shared by name with one person stays, as in Files (`HouseholdOutsideServices.find#NamedShares` lists it, with their own albums of any household and what others shared of their libraries; `end#NamedShare` ends it). An album of the household that was shared with them by name ends in any case. Their albums of the household lose its `organizationPartyId`, so they and whom they shared them with by name have them in any household or none. Of a member who becomes a guest they stay, with their shares |
+| They put items into albums of others | An item of the household's libraries is there in the name of the album's owner from now, if both may add to its library; else it leaves the album, and so does an item of another library in an album of the household |
+| They connected a folder to a library of the household | Of the household's own drive it stays, and stands on the right of whose the drive is now. An offered folder and a drive that Media made stay. Any other is disconnected |
+| No member manages a library any more | The first who organizes the household does, and is told (`MediaLibraryManager`). A child who may manage it keeps that and does not count. The last member's share with no end neither ends, nor is lowered or given an end by hand (`LAST_MANAGER`); for one that ran out and an account that was closed `clean_MediaCatalog_daily` looks each night |
+
+A folder that went with somebody keeps its rows for 30 days, as any that is disconnected. Who manages the library is told so (`MediaSourceProblem`, and the source's
+`statusMessage`, which `get#MediaLibrary` answers with the name and the day, in the reader's language). A notice has ids and no names. Copies of its files that a scan finds in another folder of the library by then take the items back, with their albums, shares and everybody's
+places. Before they leave, a person is answered their folders by `MediaPeopleServices.find#LeavingFolders`, and `copy#LeavingFolder` leaves copies: up to 500 files
+or 2 GB, as somebody waits, and as much as the drive has room for. It commits each item, so it is called in no transaction, and called again after a failure it goes on with the rest.
+`find#LeavingAlbums` answers the albums that the household as a whole is shown; `copy#LeavingAlbum` makes a copy of one that belongs to an organizer, with only the items of the household's libraries, to be seen
+without the originals or places. The organizer is one who may add to all of these libraries, else the one who can show the household most of the items, and both services count and copy these alone. No file is ever moved or deleted by any of this.
+
+A child's library follows the account: into another household, and when they are a member and no child any more. Every share is read anew with each request,
+so an end counts for the next one. An answer that is being sent goes on to its end.
 
 ## A scan
 
@@ -50,9 +92,20 @@ A photo or video of a photo or mixed library that others are shown, by a share o
 finds the change. The new file is an edit when it was taken at the same second as the camera said of the item, and nobody corrected the
 date. Else it waits as `MwsUnclear` in no item, with the known file in `insteadOfFileId`, and the known one is missing, so the share shows
 neither. `get#MediaProblems` lists it with `isReplaced` and a message. `settle#MediaFile` answers one, or many at once with
-`mediaFileIdList` and `isSame`: the same photo, edited, which keeps its shares and albums, or a new one. A scan reads the time of 50 such
+`shownList` and `isSame`: the same photo, edited, which keeps its shares and albums, or a new one. A scan reads the time of 50 such
 files at the most, and `drain_MediaWork_frequent` that of the rest, which wait meanwhile and are not listed yet. A change by Files or
 WebDAV is an edit at once, as they tell of a deletion.
+
+An answer is about what a person was shown. A page sends `shownList`, the `mediaFileId`, `contentTag` and `statusId` of each file it showed, to
+`settle#MediaFile`, `keep#MediaProblems`, `remove#MediaItem` and `trash#MediaOriginal`. Of an answer for many, those that changed since stay asked
+(`changedCount`); one about a single thing is refused (`FILE_THERE`, `FILE_CHANGED`). Of files that are the same, `trash#MediaOriginal` takes the one that
+stays as `keptFile`, and refuses unless that one is there with the same content (`COPY_GONE`, `OTHER_CONTENT`).
+`restore#MediaOriginal` and `delete#MediaOriginal` take the `trashIdList` of a row of `get#MediaRemoved`, and refuse when other files of the item are in the
+trash since (`TRASH_CHANGED`).
+
+A folder that is disconnected keeps its files in the trash until their own day. They can be put back or deleted once the folder is connected again.
+
+`run#MediaScan` does one source, and the next that is due starts as it ends, so that many folders do not wait a minute for each other.
 
 A folder that cannot be read, or that is empty while the catalog has files in it, makes the source `MsoUnavailable` and marks
 nothing. `confirm#EmptySource` says that it is empty indeed, for the next scan alone. A folder in the source that is there and empty on a
@@ -84,6 +137,6 @@ another title is that book still, with its shares and everybody's places.
 | `scan_MediaSources_frequent` | Starts the scans that are due |
 | `drain_MediaWork_frequent` | Details and pictures |
 | `hash_MediaFiles_daily` | Reads files with one `quickTag` in a library whole, to know which are the same |
-| `clean_MediaCatalog_daily` | Drops the items of folders disconnected 30 days ago |
+| `clean_MediaCatalog_daily` | Drops the items of folders disconnected 30 days ago. Gives a household's library that no member manages an organizer, and a library's drive its neutral name |
 
 The limits are the attributes of `mantle/media-library` in `MoquiConf.xml`. Log lines have ids and counts, no path and no title.
