@@ -4,8 +4,8 @@
 // A link that opens without an account is given by who holds HOUSEHOLD_LINK_SHARE in the household, and asks who they are again; so is one into a
 // call or a room and to a live location (LinkHousehold.secas.xml). Pickers and services ask here alike. The system's own work, with authorization
 // disabled, is not held. CC0 plus patent grant.
-const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {uncheckedCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, rows, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {uncheckedCall, ms} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const {policyOf} = ec.resource.script("component://framework/service/org/moqui/agent/AccountPolicy.js")
@@ -214,17 +214,43 @@ function householdOfCall(chatRoomId, wikiPageId) {
     const boards = () => ec.resource.script("component://framework/service/org/moqui/call/CallBoards.js")
     return ofBoard && boards().readable(wikiPageId) ? ofBoard : null
 }
+// Whether nobody is asked: who is in no household, now with no household in use, is held to none
+const asksNone = home =>
+    !home && !households.mode()?.householdPartyId && !households.membershipsOf(ec.user.userAccount?.partyId).length
 // Before one is made, with an error that stops it. The pages of calls call their services with authorization disabled, so who is signed in is
-// asked all the same. Who is in no household, now with no household in use, is held to none.
+// asked all the same.
 function checkLink({chatRoomId = null, wikiPageId = null} = {}) {
     if (!ec.user.userId || !households.ids().length) return
     const home = householdOfCall(chatRoomId, wikiPageId)
-    const isInNone = !households.mode()?.householdPartyId && !households.membershipsOf(ec.user.userAccount?.partyId).length
-    if (home || !isInNone) asksForLink(home)
+    if (!asksNone(home)) asksForLink(home)
 }
-// create#Share and update#Share, by the audience that is asked for
-function checkLocationLink(audienceList) {
-    if (Array.from(audienceList || []).some(entry => entry?.audienceTypeEnumId === "LsaLink")) checkLink()
+const isGuestLink = row => text(row?.audienceTypeEnumId) === "LsaLink"
+// create#Share and update#Share, by the audience that is asked for, and by a later end for a share that has a guest link
+function checkLocationLink({audienceList, addAudienceList, shareId, thruDate}) {
+    if (Array.from(audienceList || addAudienceList || []).some(isGuestLink) || isLongerLink(shareId, thruDate)) checkLink()
+}
+function isLongerLink(shareId, thruDate) {
+    const share = shareId && thruDate ? one("moqui.maps.LocationShare", {locationShareId: text(shareId)}) : null
+    if (!share || share.ownerUserId !== ec.user.userId || !(ms(thruDate) > ms(share.thruDate))) return false
+    return rows("moqui.maps.LocationShareAudience", {locationShareId: share.locationShareId}).some(
+        row => !row.revokedDate && isGuestLink(row)
+    )
+}
+// The answer of find#InviteLinks, changed in place: who may give out no link is offered none and shown the address of none, of those of others
+// too. Who may is shown it when they have said a moment ago who they are; else pathWaits, and get#InviteQr asks and has it.
+function limitRoomLinks(results, {chatRoomId}) {
+    if (!ec.user.userId || !households.ids().length || !results?.linkList) return
+    const home = householdOfCall(chatRoomId, null)
+    if (asksNone(home) || !linkHouseholds(home).length) return
+    const may = mayLink(home)
+    if (!may) results.canMake = false
+    if (may && !linkWaits(home)) return
+    results.linkList = Array.from(results.linkList).map(link => ({...link, path: null, pathWaits: may}))
+}
+// get#InviteQr, which answers the address too
+function checkRoomLink({chatInviteLinkId}) {
+    const link = chatInviteLinkId ? one("moqui.chat.ChatInviteLink", {chatInviteLinkId: text(chatInviteLinkId)}) : null
+    if (link) checkLink({chatRoomId: link.chatRoomId})
 }
 
 ;({
@@ -239,6 +265,8 @@ function checkLocationLink(audienceList) {
     checkLink,
     checkLocationLink,
     businessesOf,
+    limitRoomLinks,
+    checkRoomLink,
     meetElsewhere,
     isFromElsewhere,
     limitGroups,

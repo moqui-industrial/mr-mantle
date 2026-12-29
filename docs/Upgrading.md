@@ -2070,7 +2070,8 @@ HOME mounts BOSS's Calendar, Files and their settings. Load the seed data (`moqu
   on the drives of a business (`party/HouseholdThings.js`).
 - A link of a household's file or calendar is given by who has `HOUSEHOLD_LINK_SHARE` in it, after a [recent sign-in](https://github.com/moqui/mr-moqui/blob/master/docs/security/Recent-Auth.md#a-household). A child gives none of
   their own things either, unless a household of theirs lets them. The same is asked for a link into a call (`create#CallLink`) or a chat room (`create#InviteLink`) and to a live location (`create#Share`, `update#Share`), in a
-  household's request and of a household's room in any (`service/LinkHousehold.secas.xml`). A guest from outside makes none. For a child with a guarded account the account's policy (`allowLinks`) counts in every household.
+  household's request and of a household's room in any (`service/LinkHousehold.secas.xml`). A guest from outside makes none. So is a later end of a live location's link, and
+  `find#InviteLinks` leaves out the address of a room's link (`pathWaits` where `get#InviteQr` gives it after a recent sign-in). For a child with a guarded account the account's policy (`allowLinks`) counts in every household.
 - The upcoming events of Commons' home page and the meetings of Comms' leave out what is in a household's calendar alone, also for who is on it, as Today does.
 
 For code of your own:

@@ -614,6 +614,7 @@ function changeKind(p) {
         householdBundleId: bundle.householdBundleId,
         managesSignIn: member.managesSignIn === "Y"
     })
+    if (member.managesSignIn === "Y" && memberKindEnumId !== CHILD) leaving().passSignIn(member, memberKindEnumId === "HmkMember")
     for (const {userId} of accountsOf(member.partyId)) for (const id of keptGrants) grant(next, userId, id)
     const on = appsOf(next.householdMemberId).map(row => row.appKey)
     for (const appKey of keptApps)
@@ -658,7 +659,7 @@ function endPlace(member, endReason, left = () => {}) {
     finish(member, endReason)
     left()
     endSignInHelp(member)
-    if (member.managesSignIn === "Y") leaving().passSignIn(partyId)
+    if (member.managesSignIn === "Y") leaving().passSignIn(member)
     endRelation(member.partyRelationshipId)
     leaveSeat(organizationPartyId, partyId)
     things().endSharedBy(
