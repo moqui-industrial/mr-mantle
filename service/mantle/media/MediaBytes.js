@@ -8,7 +8,8 @@
 // see where a film or a sound was made has a copy too, which the media helper makes on the first ask and the framework keeps (media/plain-copies): until it is
 // there they are to ask again, and where none can be made there is nothing for them. A smaller picture is drawn anew, and says nothing either. Subtitles and other
 // text go to them only in a library of films, music or books: in one with photos they come from a camera or a drone, which writes its position into them in
-// many ways. A PDF and an EPUB are sent as they are.
+// many ways. A PDF and an EPUB are sent as they are to who may save them; who may not has the ranges of a PDF that a reader asks for, and an EPUB by its members
+// (MediaBookParts.js). That keeps no copy from being made of what a page shows.
 //
 // Of a sound or a film that browsers do not play there is a copy that they do (playable), made once by the media helper and kept with the variants of the
 // framework: of the copy that does not say where it was made, for who is not to see that. Of a film the picture or the sound may stay as it is (keeps), for a browser that
@@ -96,18 +97,23 @@ const renamed = (name, contentType) => {
 const PLAYS = ["audio/mpeg", "audio/mp4", "audio/ogg", "audio/flac", "audio/wav", "audio/aac", "video/mp4", "video/webm"]
 const isPlayed = ({contentType}) => PLAYS.includes(contentType)
 
-// open#MediaFile
-function open({mediaFileId, revision, size, download, playable, keeps, subtitles, track, chapter}) {
+// A file that the user sees, as it was when the address of it was made: {file, found (the grant), location}, or a reason to send nothing
+function seen({mediaFileId, revision}, isAllowed = () => true) {
     const ask = media.reader({everywhere: true})
     const file = ask && mediaFileId ? one("mantle.media.MediaFile", {mediaFileId}) : null
     const found = file ? ask.files([file]).get(mediaFileId) : null
-    if (!found?.level || (download && !found.mayDownload)) return NOT_THERE
+    if (!found?.level || !isAllowed(found)) return NOT_THERE
     const location = locationOf(file)
     if (!location || !file.contentTag) return NOT_THERE
     if (text(revision) !== revisionOf(file)) return CHANGED
-    const change = changeOf(file, location)
-    if (change) return change
-    const asked = {file, location, inline: !download}
+    return changeOf(file, location) || {file, found, location}
+}
+// open#MediaFile
+function open({mediaFileId, revision, size, download, playable, range, keeps, subtitles, track, chapter}) {
+    const out = seen({mediaFileId, revision}, ({mayDownload}) => mayDownload || !download)
+    if (out.reasonCode) return out
+    const {file, found, location} = out
+    const asked = {file, location, inline: !download, range}
     if (size != null) return SIZES.includes(Number(size)) ? picture(asked, Number(size)) : NOT_THERE
     if (chapter != null) return chapterPicture(asked, Number(chapter))
     if (subtitles || track != null) return subtitlesIn(asked, found, track)
@@ -115,8 +121,10 @@ function open({mediaFileId, revision, size, download, playable, keeps, subtitles
     return original(asked, found)
 }
 const isFilm = ({contentType}) => String(contentType || "").startsWith("video/")
-function original({file, location, inline}, found) {
+function original({file, location, inline, range}, found) {
     const kind = String(file.contentType || ec.resource.getContentType(file.path) || "")
+    // who may look and not save has a book by its parts, as a reader asks for them (MediaBookParts.js)
+    if (BOOK.test(kind) && !found.mayDownload && !(kind === "application/pdf" && isPart(range))) return NOT_THERE
     const isImage = kind.startsWith("image/")
     if (isImage && !found.mayDownload) return NOT_THERE
     // a file beside another says what that one's metadata does
@@ -135,6 +143,14 @@ function original({file, location, inline}, found) {
         fileName: nameOf(file.path),
         inline
     }
+}
+
+// Whether a Range header asks for one part that is no more than a reader asks for at once
+const MOST_PART = 4 * 1024 * 1024
+function isPart(range) {
+    const [, from, to] = /^bytes=(\d{1,15})-(\d{1,15})$/.exec(text(range)) || []
+    // one that ends before it begins is none, and answered with all of the file
+    return from !== undefined && Number(from) <= Number(to) && Number(to) - Number(from) < MOST_PART
 }
 
 function isPublished({mediaSourceId}) {
@@ -355,4 +371,4 @@ function attempt(work, file) {
     }
 }
 
-;({open, makePlayable, filmsMade, isPublished, isPlayed, revisionOf})
+;({open, seen, makePlayable, filmsMade, isPublished, isPlayed, revisionOf})

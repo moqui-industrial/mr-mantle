@@ -60,8 +60,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="addedByUserId" type="id"/>
         <field name="removedDate" type="date-time"><description>When it was removed from the library: from then only who contributes to the
             library finds it, to put it back, and a scan does not add it again.</description></field>
-        <field name="emptiedDate" type="date-time"><description>Of an album whose last song somebody's correction gave to another one: it is removed, and kept
-            with its shares for a day, so that an undo has it back. No song comes into it by itself meanwhile.</description></field>
+        <field name="emptiedDate" type="date-time"><description>Of an album whose last song somebody's correction gave to another one, and of a song whose album
+            is a book now: it is removed, and kept with its shares and its places in playlists for a day, so that an undo has it back. No song comes into such an album by itself meanwhile.</description></field>
         <field name="leftAlbumId" type="id"><description>Of a song: the album that the last correction took it from, at leftDate. By it an undo puts the song back there without asking
             who may share with guests, while that album is shared with nobody who had it not then (MediaSongs.js).</description></field>
         <field name="leftDate" type="date-time"/>
@@ -91,7 +91,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="MitPhoto" description="Photo" sequenceNum="1" enumTypeId="MediaItemType"/>
             <moqui.basic.Enumeration enumId="MitVideo" description="Video" sequenceNum="2" enumTypeId="MediaItemType"/>
             <moqui.basic.Enumeration enumId="MitMusicAlbum" description="Music album" sequenceNum="3" enumTypeId="MediaItemType"/>
-            <moqui.basic.Enumeration enumId="MitTrack" description="Track" sequenceNum="4" enumTypeId="MediaItemType"/>
+            <moqui.basic.Enumeration enumId="MitTrack" description="Song" sequenceNum="4" enumTypeId="MediaItemType"/>
             <moqui.basic.Enumeration enumId="MitBook" description="Book" sequenceNum="5" enumTypeId="MediaItemType"/>
             <moqui.basic.EnumerationType description="Media Taken Source" enumTypeId="MediaTakenSource"/>
             <moqui.basic.Enumeration enumId="MtsCamera" description="Date from the camera" sequenceNum="1" enumTypeId="MediaTakenSource"/>
@@ -108,6 +108,18 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="longitude" type="number-float" not-null="true"/>
         <relationship type="one" related="mantle.media.MediaItem" short-alias="item"/>
         <index name="MEDIA_PLACE_SPOT"><index-field name="latitude"/><index-field name="longitude"/></index>
+    </entity>
+    <entity entity-name="MediaItemFormer" package="mantle.media" cache="never" generic-access="none">
+        <description>What an album was before somebody said that it is an audiobook, or a book before somebody said that it is music, for a day, so that it can be as it was
+            (MediaAudiobookTurns.js). It is of the edition that is the audiobook, which stays the same when its book is joined with another or parted. Nobody sees an item by it.</description>
+        <field name="mediaEditionId" type="id" is-pk="true"/>
+        <field name="mediaItemId" type="id" not-null="true"><description>The item that it was said of, by which it is taken back, also where the edition is in another by now.</description></field>
+        <field name="itemTypeEnumId" type="id" not-null="true"><description>What it was.</description></field>
+        <field name="formerText" type="text-very-long"><description>JSON: heldFields and nowHeld (those that it had right after), groupKey, coverFileId, placeholder, creators and
+            genres; of an album files (the edition of the song that each was of), removedIds and orderTags (the order of its songs' playlists), of a book shelfList.</description></field>
+        <field name="turnedDate" type="date-time" not-null="true"/>
+        <field name="isUndone" type="text-indicator"><description>Y: what was said was taken back, so there is nothing more to take back.</description></field>
+        <relationship type="one-nofk" related="mantle.media.MediaEdition" filter-through="all"/>
     </entity>
     <entity entity-name="MediaEdition" package="mantle.media" generic-access="none">
         <description>One form of an item, which has at least one: the original of a photo, or the EPUB, the PDF and the audiobook of a book. A
@@ -127,6 +139,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="structureTag" type="text-medium"><description>A hash of what a place in it depends on: the spine, the page count, or the
             parts and their lengths.</description></field>
         <field name="sequenceNum" type="number-integer"/>
+        <field name="joinedText" type="text-long"><description>Of an edition that came from another item by join#MediaEditions, what the two were before, with who added them, JSON,
+            to take them apart again (MediaBookJoins.js).</description></field>
         <relationship type="one" related="mantle.media.MediaItem" filter-through="all" short-alias="item"/>
         <relationship type="one" title="MediaEditionType" related="moqui.basic.Enumeration" short-alias="editionType">
             <key-map field-name="editionTypeEnumId" related="enumId"/></relationship>
@@ -168,6 +182,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="mediaEditionId" type="id"><description>Empty for one that a scan found and has not yet made part of an item.</description></field>
         <field name="fileRoleEnumId" type="id"/>
         <field name="partNum" type="number-integer"/>
+        <field name="trackOrder" type="number-integer"><description>Of a part of an audiobook what its tags say of its place, or what was said of the song that it was: the disc
+            times 100000, and the track. Empty for none. By it the parts are in order where all have one (MediaGrouping.js orderParts).</description></field>
         <field name="contentType" type="text-medium"/>
         <field name="fileSize" type="number-integer"/>
         <field name="modifiedDate" type="date-time"/>
@@ -182,7 +198,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contentHash" type="text-medium"><description>The SHA-256 of the whole, once it is known.</description></field>
         <field name="languageTag" type="text-short"/>
         <field name="streamsSaid" type="text-long"><description>Of a film, JSON of what is in the file as it was read last (MediaFormats.js): the container, and of
-            each picture, sound and subtitle its codec, language and size, by which a page finds the version that its browser plays.</description></field>
+            each picture, sound and subtitle its codec, language and size, by which a page finds the version that its browser plays. Of a
+            part of an audiobook that the media helper measured the same, with the contentTag that it was of (MediaAudiobooks.js).</description></field>
         <field name="statusId" type="id" not-null="true"/>
         <field name="missingDate" type="date-time"/>
         <field name="trashId" type="id"><description>The moqui.resource.ResourceTrash that it went to the trash with, itself or its folder.</description></field>

@@ -972,8 +972,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="find" noun="DisplayAccounts" allow-remote="false">
         <description>The display accounts in the caller's identity scope (the organization entity filters of the call): name,
-            username, the organizations in scope it shows, its groups, and whether a device may run as it now (usable,
-            unusableReason). Those out of scope are counted (otherCount), never named. Needs ADMIN_ACCESS_VIEW or
+            username, the organizations in scope it shows, its groups, whether a device may run as it now (usable,
+            unusableReason) and whether the caller may register one for it (canRegister). Those out of scope are counted (otherCount), never named. Needs ADMIN_ACCESS_VIEW or
             ADMIN_IDENTITY_VIEW.</description>
         <out-parameters>
             <parameter name="displayAccountList" type="List"/>
@@ -1041,7 +1041,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="reveal" noun="SharedDeviceCode" allow-remote="false">
         <description>The framework's issue#DeviceCode for a device whose display account is in the caller's identity scope:
             the registration code of a device registered without one (issueCode false), made as it is shown, once, to its
-            registrar, within fifteen minutes. Needs ADMIN_ACCESS_MANAGE.</description>
+            registrar, within fifteen minutes. It takes what registering takes: ADMIN_IDENTITY_GLOBAL too for a display
+            account that also shows an organization the caller does not administer. Needs ADMIN_ACCESS_MANAGE.</description>
         <in-parameters>
             <parameter name="deviceId" required="true"/>
             <parameter name="codeMinutes" type="Integer"/>
@@ -1059,7 +1060,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="revoke" noun="SharedDevice" allow-remote="false">
         <description>The framework's revoke#Device for a device whose display account is in the caller's identity scope;
-            another organization's device is refused as not available. Needs ADMIN_ACCESS_MANAGE.</description>
+            another organization's device is refused as not available, and one whose display account shows several organizations
+            is revoked by an administrator of any of them. Needs ADMIN_ACCESS_MANAGE.</description>
         <in-parameters>
             <parameter name="deviceId" required="true"/>
             <parameter name="reason"/>

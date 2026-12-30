@@ -11,8 +11,9 @@ What this release includes is recorded in these files:
 - [README.md](README.md): what Mantle is and [what is in it](README.md#what-is-in-it): the data model, the data files by
   load phase, the services, the integrations, and the reports and templates; and
   [coming from Moqui Java](README.md#coming-from-moqui-java)
-- [docs/README.md](docs/README.md): the index of its guides, among them the accounting implementation and the
-  payment, shipping and EDI integrations
+- [docs/README.md](docs/README.md): the index of its guides, among them the accounting implementation, the
+  payment, shipping and EDI integrations, and [Media libraries](docs/Media.md), the catalog of photos, music, videos, books and audiobooks
+  on the storage of the framework
 - [docs/Upstream-Fixes.md](docs/Upstream-Fixes.md): defects carried over from mantle-udm and mantle-usl that were fixed
   here, with what was changed
 - [docs/Upgrading.md](docs/Upgrading.md): a database made by an earlier MR build, where an entity's key changed

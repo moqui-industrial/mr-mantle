@@ -10,6 +10,6 @@ The documents of mr-mantle. In a running instance this folder is the Knowledge s
 - Security, for mr-boss and mr-pass alike: the [data classes](security/Data-Classes.md) of the model's fields and its
   [input rules](security/Input-Rules.md).
 - [Accounting implementation](AccountingImplementation.md): the record of the accounting services' build.
-- [Media libraries](Media.md): how the catalog of photos, music, videos and books follows the storage.
+- [Media libraries](Media.md): how the catalog of photos, music, videos, books and audiobooks follows the storage, who sees what, sharing and trusted households, and each person's place, bookmarks and notes.
 - [Upgrading](Upgrading.md) an existing database, and the [fixes to upstream behaviour](Upstream-Fixes.md) carried
   over from the Java components.

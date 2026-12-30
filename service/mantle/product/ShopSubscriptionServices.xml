@@ -52,7 +52,7 @@
     </service>
     <!-- hemp: mr-mantle:process/RenewSubscription -->
     <service verb="resume" noun="Renewal" authenticate="anonymous-all" allow-remote="false">
-        <description>resumeRenewal (ResolveRenewal): a renewal waiting for the customer or a retry, or the current period's renewal whose retries ran out (the customer's recovery), charged again now with the subscription's card (a payment in flight is looked up, never charged again under a new key). Refuses without a recorded consent for the card (CONSENT_REQUIRED).</description>
+        <description>resumeRenewal (ResolveRenewal): a renewal waiting for the customer or a retry, or the current period's renewal whose retries ran out (the customer's recovery), charged again now with the subscription's card (a payment in flight is looked up, never charged again under a new key). Refuses without a recorded consent for the card (CONSENT_REQUIRED) and with a card of a gateway that is disabled or ended for the store's organization (GATEWAY_NOT_ENABLED).</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>
@@ -121,7 +121,7 @@
     </service>
     <!-- hemp: mr-mantle:process/RenewSubscription -->
     <service verb="run" noun="RenewalStep" allow-remote="false">
-        <description>One renewal step of an occurrence in its own transaction (claim, prepare, pay, authorize, apply, failed).</description>
+        <description>One renewal step of an occurrence in its own transaction (claim, prepare, pay, authorize, apply, tellStaff, failed).</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>
@@ -169,7 +169,7 @@
         </actions>
     </service>
     <service verb="get" noun="StoreSubscription" allow-remote="false">
-        <description>SubscriptionDetail (Contract, Renewals, Access): a contract of the user's stores with its accepted terms, paid-through, next renewal and cancellation, the method masked (type and last four) and whether the customer's off-session consent is recorded (no evidence, provider profile or gateway); its renewals (period, order, payment, attempts, outcome, next retry, whether it can be tried again) and the access each paid term gave (resource, from, thru, revoked). COMMERCE_ORDER_VIEW or COMMERCE_SUBSCRIPTION_MANAGE; canCancel and canRetry for a holder of COMMERCE_SUBSCRIPTION_MANAGE.</description>
+        <description>SubscriptionDetail (Contract, Renewals, Access): a contract of the user's stores with its accepted terms, paid-through, next renewal and cancellation, the method masked (type and last four) and whether the customer's off-session consent is recorded (no evidence, provider profile or gateway); its renewals (period, order, payment, attempts, outcome, next retry, whether it can be tried again, whether it was charged although a refund cancelled the subscription, until that is refunded or its term ends: chargedAfterCancel; and whether its term was given: termGiven) and the access each paid term gave (resource, from, thru, revoked). COMMERCE_ORDER_VIEW or COMMERCE_SUBSCRIPTION_MANAGE; canCancel and canRetry for a holder of COMMERCE_SUBSCRIPTION_MANAGE.</description>
         <in-parameters><parameter name="contractId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="subscription" type="Map"/>
@@ -199,7 +199,7 @@
     </service>
     <!-- hemp: mr-mantle:process/RenewSubscription -->
     <service verb="retry" noun="Renewal" allow-remote="false">
-        <description>RetryRenewal: the contract's failed or waiting renewal (the occurrence given, or the one that can be tried again) tried again now through the coordinator, which charges the same occurrence once with the customer's recorded consent; keyed by operationKey (a retry of the request answers the first result, alreadyApplied). Refused while a renewal payment is in flight (PAYMENT_UNRESOLVED: the job looks it up, it is never charged again), without a recorded consent (CONSENT_REQUIRED: staff never enter a card), with nothing to try again (NOTHING_TO_RETRY) and for a contract that does not renew (NOT_RENEWING). COMMERCE_SUBSCRIPTION_MANAGE.</description>
+        <description>RetryRenewal: the contract's failed or waiting renewal (the occurrence given, or the one that can be tried again) tried again now through the coordinator, which charges the same occurrence once with the customer's recorded consent; keyed by operationKey (a retry of the request answers the first result, alreadyApplied). Refused while a renewal payment is in flight (PAYMENT_UNRESOLVED: the job looks it up, it is never charged again), without a recorded consent (CONSENT_REQUIRED: staff never enter a card), with a card of a gateway disabled or ended for the organization (GATEWAY_NOT_ENABLED), with nothing to try again (NOTHING_TO_RETRY) and for a contract that does not renew (NOT_RENEWING). COMMERCE_SUBSCRIPTION_MANAGE.</description>
         <in-parameters>
             <parameter name="contractId" required="true"/>
             <parameter name="occurrenceId"/>

@@ -3,7 +3,8 @@
 // nothing else of the task, so its notes, time, estimate, priority, internal members and a sibling that is not public do
 // not leave; a Reporter also gets the work item's key; "Fixes #1" in a commit on the default branch completes that
 // repository's issue 1 and "#2" links issue 2, another repository's issue 1 is left alone, a message with a '<' is read
-// as text, and an item a commit names that the reader may not see is a count. Spec-local site, accounts and db
+// as text, and an item a commit names that the reader may not see is a count; a confidential issue is named and completed
+// only by a pusher, or for a merge who merges, who may read it. Spec-local site, accounts and db
 // repositories. Regression suite: these are rules. Run: ./moq test mr-mantle --spec SmithyIssueProjection
 const lib = ec.resource.script("component://mr-mantle/test/smithy/SmithySpecLib.js")
 const SITE = "SIP_SITE"
@@ -241,5 +242,80 @@ feature("Fixes #1 completes this repository's issue, #2 links, and what the read
         stranger.linkedIssues.map(row => row.key || "") == ["", ""]
         owner.commit.issueNumbers == [1, 2, 3]
         owner.hiddenItemCount == 1
+    }
+})
+
+feature("SEC-PFS-224: a closing word completes a confidential issue only of who may read it, and a merge counts as who merges", {
+    when() {
+        const file = title => {
+            lib.settled(SITE, "SIP_AUTHOR")
+            return lib.file("SIP_AUTHOR", SITE, ids.repositoryId, title, {confidential: true}).issueNumber
+        }
+        const numbers = {
+            pushed: file("Named by a push"),
+            merged: file("Named by a merge request a Maintainer merges"),
+            owned: file("Named by a merge request an Owner merges")
+        }
+        const read = name => issue("SIP_OWNER", numbers[name]).issue
+        // a Maintainer, who does not read it, pushes; then an Owner, who does
+        const push = (username, name) => {
+            lib.as(username, () => lib.commit(ids.repositoryId, "Fixes #" + numbers.pushed, {[name]: "text\n"}))
+            lib.settle(ids.repositoryId)
+            const {state, linkedCommits} = read("pushed")
+            return {state, linked: linkedCommits.length}
+        }
+        const byMaintainer = push("SIP_MAINT", "push-1.txt")
+        const byOwner = push("SIP_OWNER", "push-2.txt")
+        // what a text names with no known user, as from a mirror's fetch
+        const nobody = lib.run("mantle.work.GitServices.find#TaskReferences", {
+            repositoryId: ids.repositoryId,
+            text: "Fixes #" + numbers.merged + " and see #2"
+        }).referenceList
+        const merge = (username, name) => {
+            lib.run("org.moqui.git.GitServices.commit#GitFiles", {
+                repositoryId: ids.repositoryId,
+                message: "Add " + name,
+                fileMap: {[name + ".txt"]: "text\n"},
+                branch: "main",
+                newBranch: name
+            })
+            const {mergeRequestNum} = lib.op("SIP_OWNER", SITE, "createMergeRequest", {
+                repositoryId: ids.repositoryId,
+                sourceRef: name,
+                title: "Merge " + name,
+                body: "Fixes #" + numbers[name],
+                operationId: "sip-merge-" + name
+            })
+            const request = {repositoryId: ids.repositoryId, mergeRequestNum}
+            const {mergeRequest, mergeEffects} = lib.op(username, SITE, "getMergeRequest", request)
+            const {state} = lib.op(username, SITE, "mergeMergeRequest", {...request, expectedRevision: mergeRequest.revision})
+            lib.settle(ids.repositoryId)
+            const told = ec.entity
+                .find("moqui.security.user.NotificationMessageByUser")
+                .condition({topic: "CommitCommandRefused", userId: username})
+                .disableAuthz()
+                .count()
+            // what the page says that the merge does, and what who merged was told that it did not do
+            const said = {closes: mergeEffects.issues.map(({issueNumber}) => issueNumber), others: mergeEffects.otherCount}
+            return {merge: state, issue: read(name).state, said, told: Number(told)}
+        }
+        return {
+            numbers,
+            byMaintainer,
+            byOwner,
+            nobody,
+            maintainerMerges: merge("SIP_MAINT", "merged"),
+            ownerMerges: merge("SIP_OWNER", "owned")
+        }
+    },
+    then({numbers, byMaintainer, byOwner, nobody, maintainerMerges, ownerMerges}) {
+        byMaintainer == {state: "open", linked: 0}
+        byOwner == {state: "closed", linked: 1}
+        // issue 2 is public
+        nobody.length == 1
+        nobody[0].complete == false
+        // the Maintainer learns nothing of it, neither before the merge nor after
+        maintainerMerges == {merge: "merged", issue: "open", said: {closes: [], others: 0}, told: 0}
+        ownerMerges == {merge: "merged", issue: "closed", said: {closes: [numbers.owned], others: 0}, told: 0}
     }
 })
