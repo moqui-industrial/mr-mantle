@@ -443,7 +443,7 @@ function storeWorkingHours(p) {
 function workCenterCalendarWriter(calendar) {
     if (!calendar?.ownerPartyId || !lib.access.has("METHOD_RESOURCES")) return false
     if (scheduleCalendarId(calendar.ownerPartyId) === calendar.calendarId) return false
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     return Array.from(find("mantle.work.production.WorkCenter", {calendarId: calendar.calendarId}).list()).some(center => {
         const facility = one("mantle.facility.Facility", {facilityId: center.facilityId})
         return !!facility && facility.ownerPartyId === calendar.ownerPartyId && facilityScope.ownsFacility(userScope, facility)

@@ -71,9 +71,11 @@ function isAbsent(location) {
 }
 // Whether a source's storage is there with files of the catalog in it: a disk that was taken away leaves an empty folder, where everything seems gone.
 // besides: paths that are not asked for
-function isThere({source, root, location, isDisk}, besides = []) {
+function isThere(place, besides = []) {
+    const {source, root, location, isDisk, isGit} = place
     if (!ec.resource.getStorageStatus(location).available) return false
-    if (!isDisk) return true
+    // a repository whose disk is away may read as one without files
+    if (!isDisk) return !isGit || rootHas(place) === true
     const {mediaSourceId, driveId} = source
     const some = find(FILE, {mediaSourceId, driveId, statusId: "MfilPresent"})
         .selectField("path")
@@ -83,6 +85,21 @@ function isThere({source, root, location, isDisk}, besides = []) {
         .filter(path => !besides.includes(path))
         .slice(0, 5)
         .some(path => fileThere(join(root, path)))
+}
+// Whether anything is in a source's folder, read anew; null when the storage does not tell
+function rootHas({location, source}) {
+    try {
+        // a page may be empty before the end
+        for (let after = null; ;) {
+            const page = ec.resource.walkChanges(location, {after, limit: 100})
+            if (page.fileList.length) return true
+            after = page.after ?? null
+            if (after == null) return false
+        }
+    } catch (error) {
+        ec.logger.warn(`Media source ${source.mediaSourceId} could not be read: ${told(error)}`)
+        return null
+    }
 }
 function fileThere(location) {
     try {
@@ -582,6 +599,32 @@ function dropItems(itemIds) {
         deleteIn("MediaItem", "mediaItemId", ids)
     })
 }
+// The main version of a film goes for good: another one that is there still has its place in the item, everybody's place in the film, and the files beside it, as its subtitles, but
+// for those that go too (dropped)
+function nextVersion({mediaEditionId, mediaItemId}, gone, dropped) {
+    const others = rows(EDITION, {mediaItemId, editionTypeEnumId: "MetAlternate"})
+        .filter(edition => !gone.some(row => row.mediaEditionId === edition.mediaEditionId))
+        .sort((left, right) => (Number(left.sequenceNum) || 0) - (Number(right.sequenceNum) || 0))
+    const [item] = others.length ? rows(ITEM, {mediaItemId, itemTypeEnumId: "MitVideo"}) : []
+    const files = item
+        ? readIn(
+              FILE,
+              "mediaEditionId",
+              others.map(row => row.mediaEditionId),
+              {fileRoleEnumId: "MfrContent"}
+          )
+        : []
+    const file = files.find(row => row.statusId === "MfilPresent") || files[0]
+    if (!file) return
+    const next = others.find(edition => edition.mediaEditionId === file.mediaEditionId)
+    movePlaces(mediaEditionId, next.mediaEditionId)
+    for (const entityName of ["MediaProgress", "MediaProgressDevice", "MediaBookmark"])
+        find(M + entityName, {mediaEditionId: next.mediaEditionId}).updateAll({mediaFileId: file.mediaFileId})
+    for (const row of rows(FILE, {mediaEditionId}))
+        if (row.fileRoleEnumId !== "MfrContent" && !dropped.has(row.mediaFileId))
+            row.setAll({mediaEditionId: next.mediaEditionId}).update()
+    next.setAll({editionTypeEnumId: "MetOriginal", sequenceNum: 1}).update()
+}
 // Rows of files that are there no more, with the editions and the items that had nothing else
 function dropFiles(fileRows) {
     const list = Array.from(fileRows)
@@ -606,6 +649,7 @@ function dropFiles(fileRows) {
         ).map(item => item.mediaItemId)
     )
     const gone = editions.filter(edition => !left.has(edition.mediaEditionId) && !albums.has(edition.mediaItemId))
+    for (const edition of gone) if (edition.editionTypeEnumId === "MetOriginal") nextVersion(edition, gone, dropped)
     keptPlaces().keep(gone)
     keptPlaces().keep(
         editions.filter(edition => left.has(edition.mediaEditionId)),
@@ -726,6 +770,7 @@ const holding = (item, ...fields) => Array.from(new Set([...heldOf(item), ...fie
     isAbsent,
     isThere,
     fileThere,
+    rootHas,
     isAsKnown,
     isThereAsKnown,
     isConnected,

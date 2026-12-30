@@ -3,6 +3,9 @@
 // delivery report, accepted service work). No person adds a file as one of these types, nor changes or removes one: a new issue is a
 // new file. Its description may be corrected. Every service of files asks here (OrderNotes.js requirePersonFile), as do the rule on
 // the entity (OrderScope.eecas.xml OrderContentKept) and an app's files of a record.
+//
+// An issued purchase order and a supplier's quote show their prices: read by who sees the prices of purchase documents
+// (PurchaseAgreements.js readsPrices), and kept from others who see the order (withheldTypeIds, readsFile).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {denied, ms} = lib
 const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -16,6 +19,7 @@ const issuedTypeIds = [
     "OctSupplierDeliveryReport",
     "OctServiceEvidence"
 ]
+const pricedTypeIds = ["OctPurchaseOrderIssued", "OctSupplierQuote"]
 // what such a file is, who it is of and where it is
 const keptFields = [
     "orderContentTypeEnumId",
@@ -48,4 +52,19 @@ function keepRow(operation, value, original) {
     if (issued(original) && (operation === "delete" || keptFields.some(name => !same(value[name], original[name])))) kept(original)
     if (!issued(original) && operation !== "delete") requireType(value.orderContentTypeEnumId)
 }
-;({issuedTypeIds, issued, requireType, requireChange, keepRow})
+// The types whose files of an order the user sees are kept from them.
+const withheldTypeIds = () =>
+    ec.resource.script("component://mr-mantle/service/mantle/party/PurchaseAgreements.js").readsPrices() ? [] : pricedTypeIds
+// Whether the user, who sees the order, reads what is under name in its content folder (order/<orderId>/<name>/...).
+function readsFile(name) {
+    const orderContentId = /^content_(.+)$/i.exec(name)?.[1]
+    const withheld = orderContentId ? withheldTypeIds() : []
+    if (!withheld.length) return true
+    return !lib
+        .find("mantle.order.OrderContent")
+        // a store may read a folder's name in any case
+        .condition("orderContentId", "in", [orderContentId, orderContentId.toUpperCase(), orderContentId.toLowerCase()])
+        .condition("orderContentTypeEnumId", "in", withheld)
+        .count()
+}
+;({issuedTypeIds, pricedTypeIds, issued, requireType, requireChange, keepRow, withheldTypeIds, readsFile})

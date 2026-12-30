@@ -394,7 +394,9 @@ function runScan(run) {
         })
     // a folder that is not there, which only a disk that was taken away hides
     const hasFolder = !catalog.isAbsent(place.location)
-    if (!hasFolder && place.isDisk && !source.emptyConfirmedDate) return unavailable(run, TEXTS.empty)
+    // of a scan that goes on after a break, the files that it saw before would hide that nothing is there now
+    const isSure = !!source.emptyConfirmedDate
+    if (!hasFolder && !isSure && (place.isDisk || source.scanCursor)) return unavailable(run, TEXTS.empty)
     let state = "done"
     place.isFresh =
         !source.scanCursor && !find(FILE, {driveId: place.source.driveId}).selectField("mediaFileId").limit(1).list().length
@@ -412,13 +414,19 @@ function runScan(run) {
         return {isDone: false, ...answered(run)}
     }
     const isEmpty = run.isWholeTree && !run.seen
-    if (isEmpty && !source.emptyConfirmedDate && presentCount(mediaSourceId)) return unavailable(run, TEXTS.empty)
+    if (isEmpty && !isSure && presentCount(mediaSourceId)) return unavailable(run, TEXTS.empty)
 
     const gone = goneFiles(run)
-    // after those questions: a disk that went away leaves an empty folder, where everything is gone
+    // after those questions: a disk that went away leaves an empty folder, or a repository without files, where everything is gone
     const witness = run.last ? {mediaSourceId, location: join(place.root, run.last)} : null
-    const isStill = witness ? catalog.fileThere(witness.location) : isEmpty || catalog.isThere(place)
-    if (gone.length && place.isDisk && !isStill) return unavailable(run, TEXTS.away)
+    if (gone.length && !isEmpty) {
+        // the folder is read anew in each run, whatever a run before this one saw
+        const has = catalog.rootHas(place)
+        if (has == null || (!has && !isSure)) return unavailable(run, has == null ? TEXTS.away : TEXTS.empty)
+        // of a repository a push may have taken the witness out, and its folder was read just now
+        const isStill = !place.isDisk || (witness ? catalog.fileThere(witness.location) : catalog.isThere(place))
+        if (!isStill) return unavailable(run, TEXTS.away)
+    }
     const goOn = {beat: () => beat(run)}
     run.moved = 0
     run.unclear = 0

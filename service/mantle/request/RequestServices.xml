@@ -630,7 +630,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="update" noun="RequestContent">
-        <description>Changes a file or note of a request the user sees, which it stays on: a requestId given must be its own.</description>
+        <description>Changes a file or note of a request the user sees, which it stays on: a requestId given must be its own. An
+            account from outside changes only the files it added (RequestContent.js requireChange).</description>
         <in-parameters>
             <parameter name="requestContentId" required="true"/>
             <parameter name="requestId"/>
@@ -643,14 +644,17 @@ along with this software (see the LICENSE.md file). If not, see
             const current = files.lookup('mantle.request.Request', requestContentId, true)
             if (!current || (requestId && current.recordId !== requestId)) throw new Error('CONTENT_UNAVAILABLE: File is not on this record')
             requestId = current.recordId
-            ec.resource.script('component://mr-mantle/service/mantle/request/RequestContent.js').requireSeen(requestId)
+            const access = ec.resource.script('component://mr-mantle/service/mantle/request/RequestContent.js')
+            access.requireSeen(requestId)
+            access.requireChange(current)
             files.update('mantle.request.Request', requestId, requestContentId,
                 Object.fromEntries(Object.entries({contentTypeEnumId, description, contentDate, sequenceNum, contentFile}).filter(([, value]) => value != null)))
         ]]></script></actions>
     </service>
 
     <service verb="save" noun="RequestContentFile">
-        <description>Stores the bytes of a file of a request the user sees.</description>
+        <description>Stores the bytes of a file of a request the user sees; an account from outside only those of a file it added
+            (RequestContent.js requireChange).</description>
         <in-parameters>
             <parameter name="requestContentId" required="true"/>
             <parameter name="requestId" required="true"/>
@@ -660,7 +664,9 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions><script><![CDATA[
             const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
-            ec.resource.script('component://mr-mantle/service/mantle/request/RequestContent.js').requireSeen(requestId)
+            const access = ec.resource.script('component://mr-mantle/service/mantle/request/RequestContent.js')
+            access.requireSeen(requestId)
+            access.requireChange(files.one('mantle.request.Request', requestId, requestContentId))
             contentLocation = files.save('mantle.request.Request', requestId, requestContentId, contentFile)
         ]]></script></actions>
     </service>

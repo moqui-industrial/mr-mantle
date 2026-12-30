@@ -12,12 +12,16 @@
 // (MediaBookParts.js). That keeps no copy from being made of what a page shows.
 //
 // Of a sound or a film that browsers do not play there is a copy that they do (playable), made once by the media helper and kept with the variants of the
-// framework: of the copy that does not say where it was made, for who is not to see that.
+// framework: of the copy that does not say where it was made, for who is not to see that. Of a film the picture or the sound may stay as it is (keeps), for a browser that
+// plays the one and not the other, or not the container. While it is made the answer says how far it is, and it is broken off when nobody asks any more.
+//
+// Subtitles are sent as WebVTT, a file of them or one of the streams of a film (track), and a chapter of a film has a picture (chapter), by its number: no other
+// time of a film can be asked for. Both have the access of the film.
 //
 // The address and the ETag of a file on a disk have a name in place of its tag, which is its size and the times it was changed. Pages take it from
 // revisionOf.
 // CC0 plus patent grant.
-const {one, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {find, one, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const {uncheckedProbe} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const SERVICES = "org.moqui.media.MediaServices."
@@ -105,15 +109,18 @@ function seen({mediaFileId, revision}, isAllowed = () => true) {
     return changeOf(file, location) || {file, found, location}
 }
 // open#MediaFile
-function open({mediaFileId, revision, size, download, playable, range}) {
+function open({mediaFileId, revision, size, download, playable, range, keeps, subtitles, track, chapter}) {
     const out = seen({mediaFileId, revision}, ({mayDownload}) => mayDownload || !download)
     if (out.reasonCode) return out
     const {file, found, location} = out
     const asked = {file, location, inline: !download, range}
     if (size != null) return SIZES.includes(Number(size)) ? picture(asked, Number(size)) : NOT_THERE
-    if (playable && !download) return copyToPlay(asked, found)
+    if (chapter != null) return chapterPicture(asked, Number(chapter))
+    if (subtitles || track != null) return subtitlesIn(asked, found, track)
+    if (playable && !download) return isFilm(file) ? filmToPlay(asked, found, text(keeps).split(",")) : copyToPlay(asked, found)
     return original(asked, found)
 }
+const isFilm = ({contentType}) => String(contentType || "").startsWith("video/")
 function original({file, location, inline, range}, found) {
     const kind = String(file.contentType || ec.resource.getContentType(file.path) || "")
     // who may look and not save has a book by its parts, as a reader asks for them (MediaBookParts.js)
@@ -180,18 +187,107 @@ function played({file, location, inline}) {
     if (!out?.copyLocation) return NO_COPY
     return made(out.copyLocation, contentTag + "-plain", renamed(nameOf(path), out.contentType), inline)
 }
-// The variant that browsers play, of the file or of its copy without the place: {source, variant} with what is there now, or {answer} where there is none to make
-function variantOf({file, location, inline}, seesPlace) {
-    const [, kind] = /^(video|audio)\//.exec(String(file.contentType || "")) || []
-    if (!kind) return {answer: NOT_THERE}
-    const plain = seesPlace ? null : played({file, location, inline})
-    if (plain && !plain.location) return {answer: plain}
-    const source = {
-        location: plain ? plain.location : location,
-        // the copy has its own name and time, which stay while it is kept
-        ...(plain ? {} : {versionName: file.versionName, ...knownContent(file)}),
-        preset: "web-" + kind
+// What the converted copy of a film is made of: one for all who watch it, of the copy without metadata, so that it is converted once. Who may see the place has one of the file itself
+// where there is no such copy. {source, isPlain}, or {answer} while there is none
+function filmSource(asked, seesPlace) {
+    const {source, answer} = sourceFor(asked, false)
+    if (source) return {source, isPlain: true}
+    return seesPlace && answer === NO_COPY ? {...sourceFor(asked, true), isPlain: false} : {answer}
+}
+// What a copy is made of: the file, or its copy without the place, which has its own name and time that stay while it is kept. {source}, or {answer} while there is none
+function sourceFor({file, location, inline}, seesPlace) {
+    if (seesPlace) return {source: {location, versionName: file.versionName, ...knownContent(file)}}
+    const plain = played({file, location, inline})
+    return plain.location ? {source: {location: plain.location}} : {answer: plain}
+}
+// A film as one that browsers play: {reasonCode: "busy", fraction, isWaiting} while it is made, which the framework begins and all who ask share
+function filmToPlay(asked, {seesPlace}, keeps) {
+    const {file, location, inline} = asked
+    const {source, isPlain, answer} = filmSource(asked, seesPlace)
+    if (answer) return answer
+    const [keepVideo, keepAudio] = ["video", "audio"].map(kind => keeps.includes(kind))
+    const out = attempt(() => uncheckedProbe(SERVICES + "prepare#WebVideo", {...source, keepVideo, keepAudio, start: true}), file)
+    const change = changeOf(file, location)
+    if (change) return change
+    if (out?.videoLocation) {
+        const kind = [isPlain ? "-plain" : "", "-web", keepVideo ? "-video" : "", keepAudio ? "-audio" : ""].join("")
+        return made(out.videoLocation, file.contentTag + kind, renamed(nameOf(file.path), out.contentType), inline)
     }
+    if (!["preparing", "busy", "notReady"].includes(out?.reasonCode)) return NOT_PLAYABLE
+    return {...BUSY, isWaiting: out.reasonCode === "busy" || out.isWaiting === true, fraction: out.fraction ?? null}
+}
+// The kept copies of a film that somebody who watched it had made: [{videoLocation, contentType}]
+function filmsMade(file) {
+    const location = locationOf(file)
+    if (!location || !file.contentTag || changeOf(file, location)) return []
+    const {source} = sourceFor({file, location}, true)
+    // where it is kept, and none is begun for this
+    const plain = attempt(() => uncheckedProbe(SERVICES + "copy#MediaWithoutMetadata", {...source, start: false}), file)
+    const sources = [plain?.copyLocation && {location: plain.copyLocation}, source].filter(Boolean)
+    const kinds = [
+        [true, true],
+        [true, false],
+        [false, true],
+        [false, false]
+    ]
+    return sources
+        .flatMap(source =>
+            kinds.map(([keepVideo, keepAudio]) =>
+                attempt(
+                    () => uncheckedProbe(SERVICES + "prepare#WebVideo", {...source, keepVideo, keepAudio, start: false}),
+                    file
+                )
+            )
+        )
+        .filter(out => out?.videoLocation)
+}
+// Subtitles as WebVTT: {text}. What a camera or a drone writes there says where it was, so who is not to see that has those of published films alone
+function subtitlesIn({file, location}, {seesPlace}, track) {
+    if (!seesPlace && !isPublished(file)) return NO_COPY
+    const {versionName, languageTag} = file
+    const isInside = track != null
+    if (isInside ? !isFilm(file) : file.fileRoleEnumId !== "MfrSubtitle") return NOT_THERE
+    let source = {location, versionName, languageTag}
+    if (isInside) {
+        const out = attempt(
+            () => uncheckedProbe(SERVICES + "prepare#Subtitles", {location, versionName, ...knownContent(file), start: true}),
+            file
+        )
+        if (["preparing", "busy", "notReady"].includes(out?.reasonCode)) return BUSY
+        if (!out?.subtitlesLocation) return NOT_THERE
+        source = {location: out.subtitlesLocation, streamIndex: Number(track)}
+    }
+    const out = attempt(() => uncheckedProbe(SERVICES + "read#Subtitles", source), file)
+    return changeOf(file, location) || (out?.vttText ? {text: out.vttText} : NOT_THERE)
+}
+// The picture of a chapter that the catalog has, the first being 1, a little after it begins, where many are dark
+const INTO_CHAPTER_MS = 3000
+function chapterPicture({file, location, inline}, number) {
+    if (!isFilm(file) || !Number.isInteger(number) || number < 1) return NOT_THERE
+    const {mediaFileId, contentTag, versionName, path} = file
+    const [row] = find("mantle.media.MediaChapter", {mediaFileId})
+        .orderBy("startMs,chapterSeqId")
+        .offset(number - 1)
+        .limit(1)
+        .list()
+    if (!row) return NOT_THERE
+    const [start, end] = [row.startMs, row.endMs].map(value => Number(value) || 0)
+    const atMs = start + Math.min(INTO_CHAPTER_MS, Math.max(0, Math.floor((end - start) / 2)))
+    const out = attempt(() => uncheckedProbe(SERVICES + "make#Thumbnail", {location, versionName, atMs, size: 320}), file)
+    if (out?.reasonCode === "busy") return BUSY
+    if (!out?.thumbnailLocation) return NOT_THERE
+    const change = changeOf(file, location)
+    return (
+        change || made(out.thumbnailLocation, contentTag + "-chapter-" + number, renamed(nameOf(path), out.contentType), inline)
+    )
+}
+// The variant of a sound that browsers play: {source, variant} with what is there now, or {answer} where there is none to make
+function variantOf(asked, seesPlace) {
+    const {file} = asked
+    if (!String(file.contentType || "").startsWith("audio/")) return {answer: NOT_THERE}
+    const {source: from, answer} = sourceFor(asked, seesPlace)
+    if (answer) return {answer}
+    const source = {...from, preset: "web-audio"}
     return {source, variant: attempt(() => uncheckedProbe(SERVICES + "get#MediaVariant", {...source, keptOnly: true}), file)}
 }
 function copyToPlay(asked, {seesPlace}) {
@@ -274,4 +370,4 @@ function attempt(work, file) {
     }
 }
 
-;({open, seen, makePlayable, isPlayed, revisionOf})
+;({open, seen, makePlayable, filmsMade, isPublished, isPlayed, revisionOf})

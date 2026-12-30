@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- What the pages of videos are found by: films, videos and episodes with the kind of their library and their place in a series, and series with their episodes. For the
+    services of mantle.media alone (service/mantle/media/MediaVideos.js), which find each with what the user sees of its items (MediaScope.js). -->
+<entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+    <view-entity entity-name="MediaVideoPlace" package="mantle.media" generic-access="none">
+        <description>Items with the kind of their library, and an episode with its series, season and number.</description>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
+        <member-entity entity-alias="LIB" entity-name="mantle.media.MediaLibrary" join-from-alias="ITM">
+            <key-map field-name="mediaLibraryId"/></member-entity>
+        <member-entity entity-alias="LNK" entity-name="mantle.media.MediaItemSeries" join-from-alias="ITM" join-optional="true">
+            <key-map field-name="mediaItemId"/></member-entity>
+        <member-entity entity-alias="SER" entity-name="mantle.media.MediaSeries" join-from-alias="LNK" join-optional="true">
+            <key-map field-name="mediaSeriesId"/></member-entity>
+        <alias-all entity-alias="ITM"/>
+        <alias name="mediaKindEnumId" entity-alias="LIB"/>
+        <alias name="mediaSeriesId" entity-alias="LNK"/>
+        <alias name="groupText" entity-alias="LNK"/>
+        <alias name="sequenceText" entity-alias="LNK"/>
+        <alias name="sequenceNum" entity-alias="LNK"/>
+        <alias name="seriesName" entity-alias="SER"/>
+    </view-entity>
+    <view-entity entity-name="MediaSeriesCount" package="mantle.media" generic-access="none">
+        <description>Series with their items, how many, and when the last one came, for the pages of videos (MediaVideos.js) and of books (MediaBooks.js). One of the same name in several
+            libraries is one where the find has seriesName and firstSeriesId alone.</description>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
+        <member-entity entity-alias="LNK" entity-name="mantle.media.MediaItemSeries" join-from-alias="ITM">
+            <key-map field-name="mediaItemId"/></member-entity>
+        <member-entity entity-alias="SER" entity-name="mantle.media.MediaSeries" join-from-alias="LNK">
+            <key-map field-name="mediaSeriesId"/></member-entity>
+        <alias-all entity-alias="ITM"/>
+        <alias name="mediaSeriesId" entity-alias="SER"/>
+        <alias name="seriesName" entity-alias="SER"/>
+        <alias name="firstSeriesId" entity-alias="SER" field="mediaSeriesId" function="min"/>
+        <alias name="itemCount" entity-alias="ITM" field="mediaItemId" function="count-distinct" type="number-integer"/>
+        <alias name="lastAddedDate" entity-alias="ITM" field="addedDate" function="max"/>
+    </view-entity>
+</entities>

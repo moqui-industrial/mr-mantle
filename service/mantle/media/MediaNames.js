@@ -1,5 +1,7 @@
 // What a file of Media is by its name, and what its name and its folders say of it (mr-home plan/design-media.md §4, Grouping and Dates): the first answer of
-// a scan (MediaGrouping.js), and the only one where a file cannot be read. Of paths alone: nothing is read here. CC0 plus patent grant.
+// a scan (MediaGrouping.js), and the only one where a file cannot be read. Of paths alone: nothing is read here. What they say of a film
+// and of an episode is MediaFilmNames.js. CC0 plus patent grant.
+const languages = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLanguages.js")
 const KINDS = {
     photo: {
         jpg: "image/jpeg",
@@ -79,20 +81,44 @@ function kindIn(mediaKindEnumId, path) {
 }
 // The extensions of the files of some kinds, for a page that asks for files
 const extensionsOf = kinds => kinds.flatMap(kind => Object.keys(KINDS[kind] || {}))
-// Name.en.srt is the English subtitle of Name: {stem, languageTag}
-function subtitleOf(name) {
-    const stem = stemOf(name)
-    const found = /^(.+)\.([a-z]{2,3}(?:-[A-Za-z]{2,4})?)(?:\.(?:forced|sdh|cc|default))?$/.exec(stem)
-    return found ? {stem: found[1], languageTag: found[2]} : {stem, languageTag: null}
+// A folder with the subtitles of the film beside it, or of the films, with a folder for each
+const isSubtitleFolder = name => /^(?:subs?|subtitles?|untertitel|sous-titres|subtitulos)$/i.test(name)
+const FORCED = /^(?:forced|foreign)$/i
+const HEARING = /^(?:sdh|cc)$/i
+// Name.en.srt is the English subtitle of Name, Name.en.forced.srt what is said there in other languages, and Name.en.sdh.srt one for who does not hear: {stem, languageTag, isForced,
+// isHearing}. In a folder of subtitles "2_English.srt" says a language too, and no film (stem "")
+function subtitleOf(path) {
+    const isLoose = isSubtitleFolder(nameOf(folderOf(path))) || isSubtitleFolder(nameOf(folderOf(folderOf(path))))
+    const out = {stem: stemOf(nameOf(path)), languageTag: null, isForced: false, isHearing: false}
+    for (;;) {
+        const [, rest = "", last] = (isLoose ? /^(?:(.*)[ ._-])?([^ ._-]+)$/ : /^(.+)\.([^.]+)$/).exec(out.stem) || []
+        const languageTag = last && !out.languageTag ? (isLoose ? languages.named(last) : languages.tagOf(last)) : null
+        if (last && FORCED.test(last)) out.isForced = true
+        else if (last && HEARING.test(last)) out.isHearing = true
+        else if (languageTag) out.languageTag = languageTag
+        else if (!last || !/^default$/i.test(last)) break
+        out.stem = rest
+    }
+    if (isLoose && /^[ ._-]*\d{0,3}[ ._-]*$/.test(out.stem)) out.stem = ""
+    return out
 }
 // What files that belong together have in common: the folder and the name in lower case, without the extension, a subtitle's language, and the photo's
 // own extension before a sidecar's (IMG_1.jpg.xmp)
 function partsKey(path) {
     const name = nameOf(path)
     const kind = typeOf(path)?.kind
-    const stem = kind === "subtitle" ? subtitleOf(name).stem : stemOf(name)
+    if (kind === "subtitle") return subtitleKey(path)
+    const stem = stemOf(name)
     const own = kind === "sidecar" && ["photo", "raw"].includes(typeOf(stem)?.kind) ? stemOf(stem) : stem
     return folderOf(path) + "/" + own.toLowerCase()
+}
+// Subs/2_English.srt is of the film in the folder above, and Subs/Film/2_English.srt of Film there
+function subtitleKey(path) {
+    const {stem} = subtitleOf(path)
+    const folder = folderOf(path)
+    const [isIn, isBelow] = [folder, folderOf(folder)].map(one => isSubtitleFolder(nameOf(one)))
+    if (isIn) return folderOf(folder) + "/" + stem.toLowerCase()
+    return isBelow ? folderOf(folderOf(folder)) + "/" + nameOf(folder).toLowerCase() : folder + "/" + stem.toLowerCase()
 }
 
 // ----- titles -----
@@ -119,16 +145,6 @@ const sortable = value =>
             .replace(/^(the|a|an) (?=.)/, "")
             .replace(/\d+/g, digits => digits.padStart(6, "0"))
     ) || clip(value)
-// Film (2010).mkv, Film.2010.1080p.mkv: {title, releaseYear}
-function filmOf(path) {
-    const stem = stemOf(nameOf(path))
-    const found = /^(.+?)[ ._]*[([]((?:19|20)\d\d)[)\]]/.exec(stem) || /^(.+)[ ._]((?:19|20)\d\d)(?:[ ._].*)?$/.exec(stem)
-    const title = found ? found[1] : stem
-    return {
-        title: clip(/ /.test(title) ? title : title.replace(/[._]+/g, " ")) || stem,
-        releaseYear: found ? Number(found[2]) : null
-    }
-}
 const DISC = /^(?:cd|dis[ck]|disque|disco)[ ._-]*(\d{1,2})\b.*$/i
 const isDiscFolder = name => DISC.test(name)
 // The album that a tag names, without the number of its disc: "Blue (Disc 2)", "Blue [CD 2]" and "Blue - CD2" are {title: "Blue", discNum: 2}
@@ -267,13 +283,13 @@ function like(pattern, name) {
     typeOf,
     kindIn,
     extensionsOf,
+    isSubtitleFolder,
     subtitleOf,
     partsKey,
     clip,
     words,
     plain,
     sortable,
-    filmOf,
     songOf,
     albumOf,
     isDiscFolder,

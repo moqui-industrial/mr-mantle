@@ -284,3 +284,22 @@ feature("a manager who may not share with guests joins no other book to the one 
         all == "Gate,Gate,The Lane"
     }
 })
+
+feature("a PDF joins a book by its name only while the book's own file has it and nobody corrected which book it is", {
+    when() {
+        const file = name => DISK + "/jones/Ann Lee/" + name
+        for (const title of ["Sky", "Hill", "Sun"]) epub(file(title + ".epub"), {title, authors: ["Ann Lee"]})
+        scan()
+        const {mediaItemId} = called("Hill")
+        ask("BOB", S + "update#BookItems", {mediaItemIdList: [mediaItemId], releaseYear: "2001"})
+        ec.resource.getLocationReference(file("Sun.epub")).move(file("Moon.epub"))
+        scan()
+        for (const title of ["Sky", "Hill", "Sun"]) pdf(file(title + ".pdf"), {title})
+        scan()
+        const later = books("BOB").filter(row => ["Sky", "Hill", "Sun"].includes(row.title))
+        return {kinds: later.map(row => row.title + " " + Array.from(row.editionTypeList).join("+")).sort()}
+    },
+    then({kinds}) {
+        kinds == ["Hill MetEpub", "Hill MetPdf", "Sky MetEpub+MetPdf", "Sun MetEpub", "Sun MetPdf"]
+    }
+})

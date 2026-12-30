@@ -7,6 +7,7 @@ const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/M
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
 const books = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBookDetails.js")
+const formats = ec.resource.script("component://mr-mantle/service/mantle/media/MediaFormats.js")
 const albums = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAlbums.js")
 const times = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
@@ -392,8 +393,15 @@ function ofPhoto({place, file, edition, item, out}) {
     grouping.setTags(item, "MttKeyword", Array.from(out.keywordList || []))
 }
 
-function ofVideo({place, file, edition, item, out}) {
-    if (!["MetOriginal", "MetMotion"].includes(edition.editionTypeEnumId)) return
+function ofVideo({place, file, edition, item: known, out}) {
+    if (out.info) {
+        file.setAll({streamsSaid: formats.saidOf(out)}).update()
+        edition.setAll({durationMs: out.durationMs ?? null}).update()
+        keepChapters(file, out)
+    }
+    // another film than the one that its name says, or a version of it that has nothing to say of the film
+    const item = grouping.partVersions(place, known, edition)
+    if (item === known && !["MetOriginal", "MetMotion"].includes(edition.editionTypeEnumId)) return
     const tags = times.tagsOf(out)
     const day = times.videoDay(file, tags, {item, zone: times.zoneAt(place)})
     let own = item
@@ -410,9 +418,14 @@ function ofVideo({place, file, edition, item, out}) {
         tags["com.apple.quicktime.location.iso6709"] || tags.location || ""
     )
     setPlace(own, number(position?.[1]), number(position?.[2]))
-    const {library} = place
-    const title = library.mediaKindEnumId === "MlkVideos" ? names.clip(tags.title) : null
+    const isFilms = place.library.mediaKindEnumId === "MlkVideos"
+    const title = isFilms ? names.clip(tags.title) : null
+    const episode = firstNumber(tags.episodesort)
+    if (isFilms && tags.show && episode != null)
+        grouping.setSeries(own, {seriesName: tags.show, season: firstNumber(tags.seasonnumber), episode})
+    const year = isFilms && !own.releaseYear ? yearOf(tags.date) : null
     setDetails(own, {
+        releaseYear: year ? Number(year) : undefined,
         durationMs: out.durationMs ?? null,
         width: out.width ?? null,
         height: out.height ?? null,
@@ -474,16 +487,18 @@ function ofSong({place, file, item, out}, tags) {
         hasPicture: !!out.info?.coverArt
     })
 }
-// The chapters of a part of an audiobook, or the part as one, by which the length of the edition is known. Their order is that of the parts, then startMs
+// The chapters of a film, or of a part of an audiobook. A part without any is one, by which the length of the edition is known. Their order is that of the parts, then startMs
 function keepChapters(file, out) {
     const {mediaEditionId, mediaFileId} = file
     const CHAPTER = M + "MediaChapter"
     find(CHAPTER, {mediaFileId}).deleteAll()
     const said = Array.from(out.info?.chapters || []).slice(0, 2000)
     const durationMs = Number(out.durationMs)
-    const list = said.length
-        ? said
-        : [{startMs: 0, endMs: durationMs, title: times.tagsOf(out).title || names.stemOf(names.nameOf(file.path))}]
+    const isFilm = names.typeOf(file.path)?.kind === "video"
+    const list =
+        said.length || isFilm
+            ? said
+            : [{startMs: 0, endMs: durationMs, title: times.tagsOf(out).title || names.stemOf(names.nameOf(file.path))}]
     for (const [index, chapter] of list.entries())
         ec.entity
             .makeValue(CHAPTER)
@@ -498,6 +513,7 @@ function keepChapters(file, out) {
                 endMs: index === list.length - 1 ? Math.max(durationMs, Number(chapter.endMs) || 0) : chapter.endMs
             })
             .create()
+    if (isFilm) return
     const ends = new Map()
     for (const row of rows(CHAPTER, {mediaEditionId}))
         ends.set(row.mediaFileId, Math.max(ends.get(row.mediaFileId) || 0, Number(row.endMs) || 0))

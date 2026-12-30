@@ -11,6 +11,8 @@ const times = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const {revisionOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBytes.js")
 const {find, rows, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {FILE, SOURCE, LIBRARY, EDITION, FIELDS, apart, digest, join, covers, readIn} = catalog
+// that one asks this one for its new files
+const grouping = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
 const PAGE = 500
 // Files that a scan reads itself, to tell an edited photo from another one: for so many, and so long. The rest is for the work on files (MediaDetails.js)
 const [MOST_READ, READ_MILLIS] = [50, 60000]
@@ -42,7 +44,8 @@ function placesOf(sources, problems, witness) {
         return places.get(id)
     }
     const isThere = place => {
-        if (place.there == null) place.there = place.isDisk ? hasSome(place) : isAvailable(place)
+        if (place.there == null)
+            place.there = place.isDisk ? hasSome(place) : isAvailable(place) && (!place.isGit || catalog.rootHas(place) === true)
         return place.there
     }
     return row => {
@@ -414,6 +417,7 @@ function take(known, row, {isEdit = false} = {}) {
     if (item && kept.fileRoleEnumId === "MfrContent") {
         catalog.write(item, {mediaSourceId: kept.mediaSourceId})
         if (revisionOf(known) !== revisionOf(kept)) catalog.forgetPicture([kept.mediaEditionId])
+        if (kept.path !== known.path) grouping().nameAgain(kept, known)
     }
     catalog.settleItems([edition.mediaItemId], {isBack: wasTrashed})
 }

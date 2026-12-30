@@ -49,7 +49,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.artifactExecution.runAsSystem(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/media/MediaDetails.js').readNow(mediaFileIdList))</script></actions>
     </service>
     <service verb="make" noun="PlayableCopy" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
-        <description>Have the copy of a sound or a film made that browsers play, for who asked open#MediaFile for one that is not there yet. It gives nothing out.</description>
+        <description>Have the copy of a sound made that browsers play, for who asked open#MediaFile for one that is not there yet. It gives nothing out.</description>
         <in-parameters>
             <parameter name="mediaFileId" required="true"/>
             <parameter name="hidesPlace" type="Boolean" default="true"><description>Of the copy without the place where it was made</description></parameter>

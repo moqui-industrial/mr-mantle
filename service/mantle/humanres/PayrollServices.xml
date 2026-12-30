@@ -183,15 +183,11 @@ along with this software (see the LICENSE.md file). If not, see
                             currencyUomId:currencyUomId, timePeriodId:timePeriodId}"/>
                 <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization" in-map="{invoiceId:invoiceOut.invoiceId, direction:'payable', statusId:'InvoiceReceived'}"/>
                 <set field="payeeInvoiceId" from="invoiceOut.invoiceId"/>
-                <service-call name="mantle.party.PartyServices.get#PartySettingValue" in-map="{partySettingTypeId:'PayrollEmployeePartyIdType', partyId:timePeriod.partyId}" out-map="idSetting"/>
-                <set field="partyIdTypeEnumId" from="idSetting.settingValue || 'PtidSsn'"/>
                 <!-- create the invoice items, one for each payeeAdjustment -->
                 <iterate list="payeeAdjustmentList" entry="payeeAdjustment">
-                    <!-- make description, lookup PartyDetail, SSN PartyIdentification -->
+                    <!-- the employee's name and the payee's own reference, never an identification number: an invoice is printed and exported -->
                     <entity-find-one entity-name="mantle.party.PartyDetail" value-field="partyDetail">
                         <field-map field-name="partyId" from="payeeAdjustment.fromPartyId"/></entity-find-one>
-                    <!-- a party may have more than one identification of a type: the open one, else the latest expiring (K2) -->
-                    <set field="partySsn" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').current(payeeAdjustment.fromPartyId, partyIdTypeEnumId)"/>
                     <set field="description" from="ec.resource.expand('PayrollPayeeInvoiceItemDescription', null)"/>
 
                     <service-call name="create#mantle.account.invoice.InvoiceItem"
@@ -299,6 +295,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Approve the received payroll invoices of a pay period, recording the user as their approver.</description>
         <in-parameters><parameter name="timePeriodId" required="true"/></in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, edit: true})</script>
             <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="invoiceList">
                 <econdition field-name="direction" value="payable"/>
                 <econdition field-name="timePeriodId"/>
@@ -322,6 +319,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentMethodId"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, edit: true})</script>
             <script>UserSecurityChecks.assertRecentAuth()</script>
             <!-- find the PmpPayroll purpose PaymentMethod -->
             <if condition="!paymentMethodId">
@@ -385,6 +383,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="overrideDates" type="Boolean" default="false"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, edit: true})</script>
             <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
                 <econdition field-name="timePeriodId"/>
                 <econdition field-name="effectiveDate" operator="is-null" ignore="overrideDates"/>
@@ -401,6 +400,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentMethodId"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, edit: true})</script>
             <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
                 <econdition field-name="timePeriodId"/>
                 <econdition field-name="paymentMethodId" ignore-if-empty="true"/>
@@ -416,6 +416,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="authorize" noun="PeriodPayments">
         <in-parameters><parameter name="timePeriodId" required="true"/></in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, edit: true})</script>
             <script>UserSecurityChecks.assertRecentAuth()</script>
             <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
                 <econdition field-name="timePeriodId"/><econdition field-name="statusId" value="PmntPromised"/></entity-find>
@@ -427,6 +428,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="deliver" noun="PeriodPayments">
         <in-parameters><parameter name="timePeriodId" required="true"/></in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, edit: true})</script>
             <script>UserSecurityChecks.assertRecentAuth()</script>
             <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
                 <econdition field-name="timePeriodId"/><econdition field-name="statusId" value="PmntAuthorized"/></entity-find>

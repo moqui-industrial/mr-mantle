@@ -339,8 +339,9 @@ function deleteOriginal({mediaItemIdList, trashIdList}) {
 
 // ----- editions -----
 const JOINED = ["MitBook", "MitVideo", "MitPhoto"]
-// join#MediaEditions: the other item's editions, with everybody's place in them, are editions of this one
-function joinEditions({mediaItemId, fromMediaItemId}) {
+// join#MediaEditions: the other item's editions, with everybody's place in them, are editions of this one. holds false: for who takes back a separate#MediaEdition, where nothing
+// was held before it
+function joinEditions({mediaItemId, fromMediaItemId, holds}) {
     const [kept, from] = [mediaItemId, fromMediaItemId].map(id => itemsFor([id], {withTracks: false})[0])
     if (kept.mediaItemId === from.mediaItemId) denied("SAME_ITEM", L("Choose two"))
     if (kept.mediaLibraryId !== from.mediaLibraryId) denied("OTHER_LIBRARY", L("Only what is in one library can be joined"))
@@ -351,13 +352,20 @@ function joinEditions({mediaItemId, fromMediaItemId}) {
     if (keptAlbums([kept.mediaItemId], media.reader()).size)
         denied("PERMISSION_DENIED", L("A guest has one of the two, so who may share with guests says that they are one"))
     return asSystem(() => {
+        const sequenceNum = rows(EDITION, {mediaItemId: kept.mediaItemId}).length + 1
         for (const edition of rows(EDITION, {mediaItemId: from.mediaItemId, editionTypeEnumId: "MetOriginal"}))
             edition
-                .setAll({editionTypeEnumId: "MetAlternate", sequenceNum: 2, editionName: edition.editionName || from.title})
+                .setAll({editionTypeEnumId: "MetAlternate", sequenceNum, editionName: edition.editionName || from.title})
                 .update()
+        // which film or episode it is, the first says
+        if (from.itemTypeEnumId === "MitVideo") {
+            const {mediaItemId, mediaLibraryId} = from
+            grouping.setSeries({mediaItemId, mediaLibraryId, heldFields: null}, {seriesName: null})
+        }
         const endedShareCount = catalog.mergeItem(from.mediaItemId, kept.mediaItemId)
         const row = one(ITEM, {mediaItemId: kept.mediaItemId})
-        row.setAll({heldFields: catalog.holding(row, "editions")}).update()
+        const others = Array.from(catalog.heldOf(row)).filter(name => name !== "editions")
+        row.setAll({heldFields: holds === false ? others.join() || null : catalog.holding(row, "editions")}).update()
         return {endedShareCount}
     })
 }
@@ -375,10 +383,17 @@ function separateEdition({mediaEditionId}) {
         const type = files.length ? TYPES[names.typeOf(files[0].path)?.kind] : null
         if (editions.length < 2 || !type) denied("ONE_EDITION", L("There is only this one"))
         const place = catalog.placeOf(one(SOURCE, {mediaSourceId: files[0].mediaSourceId}))
-        const title = type === "MitBook" ? item.title : names.stemOf(names.nameOf(files[0].path))
+        const said = type === "MitVideo" ? grouping.wordOf(files[0], files[0].path) : null
+        const stem = names.stemOf(names.nameOf(files[0].path))
+        const title = type === "MitBook" ? item.title : said ? titleBeside(said, item, edition) : stem
         const work = {place, addedByUserId: item.addedByUserId}
         const day = type === "MitBook" ? {} : grouping.dayAt(place, files[0])
-        const own = grouping.addItem(work, files[0], type, title, {...day, heldFields: "editions"})
+        const own = grouping.addItem(work, files[0], type, title, {
+            ...day,
+            ...(said ? {releaseYear: said.releaseYear} : {}),
+            heldFields: "editions"
+        })
+        if (said?.seriesName) grouping.setSeries(own, said)
         if (type === "MitBook")
             for (const link of rows(M + "MediaItemCreator", {mediaItemId: item.mediaItemId})) {
                 const {mediaCreatorId, roleEnumId, sequenceNum} = link
@@ -395,12 +410,15 @@ function separateEdition({mediaEditionId}) {
             left[0].setAll({editionTypeEnumId: "MetOriginal", sequenceNum: 1}).update()
         const cover = item.coverFileId && one(FILE, {mediaFileId: item.coverFileId})
         const isCover = cover && cover.mediaEditionId === edition.mediaEditionId
+        const wasHeld = catalog.heldOf(item).has("editions")
         item.setAll({heldFields: catalog.holding(item, "editions"), ...(isCover ? {coverFileId: null} : {})}).update()
         for (const file of files) if (file.statusId === "MfilPresent") file.setAll(catalog.withWork("MwsDetails")).update()
         catalog.settleItems([item.mediaItemId, own.mediaItemId])
-        return {mediaItemId: own.mediaItemId}
+        return {mediaItemId: own.mediaItemId, wasHeld}
     })
 }
+// A film that is called as the one that it was a version of has the version's name with it
+const titleBeside = ({title}, item, {editionName}) => (title === item.title && editionName ? `${title} (${editionName})` : title)
 
 ;({
     remove,

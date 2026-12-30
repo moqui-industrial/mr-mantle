@@ -56,8 +56,9 @@ function granted(username, action, password) {
     }
 }
 // One call of a service as granted runs it, in a transaction of its own, for a spec whose other calls have authorization off:
-// its results with error, its errors in one text. The caller is signed in as the administrator again after it.
-function held(username, service, parameters) {
+// its results with error, its errors in one text. The caller is signed in as the administrator again after it. An area
+// administrator's app holds them to the active organization (filters MANTLE_ACTIVE_ORG), not to those they work for.
+function held(username, service, parameters, filters) {
     login("john.doe")
     ec.artifactExecution.disableAuthz()
     const {userId} = ec.entity.find("moqui.security.UserAccount").condition({username}).disableAuthz().one()
@@ -66,7 +67,7 @@ function held(username, service, parameters) {
     ec.transaction.runRequireNew(null, "The grant of the held call was not made", () => {
         make("UserGroup", {userGroupId, description: "Spec held call"})
         make("UserGroupMember", {userGroupId, userId, fromDate: 0})
-        services(userGroupId, [service])
+        services(userGroupId, [service], filters)
     })
     ec.message.pushErrors()
     try {

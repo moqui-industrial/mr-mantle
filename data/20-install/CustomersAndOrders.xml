@@ -50,7 +50,7 @@
     <moqui.basic.LocalizedMessage locale="default" original="OrderDetailConfirmClosePart"
             localized="Really close order part? If no items shipped the part will be Cancelled. If partially shipped all items will be reduced to shipped quantity and the part will be Completed."/>
 
-    <moqui.basic.LocalizedMessage locale="default" original="PayrollPayeeInvoiceItemDescription" localized="${payeeAdjustment.description} for ${partyDetail.firstName||''} ${partyDetail.lastName||''}${partyDetail.organizationName||''} SSN ${partySsn?.idValue || 'N/A'} Ref ${payeeAdjustment.payeeReference || 'N/A'}"/>
+    <moqui.basic.LocalizedMessage locale="default" original="PayrollPayeeInvoiceItemDescription" localized="${payeeAdjustment.description} for ${partyDetail.firstName||''} ${partyDetail.lastName||''}${partyDetail.organizationName||''} Ref ${payeeAdjustment.payeeReference || 'N/A'}"/>
 
     <!-- Recommended but not required data related to Party entities -->
 

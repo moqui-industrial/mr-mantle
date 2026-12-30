@@ -81,7 +81,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="existing" from="true"/>
                 <return/>
             </if>
-            <set field="userScope" from="posting.scope()"/>
+            <set field="userScope" from="posting.scope('MANUFACTURING')"/>
             <set field="created" from="production.create(userScope, context)"/>
             <set field="result" from="posting.complete(begun.op, created.organizationPartyId, 'mantle.work.effort.WorkEffort',
                     created.workEffortId, Object.assign({resultCode: 'CREATED'}, created))"/>
@@ -129,7 +129,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="result" from="begun.previous"/>
                 <return/>
             </if>
-            <set field="userScope" from="posting.scope()"/>
+            <set field="userScope" from="posting.scope('MANUFACTURING')"/>
             <set field="run" from="production.runOf(userScope, workEffortId, true)"/>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
@@ -158,7 +158,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/StockPosting.js')"/>
             <script>posting.requirePermission(['PRODUCTION_VIEW', 'STOCK_ISSUE'])</script>
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/work/Production.js')
-                    .read(posting.scope(), workEffortId)"/>
+                    .read(posting.stockScope('MANUFACTURING'), workEffortId)"/>
             <set field="run" from="answer.run"/>
             <set field="lines" from="answer.lines"/>
             <set field="operations" from="answer.operations"/>
@@ -210,7 +210,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
             <!-- 2-4. the run, its line (locked), the stock (locked) and every check, in the guard -->
-            <set field="userScope" from="posting.scope()"/>
+            <set field="userScope" from="posting.stockScope('MANUFACTURING')"/>
             <set field="plan" from="production.issuePlan(userScope, context)"/>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
@@ -275,7 +275,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
             <!-- 2-3. the issuance, the original asset (locked), then the destination (locked last) -->
-            <set field="userScope" from="posting.scope()"/>
+            <set field="userScope" from="posting.stockScope('MANUFACTURING')"/>
             <set field="plan" from="production.returnPlan(userScope, context)"/>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
@@ -389,7 +389,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- 2-4. the run, its output line (locked), the tracking, the cost and the receipt step's open destination
                 (locked last), all before anything posts -->
-            <set field="userScope" from="posting.scope()"/>
+            <set field="userScope" from="posting.stockScope('MANUFACTURING')"/>
             <set field="plan" from="production.outputPlan(userScope, context)"/>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
@@ -471,7 +471,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- 2. the dispatch locked, so two receipts of one subcontract queue; then the plan and the operation again -->
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="lockedShipment" for-update="true"
                     disable-authz="true"><field-map field-name="shipmentId"/></entity-find-one>
-            <set field="userScope" from="posting.scope()"/>
+            <set field="userScope" from="posting.stockScope('MANUFACTURING')"/>
             <set field="plan" from="production.subcontractPlan(userScope, context)"/>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
@@ -1171,7 +1171,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
             <set field="run" from="ec.resource.script('component://mr-mantle/service/mantle/work/Production.js')
-                    .runOf(posting.scope(), workEffortId, true)"/>
+                    .runOf(posting.scope('MANUFACTURING'), workEffortId, true)"/>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
             <set field="reviewed" from="ec.resource.script('component://mr-mantle/service/mantle/work/ProductionCosts.js')
@@ -1254,7 +1254,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="result"><return/></if>
             </if>
             <set field="stored" from="ec.resource.script('component://mr-mantle/service/mantle/work/ProductionDowntime.js')
-                    .store(posting.scope(), context)"/>
+                    .store(posting.scope('MANUFACTURING'), context)"/>
             <set field="downtime" from="ec.entity.find('mantle.work.production.ProductionDowntime')
                     .condition('productionDowntimeId', stored.productionDowntimeId).disableAuthz().one()"/>
             <set field="result" from="posting.complete(begun.op, downtime.organizationPartyId,
@@ -1362,7 +1362,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
             <set field="requested" from="ec.resource.script('component://mr-mantle/service/mantle/work/ProductionDowntime.js')
-                    .requestMaintenance(posting.scope(), context)"/>
+                    .requestMaintenance(posting.scope('MANUFACTURING'), context)"/>
             <!-- impl-maintenance P4 (Maintenance's owner contract): with the organization's MaintenancePolicy managing production
                 requests, the maintenance is adopted into a work order and its request linked (workEffortId); otherwise unchanged -->
             <set field="requested" from="ec.resource.script('component://mr-mantle/service/mantle/work/MaintenanceIntake.js')
@@ -1532,7 +1532,8 @@ along with this software (see the LICENSE.md file). If not, see
             open (RUN_NOT_OPEN), an unknown type (LOSS_TYPE_INVALID), no quantity (QUANTITY_INVALID), a line of another run or
             role (LINE_INVALID), more than was issued (QUANTITY_EXCEEDS_ISSUED), an asset not of the line or run
             (ASSET_INVALID), stock outside the user's facilities or short (posting.stock's refusals, QUANTITY_EXCEEDS_AVAILABLE),
-            another owner's (OWNER_MISMATCH), an inactive or other-category reason (REASON_INVALID), no reason
+            another owner's (OWNER_MISMATCH), a rework run outside the user's organizations (RECORD_UNAVAILABLE) or of another
+            organization than the run's (REWORK_RUN_INVALID), an inactive or other-category reason (REASON_INVALID), no reason
             (REASON_REQUIRED) and a closed fiscal period today (PERIOD_CLOSED).</description>
         <in-parameters>
             <parameter name="operationKey" required="true"/>
@@ -1547,7 +1548,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="reasonCode"/>
             <parameter name="reason"/>
             <parameter name="comments"/>
-            <parameter name="reworkWorkEffortId"/>
+            <parameter name="reworkWorkEffortId"><description>The production run that a PltRework's units go to</description>
+            </parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="result" type="Map"><description>resultCode RECORDED or APPROVAL_REQUESTED, workEffortId,

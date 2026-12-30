@@ -4,6 +4,39 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## The invoice line of a payroll payee has no identification number (December 2026)
+
+The line that payroll writes on the invoice of a garnishment or other payee (`PayrollServices.process#TimePeriodPay`) names the
+employee and the payee's own reference, and no longer their identification number: give the case or account number that the payee
+knows them by as the adjustment's `payeeReference`. The party setting `PayrollEmployeePartyIdType`, which chose the number, is gone.
+Lines already written keep their text. A `PayrollPayeeInvoiceItemDescription` of your own must not use `partySsn`, which is no longer
+there.
+
+A person who calls the payroll services of a pay period (`PayrollServices`, the approval of its invoices and its payments included) or
+the year's wage and tax services (`PayrollDocumentServices`) works for the period's employer in People: they need a People read
+permission, such as `PEOPLE_DIRECTORY_VIEW`, beside `PAYROLL_VIEW`, and `PAYROLL_EDIT` too for what changes the pay or its payments. With
+`PAYROLL_VIEW` alone the period is not available to them.
+
+## The message of a bank file has no foreign key to it (December 2026)
+
+A `SystemMessage` that carries a bank file is queued in a transaction of its own while the sender holds the `PaymentMethodFile`, so
+its relationship to the file is `one-nofk`. The table check never drops a key. A MySQL or MariaDB database made before the change still
+has it, and sending a file there waits until the lock times out: drop it once, by hand. Find its name:
+
+```sql
+SELECT constraint_name FROM information_schema.key_column_usage
+ WHERE table_schema = database() AND lower(table_name) = 'system_message'
+   AND lower(referenced_table_name) = 'payment_method_file';
+```
+
+Then drop it, with the name found:
+
+```sql
+ALTER TABLE system_message DROP FOREIGN KEY <name>;
+```
+
+On PostgreSQL the key does no harm and may stay. A new database needs nothing.
+
 ## The task and event documents carry their organization and calendars: reindex them (December 2026)
 
 The `MantleTask` and `MantleEvent` data documents (`data/15-seed-initial/InventoryAndWorkDocuments.xml`) have a new field,

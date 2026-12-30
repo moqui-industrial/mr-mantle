@@ -583,7 +583,8 @@ function unapprovedLoss(run, line, category, losses) {
     )
 }
 // What a loss is of, by its path, checked before anything is written: the line, the asset (an output asset of this run, in
-// the user's facilities and on hand; for a component, an asset issued to the line) and the quantity it may be.
+// the user's facilities and on hand; for a component, an asset issued to the line), the quantity it may be and the run that a
+// rework names (one of the user's, of the same organization).
 function lossPlan(userScope, run, p) {
     const type = str(p.lossTypeEnumId)
     if (!type || !lossTypes[type])
@@ -634,6 +635,16 @@ function lossPlan(userScope, run, p) {
         if (line.lineRoleEnumId !== "PrlrOutput" && type !== "PltOutputScrap")
             denied("LINE_INVALID", "A " + enumText(type).toLowerCase() + " is recorded on an output line")
     }
+    let reworkWorkEffortId = null
+    if (type === "PltRework" && !blank(p.reworkWorkEffortId)) {
+        const rework = production().runOf(userScope, p.reworkWorkEffortId)
+        if (rework.organizationPartyId !== run.organizationPartyId)
+            denied(
+                "REWORK_RUN_INVALID",
+                "Work order " + rework.workEffortId + " is not of the organization of work order " + run.workEffortId
+            )
+        reworkWorkEffortId = rework.workEffortId
+    }
     const reason = lossReason(run, type, p)
     // above the reason's threshold (a percent of the line's quantity), with what the line lost before it (unapprovedLoss), a loss is
     // asked for approval (WakProductionLoss); a supervisor who records it decides it at once where the policy lets a supervisor
@@ -648,6 +659,7 @@ function lossPlan(userScope, run, p) {
         operationWorkEffortId: operationWorkEffortId || line.operationWorkEffortId || null,
         line,
         asset,
+        reworkWorkEffortId,
         reason,
         pending: exceptional,
         selfApprovable: exceptional && access.has("PRODUCTION_SUPERVISE") && approvals().selfAllowed(run)
@@ -674,7 +686,7 @@ function writeLoss(userScope, run, plan, p) {
         reasonCategoryEnumId: plan.reason.category,
         comments: str(p.comments),
         statusId: plan.pending ? "PlsPending" : "PlsApproved",
-        reworkWorkEffortId: plan.type === "PltRework" ? str(p.reworkWorkEffortId) : null,
+        reworkWorkEffortId: plan.reworkWorkEffortId,
         lossDate: ec.user.nowTimestamp,
         createdByUserId: ec.user.userId
     })
@@ -819,7 +831,7 @@ function recordLoss(p) {
         "reworkWorkEffortId"
     ])
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -871,7 +883,7 @@ function recordQuantity(p) {
         ])
     )
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -1019,7 +1031,7 @@ function approveException(p) {
     const decision = str(p.decision) || "approve"
     if (!["approve", "refuse"].includes(decision)) denied("DECISION_INVALID", "Approve or refuse")
     if (decision === "refuse" && blank(p.reason)) denied("REASON_REQUIRED", "Give the reason to refuse")
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     if (!blank(p.productionLossId)) {
         const loss = find(LOSS, {productionLossId: p.productionLossId}).forUpdate(true).one()
         // a loss of the work order named, when one is (the screen's record check is of that work order)
@@ -1133,7 +1145,7 @@ function changeQuantity(p) {
         "scaleManual"
     ])
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -1239,7 +1251,7 @@ function storeOutput(p) {
         "remove"
     ])
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -1429,7 +1441,7 @@ function allocationEstimate(run, lines) {
 }
 function read(p) {
     requireAny(["PRODUCTION_VIEW", "PRODUCTION_OPERATE"])
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId)
     const lines = production().linesOf(run.workEffortId)
     const losses = lossesOf(run.workEffortId)
@@ -1540,7 +1552,7 @@ function read(p) {
 // ===== find#ProductionLosses =====
 function findLosses(p) {
     requireAny(["PRODUCTION_VIEW", "PRODUCTION_OPERATE"])
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     let query = find(LOSS)
     if (userScope.organizationPartyIds) query = query.condition("organizationPartyId", "in", userScope.organizationPartyIds)
     for (const field of [
@@ -1602,7 +1614,7 @@ function findLosses(p) {
 // run, the operation and the product to make.
 function labels(p) {
     requireAny(["PRODUCTION_VIEW", "STOCK_ISSUE"])
-    const userScope = posting.scope()
+    const userScope = posting.stockScope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId)
     const lines = production().linesOf(run.workEffortId)
     const primary = primaryOf(lines)

@@ -503,7 +503,7 @@ function chainOf(userScope, productionDowntimeId) {
 function findDowntime(p) {
     if (!readPermissions.some(access.has)) denied("PERMISSION_DENIED", readPermissions.join(" or ") + " is required")
     const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const factory = ec.entity.conditionFactory
     const at = nowMs()
     const build = () => {

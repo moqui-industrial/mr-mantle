@@ -463,6 +463,20 @@ feature("who leaves leaves the household's open tasks to be given on, and shares
         const file = {driveId: bobDrive, path: "c", userId: id("CAROL")}
         as("BOB", HOME, () => make("moqui.resource.ResourceShare", file))
         given.push(["moqui.resource.ResourceShare", file])
+        // and invites to the household's room that no account of hers has answered
+        const second = id("CAROL_SECOND")
+        const invites = system(() => {
+            make("moqui.security.UserAccount", {userId: second, username: second, partyId: id("CAROL"), currentPassword: "none"})
+            return [id("CAROL"), second].map(
+                userId =>
+                    make("moqui.chat.ChatRoomInvite", {
+                        chatRoomId: profile().chatRoomId,
+                        userId,
+                        statusId: "CriPending",
+                        invitedDate: ec.user.nowTimestamp
+                    }).chatRoomInviteId
+            )
+        })
         const kept = () => given.filter(([entity, {fromDate, ...key}]) => rows(entity, key).some(row => !row.thruDate && !row.revokedDate)).length
         const before = kept()
         const left = by("CAROL", "end#Member", {householdMemberId: members.CAROL}).error || ""
@@ -476,7 +490,8 @@ feature("who leaves leaves the household's open tasks to be given on, and shares
             drive: open(rows("moqui.resource.ResourceDriveMember", {driveId: shared})).length,
             link: isRevoked(link),
             toBob: isRevoked(toBob),
-            given: [before, kept()]
+            given: [before, kept()],
+            invites: invites.map(chatRoomInviteId => rows("moqui.chat.ChatRoomInvite", {chatRoomInviteId})[0].statusId)
         }
     },
     then(it) {
@@ -487,6 +502,7 @@ feature("who leaves leaves the household's open tasks to be given on, and shares
         it.link == true
         it.toBob == false
         it.given.join() == "4,0"
+        it.invites.join() == "CriExpired,CriExpired"
         has("CAROL") == NONE
     }
 })

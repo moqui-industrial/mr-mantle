@@ -143,6 +143,8 @@ spec({
         user("SAK_FLOOR", ["PRODUCTION_SUPERVISE", "PRODUCTION_VIEW"])
         user("SAK_READER", ["PRODUCTION_VIEW"])
         user("SAK_OUTSIDER", ["PRODUCTION_SUPERVISE", "PRODUCTION_VIEW"], other)
+        user("SAK_ADMIN", ["PRODUCTION_SUPERVISE", "PRODUCTION_VIEW"], other)
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea("SAK_ADMIN_G", "MANUFACTURING")
         call("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
         call("create#mantle.facility.FacilityLocation", {
             facilityId: facility,
@@ -244,6 +246,8 @@ feature("the newest DEMO_PA kit is reversed with dated reversing entries in an o
         const receipt = rows(RECEIPT, {assetId: state.newer, workEffortId: state.effort})[0]
         const original = rows(TRANS, {assetReceiptId: receipt.assetReceiptId, isPosted: "Y"})
         const shown = preview("sak_super", state.newer)
+        // an administrator of Manufacturing, who works for the other organization, reads the kit of each
+        const adminShown = preview("sak_admin", state.newer)
         const started = Number(ec.user.nowTimestamp)
         const reverseKey = key()
         const stale = reverse("sak_super", state.newer, 1, "not-the-preview")
@@ -251,6 +255,7 @@ feature("the newest DEMO_PA kit is reversed with dated reversing entries in an o
         const retried = reverse("sak_super", state.newer, 1, shown.reversal?.previewKey, reverseKey)
         const after = rows(TRANS, {assetReceiptId: receipt.assetReceiptId, isPosted: "Y"})
         return {
+            adminShown,
             shown,
             stale,
             done,
@@ -268,6 +273,8 @@ feature("the newest DEMO_PA kit is reversed with dated reversing entries in an o
     },
     then(x) {
         x.shown.reversal.quantity === "1"
+        x.adminShown.error === ""
+        x.adminShown.reversal.previewKey === x.shown.reversal.previewKey
         x.shown.reversal.kitValue === "6"
         x.shown.reversal.sliceValue === "6"
         // the values' currency, for the screens to show them as money

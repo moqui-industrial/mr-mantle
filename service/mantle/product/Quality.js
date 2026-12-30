@@ -614,7 +614,8 @@ const inspectionFields = [
     "comments",
     "reinspectQualityInspectionId"
 ]
-function createInspection(userScope, given, gate = null) {
+// run: the work order that a person's call names, of the organization of the facility inspected at
+function createInspection(userScope, given, gate = null, run = null) {
     // a plain copy of the fields read here (the caller may pass the service context)
     let p = Object.fromEntries(inspectionFields.map(field => [field, given[field] ?? null]))
     let asset = null,
@@ -701,6 +702,11 @@ function createInspection(userScope, given, gate = null) {
                 ? "QicProduction"
                 : "QicReceipt")
     const organizationPartyId = facility.ownerPartyId
+    if (run && run.organizationPartyId !== organizationPartyId)
+        denied(
+            "VALUE_INVALID",
+            "Work order " + run.workEffortId + " is not of the organization of facility " + facility.facilityId
+        )
     // a production gate's inspection reads the gate's template as of the run's release (impl-manufacturing P8)
     const asOf = gate?.templateAsOfDate || now()
     let template = null
@@ -1226,7 +1232,7 @@ function disposeStock(inspection, asset, plan, p) {
     } else if (
         held &&
         dispositionEnumId === "QdScrap" &&
-        (toRun = productionQuality().scrapToRun(posting.scope(), inspection, asset, quantity, p))
+        (toRun = productionQuality().scrapToRun(scope(), inspection, asset, quantity, p))
     ) {
         // output of an open run: P7's loss path issued it back to the run (impl-manufacturing P8); it stays where it was
         resultAssetId = asset.assetId
@@ -1729,7 +1735,11 @@ const operations = {
     contentAccess,
     create: p => {
         requireAny(["QUALITY_INSPECT"])
-        return createInspection(scope(), p)
+        const userScope = scope()
+        // a run given is one of the user's (the output guard and a production gate have checked theirs)
+        const production = ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
+        const run = blank(p.workEffortId) ? null : production.runOf(userScope, p.workEffortId)
+        return createInspection(userScope, p, null, run)
     }
 }
 ;({

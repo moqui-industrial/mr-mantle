@@ -1,15 +1,17 @@
 // The items that the files of a source are (mr-home plan/design-media.md §4, Grouping). A scan has a first answer by their names (group): a photo with its motion
 // video and its raw file, a film with its subtitles, a song, a book's file, and a folder of sound files as one book. What is read in the files corrects it
-// (MediaDetails.js): the album of a song (MediaAlbums.js), the book of a sound file (placePart), and a video that is no motion video (partVideo) or is one that
-// came before its photo or after it (joinFilm). An item whose
+// (MediaDetails.js): the album of a song (MediaAlbums.js), the book of a sound file (placePart), a video that is no motion video (partVideo) or is one that
+// came before its photo or after it (joinFilm), and a film whose length says that it is no version of another one (partVersions). A video whose file was
+// renamed or moved is called as that says now (nameAgain). An item whose
 // editions somebody joined or separated (editions in MediaItem.heldFields) is left as it is: nothing joins or leaves it by itself. Runs as the system.
 // CC0 plus patent grant.
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
+const films = ec.resource.script("component://mr-mantle/service/mantle/media/MediaFilmNames.js")
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
 const {dayOf, zoneAt} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
 const {find, rows, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {M, ITEM, EDITION, FILE, now, digest, make, readIn, withWork, firstStep, heldOf} = catalog
+const {M, SOURCE, ITEM, EDITION, FILE, now, digest, make, readIn, withWork, firstStep, heldOf} = catalog
 const {folderOf, nameOf, extensionOf, plain, clip} = names
 const PAGE = 500
 // A video beside a photo that is longer is a video of its own
@@ -74,6 +76,7 @@ function group(place, {ids = null, addedByUserId = null, beat = () => {}, isInsi
         }
         last = Array.from(byName.keys()).at(-1)
     }
+    placeSubtitles(work)
     placeCovers(work)
     return {itemCount: work.itemCount}
 }
@@ -152,7 +155,7 @@ function settleName(work, files, known) {
         row.setAll({
             mediaEditionId: main?.mediaEditionId || null,
             fileRoleEnumId: isSubtitle ? "MfrSubtitle" : "MfrSidecar",
-            languageTag: isSubtitle ? names.subtitleOf(nameOf(row.path)).languageTag : null
+            languageTag: isSubtitle ? names.subtitleOf(row.path).languageTag : null
         }).update()
 }
 
@@ -269,18 +272,208 @@ function joinFilm(place, row, edition, item) {
     if (!photo || ofKind("video").length !== 1 || hasFilm(photo.item.mediaItemId)) return false
     return asFilm(photo.item, {row, edition, item})
 }
-function added(work, item, editionType = "MetOriginal") {
+function added(work, item, editionType = "MetOriginal", values = {}) {
     work.itemCount++
-    return {mediaItemId: item.mediaItemId, mediaEditionId: addEdition(item.mediaItemId, editionType), item}
+    return {mediaItemId: item.mediaItemId, mediaEditionId: addEdition(item.mediaItemId, editionType, values), item}
 }
 const dayAt = (place, row) => dayOf(row, {zone: zoneAt(place)})
 const addPhoto = (work, row) =>
     added(work, addItem(work, row, "MitPhoto", names.stemOf(nameOf(row.path)), dayAt(work.place, row)))
 function addVideo(work, row) {
-    const day = dayAt(work.place, row)
-    const isFilm = work.place.library.mediaKindEnumId === "MlkVideos" && day.takenSourceEnumId !== "MtsName"
-    const {title, releaseYear} = isFilm ? names.filmOf(row.path) : {title: names.stemOf(nameOf(row.path)), releaseYear: null}
-    return added(work, addItem(work, row, "MitVideo", title, {...day, releaseYear}))
+    const {place} = work
+    const day = dayAt(place, row)
+    const said = filmNamed(place, row.path, day)
+    if (!said) return added(work, addItem(work, row, "MitVideo", names.stemOf(nameOf(row.path)), day))
+    const {title, releaseYear, versionName, groupKey} = said
+    const film = said.isVersion ? filmBy(place, groupKey) : null
+    if (film) {
+        const count = rows(EDITION, {mediaItemId: film.mediaItemId}).length
+        const editionName = versionName || extensionOf(row.path).toUpperCase()
+        const mediaEditionId = addEdition(film.mediaItemId, "MetAlternate", {editionName, sequenceNum: count + 1})
+        return {mediaItemId: film.mediaItemId, mediaEditionId, item: film}
+    }
+    const item = addItem(work, row, "MitVideo", title, {...day, releaseYear, groupKey: said.isVersion ? groupKey : null})
+    if (said.seriesName) setSeries(item, said)
+    return added(work, item, "MetOriginal", {editionName: versionName})
+}
+
+// ----- films, their versions, and episodes -----
+const plainTitle = title => plain(title.replace(/[()[\]{}]/g, " ")) || title
+// What names say of a film or an episode, with what all versions of it agree on (groupKey): the title and the year, or without a year the title and the folder. Null for a video that
+// somebody made, in a library of photos too or with a name that is a day. In a library of everything only a name with a season and a number is an episode
+function filmNamed({library, top}, path, day) {
+    const isFilms = library.mediaKindEnumId === "MlkVideos"
+    if (!isFilms && library.mediaKindEnumId !== "MlkMixed") return null
+    const keyed = parts => digest(parts.join("\n"))
+    const episode = films.episodeOf(path, top, {isSure: !isFilms})
+    if (episode) {
+        const {seriesName, season, episode: number, lastEpisode} = episode
+        const groupKey = keyed(["episode", plainTitle(seriesName), season, films.numberText(number, lastEpisode)])
+        return {...episode, title: episode.title || films.calledAs(episode), releaseYear: null, groupKey}
+    }
+    if (!isFilms || day.takenSourceEnumId === "MtsName") return null
+    const film = films.filmOf(path)
+    return {...film, groupKey: keyed(["film", plainTitle(film.title), film.releaseYear || folderOf(path)])}
+}
+// The film that another version joins, by the name that its main file has now: none of which somebody said what it is, and none that others are shown, who would see more by it
+const SAID = ["editions", "title", "releaseYear", "series"]
+function filmBy({library: {mediaLibraryId}}, groupKey) {
+    const isOpen = item => !item.removedDate && !SAID.some(name => heldOf(item).has(name))
+    const found = rowsIn(ITEM, "groupKey", [groupKey], {mediaLibraryId, itemTypeEnumId: "MitVideo"}).filter(
+        item => isOpen(item) && isNamed(item, groupKey)
+    )
+    const shown = catalog.shownBeside(found.map(item => item.mediaItemId))
+    return found.find(item => !shown.has(item.mediaItemId)) || null
+}
+const placeOfFile = ({mediaSourceId}) => catalog.placeOf(rowsIn(SOURCE, "mediaSourceId", [mediaSourceId])[0])
+function isNamed({mediaItemId}, groupKey) {
+    const editions = rows(EDITION, {mediaItemId, editionTypeEnumId: "MetOriginal"}).map(row => row.mediaEditionId)
+    const files = readIn(FILE, "mediaEditionId", editions, {fileRoleEnumId: "MfrContent"})
+    return files.length > 0 && files.every(file => wordOf(file, file.path).groupKey === groupKey)
+}
+// What the name of a video says of it, in the form of filmNamed; groupKey is null for one that no other file is a version of
+function wordOf(file, path, place = placeOfFile(file)) {
+    const said = filmNamed(place, path, dayAt(place, {...file.getMap(), path}))
+    if (!said) return {title: names.stemOf(nameOf(path)), releaseYear: null, versionName: null, groupKey: null}
+    return {...said, groupKey: said.isVersion ? said.groupKey : null}
+}
+// The file of a video was at another path before (was: {mediaSourceId, path}): what its name says now goes for all that nobody corrected, and what the file itself says, which goes
+// before its name, is read again. Which films are versions of one stays: people have places in them
+function nameAgain(file, was) {
+    if (file.fileRoleEnumId !== "MfrContent" || names.typeOf(file.path)?.kind !== "video") return
+    const [edition] = readIn(EDITION, "mediaEditionId", [file.mediaEditionId])
+    const [item] = edition ? readIn(ITEM, "mediaItemId", [edition.mediaItemId]) : []
+    if (item?.itemTypeEnumId !== "MitVideo") return
+    const [before, said] = [wordOf(file, was.path, placeOfFile(was)), wordOf(file, file.path)]
+    if (JSON.stringify(before) === JSON.stringify(said)) return
+    const isMain = edition.editionTypeEnumId === "MetOriginal"
+    const versionName = (word, path) => word.versionName || (isMain ? null : extensionOf(path).toUpperCase())
+    // one that has its name of the file, and of nobody
+    if ((edition.editionName ?? null) === versionName(before, was.path))
+        catalog.write(edition, {editionName: versionName(said, file.path)})
+    if (!isMain) return
+    const held = heldOf(item)
+    const {title, releaseYear, groupKey, seriesName = null, season = null, episode = null, lastEpisode = null} = said
+    catalog.write(item, {
+        groupKey,
+        ...(held.has("title") ? {} : {title: clip(title), sortTitle: names.sortable(title)}),
+        ...(held.has("releaseYear") ? {} : {releaseYear})
+    })
+    setSeries(item, {seriesName, season, episode, lastEpisode})
+    if (file.statusId === "MfilPresent") file.setAll(withWork("MwsDetails")).update()
+}
+// A film that is longer or shorter than the main one of its item is another film, or another cut of it: a place in one is none in the other
+const SAME_LENGTH = 0.02
+// The versions of a film whose lengths are known by now are each an item of its own, where they differ from the main one. Answers the item that the edition is of then
+function partVersions(place, item, edition) {
+    if (isHeld(item) || item.itemTypeEnumId !== "MitVideo") return item
+    const editions = rows(EDITION, {mediaItemId: item.mediaItemId})
+    const length = Number(editions.find(row => row.editionTypeEnumId === "MetOriginal")?.durationMs) || 0
+    const isOther = row =>
+        row.editionTypeEnumId === "MetAlternate" &&
+        Number(row.durationMs) > 0 &&
+        Math.abs(Number(row.durationMs) - length) > length * SAME_LENGTH
+    let its = item
+    for (const other of length ? editions.filter(isOther) : []) {
+        const [file] = rows(FILE, {mediaEditionId: other.mediaEditionId, fileRoleEnumId: "MfrContent"})
+        if (!file) continue
+        const work = {place, addedByUserId: item.addedByUserId}
+        const title = clip(`${item.title} (${other.editionName || nameOf(file.path)})`)
+        const own = addItem(work, file, "MitVideo", title, {
+            ...dayAt(place, file),
+            releaseYear: item.releaseYear ?? null,
+            durationMs: other.durationMs
+        })
+        for (const link of rows(M + "MediaItemSeries", {mediaItemId: item.mediaItemId}))
+            ec.entity
+                .makeValue(M + "MediaItemSeries")
+                .setAll({...link.getMap(), mediaItemId: own.mediaItemId})
+                .create()
+        other.setAll({mediaItemId: own.mediaItemId, editionTypeEnumId: "MetOriginal", sequenceNum: 1}).update()
+        if (other.mediaEditionId === edition.mediaEditionId) its = own
+    }
+    return its
+}
+// The series of an episode, in place of the one that it had: {seriesName, season, episode, lastEpisode}. No seriesName: none
+function setSeries(item, {seriesName, season, episode, lastEpisode}) {
+    if (heldOf(item).has("series")) return
+    const {mediaItemId, mediaLibraryId} = item
+    const name = clip(seriesName)
+    const link = M + "MediaItemSeries"
+    const known = name
+        ? rows(M + "MediaSeries", {mediaLibraryId}).find(row => plainTitle(row.seriesName) === plainTitle(name))
+        : null
+    const old = rows(link, {mediaItemId})
+    const values = {
+        groupText: season == null ? null : String(season),
+        sequenceText: films.numberText(episode, lastEpisode) || null,
+        sequenceNum: episode ?? null
+    }
+    const isSame = row =>
+        row.mediaSeriesId === known?.mediaSeriesId &&
+        row.groupText === values.groupText &&
+        row.sequenceText === values.sequenceText
+    if (name ? old.length === 1 && isSame(old[0]) : !old.length) return
+    catalog.withoutUnused([mediaItemId], () => {
+        for (const row of old) row.delete()
+        if (!name) return
+        const {mediaSeriesId} = known || make(M + "MediaSeries", {mediaLibraryId, seriesName: name})
+        ec.entity
+            .makeValue(link)
+            .setAll({mediaItemId, mediaSeriesId, ...values})
+            .create()
+    })
+}
+// Subtitles that wait for their film: with names that are not the film's, as "Film.en.srt" beside "Film 1080p.mkv", or in a folder Subs beside it. Of several films there the one that
+// they name; one that names none goes to the only film of the folder
+function placeSubtitles(work) {
+    const {place} = work
+    const {mediaSourceId, driveId} = place.source
+    const waiting = Array.from(
+        find(FILE, {mediaSourceId, fileRoleEnumId: "MfrSubtitle", mediaEditionId: null, statusId: "MfilPresent"})
+            .orderByKey()
+            .limit(5000)
+            .list()
+    )
+    if (!waiting.length) return
+    // Subs/2_English.srt is as a file of the folder above
+    const placeOf = row => {
+        const key = names.partsKey(row.path)
+        return {row, folder: folderOf(key), stem: nameOf(key)}
+    }
+    const all = waiting.map(placeOf)
+    const beside = readIn(FILE, "folderHash", unique(all.map(({folder}) => digest(folder))), {
+        driveId,
+        fileRoleEnumId: "MfrContent",
+        statusId: "MfilPresent"
+    }).filter(row => row.mediaEditionId && names.typeOf(row.path)?.kind === "video")
+    const editions = new Map(
+        readIn(
+            EDITION,
+            "mediaEditionId",
+            beside.map(row => row.mediaEditionId)
+        ).map(row => [row.mediaEditionId, row])
+    )
+    const byFolder = Map.groupBy(beside, row => folderOf(row.path))
+    const numbersOf = path => {
+        const said = films.episodeOf(path, place.top)
+        return said && [said.season, said.episode].join("x")
+    }
+    const isOf = ({row, stem}) => {
+        const path = folderOf(row.path) + "/" + stem + ".srt"
+        const numbers = numbersOf(path)
+        const title = plainTitle(films.filmOf(path).title)
+        return film => (numbers ? numbersOf(film.path) === numbers : plainTitle(films.filmOf(film.path).title) === title)
+    }
+    for (const one of all) {
+        const there = byFolder.get(one.folder) || []
+        const isOnly = unique(there.map(film => editions.get(film.mediaEditionId)?.mediaItemId)).length === 1
+        const named = one.stem ? there.filter(isOf(one)) : []
+        const [film] = named.length ? named : isOnly && !numbersOf(one.row.path) ? there : []
+        if (!film) continue
+        const {languageTag} = names.subtitleOf(one.row.path)
+        one.row.setAll({mediaEditionId: film.mediaEditionId, languageTag}).update()
+    }
 }
 // Whether the details of a video say that it is no motion video: longer than one, or of another time than its photo
 function isNoFilm({durationMs, takenLocal}, item) {
@@ -365,27 +558,51 @@ const albumFolder = path => {
 // ----- books -----
 // The book of a title in a folder. One that only the names of sound files speak for has ~ before it, until a file says its title
 const bookKey = (path, title) => digest(["book", albumFolder(path), plain(title) || title].join("\n"))
-function bookBy(place, key) {
+function booksBy(place, key) {
     const {mediaLibraryId} = place.library
     const found = rowsIn(ITEM, "groupKey", [key, "~" + key], {mediaLibraryId, itemTypeEnumId: "MitBook"})
-    return found.find(item => !isHeld(item) && !item.removedDate) || null
+    return found.filter(item => !isHeld(item) && !item.removedDate)
+}
+// The one of these books that an edition of another kind joins, as with the versions of a film: its main file still has that name, nobody said which book it is, it is by no other author,
+// and it is none that others are shown, who would see more by it. Two files of one kind and title are two books
+const SAID_OF_BOOK = ["editions", "title", "creators", "series", "releaseYear"]
+function bookFor(place, books, key, type, author) {
+    const free = books.filter(
+        item =>
+            !SAID_OF_BOOK.some(name => heldOf(item).has(name)) &&
+            !rows(EDITION, {mediaItemId: item.mediaItemId, editionTypeEnumId: type}).length &&
+            isBookNamed(place, item, key) &&
+            !isByOther(item, author)
+    )
+    const shown = free.length ? catalog.shownBeside(free.map(item => item.mediaItemId)) : new Set()
+    return free.find(item => !shown.has(item.mediaItemId)) || null
+}
+// The main files of a book are its EPUB, else its PDF, else its sound files, which have a name by their folder or the title that they said
+function isBookNamed({top}, {mediaItemId, title}, key) {
+    const editions = rows(EDITION, {mediaItemId})
+    const main = ["MetEpub", "MetPdf", "MetAudiobook"].map(type => editions.filter(row => row.editionTypeEnumId === type)).find(some => some.length)
+    const files = readIn(
+        FILE,
+        "mediaEditionId",
+        (main || []).map(row => row.mediaEditionId),
+        {fileRoleEnumId: "MfrContent"}
+    )
+    const titlesOf = ({path}) =>
+        names.typeOf(path)?.kind === "book"
+            ? [names.bookOf(path, top).title]
+            : [title, names.bookFolderOf(path, top)?.title, names.partOf(nameOf(path)).title].filter(Boolean)
+    return files.length > 0 && files.every(file => titlesOf(file).some(name => bookKey(file.path, name) === key))
 }
 function addBook(work, row) {
     const {title, author} = names.bookOf(row.path, work.place.top)
     const type = extensionOf(row.path) === "pdf" ? "MetPdf" : "MetEpub"
     const key = bookKey(row.path, title)
-    const book = bookBy(work.place, key)
-    // two files of one kind and title are two books, as are those of two authors, and none comes into a book that others are shown
-    const isFree =
-        book &&
-        !rows(EDITION, {mediaItemId: book.mediaItemId, editionTypeEnumId: type}).length &&
-        !isByOther(book, author) &&
-        !catalog.shownBeside([book.mediaItemId]).size
-    if (isFree) {
+    const book = bookFor(work.place, booksBy(work.place, key), key, type, author)
+    if (book) {
         notAllOf(book, null)
         return attach(row, addEdition(book.mediaItemId, type, {sequenceNum: 2}))
     }
-    const made = added(work, addItem(work, row, "MitBook", title, {groupKey: book ? null : key}), type)
+    const made = added(work, addItem(work, row, "MitBook", title, {groupKey: key}), type)
     if (author) setCreators(made.item, "McroAuthor", [author])
     attach(row, made.mediaEditionId)
 }
@@ -419,7 +636,10 @@ function notAllOf(book, fromItemId) {
 // The audiobook edition of the book of a title in the folder of a file, made when there is none. fromItemId: the book that the file is of until now
 function audiobookOf(work, row, title, author, isTold, fromItemId = null) {
     const key = bookKey(row.path, title)
-    const found = bookBy(work.place, key)
+    const books = booksBy(work.place, key)
+    // one that has sound files has all of them that say so
+    const isHeard = item => rows(EDITION, {mediaItemId: item.mediaItemId, editionTypeEnumId: "MetAudiobook"}).length > 0
+    const found = books.find(isHeard) || bookFor(work.place, books, key, "MetAudiobook", author)
     const book = found || addItem(work, row, "MitBook", title, {groupKey: (isTold ? "" : "~") + key, fromItemId})
     if (found) notAllOf(found, fromItemId)
     else {
@@ -439,7 +659,8 @@ function placePart(place, fileRow, edition, item, {title, author}) {
     const key = bookKey(fileRow.path, told)
     if (item.groupKey === key) return item
     const isByName = String(item.groupKey || "").startsWith("~")
-    const other = bookBy(place, key)
+    const others = booksBy(place, key)
+    const other = others.find(row => row.mediaItemId === item.mediaItemId) || others[0] || null
     const isAlone = rows(EDITION, {mediaItemId: item.mediaItemId}).length === 1
     const isWhole =
         !other && isAlone && rows(FILE, {mediaEditionId: edition.mediaEditionId, fileRoleEnumId: "MfrContent"}).length === 1
@@ -560,7 +781,12 @@ function placeCovers(work) {
     coverIn,
     placePart,
     partVideo,
+    partVersions,
+    filmNamed,
+    wordOf,
+    nameAgain,
     joinFilm,
+    setSeries,
     orderParts,
     dropEmpty,
     setCreators,

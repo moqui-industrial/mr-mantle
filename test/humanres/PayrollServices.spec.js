@@ -217,9 +217,9 @@ feature("process TimePeriodPay on a closed period reports an error", {
 })
 
 // people of an organization with the permissions, and what they do under the grants of the general filter sets
-const { user, grants, as: under } = ec.resource.script("component://mr-mantle/test/party/RecordScopeFixtures.js")("PSV", "Payroll")
+const { user, grants, organization, as: under } = ec.resource.script("component://mr-mantle/test/party/RecordScopeFixtures.js")("PSV", "Payroll")
 
-feature("approve PeriodInvoices and create PeriodPayments, each as the employee asked, by a payer who does not see their records", {
+feature("approve PeriodInvoices and create PeriodPayments, each as the employee asked, by a payer of their employer", {
     when() {
         call("mantle.humanres.PayrollServices.approve#PeriodInvoices", { timePeriodId })
         const approved = ec.entity.find("mantle.account.invoice.InvoiceAndOrganization").condition("direction", "payable").condition("timePeriodId", timePeriodId)
@@ -227,13 +227,27 @@ feature("approve PeriodInvoices and create PeriodPayments, each as the employee 
         call("create#moqui.basic.Enumeration", { enumId: "PSV_DIST", enumTypeId: "ItemType", description: "Mail room" })
         call("update#mantle.humanres.employment.Employee", { partyId: salaryEmployeeId, distGroupEnumId: "PSV_DIST" })
         grants()
-        const payer = user("payer", [organizationPartyId], ["PAYMENT_EDIT", "PAYMENT_CREATE", "PAYMENT_APPROVE", "INVOICE_APPROVE"], "PSV_USER_GRANT")
+        const pays = ["PAYMENT_EDIT", "PAYMENT_CREATE", "PAYMENT_APPROVE", "INVOICE_APPROVE", "PEOPLE_DIRECTORY_VIEW", "PAYROLL_VIEW", "PAYROLL_EDIT"]
+        const payer = user("payer", [organizationPartyId], pays, "PSV_USER_GRANT")
+        // to a payer of another employer the period is a missing one, for each step of paying it
+        organization("PSV_OTHER_ORG", "Payroll other employer")
+        const other = user("other", ["PSV_OTHER_ORG"], pays, "PSV_USER_GRANT")
+        const steps = ["approve#PeriodInvoices", "create#PeriodPayments", "set#PeriodPaymentDates", "set#PeriodPaymentRefNums", "authorize#PeriodPayments", "deliver#PeriodPayments"]
+        const answered = steps.filter(name => !under(other, null, () => {
+            try {
+                call("mantle.humanres.PayrollServices." + name, { timePeriodId, effectiveDate: effectiveTime })
+            } catch (e) {
+                ec.message.clearErrors()
+                return String(e.message).includes("RECORD_UNAVAILABLE")
+            }
+        }))
         under(payer, null, () => call("mantle.humanres.PayrollServices.create#PeriodPayments", { timePeriodId, effectiveDate: effectiveTime }))
         const payments = ec.entity.find("mantle.account.payment.Payment").condition("timePeriodId", timePeriodId).list()
-        return { approved, payments }
+        return { approved, payments, answered }
     },
-    then({ approved, payments }) {
+    then({ approved, payments, answered }) {
         approved.length == 2
+        answered.join() == ""
         // each approval on the one approval model (AakPayable), bound to the invoice's fingerprint
         Array.from(approved).map(i => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js").bookWithApproval(i))
             .every(i => i.approvedByUserId == ec.user.userId && i.approvedDate != null && i.approvalRevision && i.isSelfApproved)
