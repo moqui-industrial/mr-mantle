@@ -194,6 +194,12 @@
         ],
         "EventRegistrationsCalledOff.js alone reads it, past the filters, with the organizations of its caller's marketing scope": [
             "mantle.work.registration.EventRegistrationOfferCount"
+        ],
+        "MediaCatalog.js alone reads it, past the filters, for the items of a library whose source counts no more": [
+            "mantle.media.MediaItemFile"
+        ],
+        "MediaPeople.js alone reads it, past the filters, for what is shared of its user's own libraries": [
+            "mantle.media.MediaItemShare"
         ]
     }
 })
