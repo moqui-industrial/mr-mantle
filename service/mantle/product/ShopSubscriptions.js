@@ -794,8 +794,9 @@ function lockedOccurrence(occurrenceId) {
     return {contract, occurrence: find(OCC, {storeRenewalOccurrenceId: occurrenceId}).forUpdate(true).one()}
 }
 // A contract no longer renewing (cancelled): its unstarted occurrence is closed and its open order cancelled, never charged.
+const isStopped = contract => !contract || contract.statusId === "ScsCancelled" || !!contract.cancelDate
 function closedIfStopped(contract, occurrence) {
-    if (contract && contract.statusId !== "ScsCancelled" && !contract.cancelDate) return false
+    if (!isStopped(contract)) return false
     if (occurrence.orderId && one(ORDER, {orderId: occurrence.orderId})?.statusId === "OrderOpen")
         call("mantle.order.OrderServices.cancel#Order", {orderId: occurrence.orderId})
     if (!doneStates.includes(occurrence.statusId))
@@ -941,31 +942,33 @@ function storedCredential(contract) {
     }
     return credential
 }
-// Whether an occurrence's payment was never sent to its gateway, and the organization takes no new payments through it now.
-function stoppedUnsent(occurrence) {
+// Whether an occurrence's payment was never sent to its gateway and is not to be now: its contract was cancelled since (a refund
+// of its latest term), or the organization takes no new payments through the gateway.
+function stoppedUnsent(contract, occurrence) {
     const payment = one(P, {paymentId: occurrence.paymentId})
     return (
         !attempts().latestAuthorization(payment.paymentId) &&
         !gatewaySends().unrecorded(payment.paymentId) &&
-        !takesPayments(occurrence.organizationPartyId, payment.paymentGatewayConfigId)
+        (isStopped(contract) || !takesPayments(occurrence.organizationPartyId, payment.paymentGatewayConfigId))
     )
 }
-// withdraw: a renewal payment that was not sent because its gateway stopped (stoppedUnsent) is cancelled, no attempt of the
-// customer's card is counted, and the occurrence waits for the customer.
+// withdraw: a renewal payment that was not sent (stoppedUnsent) is cancelled. The occurrence of a cancelled contract is closed;
+// else no attempt of the customer's card is counted, and the occurrence waits for the customer.
 function withdrawStep(p) {
     const {contract, occurrence} = lockedOccurrence(p.occurrenceId)
     if (!occurrence?.paymentId || occurrence.statusId !== "SrsCharging") return {}
     const payment = find(P, {paymentId: occurrence.paymentId}).forUpdate(true).one()
-    if (!stoppedUnsent(occurrence)) return {}
+    if (!stoppedUnsent(contract, occurrence)) return {}
     if (payment.statusId === "PmntPromised") call("update#" + P, {paymentId: payment.paymentId, statusId: "PmntCancelled"})
     attempts().record(payment.paymentId, "failed", "cancelled")
+    if (closedIfStopped(contract, occurrence)) return {}
     return waitForCustomer(contract, occurrence, gatewayStopped, {
         attemptCount: Math.max(0, Number(occurrence.attemptCount || 0) - 1)
     })
 }
 // authorize: the attempt's payment authorized once, with its operation key (a retry answers the first gateway response)
-// and the stored credential; the transaction holds the payment only. {stopped} for a payment not sent yet whose gateway the
-// organization has disabled or ended since: nothing is sent, and withdrawStep takes it back.
+// and the stored credential; the transaction holds the payment only. {stopped} for a payment not sent yet whose contract was
+// cancelled, or whose gateway the organization has disabled or ended, since: nothing is sent, and withdrawStep takes it back.
 function authorizeStep(p) {
     const occurrence = one(OCC, {storeRenewalOccurrenceId: p.occurrenceId})
     if (!occurrence?.paymentId || occurrence.statusId !== "SrsCharging") return {}
@@ -973,8 +976,8 @@ function authorizeStep(p) {
     gatewaySends().organizationsFirst(paymentId, "authorize")
     find(P, {paymentId}).forUpdate(true).one()
     if (attempts().latestAuthorization(paymentId)) return {}
-    if (stoppedUnsent(occurrence)) return {stopped: true}
     const contract = one(CONTRACT, {storeRecurringContractId: occurrence.storeRecurringContractId})
+    if (stoppedUnsent(contract, occurrence)) return {stopped: true}
     attempts().asAttempt(paymentId, () =>
         call("mantle.account.PaymentServices.authorize#SinglePayment", {
             paymentId,
