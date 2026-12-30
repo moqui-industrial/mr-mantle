@@ -8,7 +8,8 @@
 // sales shipment with the tracking code, invoices the customer once, moves the cost from Unreceived Inventory to the cost
 // of goods sold, and a retry changes nothing; the supplier's bill matches against the delivery; "Drop-ship from supplier"
 // moves a warehouse line to the supplier with its share of the order's promised payment and buys it; the approval of a sales
-// representative, who finds no purchase orders, makes and sends the purchase order as anyone's does, entered by them.
+// representative, who finds no purchase orders, makes and sends the purchase order as anyone's does, entered by them; a shared
+// supplier's facility gets another integration from who buys for each organization with orders through it.
 // ORG_ZIZI_RETAIL (its ledger and ZIRET_WH) with a supplier, drop-ship facility, customer and products of the spec's own;
 // a spec organization with the gate on. Run:
 // ./moq test mr-mantle --spec DropShip
@@ -754,6 +755,65 @@ feature(
         }
     }
 )
+
+feature("the integration of a facility that another organization has orders through is changed by who buys for both; its name by either", {
+    when() {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const sharedFacility = prefix + "_SHARED_FAC"
+        call("create#moqui.service.message.SystemMessageRemote", {systemMessageRemoteId: prefix + "_REMOTE", description: "Drop-ship spec"})
+        call("create#mantle.facility.Facility", {
+            facilityId: sharedFacility,
+            facilityTypeEnumId: "FcTpDropShip",
+            facilityName: "Shared drop-ship",
+            ownerPartyId: supplier
+        })
+        const buys = user("SETUP", ["PURCHASE_POLICY_EDIT"], org)
+        const both = user("SETUP_BOTH", ["PURCHASE_POLICY_EDIT"], org)
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtAgent",
+            fromPartyId: both,
+            toPartyId: gateOrg,
+            toRoleTypeId: "OrgInternal",
+            fromDate: since
+        })
+        const {held} = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        const store = (username, facilityName, dropShipRemoteId) => {
+            const {error} = held(username, D + "store#DropShipFacility", {
+                organizationPartyId: org,
+                supplierPartyId: supplier,
+                facilityId: sharedFacility,
+                facilityName,
+                dropShipRemoteId
+            })
+            const row = one("mantle.facility.Facility", {facilityId: sharedFacility})
+            return {error, stored: row.facilityName + "/" + (row.dropShipRemoteId || "email")}
+        }
+        // an open order of the organization's own, then one of the other's
+        const orderOf = customerPartyId =>
+            call(O + "create#Order", {vendorPartyId: supplier, customerPartyId, facilityId: sharedFacility, currencyUomId: "USD"})
+        orderOf(org)
+        const alone = store(buys, "First name", prefix + "_REMOTE")
+        orderOf(gateOrg)
+        return {
+            alone,
+            shared: store(buys, "Second name", null),
+            renamed: store(buys, "Third name", prefix + "_REMOTE"),
+            byBoth: store(both, "Fourth name", null)
+        }
+    },
+    then({alone, shared, renamed, byBoth}) {
+        alone.error == ""
+        alone.stored == "First name/" + prefix + "_REMOTE"
+        shared.error.includes("FACILITY_SHARED")
+        !shared.error.includes("Gate Org")
+        shared.stored == alone.stored
+        renamed.error == ""
+        renamed.stored == "Third name/" + prefix + "_REMOTE"
+        byBoth.error == ""
+        byBoth.stored == "Fourth name/email"
+    }
+})
 
 feature("a sales representative's approval of their order makes and sends the drop-ship purchase order, entered by them", {
     when() {

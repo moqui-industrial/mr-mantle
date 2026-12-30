@@ -809,13 +809,7 @@ function route(p) {
         denied("LINE_SHIPPED", "Line " + item.orderItemSeqId + " is already on a shipment; it ships from the warehouse")
     const organizationPartyId = part.vendorPartyId
     const supplierPartyId = text(p.supplierPartyId)
-    const supplier = supplierPartyId ? one("mantle.party.Party", {partyId: supplierPartyId}) : null
-    if (
-        !supplier ||
-        isInternal(supplierPartyId) ||
-        (supplier.ownerPartyId && !["_NA_", organizationPartyId].includes(supplier.ownerPartyId))
-    )
-        denied("SUPPLIER_UNAVAILABLE", "Choose an available supplier")
+    orders().supplierOf(organizationPartyId, supplierPartyId)
     if (!supplierPrice(supplierPartyId, organizationPartyId, item, header.currencyUomId, true))
         denied("NOT_DROP_SHIPPABLE", partyName(supplierPartyId) + " has no current drop-ship price for " + item.productId)
     const facilities = dropShipFacilitiesOf(supplierPartyId)
@@ -974,8 +968,14 @@ function orderView(p) {
             lines: lineRows
         }
     }
-    const salesParts = parts.filter(part => isInternal(part.vendorPartyId) && !isInternal(part.customerPartyId))
-    if (!salesParts.length || !salesParts.some(part => facilityScope.owns(userScope, part.vendorPartyId))) return none
+    // the parts the user's organizations sell: another seller's on the same order are its own
+    const salesParts = parts.filter(
+        part =>
+            isInternal(part.vendorPartyId) &&
+            !isInternal(part.customerPartyId) &&
+            facilityScope.owns(userScope, part.vendorPartyId)
+    )
+    if (!salesParts.length) return none
     const partOf = byId(salesParts, "orderPartSeqId")
     const items = rows(ITEM, {orderId})
         .filter(item => partOf[item.orderPartSeqId] && isProductLine(item))
@@ -1041,7 +1041,7 @@ function facilityName(facilityId) {
     return facility ? facility.facilityName || facility.facilityId : ""
 }
 // The suppliers a line may drop from: a current canDropShip purchase price of the product (any quantity), a drop-ship
-// facility, and a supplier the organization may buy from (its own or shared).
+// facility, and a supplier the organization may buy from (its own or shared, as route#OrderItemToDropShip asks).
 function dropShipSuppliers(item, organizationPartyId, currencyUomId) {
     const supplierIds = unique(
         rows("mantle.product.ProductPrice", {
@@ -1062,6 +1062,8 @@ function dropShipSuppliers(item, organizationPartyId, currencyUomId) {
             const party = one("mantle.party.Party", {partyId})
             return (
                 party &&
+                party.disabled !== "Y" &&
+                !!one("mantle.party.PartyRole", {partyId, roleTypeId: "Supplier"}) &&
                 !isInternal(partyId) &&
                 (!party.ownerPartyId || ["_NA_", organizationPartyId].includes(party.ownerPartyId)) &&
                 dropShipFacilitiesOf(partyId).length > 0
@@ -1075,6 +1077,26 @@ function dropShipSuppliers(item, organizationPartyId, currencyUomId) {
 // one of the user's organizations, for a supplier the organization may buy from: type FcTpDropShip, owned by the supplier,
 // assetAllowOtherOwner Y (the reservation takes the supplier's stock) and assetAllowIssueOverQoh Y (the sales shipment issues
 // the shell asset, which holds nothing). The remote is a SystemMessageRemote (REMOTE_INVALID), empty to email the orders.
+// Every organization that buys from a shared supplier drops through its one facility, so the remote is where all their orders
+// go: it is changed only by who administers purchasing for each organization with an order through the facility
+// (FACILITY_SHARED). Its name may be changed all the same.
+function usedByOthers(facilityId) {
+    const userScope = facilityScope.scope("PURCHASING")
+    if (userScope.allOrganizations) return false
+    // a purchase order's part buys for its customer, a sales order's part at the facility sells for its vendor
+    const partyIds = field =>
+        Array.from(
+            find("mantle.order.OrderHeaderAndPart")
+                .condition("facilityId", facilityId)
+                .condition("statusId", "not-in", deadStatuses)
+                .selectField(field)
+                .distinct(true)
+                .list()
+        ).map(row => row[field])
+    return unique([...partyIds("customerPartyId"), ...partyIds("vendorPartyId")]).some(
+        partyId => !userScope.memberPartyIds.includes(partyId) && isInternal(partyId)
+    )
+}
 function storeFacility(p) {
     orders().requirePermission("PURCHASE_POLICY_EDIT")
     const organizationPartyId = text(p.organizationPartyId)
@@ -1092,6 +1114,11 @@ function storeFacility(p) {
         const facility = dropShipFacility(facilityId)
         if (!facility || facility.ownerPartyId !== supplierPartyId)
             denied("FACILITY_INVALID", "Facility " + facilityId + " is not a drop-ship facility of " + partyName(supplierPartyId))
+        if ((facility.dropShipRemoteId || null) !== remoteId && usedByOthers(facilityId))
+            denied(
+                "FACILITY_SHARED",
+                "Orders of another organization go through this facility too, so its integration is changed by who administers purchasing for all of them"
+            )
         call("update#" + FACILITY, {facilityId, facilityName, dropShipRemoteId: remoteId})
         return {facilityId, created: false}
     }
