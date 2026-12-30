@@ -20,6 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Keep where the user is. It is taken when the device had read or written the revision that is there, or wrote it itself. When another device wrote since it is not: it is kept as this device's place, which offer#DevicePlace answers once.</description>
         <in-parameters>
             <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaItemId"><description>Of a video alone, in place of both: the place is that of the video, whichever version of it plays</description></parameter>
             <parameter name="mediaFileId"><description>Of a video or an audiobook the file that is played, which may be one part of the book</description></parameter>
             <parameter name="offsetMs" type="Integer"><description>With mediaFileId, where in it</description></parameter>
             <parameter name="locator" type="Map"><description>Of a book {cfi, memberPath}, or {page, top} with top from 0 to 1 of the page</description></parameter>
@@ -49,6 +50,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Where the user is in one edition.</description>
         <in-parameters>
             <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaItemId"><description>Of a video alone, in place of both: the place is that of the video, whichever version of it plays</description></parameter>
             <parameter name="mediaFileId"/>
         </in-parameters>
         <out-parameters>
@@ -61,6 +63,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The same for a page that opens the edition. Where the user has no place in it, and had one in what was removed for good within a year and is this again by its identifier or its content, that one is theirs here from now on.</description>
         <in-parameters>
             <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaItemId"><description>Of a video alone, in place of both: the place is that of the video, whichever version of it plays</description></parameter>
             <parameter name="mediaFileId"/>
         </in-parameters>
         <out-parameters>
@@ -95,6 +98,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The place of another device that was not taken, for a page that opens the edition: answered once, and forgotten with this answer.</description>
         <in-parameters>
             <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaItemId"><description>Of a video alone, in place of both: the place is that of the video, whichever version of it plays</description></parameter>
             <parameter name="mediaFileId"/>
             <parameter name="deviceKey"/>
         </in-parameters>
@@ -107,6 +111,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Mark an edition as finished by hand.</description>
         <in-parameters>
             <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaItemId"><description>Of a video alone, in place of both: the place is that of the video, whichever version of it plays</description></parameter>
             <parameter name="mediaFileId"/>
             <parameter name="deviceKey"><description>A key that the browser or app made for itself</description></parameter>
             <parameter name="deviceName"><description>What an app calls the device; the name of a device that signs in by itself goes first. Empty for a browser</description></parameter>
@@ -121,6 +126,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Read, hear or watch again, from the start. How often it was finished stays, and so do the bookmarks.</description>
         <in-parameters>
             <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaItemId"><description>Of a video alone, in place of both: the place is that of the video, whichever version of it plays</description></parameter>
             <parameter name="mediaFileId"/>
             <parameter name="deviceKey"><description>A key that the browser or app made for itself</description></parameter>
             <parameter name="deviceName"><description>What an app calls the device; the name of a device that signs in by itself goes first. Empty for a browser</description></parameter>
@@ -135,6 +141,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Forget the user's place in one edition, and that they were ever in it, also before it was removed and added again.</description>
         <in-parameters>
             <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaItemId"><description>Of a video alone, in place of both: the place is that of the video, whichever version of it plays</description></parameter>
             <parameter name="mediaFileId"/>
         </in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').forget(context)</script></actions>

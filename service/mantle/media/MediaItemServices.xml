@@ -32,6 +32,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="download" type="Boolean" default="false"/>
             <parameter name="playable" type="Boolean" default="false"><description>For a sound or a film that the browser did not play: a copy that browsers do, made once by
                 the media helper. The answer is busy while it is made, and notPlayable when none can be</description></parameter>
+            <parameter name="keeps"><description>With playable, of a film: video, audio or both with a comma, what the browser plays as the file has it</description></parameter>
+            <parameter name="subtitles" type="Boolean" default="false"><description>A file of subtitles as WebVTT, in text</description></parameter>
+            <parameter name="track" type="Integer"><description>The subtitles of that stream of a film, by its index in the file, in text. The first ask takes them out of
+                the film, and is answered busy meanwhile</description></parameter>
+            <parameter name="chapter" type="Integer"><description>A picture of that chapter of a film, the first being 1</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="location"/>
@@ -39,11 +44,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fileSize" type="Long"/>
             <parameter name="fileName"/>
             <parameter name="inline" type="Boolean"/>
+            <parameter name="text"><description>In place of a location: subtitles, as text/vtt</description></parameter>
             <parameter name="reasonCode"/>
+            <parameter name="fraction" type="Double"><description>With busy, of a film that is being converted: how much of it is, 0 to 1, when it is known</description></parameter>
+            <parameter name="isWaiting" type="Boolean"><description>With busy, of a film: others are converted before it</description></parameter>
         </out-parameters>
         <!-- size by its name: context.size is a method of the map -->
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBytes.js')
-            .open({mediaFileId, revision, size, download, playable}))</script></actions>
+            .open({mediaFileId, revision, size, download, playable, keeps, subtitles, track, chapter}))</script></actions>
     </service>
     <service verb="get" noun="MediaPlaces" allow-remote="false" read-only="true">
         <description>Where the photos and videos of a list of items were taken, of those alone whose place the current user may see in this request. An
@@ -84,7 +92,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="count" type="Integer" default="100"><description>500 at the most</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="itemList" type="List"><description>{mediaItemId, mediaLibraryId (empty for one that is seen without its library), isVideo, title, description, takenDay, takenLocal, takenSourceEnumId,
+            <parameter name="itemList" type="List"><description>{mediaItemId, mediaLibraryId (empty for one that is seen without its library), isVideo, isFilm (of a library of videos), title, description, takenDay, takenLocal, takenSourceEnumId,
                 width, height, durationMs, placeholder, isFavorite (of the user), isRaw, isUnreadable, missingDate, mayChange, mayTrash, shownList (for who may change it:
                 its files, as remove#MediaItem and trash#MediaOriginal take them)}, and {mediaFileId, revision} of the files that /apps/mediaFile is asked for:
                 pictureFile, videoFile, motionFile, and originalFile where the user may download it</description></parameter>

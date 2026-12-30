@@ -205,6 +205,9 @@
             "mantle.media.MediaAlbumArtist", "mantle.media.MediaCreatorCount", "mantle.media.MediaTagCount",
             "mantle.media.MediaTrackArtist"
         ],
+        "MediaVideos.js alone reads it, past the filters, for the videos that MediaScope.js gives its user": [
+            "mantle.media.MediaSeriesCount", "mantle.media.MediaVideoPlace"
+        ],
         "MediaPeople.js alone reads it, past the filters, for what is shared of its user's own libraries": [
             "mantle.media.MediaItemShare"
         ]
