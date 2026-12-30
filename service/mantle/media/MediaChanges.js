@@ -172,6 +172,8 @@ function moved(driveId, change) {
 }
 function movedFiles(driveId, sources, files, renamed) {
     const byId = new Map(sources.map(row => [row.mediaSourceId, row]))
+    if (!sources.length) return
+    const {root} = catalog.placeOf(sources[0])
     const itemsMoved = new Map()
     for (const old of files) {
         const file = one(FILE, {mediaFileId: old.mediaFileId})
@@ -190,12 +192,24 @@ function movedFiles(driveId, sources, files, renamed) {
         const values = catalog.placed(path)
         for (const other of rowsIn(FILE, "pathHash", [values.pathHash], {driveId}))
             if (other.mediaFileId !== file.mediaFileId) moves.isBare(other) ? other.delete() : catalog.replaced(other)
-        file.setAll({...values, mediaSourceId: target.mediaSourceId}).update()
+        file.setAll({...values, contentTag: tagAt(join(root, path), file), mediaSourceId: target.mediaSourceId}).update()
         if (target === source || file.fileRoleEnumId !== "MfrContent") continue
         const ids = itemsMoved.get(target.mediaSourceId) || []
         itemsMoved.set(target.mediaSourceId, ids.concat(file.mediaEditionId))
     }
     for (const [mediaSourceId, editionIds] of itemsMoved) catalog.itemsFollow(editionIds, mediaSourceId)
+}
+// The tag of a file under its new name. A file on a disk has another one by the rename itself, and is told by its content, since what had its old name may have been another
+// file that no scan has seen: that one is left as it is for the next scan, and is shown to nobody until then
+function tagAt(location, {contentTag, quickTag, fileSize}) {
+    if (!quickTag || !String(contentTag || "").startsWith("disk-")) return contentTag
+    try {
+        const there = catalog.fileAt(location)
+        if (!there?.isFile || there.tag === contentTag || Number(there.size) !== Number(fileSize)) return contentTag
+        return catalog.quickTagOf(location, Number(there.size)) === quickTag ? there.tag : contentTag
+    } catch {
+        return contentTag
+    }
 }
 
 // Gone from their paths: Missing, until inTrash says that they are in the trash

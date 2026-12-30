@@ -2134,6 +2134,9 @@ enumerations, statuses and the permissions `MEDIA_LIBRARY_ADD`, `MEDIA_SOURCE_US
   checked its caller works in it with `ec.artifactExecution.runAsSystem`.
 - **Scans and jobs** ([Media](Media.md)). `data/10-seed/MediaJobs.xml` has four new jobs, which start with the seed data: `scan_MediaSources_frequent` and `drain_MediaWork_frequent` each minute,
   `hash_MediaFiles_daily` and `clean_MediaCatalog_daily` at night. With no library each costs a find. Their limits are the new element `media-library` within `mantle` in `MoquiConf.xml`.
+- **Files on a disk open after the first scan.** The tag of a file on a `disk://` drive has another form now, and what is sent is compared with it. After the upgrade such a file opens for nobody it is shared with, nor in the
+  library, until its folder was scanned. That starts by itself within a minute of the server's start (`after-startup` calls `ask#DiskScans`), `scans-at-once` folders at a time, and reads the first and last 64 KiB of each file. A server that runs no
+  jobs scans nothing: there who manages the library asks for one (`scan#MediaSource`). Items, shares and pictures stay.
 - **Rules on Files.** `index#DriveFiles`, `move#DriveMetadata`, `remove#DriveMetadata`, `trash#Resource` and `trash#Location` have a service ECA each (`service/Media.secas.xml`), and a push to a drive's repository a git ECA. On a server with no
   library they cost one look into the cache. Code of your own that writes into a drive past `FileServices` calls `index#DriveFiles` after it, or its files wait for the daily scan.
 - **The data tools** (Tools › Data, REST, exports that are not whole) have no entity of the package. An administrator can still read the names of files there, in `DbResource`, as of any file that is kept in the database. The drive of a

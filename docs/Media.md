@@ -79,7 +79,10 @@ so an end counts for the next one. An answer that is being sent goes on to its e
    that was cut off goes on there. On git it goes by the commits since `scannedVersionName`, which stays behind while a file could not
    be kept, or over 200 could not be read. A name that cannot be read holds nothing up.
 2. After the walk, new files with the content of a file that is gone take that one's row, so the item, its collections and
-   everybody's place in it stay (`MediaMoves.js`). Content is the storage's hash, else `quickTag`. With several candidates
+   everybody's place in it stay (`MediaMoves.js`). Content is the storage's hash, else `quickTag`. A file on a disk whose tag alone is another (a rename, new rights, a backup or a restore change it) has its new tag from the scan, and nothing of it is read or made again. FAT, and FUSE and SMB on
+   Linux, keep no mark of a file, so a tag there says no more than its size and time, and files that share both may swap their names
+   unseen. A scan reads the ends (`quickTag`) of those alone and gives each its place. **Until then a share there may show the other
+   one.** With several candidates
    nobody guesses: the file waits as `MwsUnclear` for `settle#MediaFile`.
 3. A file is `MfilMissing` only when the walk ended, nothing at its path or above it could not be read, the storage answers
    that nothing is there, and on a disk a file that the walk saw is there after that.
@@ -110,6 +113,7 @@ trash since (`TRASH_CHANGED`).
 
 A folder that is disconnected keeps its files in the trash until their own day. They can be put back or deleted once the folder is connected again.
 
+A source on a disk of the server is due again when the server starts (`ask#DiskScans`), and after `scanEveryMinutes`.
 `run#MediaScan` does one source, and the next that is due starts as it ends, so that many folders do not wait a minute for each other.
 
 A folder that cannot be read, or that is empty while the catalog has files in it, makes the source `MsoUnavailable` and marks
@@ -206,6 +210,41 @@ Its count is of the songs that the asker sees. `MediaPlaylists.js` (`MediaPlayli
   and title, or its title alone with its length or the name of its file; of a line that is only a path, when three names of it are or the whole path in the
   library, and so for a line whose words find nothing, when its length or the title before the artist agrees. One that has less in common, as the name of its file and its length, is not added and answered as `perhapsList`, for the person to say. What was not found is answered as the
   file has it, whatever the reason.
+
+## A person's place
+
+`MediaProgressServices.xml` (`MediaProgress.js`, `MediaBookmarks.js`) keeps where somebody is in a video, a book or an audiobook, and what they marked there. Photos, songs and
+albums have no place. Each service is for the current user's rows alone, whoever manages the library or the household, and an agent that works for them is
+told nothing. No change of these rows is in the audit log.
+
+- `save#MediaProgress` keeps a place: `{cfi, memberPath}` in an EPUB, `{page, top}` in a PDF, `offsetMs` in a file of a video or an audiobook. A device sends a key that it made for
+  itself, the `baseRevision` that it last read or wrote, and `savedAt` by its own clock.
+
+  | The place that is there | Answer |
+  | --- | --- |
+  | has the `baseRevision`, or there is none | `isTaken`, with the next `revision` |
+  | was written by the same device | `isTaken`; but one sent twice (the same `savedAt`), or that waited and is earlier than the last, changes nothing. One made just now with an earlier time, as after a clock was set right, is as of another device |
+  | was written by another device since | Not taken. It is kept as this device's place, and `place` is the one that is there. `isAsked` when the person moved there just now (`isMoved`, and not `isLate`): to stay they save again with the `revision` that was answered |
+
+  Which one is further on, or later by a clock, is never asked. A post that waited (`isLate`) brings back no place that the person
+  forgot meanwhile. The first `revision` of a place is the server's time in milliseconds, so one of before the forgetting is told by it. Where there is no place the answered `revision` is that
+  time below zero, which the device sends back: a first place that waited, from a page of before the person last forgot any place (the time alone is kept, as their preference
+  `mantle.media.forgottenAt`), is not taken, whatever the device's clock says. An error of a write is logged without the person and the edition.
+- `get#MediaProgress` and `get#MediaProgressList` answer places, and `open#MediaProgress` one for a page that opens the edition. `offer#DevicePlace` answers the last place of another device that was not taken, once.
+- `find#MediaToContinue`: what was begun and not finished, the last first, with the rule of who sees what in the find.
+- A video is finished in its last 5 percent, an audiobook at the end of its last part, and a book with `isEnd` or by hand (`finish#MediaProgress`). It stays so until
+  `restart#MediaProgress`. `forget#MediaProgress` removes one place.
+- `find#MediaBookmarks`, `save#MediaBookmark`, `remove#MediaBookmark`: bookmarks, highlights (`color`) and notes. A new one has the device's own `clientRef` and is one however
+  often it is sent. One that was taken away can come back for a day.
+- `clear#MediaHistory` forgets every place, what was finished, and how often and when something was opened. Favorites, ratings, bookmarks and notes stay.
+  `export#MediaRecord` answers all of it as data for its person; no page calls it yet.
+
+Who sees an item no more keeps these rows, and is told no title, place or text of it by any of the services. With access again all is as it was. Files that are deleted for
+good, or whose folder is disconnected for a month, take them along, but for the place: `MediaProgressKept` has it for a year (`MediaKeptPlaces.js`), by the person and
+a digest of the edition's identifier or, with none, of the content of the file (`quickTag`), never of a title. It has no name, words, path or id of what is gone. When the same is
+added again and the person, who must see it, opens it, `open#MediaProgress` makes it their place there; a scan does nothing about it, and `find#MediaToContinue` has it from then on.
+`forget#MediaProgress` and `clear#MediaHistory` remove it at once, and `clean#MediaCatalog` after the year. Bookmarks are not kept so: they are many to an edition, and
+their quotes and notes say what it was.
 
 ## Albums and other collections
 

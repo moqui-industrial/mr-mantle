@@ -35,6 +35,8 @@
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaProgressDevice" entityName="mantle.media.MediaProgressDevice"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaProgressKept" entityName="mantle.media.MediaProgressKept"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaBookmark" entityName="mantle.media.MediaBookmark"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_MediaItemUser" entityName="mantle.media.MediaItemUser"
@@ -68,6 +70,8 @@
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaProgressDevice" entityName="mantle.media.MediaProgressDevice"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaProgressKept" entityName="mantle.media.MediaProgressKept"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaBookmark" entityName="mantle.media.MediaBookmark"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_MediaItemUser" entityName="mantle.media.MediaItemUser"
@@ -100,6 +104,8 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaProgress" entityName="mantle.media.MediaProgress"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaProgressDevice" entityName="mantle.media.MediaProgressDevice"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaProgressKept" entityName="mantle.media.MediaProgressKept"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_MediaBookmark" entityName="mantle.media.MediaBookmark"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/media/MediaScope.js').ownRows()"/>

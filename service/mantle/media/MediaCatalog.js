@@ -136,8 +136,19 @@ function quickTagOf(location, size) {
     }
 }
 const hashOf = tag => (/^sha256-[0-9a-f]{64}$/.test(tag || "") ? tag.slice(7) : null)
-// Whether a tag names the content wherever it is. That of a file on a disk is its size and time alone
+// Whether a tag names the content wherever it is. That of a file on a disk is its size and the times it was changed, also by a rename or a change of its rights
 const namesContent = tag => /^(sha256|git)-/.test(tag || "")
+// Whether it says no more than a size and a time: a disk whose file system has no mark of a file (FAT, and FUSE and SMB on Linux), where files that swap their names
+// keep their tags
+const isUnmarked = tag => /^disk-\d+--?\d+$/.test(tag || "")
+// Those of these tags that more than one file of a source has
+function sharedTags(mediaSourceId, tags) {
+    const seen = new Set()
+    const shared = new Set()
+    for (const {contentTag} of readIn(FILE, "contentTag", unique(tags.filter(isUnmarked)), {mediaSourceId}))
+        (seen.has(contentTag) ? shared : seen).add(contentTag)
+    return shared
+}
 
 // ----- the files of a source -----
 const FIELDS =
@@ -178,6 +189,8 @@ function wanting({source, library, top}) {
 // Where a file of an item has another content now, nobody knows yet whether it was edited or files were renamed: the new content is a row of its own there, and
 // the known one gives up the place and keeps what it is known by, still Present (displacedIds), so that nothing shows the new content as the old item.
 // MediaMoves.js says which it was, when all is seen (settle, settleChanged)
+//
+// A tag that says no more than a size and a time, and that another file of the source has too, does not say which of them is at a path: their quick tags do
 function takeFiles(place, files, {hold = work => apart(work)} = {}) {
     const {source, root, isDisk, isGit} = place
     const {mediaSourceId, driveId} = source
@@ -200,11 +213,18 @@ function takeFiles(place, files, {hold = work => apart(work)} = {}) {
     }
     // read before anything is locked: a disk may be slow
     const before = read()
+    const tags = isDisk && before.size ? asked.map(file => file.tag) : []
+    const doubted = sharedTags(mediaSourceId, tags)
     if (isDisk)
         for (const file of asked) {
             const row = before.get(file.pathHash)
-            if (row ? row.contentTag !== file.tag || !row.quickTag : isWanted(file.path)) quickTag(file)
+            const isAsBefore = row?.contentTag === file.tag && row.quickTag && !doubted.has(file.tag)
+            if (row ? !isAsBefore : isWanted(file.path)) quickTag(file)
         }
+    // one that cannot be read now is taken for what it was
+    const isTagged = (row, file) =>
+        row.contentTag === file.tag &&
+        !(doubted.has(file.tag) && row.quickTag && quickTag(file) && quickTag(file) !== row.quickTag)
     const contentOf = file => ({
         contentTag: file.tag,
         // where the storage does not know yet which commit changed it last, the commit that was walked
@@ -240,7 +260,7 @@ function takeFiles(place, files, {hold = work => apart(work)} = {}) {
                 }
             }
             const isKept = !!row && (!!row.mediaEditionId || row.statusId !== "MfilPresent")
-            const isDisplaced = isKept && !hasContent(row, file, quickTag)
+            const isDisplaced = isKept && !hasContent(row, file, quickTag, isTagged(row, file))
             // what was in the library stays in it, also where files are left out since
             const wasPresent = isDisplaced && row.statusId === "MfilPresent"
             if (isDisplaced) {
@@ -249,7 +269,7 @@ function takeFiles(place, files, {hold = work => apart(work)} = {}) {
                 row = null
             }
             if (row) {
-                refresh(row, file, contentOf, out)
+                refresh(row, file, contentOf, out, !isTagged(row, file))
                 out.present.push(file.path)
             } else if (wasPresent || isWanted(file.path)) {
                 const values = {mediaSourceId, driveId, ...placed(file.path), ...contentOf(file), statusId: "MfilPresent"}
@@ -268,15 +288,23 @@ function takeFiles(place, files, {hold = work => apart(work)} = {}) {
     }, out)
     return out
 }
-const hasContent = (row, file, quickTag) =>
-    row.contentTag === file.tag || (!namesContent(file.tag) && !!row.quickTag && row.quickTag === quickTag(file))
+const hasContent = (row, file, quickTag, isTagged = row.contentTag === file.tag) =>
+    isTagged || (!namesContent(file.tag) && !!row.quickTag && row.quickTag === quickTag(file))
 // One that the catalog has and the storage too: the same content, whose tag may be another, or one that is part of nothing yet
-function refresh(row, file, contentOf, out) {
-    const isChanged = row.contentTag !== file.tag
+function refresh(row, file, contentOf, out, isRetagged) {
     const isBack = ["MfilMissing", "MfilTrashed"].includes(row.statusId)
     const isKnown = row.quickTag && (row.versionName || !file.versionName)
-    const values = isChanged || !isKnown ? contentOf(file) : {}
-    if (!isChanged) {
+    const values = isRetagged || !isKnown ? contentOf(file) : {}
+    // a rename, a backup, a restore or a change of rights gives a file on a disk another tag: with the content that it had nothing is read or made again
+    const isSame =
+        isRetagged &&
+        !!values.quickTag &&
+        values.quickTag === row.quickTag &&
+        Number(row.fileSize) === Number(file.size) &&
+        toMillis(row.modifiedDate) === toMillis(values.modifiedDate)
+    const isChanged = isRetagged && !isSame
+    if (isSame) delete values.contentHash
+    if (!isRetagged) {
         // what was not known of the same content before
         for (const name of Object.keys(values)) if (row[name] != null || values[name] == null) delete values[name]
         if (file.versionName && row.versionName !== file.versionName) values.versionName = file.versionName
@@ -525,6 +553,8 @@ function dropEditions(editionIds) {
     deleteIn("MediaFile", "mediaEditionId", editionIds)
     deleteIn("MediaEdition", "mediaEditionId", editionIds)
 }
+// Everybody's place in what goes for good stays for a year, for the same when it is added again
+const keptPlaces = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaKeptPlaces.js")
 // For good, with what people did with them: of files that were deleted for good, and of storage that was disconnected for a month
 function dropItems(itemIds) {
     const ids = unique(itemIds)
@@ -541,7 +571,9 @@ function dropItems(itemIds) {
             "ItemPlace"
         ])
             deleteIn("Media" + entityName, "mediaItemId", ids)
-        dropEditions(readIn(EDITION, "mediaItemId", ids).map(edition => edition.mediaEditionId))
+        const editions = readIn(EDITION, "mediaItemId", ids)
+        keptPlaces().keep(editions)
+        dropEditions(editions.map(edition => edition.mediaEditionId))
         for (const part of slices(ids)) find(ITEM).condition("parentItemId", "in", part).updateAll({parentItemId: null})
         for (const part of slices(ids))
             find(M + "MediaCollection")
@@ -558,10 +590,11 @@ function dropFiles(fileRows) {
     const editions = readIn(EDITION, "mediaEditionId", editionIds)
     const fileIds = list.map(file => file.mediaFileId)
     for (const part of slices(fileIds)) find(ITEM).condition("coverFileId", "in", part).updateAll({coverFileId: null})
-    deleteIn("MediaChapter", "mediaFileId", fileIds)
-    deleteIn("MediaFile", "mediaFileId", fileIds)
+    const dropped = new Set(fileIds)
     const left = new Set(
-        readIn(FILE, "mediaEditionId", editionIds, {fileRoleEnumId: "MfrContent"}).map(file => file.mediaEditionId)
+        readIn(FILE, "mediaEditionId", editionIds, {fileRoleEnumId: "MfrContent"})
+            .filter(file => !dropped.has(file.mediaFileId))
+            .map(file => file.mediaEditionId)
     )
     // an album has an edition with its cover, and none of its own content
     const albums = new Set(
@@ -573,6 +606,13 @@ function dropFiles(fileRows) {
         ).map(item => item.mediaItemId)
     )
     const gone = editions.filter(edition => !left.has(edition.mediaEditionId) && !albums.has(edition.mediaItemId))
+    keptPlaces().keep(gone)
+    keptPlaces().keep(
+        editions.filter(edition => left.has(edition.mediaEditionId)),
+        fileIds
+    )
+    deleteIn("MediaChapter", "mediaFileId", fileIds)
+    deleteIn("MediaFile", "mediaFileId", fileIds)
     dropEditions(gone.map(edition => edition.mediaEditionId))
     const itemIds = unique(gone.map(edition => edition.mediaItemId))
     const kept = new Set(readIn(EDITION, "mediaItemId", itemIds).map(edition => edition.mediaItemId))

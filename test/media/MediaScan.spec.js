@@ -17,6 +17,8 @@ const PHOTO =
 const TIME = "2026:07:04 18:30:05"
 const EXIF_TIME = 109
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
+const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
+const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
 const rows = (entityName, conditions) =>
     Array.from(
         ec.entity
@@ -265,6 +267,48 @@ feature(
         }
     }
 )
+
+feature("a file that only its name or its times say is another keeps its share, and nothing of it is read again", {
+    when() {
+        const opens = path => by("CAROL", null, "MediaAccessServices.get#PathAccess", {driveId: id("DRIVE"), path}).level
+        const rename = (from, to) => change(set => set.move(`row/${from}.jpg`, `row/${to}.jpg`))
+        // as Files tells of what it did
+        const told = (from, to) =>
+            system(() =>
+                call("mantle.media.MediaWorkServices.follow#DriveChange", {
+                    driveId: id("DRIVE"),
+                    change: {kind: "move", fromPath: `row/${from}.jpg`, toPath: `row/${to}.jpg`}
+                })
+            )
+        rename("3", "5")
+        told("3", "5")
+        const renamed = opens("row/5.jpg")
+        const work = () => [fileAt("row/5.jpg").workStepEnumId, itemOf("row/5.jpg").placeholder].join()
+        system(() => itemOf("row/5.jpg").setAll({placeholder: "#112233"}).update())
+        const before = work()
+        // the disk has other times for it than the catalog
+        rename("5", "x")
+        rename("x", "5")
+        const out = scan()
+        const again = [opens("row/5.jpg"), out.changedCount, work() === before].join()
+        // another one that had its name since the last look is not taken for it
+        rename("5", "x")
+        rename("2", "5")
+        rename("5", "6")
+        told("5", "6")
+        const other = opens("row/6.jpg")
+        rename("6", "2")
+        rename("x", "5")
+        scan()
+        return {renamed, again, other, back: opens("row/5.jpg")}
+    },
+    then({renamed, again, other, back}) {
+        renamed == 1
+        again == "1,0,true"
+        other == 0
+        back == 1
+    }
+})
 
 feature("a short video is the motion of the photo of its name once its length is known, and not when somebody marked it", {
     when() {
@@ -616,5 +660,53 @@ feature("a file that comes back is its item's again, and another one with its na
         out.newCount == 1
         status == "MfilPresent"
         missing == null
+    }
+})
+
+// as on FAT, or on FUSE and SMB under Linux, whose tags say no more than a size and a time
+feature("files of one size and time that swap their names are told apart by a scan where the disk does not say so", {
+    when() {
+        const [left, right] = ["flat/left.jpg", "flat/right.jpg"]
+        write(left, "the pier")
+        write(right, "the boat")
+        scan()
+        const itemIds = () => [left, right].map(path => itemOf(path).mediaItemId)
+        const before = itemIds()
+        const [size, date, tag] = [8, 1700000000000, "disk-8-1700000000000000000"]
+        const look = () =>
+            system(() => {
+                const place = catalog.placeOf(sourceRow())
+                const out = catalog.takeFiles(
+                    place,
+                    [left, right].map(path => ({path, size, date, tag}))
+                )
+                moves.settle(place, {ids: out.newIds})
+                moves.settleChanged(place, {isScan: true})
+                return out.displacedIds.length
+            })
+        const first = [look(), itemIds().join() === before.join()].join()
+        change(set => set.move(left, "flat/x.jpg"))
+        change(set => set.move(right, left))
+        change(set => set.move("flat/x.jpg", right))
+        const second = [look(), itemIds().reverse().join() === before.join(), look()].join()
+        change(set => set.delete("flat"))
+        return {first, second}
+    },
+    then({first, second}) {
+        first == "0,true"
+        second == "2,true,0"
+    }
+})
+
+feature("a folder on a disk is due again as the server starts", {
+    when() {
+        const isDue = () => toMillis(sourceRow().nextScanDate) <= Date.now()
+        const before = isDue()
+        system(() => call("mantle.media.MediaWorkServices.ask#DiskScans"))
+        return {before, after: isDue()}
+    },
+    then({before, after}) {
+        before == false
+        after == true
     }
 })
