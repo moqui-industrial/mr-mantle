@@ -11,7 +11,8 @@
 // An agent's push or merge moves nothing, though the user it works for may: for an agent a change of status is a call of its own,
 // which that user has turned off or is asked for. They are told what the words asked.
 //
-// An issue that a public repository tracks follows the repository's own rule: who may push there closes its issues.
+// An issue that a public repository tracks follows the repository's own rule: who may push there closes its issues, a confidential
+// one only if they may read it, and never a change that no person made.
 //
 // Not inert: it signs people in, in scopes of their own, and sends notices.
 const {find, one, toMillis} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -62,7 +63,16 @@ const isEventWork = (mergeRequestId, pass) =>
     ec.artifactExecution.authzDisabled() || (!!pass && passes().getAndRemove(pass) === mergeRequestId)
 // Why the signed-in person may not change the item, null when they may, and with no person.
 function accessRefusal(workEffortId, repositoryId) {
-    if (!ec.user.userId || isOwnIssue(workEffortId, repositoryId)) return null
+    // an issue has its repository's rule: a confidential one is for who may read it
+    if (isOwnIssue(workEffortId, repositoryId)) {
+        const {allowed} = system("mantle.smithy.SmithyIssueServices.check#TaskReference", {
+            repositoryId,
+            workEffortId,
+            userId: ec.user.userId || null
+        })
+        return allowed ? null : unavailable(workEffortId)
+    }
+    if (!ec.user.userId) return null
     const {out, error} = quiet(
         ec.service
             .sync()

@@ -280,15 +280,15 @@ along with this software (see the LICENSE.md file). If not, see
             (@2h), and each Task trailer value (an ID of any task). The words are those of the organization of the task's project
             (CommitWords.js), and none where the project has them turned off (WstKeywordComplete). At most 50 IDs are read, in the first characters of
             the text (mantle@work-commit-text-chars). In a
-            repository that has a Smithy row with issues on, #12 names that repository's issue 12 and marks it to complete after
-            Fix, Close or Resolve in any form, and path#12 another repository's public issue as a
-            link only (mantle.smithy.SmithyIssueServices.find#IssueReferences, mr-pass design-smithy §8.4); the key and
+            repository that has a Smithy row with issues on, #12 names that repository's issue 12 (a confidential one only
+            when userId may read it) and marks it to complete after Fix, Close or Resolve in any form, and path#12 another
+            repository's public issue as a link only (mantle.smithy.SmithyIssueServices.find#IssueReferences, mr-pass design-smithy §8.4); the key and
             trailer rules are unchanged. The text is a commit message as written: any characters, read as text.</description>
         <in-parameters>
             <parameter name="repositoryId" required="true"/>
             <parameter name="text" allow-html="any"/>
-            <parameter name="userId"><description>Who pushed, when known: another repository's issue is linked only when
-                this user may view it</description></parameter>
+            <parameter name="userId"><description>Who pushed, when known: another repository's issue, and a
+                confidential one, is linked only when this user may view it</description></parameter>
             <parameter name="trailerValues" type="List"><description>The values of the Task trailers</description></parameter>
             <parameter name="projectIdList" type="List"><description>The linked projects, when the caller has them</description></parameter>
         </in-parameters>
