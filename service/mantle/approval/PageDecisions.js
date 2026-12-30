@@ -2,10 +2,17 @@
 // revision shown and refuses a record changed since (EntityLib.js requireRevision). Each decision has a transaction of its own.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const changedCodes = ["REVISION_CHANGED", "REVISION_REQUIRED", "SOURCE_CHANGED"]
-// A refusal without its code: {code, words}
+// What a refusal says, in one line and without its code: {code, words, changed}. The errors' text has a line for each service that
+// passed the refusal on; the line of a changed record counts first, then the first with a code, then the first.
 function refusalOf(said) {
-    const [, code, words] = /(?:^|: )([A-Z][A-Z0-9_]+): ([^]*)$/.exec(said) || [null, null, said]
-    return {code, words: words.trim(), changed: changedCodes.includes(code)}
+    const lines = said
+        .split("\n")
+        .map(line => {
+            const [, code, words] = /^(?:Error: )*(?:([A-Z][A-Z0-9_]+): )?(.*)$/.exec(line.trim())
+            return {code: code || null, words, changed: changedCodes.includes(code)}
+        })
+        .filter(line => line.words)
+    return lines.find(line => line.changed) || lines.find(line => line.code) || lines[0] || {code: null, words: said, changed: false}
 }
 // One decision: {out}, what the service answers; or {words}, when the record changed since, which is then no error; or null for any
 // other refusal, which stays the error it is, and the page as it was.
