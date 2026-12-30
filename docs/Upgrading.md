@@ -2215,3 +2215,19 @@ repository alone. Nothing stored is removed: a namespace that is over the limit 
 is raised. Its usage page shows what they take. A deleted repository now takes the files of its releases with it. Where the
 database has the foreign key from `SmithyReleaseAsset` to `SmithyRepository`, such a deletion was refused before, so nothing was left;
 where it does not, the files of repositories deleted earlier stay stored, and count nowhere.
+
+## A decision names what was read, also from a notice (December 2026)
+
+An approval, a refusal or a return of a timesheet, an allocation, an attendance correction, a pay adjustment or a budget's draft names
+the revision that the person read (`recordRevision`), and is refused when the record changed since: with `REVISION_CHANGED`, or with
+`REVISION_REQUIRED` when it names none. The pages of BOSS and Marble send it.
+
+The notices Timesheet to Approve (`TimesheetApproval`) and Allocation to Approve (`AllocationRequest`) that were sent before the upgrade
+do not have it. Approve and Refuse on such a notice answer "Open it to decide", and nothing is decided: the approver opens the notice's
+link and decides on the page, which marks the notice read. Nothing is to be loaded or changed, and no request is lost. The notices of
+the other kinds had the revision already.
+
+A program of yours that calls these services as a person (`approve#Timesheet`, `return#Timesheet`, `approve#`, `reject#` and
+`staff#Allocation`, `decide#Correction`, `decide#Adjustment`, `change#BudgetState` to approve) reads the record first and sends its
+`recordRevision`: `get#TimesheetAccess` or `find#Timesheets`, `find#Allocations` or `get#TeamPlan`, `find#Attendance` or `get#Day`,
+`find#Adjustments` (its `revision`), `get#BudgetAmounts`.

@@ -75,9 +75,12 @@ const asRead = (entity, key, stamp, label) =>
 // is REVISION_REQUIRED, with another than the record has now (locked, in the decision's transaction) REVISION_CHANGED.
 // changedText names the record ("This week changed since it was read; open it again"). Check the caller's right to it first.
 function requireRevision(changedText, read, revision) {
-    const named = String(read ?? "").trim()
-    if (named && named === revision) return
-    denied(named ? "REVISION_CHANGED" : "REVISION_REQUIRED", ec.l10n.localize(changedText))
+    requireRevisionNamed(read)
+    if (String(read).trim() !== revision) denied("REVISION_CHANGED", ec.l10n.localize(changedText))
+}
+// With none nothing is said of a change: nobody knows what was read, as in a notice from before the notices named the revision.
+function requireRevisionNamed(read) {
+    if (!String(read ?? "").trim()) denied("REVISION_REQUIRED", ec.l10n.localize("Open it to decide"))
 }
 // Whether a caller sent a parameter, empty or not: a change keeps the field of one left out and clears that of one sent empty. The
 // context a service hands on answers null for a name nothing set, so `p[field] !== undefined` alone takes each as sent.
@@ -646,6 +649,7 @@ function previous(op) {
     endRow,
     lockRevision,
     requireRevision,
+    requireRevisionNamed,
     asRead,
     given,
     keepUnsent,

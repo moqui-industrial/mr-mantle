@@ -1005,7 +1005,7 @@ function decideCorrection(p) {
             repeated: false
         })
     }
-    if (!text(p.recordRevision)) denied("REVISION_REQUIRED", ec.l10n.localize(CORRECTION_CHANGED))
+    lib.requireRevisionNamed(p.recordRevision)
     const asked = correction.statusId
     // one withdrawn since: what waits is another correction
     if (asked === "AcsWithdrawn") denied("REVISION_CHANGED", ec.l10n.localize(CORRECTION_CHANGED))

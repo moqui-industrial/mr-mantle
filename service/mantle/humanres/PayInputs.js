@@ -1702,7 +1702,7 @@ function decideAdjustment(p) {
     if (found.isAdjustment !== "Y") denied("NOT_ADJUSTMENT", "Only an adjustment is decided")
     const lead = leadOf(found)
     const decision = text(p.decision) || "approve"
-    if (!text(p.recordRevision)) denied("REVISION_REQUIRED", ec.l10n.localize(ADJUSTMENT_CHANGED))
+    lib.requireRevisionNamed(p.recordRevision)
     lockEmployment(lead.partyRelationshipId)
     // the approval changes the pay, so it asks for a recent sign-in (mr-moqui docs/security/Recent-Auth.md, "Money"); an
     // adjustment proposed or refused changes none

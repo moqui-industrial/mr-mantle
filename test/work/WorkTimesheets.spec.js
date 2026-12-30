@@ -239,6 +239,8 @@ feature("joe fixes Monday and submits again; john.doe approves from the notice; 
         made.fix = entry({ workEffortId: made.task1, fromDate: "2032-02-16 15:00:00", hours: "4.5", comments: "Finished the cells" })
         as("joe.developer", () => call(`${TS}.submit#Timesheet`, { timesheetId: made.timesheetId }))
         const notice = messagesOf("TimesheetApproval", made.timesheetId).find((message) => usersOf(message).some((row) => row.viewedDate == null))
+        // a notice from before notices named the revision
+        const unnamed = as("john.doe", () => errorOf(`${TS}.return#TimesheetNotice`, { recordId: made.timesheetId, message: {}, reason: "Not read" }))
         const approved = as("john.doe", () => call("org.moqui.ui.NotificationServices.approve#NotificationMessage", { notificationMessageId: notice.notificationMessageId }))
         const status1 = sheet().statusId
         const week = as("joe.developer", () => call(`${TS}.get#PartyWeek`, { date: "2032-02-18" }).week)
@@ -253,9 +255,10 @@ feature("joe fixes Monday and submits again; john.doe approves from the notice; 
         const refused = as("john.doe", () => errorOf(`${TS}.reopen#Timesheet`, { timesheetId: made.timesheetId }))
         invoiced.invoiceId = null
         invoiced.update()
-        return { approved, status1, week, reopened, status2, refused, approvedNotices: messagesOf("TimesheetApproved", made.timesheetId) }
+        return { unnamed, approved, status1, week, reopened, status2, refused, approvedNotices: messagesOf("TimesheetApproved", made.timesheetId) }
     },
-    then({ approved, status1, week, reopened, status2, refused, approvedNotices }) {
+    then({ unnamed, approved, status1, week, reopened, status2, refused, approvedNotices }) {
+        unnamed.includes("Open it to decide") && !unnamed.includes("changed since")
         status1 == "TmshApproved"
         week.timesheet.approvedByName == "John Doe"
         week.timesheet.approvedDate != null
