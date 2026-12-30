@@ -107,8 +107,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A supplier's drop-ship facility, new or its name and remote changed: type FcTpDropShip, owned by the
             supplier, assetAllowOtherOwner Y, its remote (SystemMessageRemote) the integration that receives its orders, empty
             to email them. Requires PURCHASE_POLICY_EDIT in the organization (PERMISSION_DENIED, RECORD_UNAVAILABLE) and a
-            supplier it may buy from (SUPPLIER_UNAVAILABLE); refuses an unknown remote (REMOTE_INVALID) and another
-            facility (FACILITY_INVALID).</description>
+            supplier it may buy from (SUPPLIER_UNAVAILABLE); refuses an unknown remote (REMOTE_INVALID), another
+            facility (FACILITY_INVALID) and another remote of a facility that an organization which is not the user's has orders
+            through (FACILITY_SHARED).</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="supplierPartyId" required="true"/>

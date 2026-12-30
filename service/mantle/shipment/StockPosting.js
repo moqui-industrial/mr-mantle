@@ -105,9 +105,19 @@ function settled(op) {
 }
 
 // ===== 2. stock =====
-function scope() {
+// Whose records an entry point reaches: the area whose permission it asks decides, since an administrator of an area reaches every
+// organization in that area alone. The warehouse's own tasks (receiving, moves, counts, picks, shipping, returns) ask Warehouse, the
+// default. A work order or its record asks its own area, MANUFACTURING or MAINTENANCE (scope(area)). The stock such work takes or
+// gives back (STOCK_ISSUE: an issue, a return of unused material, a receipt of output, and the reads they are made from) is reached
+// by the work's area, or by Warehouse for who holds STOCK_ISSUE (stockScope(area)): each then takes only stock that the work's
+// organization owns. Anyone else reaches the organizations they work for, whichever area is asked.
+function scope(area = "WAREHOUSE") {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "A signed-in user is required")
-    return facilityScope.scope()
+    return facilityScope.scope(area)
+}
+function stockScope(area) {
+    const work = scope(area)
+    return work.allOrganizations || !access.has("STOCK_ISSUE") ? work : scope()
 }
 // A facility of the user's organizations; a missing one and one outside the scope are refused alike.
 function facility(userScope, facilityId) {
@@ -288,6 +298,7 @@ function batch(p, rows, rowKey, serviceName, parametersOf) {
     preflight,
     settled,
     scope,
+    stockScope,
     facility,
     stock,
     container,

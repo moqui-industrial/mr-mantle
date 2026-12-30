@@ -435,7 +435,7 @@ function periodWarnings(organizationPartyId, accountingDate) {
 function get(p) {
     posting.requirePermission(["PRODUCTION_VIEW", "PRODUCTION_COST_REVIEW", "ACCOUNTING_VIEW"])
     const production = ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
-    const run = production.runOf(posting.scope(), p.workEffortId)
+    const run = production.runOf(posting.scope("MANUFACTURING"), p.workEffortId)
     const financial = access.has("ACCOUNTING_VIEW")
     const estimateRead = estimateReaders.some(access.has)
     const canReview = access.has("PRODUCTION_COST_REVIEW")

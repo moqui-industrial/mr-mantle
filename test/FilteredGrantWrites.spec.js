@@ -1,7 +1,8 @@
 // What a user under a filtered grant (MANTLE_USER_ORG; write-filters at refuse) does with records that rightly name no
 // organization of theirs, or a sister company's, once the service has answered for the record: a support request filed by one
 // outside the support team becomes a case of the team's queue; a file goes on a request of no organization, on a shared
-// contact and on a message, where the one who added it and the one who wrote the message change it, is taken off with its comment,
+// contact and on a message, where the one who added it and the one who wrote the message change it, a customer their own of a
+// request's and staff any, is taken off with its comment,
 // and goes on a sister company's asset at our facility; our order takes stock a sister company owns there, issued and taken back
 // in the sister's books, a kit's components too, and an asset named for it; a sister company's order is packed at our facility,
 // and part of its stock is moved within it; two companies ship one order line in turn, the second what the first left; our
@@ -75,9 +76,13 @@ function user(id, permissions, services, organizations) {
     call("create#moqui.security.UserGroupMember", {userId: id, userGroupId: id, fromDate: since})
     if (services.length) grants.services(id, services)
 }
+// a user switch without the password check and login history of the testkit's login, which took much of this spec's time
+function signIn(username) {
+    if (!ec.user.internalLoginUser(username)) throw new Error("sign-in of " + username + " failed")
+}
 // what the fixture itself does, as john.doe or a user given; a service by `as` leaves its user signed in
 function fixture(username = "john.doe") {
-    login(username)
+    signIn(username)
     ec.artifactExecution.disableAuthz()
 }
 // a service as a user whose own permissions decide, for the fixture
@@ -217,6 +222,9 @@ spec({
             ],
             [org]
         )
+        // a customer's: My Account's grant has no organization filter
+        user("FGW_CLIENT", ["EXTERNAL_USER"], [], [])
+        grants.services("FGW_CLIENT", [REQUESTS + "create#RequestContent", REQUESTS + "update#RequestContent"], [])
         user("FGW_LEAD", ["PROJECT_MANAGE"], [PROJECTS + "approve#MilestoneApproval"], [org])
         user(
             "FGW_PACKER",
@@ -279,7 +287,7 @@ spec({
     },
     cleanup() {
         ec.message.clearErrors()
-        login("john.doe")
+        signIn("john.doe")
         ec.artifactExecution.enableAuthz()
     }
 })
@@ -358,6 +366,49 @@ feature("a file goes on a request of no organization, on a shared contact and on
         onRequest.length == 1 && onRequest[0].description == "The offer"
         onContact.length == 1 && onContact[0].userId == "FGW_WORKER"
         onMessage.length == 1
+    }
+})
+
+feature("a customer changes the files they added to their request, and staff any of them", {
+    when() {
+        fixture()
+        const {requestId} = call(REQUESTS + "create#Request", {
+            requestName: "A chair with a loose leg",
+            statusId: "ReqSubmitted",
+            filedByPartyId: "FGW_CLIENT"
+        })
+        call("create#mantle.request.RequestParty", {requestId, partyId: "FGW_WORKER", roleTypeId: "Assignee", fromDate: since})
+        const add = (username, name) =>
+            as(username, REQUESTS + "create#RequestContent", {
+                requestId,
+                contentTypeEnumId: "RqCntUserDefined",
+                contentFile: uploadedFile(name, name)
+            }).requestContentId
+        const theirs = add("FGW_CLIENT", "leg.txt")
+        const ours = add("FGW_WORKER", "answer.txt")
+        const change = (username, requestContentId, description) => {
+            try {
+                as(username, REQUESTS + "update#RequestContent", {requestContentId, description})
+                return ""
+            } catch (error) {
+                ec.message.clearErrors()
+                return String(error.message || error)
+            }
+        }
+        const own = change("FGW_CLIENT", theirs, "The leg")
+        const another = change("FGW_CLIENT", ours, "The answer")
+        const described = () => Object.fromEntries(files("mantle.request.Request", requestId).map(row => [row.recordContentId, row.description]))
+        const after = described()
+        const byStaff = [theirs, ours].map(id => change("FGW_WORKER", id, "Seen"))
+        return {own, another, byStaff, after: [after[theirs], after[ours]], last: Object.values(described())}
+    },
+    then({own, another, byStaff, after, last}) {
+        own == ""
+        after[0] == "The leg"
+        another.includes("You may change only your own files")
+        after[1] != "The answer"
+        byStaff.join("") == ""
+        last.join() == "Seen,Seen"
     }
 })
 

@@ -234,6 +234,12 @@ function settleSpace(wikiSpaceId, persons) {
 }
 const inRoom = (chatRoomId, userId, roleEnumId = null) =>
     uncheckedCall("org.moqui.chat.ChatServices.keep#RoomMember", {chatRoomId, userId, roleEnumId})
+// The invites to a room that the accounts have not answered, ended before the room is held for the first of them, as an answer
+// holds the invite and then the room
+function endInvites(chatRoomId, userIds) {
+    const members = ec.resource.script("component://framework/service/org/moqui/chat/RoomMembers.js")
+    for (const userId of userIds) members.endInvites({chatRoomId, userId})
+}
 // Who organizes the household owns its room. A moderator that the members made stays one.
 function settleRoom(organizationPartyId, chatRoomId, persons) {
     const held = rows(ROOM_MEMBER, {chatRoomId})
@@ -284,6 +290,7 @@ function leave(organizationPartyId, userIds) {
     if (!hasAny(profile)) return
     const {driveId, wikiSpaceId, chatRoomId} = profile
     if (driveId) settleOwner(driveId, organizationPartyId)
+    if (chatRoomId) endInvites(chatRoomId, userIds)
     for (const userId of userIds) {
         for (const kind of SHARED)
             if (profile[kind.field])
@@ -405,6 +412,7 @@ function leaveRooms(organizationPartyId, partyId, userIds, wasHere) {
             if (!others.every(row => row.userId && wasHere(partyOf(row.userId)))) continue
             const ofHome = others.filter(row => staying.includes(partyOf(row.userId)))
             if (!ofHome.length) continue
+            endInvites(chatRoomId, userIds)
             // the room keeps an owner
             if (roleEnumId === "CmrOwner" && !others.some(row => row.roleEnumId === "CmrOwner")) {
                 const heir = ofHome.find(row => row.userId === addedByUserId) || ofHome[0]

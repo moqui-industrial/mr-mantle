@@ -43,6 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requirePayReader()</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, partyRelationshipId})</script>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod"/>
             <entity-find-one entity-name="mantle.humanres.employment.EmploymentAndRelationship" value-field="employment"/>
             <entity-find-one entity-name="mantle.humanres.employment.Employee" value-field="employee">
@@ -124,6 +125,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="localTaxAuthorityIdList" type="List"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, partyRelationshipId})</script>
             <service-call name="mantle.humanres.PayrollDocumentServices.get#EmploymentInfo"
                           in-map="{timePeriodId:timePeriodId, partyRelationshipId:partyRelationshipId}" out-map="context"/>
 
@@ -203,6 +205,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requirePayReader()</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, edit: true})</script>
             <!-- the form of an employee goes by whether they have a tax number -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').requireReader()</script>
 
@@ -292,6 +295,7 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, partyRelationshipId})</script>
             <service-call name="mantle.humanres.PayrollDocumentServices.get#EmploymentWageAndTaxInfo" in-map="context" out-map="context"/>
             <set field="formMap" from="{}"/>
 
@@ -357,7 +361,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="timePeriodId" required="true"/>
             <parameter name="submitterPartyId" required="true"/>
-            <parameter name="companyPartyId"/> <!-- Defaults to time period party -->
+            <parameter name="companyPartyId"/> <!-- The employer, which is the time period's; another is refused -->
             <parameter name="agentPartyId"/> <!-- Defaults to no agent -->
             <parameter name="resubWfid" default=""/> <!-- If resubmission, the WFID issued by SSA -->
             <parameter name="preparerCode" default="L"/>
@@ -369,6 +373,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requirePayReader()</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId})</script>
             <!--
                 What character sets may I use?
                     * American Standard Code for Information Interchange-1 (ASCII-1) for BSO submitters.
@@ -448,9 +453,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!timePeriod"><return error="true" message="Time period is invalid"/></if>
             <if condition="!employmentList?.length"><return error="true" message="No employements found for time period"/></if>
 
+            <if condition="companyPartyId &amp;&amp; companyPartyId !== timePeriod.partyId">
+                <return error="true" message="The company is not the employer of the time period"/></if>
             <!-- EFW2 supports multiple employers even though time periods only encompass one -->
-            <!-- If a company is passed in, use it; otherwise use the party from the time period -->
-            <service-call name="mantle.other.TaxServices.get#PayerTaxInfo" in-map="{partyId:companyPartyId||timePeriod?.partyId}" out-map="company"/>
+            <service-call name="mantle.other.TaxServices.get#PayerTaxInfo" in-map="{partyId:timePeriod.partyId}" out-map="company"/>
             <set field="employerList" from="[company]"/>
 
 
@@ -1617,6 +1623,7 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, partyRelationshipId})</script>
             <service-call name="mantle.humanres.PayrollDocumentServices.get#EmploymentWageAndTaxInfo" in-map="context" out-map="context"/>
             <set field="formMap" from="{}"/>
 

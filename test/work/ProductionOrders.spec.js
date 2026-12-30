@@ -841,6 +841,24 @@ feature("the draft header, equipment and people are stored with the revision; a 
                 thruDate: "2030-01-03T08:00:00Z"
             })
         const clash = otherEquipment()
+        // and one that a run of another organization holds, which the refusal does not name
+        call("create#mantle.facility.Facility", {
+            facilityId: "PO5_OTHER_PLANT",
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: other
+        })
+        const elsewhere = ec.resource
+            .script("component://mr-mantle/service/mantle/work/RunRecords.js")
+            .createRun({facilityId: "PO5_OTHER_PLANT", ownerPartyId: other, workEffortName: "Other run"}).workEffortId
+        call("update#mantle.work.effort.WorkEffort", {workEffortId: elsewhere, statusId: "WeApproved"})
+        call("create#mantle.work.effort.WorkEffortAssetAssign", {
+            workEffortId: elsewhere,
+            assetId: "PO5_ROBOT",
+            fromDate: "2030-02-01T08:00:00Z",
+            thruDate: "2030-02-02T08:00:00Z",
+            statusId: "WeaaAssigned"
+        })
+        const heldElsewhere = equipment("PO5_ROBOT", {fromDate: "2030-02-01T12:00:00Z", thruDate: "2030-02-01T14:00:00Z"})
         const ended = equipment("PO5_ROBOT", {
             end: true,
             workEffortAssetAssignId: resources.equipmentRows.find(row => row.assetId == "PO5_ROBOT").workEffortAssetAssignId
@@ -868,6 +886,8 @@ feature("the draft header, equipment and people are stored with the revision; a 
             role,
             resources,
             clash,
+            elsewhere,
+            heldElsewhere,
             ended,
             afterEnd,
             releasedStore
@@ -889,6 +909,10 @@ feature("the draft header, equipment and people are stored with the revision; a 
         r.resources.equipmentRows.length == 2
         r.resources.peopleRows.some(row => row.partyId === "PO5_SUPER" && row.roleText === "Supervisor")
         r.clash.error.includes("EQUIPMENT_OVERLAP")
+        r.clash.error.includes("is assigned to work order " + r.workEffortId)
+        r.heldElsewhere.error.includes("EQUIPMENT_OVERLAP")
+        r.heldElsewhere.error.includes("is assigned to another work order over that time")
+        r.heldElsewhere.error.includes(r.elsewhere) == false
         r.ended.error == ""
         r.afterEnd.error == ""
         r.releasedStore.error.includes("RUN_NOT_DRAFT")

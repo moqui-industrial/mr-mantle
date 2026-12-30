@@ -22,7 +22,15 @@ function requireSeen(requestId) {
     if (cases.hiddenRequestIds([requestId]).length || (person && !script("search/SearchScope.js").recordSeen("MantleRequest", requestId)))
         denied("RECORD_UNAVAILABLE", "Request not found")
 }
+// The same for a change of a file of the request (its row): an account from outside, such as the customer's, changes its own
+// files alone; staff who work on the request any of them. Ask it after requireSeen, from the service's own actions.
+function requireChange(row) {
+    const {personCall, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+    if (!row || !personCall() || ec.artifactExecution.authzDisabled()) return
+    if (row.userId !== ec.user.userId && ec.user.isOutsideAccount())
+        denied("PERMISSION_DENIED", "You may change only your own files")
+}
 function audience(contentTypeEnumId) {
     return customerVisibleContentType(contentTypeEnumId) ? "RecExternal" : "RecInternal"
 }
-;({customerContentTypeIds, customerVisibleContentType, requireSeen, audience})
+;({customerContentTypeIds, customerVisibleContentType, requireSeen, requireChange, audience})

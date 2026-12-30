@@ -148,7 +148,10 @@ function productionAuthority(p, resource) {
         denied("SOURCE_INVALID", "A stop's outage starts with the stop and is ended by restoring the equipment")
     if (!blank(p.unavailabilityReasonEnumId) && p.unavailabilityReasonEnumId !== "RurEquipmentFault")
         denied("SOURCE_INVALID", "A stop's outage is an equipment fault")
-    if (!productionPermissions.some(lib.access.has) || !facilityScope.owns(facilityScope.scope(), stop.organizationPartyId))
+    if (
+        !productionPermissions.some(lib.access.has) ||
+        !facilityScope.owns(facilityScope.scope("MANUFACTURING"), stop.organizationPartyId)
+    )
         denied("PERMISSION_DENIED", "Downtime " + stop.productionDowntimeId + " is not one you may report")
     const home = resource.asset.facilityId ? maintenanceAccess.facilityOrganization(resource.asset.facilityId) : null
     return {organizationPartyId: home || resource.asset.ownerPartyId || null, work: null}
@@ -479,7 +482,7 @@ function blockAuthority(resource) {
             : null
     if (center && schedulingPermissions.some(lib.access.has)) {
         const organizationPartyId = maintenanceAccess.facilityOrganization(resource.facilityId)
-        if (organizationPartyId && facilityScope.owns(facilityScope.scope(), organizationPartyId))
+        if (organizationPartyId && facilityScope.owns(facilityScope.scope("MANUFACTURING"), organizationPartyId))
             return {organizationPartyId, userScope, maintenance: false}
     }
     if (caps.policyEdit || caps.supervise) denied("RECORD_UNAVAILABLE", resource.name + " is not available")

@@ -36,6 +36,7 @@ feature("set up a salaried employee with a USA home address and adjustments", {
         call("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", { sourcePartyId: "DefaultSettings", organizationPartyId: orgId, startYear: String(year) })
         employeeId = call("mantle.party.PartyServices.create#Person", { firstName: "Tess", lastName: "Taxed", roleTypeId: "Employee" }).partyId
         call("create#mantle.humanres.employment.Employee", { partyId: employeeId })
+        call("create#mantle.party.PartyIdentification", { partyId: employeeId, partyIdTypeEnumId: "PtidSsn", idValue: "123-45-6789" })
         call("mantle.party.ContactServices.store#PartyContactInfo", { partyId: employeeId, postalContactMechPurposeId: "PostalHome", address1: "5 Home St", city: "Orem",
                 stateProvinceGeoId: "USA_UT", postalCode: "84057", countryGeoId: "USA" })
         const position = call("create#mantle.humanres.position.EmplPosition", { organizationPartyId: orgId, emplPositionClassId: "Programmer", salaryFlag: "Y", fromDate: day(year - 1, 1, 1) }).emplPositionId
@@ -108,18 +109,23 @@ feature("process the pay: employee, tax authority and payee invoices", {
         const items = Array.from(ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", pay.invoiceId).list())
         const tax = invoices.find(i => i.invoiceTypeEnumId == "InvoiceTax")
         const other = invoices.find(i => i.invoiceTypeEnumId == "InvoiceGarnishment" || i.invoiceTypeEnumId == "InvoicePayrollOther")
+        const otherLines = Array.from(ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", other.invoiceId).list()).map(row => row.description)
         const history = Array.from(ec.entity.find("mantle.humanres.employment.EmploymentPayHistory").condition("partyRelationshipId", relId).list())[0]
         const detailRows = Array.from(ec.entity.find("mantle.humanres.employment.EmploymentPayDetail").condition("employmentPayHistoryId", history.employmentPayHistoryId).list())
         const bases = Array.from(ec.entity.find("mantle.humanres.employment.EmploymentPayBasis").condition("employmentPayHistoryId", history.employmentPayHistoryId).orderBy("basisEnumId").list())
                 .map(row => row.basisEnumId + " " + n(row.taxablePayAmount) + " " + n(row.taxableYtdIncome))
-        return { out, pay, items, tax, other, history, bases, detailRows, total: call("mantle.account.InvoiceServices.get#InvoiceTotal", { invoiceId: pay.invoiceId }) }
+        return { out, pay, items, tax, other, otherLines, history, bases, detailRows, total: call("mantle.account.InvoiceServices.get#InvoiceTotal", { invoiceId: pay.invoiceId }) }
     },
-    then({ out, pay, items, tax, other, history, bases, detailRows, total }) {
+    then({ out, pay, items, tax, other, otherLines, history, bases, detailRows, total }) {
         n(out.totalPayAmount) == 5000
         n(total.invoiceTotal) == 5000 - 310 - 100 - 1147.5
         items.length == 4
         tax != null
         other != null
+        // the payee's invoice names the employee, and no identification number of theirs
+        otherLines.length == 1
+        otherLines[0].includes("Taxed")
+        !otherLines[0].includes("6789") && !otherLines[0].includes("SSN")
         n(history.payAmount) == 5000
         bases.join() == "PrbsMedical 5000 5000,PrbsSocial 5000 5000"
         detailRows.length == 4
@@ -189,7 +195,6 @@ feature("workers comp rates and garnishment details", {
 feature("employment and wage-and-tax info for the tax year", {
     when() {
         call("create#mantle.party.PartyIdentification", { partyId: orgId, partyIdTypeEnumId: "PtidFein", idValue: "98-7654321" })
-        call("create#mantle.party.PartyIdentification", { partyId: employeeId, partyIdTypeEnumId: "PtidSsn", idValue: "123-45-6789" })
         call("mantle.party.ContactServices.store#PartyContactInfo", { partyId: orgId, postalContactMechPurposeId: "PostalTax", address1: "1 Payer Way", city: "Orem",
                 stateProvinceGeoId: "USA_UT", postalCode: "84057", countryGeoId: "USA", telecomContactMechPurposeId: "PhoneTax", countryCode: "1", areaCode: "801", contactNumber: "555-0400" })
         yearId = call("mantle.ledger.LedgerServices.get#OrganizationFiscalTimePeriods", { organizationPartyId: orgId, filterDate: ec.user.nowTimestamp,
@@ -246,13 +251,19 @@ feature("W-2 form data, wage and tax records for the year, and the EFW2 file", {
 
 // generate#Efw2File is unfinished upstream: it builds the RA, RE, RW and RS records but never the RT, RU, RV and RF totals,
 // and never sets its fileText output, so this checks it runs through the employee and employer lookups for the closed year.
-feature("generate an EFW2 file for the closed year runs", {
+feature("generate an EFW2 file for the closed year runs, for the year's employer", {
     when() {
-        const out = call("mantle.humanres.PayrollDocumentServices.generate#Efw2File", { timePeriodId: yearId, submitterPartyId: orgId })
-        return { out }
+        const file = (companyPartyId) => call("mantle.humanres.PayrollDocumentServices.generate#Efw2File", { timePeriodId: yearId, submitterPartyId: orgId, companyPartyId })
+        const out = file()
+        const same = file(orgId)
+        let other = ""
+        try { file(employeeId) } catch (e) { other = String(e.message) }
+        ec.message.clearErrors()
+        return { out, same, other }
     },
-    then({ out }) {
-        out != null
+    then({ out, same, other }) {
+        out != null && same != null
+        other.includes("The company is not the employer of the time period")
     },
 })
 

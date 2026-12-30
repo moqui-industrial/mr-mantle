@@ -177,3 +177,47 @@ feature("update#LegacyRun renames a legacy run; its facility and BOM are fixed; 
         after.workEffortName == "Legacy spec run renamed" && after.facilityId == org + "_LINE" && after.productBomId == null
     }
 })
+
+feature(
+    "an administrator of Manufacturing makes a legacy run in another organization's facility and sees it; one of Warehouse does neither",
+    {
+        when() {
+            const service = "mantle.work.ManufacturingServices.create#ProductionRun"
+            const administrator = (partyId, area) => {
+                user(partyId, other)
+                ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(partyId + "_G", area)
+                return partyId.toLowerCase()
+            }
+            const manufacturing = administrator("PLR_MFG_ADMIN", "MANUFACTURING")
+            const warehouse = administrator("PLR_WH_ADMIN", "WAREHOUSE")
+            const make = username =>
+                ec.resource
+                    .script("component://mr-mantle/test/ServiceGrants.js")
+                    .held(username, service, {facilityId: org + "_LINE", workEffortName: "Administrator's run"}, [
+                        "MANTLE_ACTIVE_ORG"
+                    ])
+            const sees = username =>
+                as(username, () =>
+                    ec.resource
+                        .script("component://mr-mantle/service/mantle/work/WorkAccess.js")
+                        .seenByUser([state.runId])
+                        .has(state.runId)
+                )
+            return {
+                made: make(manufacturing),
+                refused: make(warehouse),
+                seen: sees(manufacturing),
+                seenByWarehouse: sees(warehouse),
+                seenByPlanner: sees("plr_planner")
+            }
+        },
+        then({made, refused, seen, seenByWarehouse, seenByPlanner}) {
+            made.error == ""
+            run(made.workEffortId).facilityId == org + "_LINE"
+            refused.error.includes("RECORD_UNAVAILABLE")
+            seen == true
+            seenByWarehouse == false
+            seenByPlanner == true
+        }
+    }
+)

@@ -139,10 +139,6 @@
             enumTypeId="BooleanYN" defaultValue="BlN">
         <roles roleTypeId="OrgEmployer"/></mantle.party.PartySettingType>
 
-    <!-- Identification of Employees for tax authorities -->
-    <mantle.party.PartySettingType description="Party Identification Type to use for Employees" partySettingTypeId="PayrollEmployeePartyIdType" defaultValue="PtidSsn">
-        <roles roleTypeId="OrgEmployer"/></mantle.party.PartySettingType>
-
     <!-- People's employee lifecycle (IronStone People design §4, §12 EmployeeImport; impl-people P7): the import target `employees`, a
         target of the framework's org.moqui.admin.DataTransferServices with no batch of its own (the framework keeps a TransferBatch),
         on the pattern of the staff invitations target (10-seed/PartyAndIdentity.xml). Its fields are the hire's: the person (an existing one

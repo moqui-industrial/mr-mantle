@@ -670,3 +670,26 @@ feature("the WIP value of a plant whose open work order has no cost yet says so"
         wip.valueText == "1 open, nothing costed yet"
     }
 })
+
+feature("the reports show an administrator of Manufacturing each organization's runs, and one of Warehouse those of their own", {
+    when() {
+        const areas = ec.resource.script("component://mr-mantle/test/AreaGrants.js")
+        user("PRR_MFG_ADMIN", ["PRODUCTION_VIEW"], [other])
+        areas.grantArea("PRR_MFG_ADMIN_G", "MANUFACTURING")
+        user("PRR_WH_ADMIN", ["PRODUCTION_VIEW"], [other])
+        areas.grantArea("PRR_WH_ADMIN_G", "WAREHOUSE")
+        const status = username =>
+            ec.resource
+                .script("component://mr-mantle/test/ServiceGrants.js")
+                .held(username, REPORT + "get#ProductionStatusReport", {productId: "PRR_FIN", statusId: "all"}, [
+                    "MANTLE_ACTIVE_ORG"
+                ])
+        return {manufacturing: status("prr_mfg_admin"), warehouse: status("prr_wh_admin")}
+    },
+    then({manufacturing, warehouse}) {
+        manufacturing.error == ""
+        manufacturing.statusRows.some(row => row.workEffortId == state.a.workEffortId) == true
+        warehouse.error == ""
+        warehouse.statusRows.some(row => row.workEffortId == state.a.workEffortId) == false
+    }
+})

@@ -937,7 +937,7 @@ function outputPlan(userScope, p) {
     if (facility.ownerPartyId !== run.ownerPartyId)
         denied("OWNER_MISMATCH", "Facility " + facility.facilityId + " is not the run owner's")
     const product = one(PRODUCT, {productId: line.productId})
-    const policy = receiving.policyOf(facility.facilityId, product.productId)
+    const policy = receiving.policyOf(facility.facilityId, product.productId, userScope)
     let serialNumbers = p.serialNumbers
     if (blank(serialNumbers) && !blank(p.firstSerialNumber)) {
         if (unit.stockQuantity.compare(Math.floor(unit.stockQuantity.toNumber())) !== 0)
