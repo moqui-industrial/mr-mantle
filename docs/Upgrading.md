@@ -17,6 +17,26 @@ the year's wage and tax services (`PayrollDocumentServices`) works for the perio
 permission, such as `PEOPLE_DIRECTORY_VIEW`, beside `PAYROLL_VIEW`, and `PAYROLL_EDIT` too for what changes the pay or its payments. With
 `PAYROLL_VIEW` alone the period is not available to them.
 
+## The message of a bank file has no foreign key to it (December 2026)
+
+A `SystemMessage` that carries a bank file is queued in a transaction of its own while the sender holds the `PaymentMethodFile`, so
+its relationship to the file is `one-nofk`. The table check never drops a key. A MySQL or MariaDB database made before the change still
+has it, and sending a file there waits until the lock times out: drop it once, by hand. Find its name:
+
+```sql
+SELECT constraint_name FROM information_schema.key_column_usage
+ WHERE table_schema = database() AND lower(table_name) = 'system_message'
+   AND lower(referenced_table_name) = 'payment_method_file';
+```
+
+Then drop it, with the name found:
+
+```sql
+ALTER TABLE system_message DROP FOREIGN KEY <name>;
+```
+
+On PostgreSQL the key does no harm and may stay. A new database needs nothing.
+
 ## The task and event documents carry their organization and calendars: reindex them (December 2026)
 
 The `MantleTask` and `MantleEvent` data documents (`data/15-seed-initial/InventoryAndWorkDocuments.xml`) have a new field,
