@@ -51,6 +51,11 @@ function quiet(call) {
 const unavailable = workEffortId => L("Work item ${workEffortId} is not available, or you may not change it", {workEffortId})
 const isOwnIssue = (workEffortId, repositoryId) =>
     !!repositoryId && one("mantle.smithy.SmithyIssue", {workEffortId})?.repositoryId === repositoryId
+// Whether an account may know of the item that a change of the repository names: not a confidential issue of the repository that it
+// may not read. Any other item is named in what the change says.
+const mayKnow = (workEffortId, repositoryId, userId) =>
+    !isOwnIssue(workEffortId, repositoryId) ||
+    !!system("mantle.smithy.SmithyIssueServices.check#TaskReference", {repositoryId, workEffortId, userId: userId || null}).allowed
 // A service for a merge request that a git event's rule has run on the commit of its transaction. It runs with authorization on, as any
 // work after a commit, so what tells it from a call of anybody's is a pass, made here and good once.
 const passes = () => ec.cache.getCache("mantle.work.eventPasses")
@@ -64,14 +69,7 @@ const isEventWork = (mergeRequestId, pass) =>
 // Why the signed-in person may not change the item, null when they may, and with no person.
 function accessRefusal(workEffortId, repositoryId) {
     // an issue has its repository's rule: a confidential one is for who may read it
-    if (isOwnIssue(workEffortId, repositoryId)) {
-        const {allowed} = system("mantle.smithy.SmithyIssueServices.check#TaskReference", {
-            repositoryId,
-            workEffortId,
-            userId: ec.user.userId || null
-        })
-        return allowed ? null : unavailable(workEffortId)
-    }
+    if (isOwnIssue(workEffortId, repositoryId)) return mayKnow(workEffortId, repositoryId, ec.user.userId) ? null : unavailable(workEffortId)
     if (!ec.user.userId) return null
     const {out, error} = quiet(
         ec.service
@@ -272,9 +270,11 @@ function notify(topic, userId, message) {
 }
 const cut = words => (words.length > SUMMARY ? words.slice(0, SUMMARY - 1) + "…" : words)
 // Tells who pushed or merged, alone, of what was not done: refusals [{workEffortId, commitId, text}] of one change, in one notice.
-function tell(userId, repositoryId, refusals) {
-    for (const {workEffortId, commitId, text} of refusals) ec.logger.info(`Commit ${commitId} does not move work item ${workEffortId}: ${text}`)
-    if (!refusals.length || !userId) return
+// One of an item that they may not know of (mayKnow) is in the log only.
+function tell(userId, repositoryId, all) {
+    for (const {workEffortId, commitId, text} of all) ec.logger.info(`Commit ${commitId} does not move work item ${workEffortId}: ${text}`)
+    const refusals = userId ? all.filter(({workEffortId}) => mayKnow(workEffortId, repositoryId, userId)) : []
+    if (!refusals.length) return
     notify(TOPIC, userId, {
         repositoryId,
         commitId: refusals[0].commitId,
@@ -461,10 +461,13 @@ function applyWords({repositoryId, refName, refUpdates, newCommitIds, userId}) {
 }
 // What a merge of an open merge request does to work items that are not done: [{workEffortId, statusId, commitId}], for the merge
 // request's own items with no commitId, and into the default branch for the words of its commits, which act as those of any push.
+// An issue of the repository that the signed-in person may not read is left out: their merge does not complete it.
 function mergeEffects(mr) {
     if (!["GmrDraft", "GmrOpen"].includes(mr.statusId)) return []
     const {repositoryId, mergeRequestId} = mr
-    const own = Array.from(find(WORK + "GitMergeRequest", {mergeRequestId, completeOnMerge: "Y"}).orderBy("workEffortId").list())
+    const own = Array.from(find(WORK + "GitMergeRequest", {mergeRequestId, completeOnMerge: "Y"}).orderBy("workEffortId").list()).filter(
+        ({workEffortId}) => mayKnow(workEffortId, repositoryId, ec.user.userId)
+    )
     const effects = own.map(({workEffortId}) => ({workEffortId, statusId: "WeComplete", commitId: null}))
     const read = (one("moqui.resource.GitRepository", {repositoryId})?.branch || "main") === mr.targetRef ? readerOf(repositoryId, ec.user.userId) : null
     const {commitList} = read

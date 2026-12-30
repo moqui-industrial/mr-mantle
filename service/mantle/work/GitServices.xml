@@ -883,7 +883,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="MergeRequestEffects">
         <description>What merging an open merge request does to work items that are not done, for a user who may view its repository
             (WorkCommits.js mergeEffects): workEffortId, statusId, status, and commitId for what the words of one of its commits ask (into the
-            default branch). The rights of who merges decide then. The caller shows only the items that its user sees.</description>
+            default branch). The rights of who merges decide then. An issue of the repository that the user may not read is left out. The
+            caller shows only the items that its user sees.</description>
         <in-parameters><parameter name="mergeRequestId" required="true"/></in-parameters>
         <out-parameters><parameter name="effectList" type="List"/></out-parameters>
         <actions><script><![CDATA[
@@ -900,7 +901,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>On a merged merge request, complete (and resolve) its work items linked with completeOnMerge Y, each in a
             transaction of its own and where who merged it (its mergedByUserId), signed in here, may change it and its status flow
             allows them (WorkCommits.js moveMerged); an item that does not complete is logged and told to them (topic
-            CommitCommandRefused), and the others still do. For a merge by a push, whose merge request nobody need have looked at, who
+            CommitCommandRefused), an issue of the repository that they may not read only logged, and the others still do. For a merge by a push, whose merge request nobody need have looked at, who
             named the item there has to be one who may change it too. None does when who merged it is not known, of which its author is told, or
             may not sign in now; for a change that no user made (a mirror's fetch) those do whose move is kept for no role.
             handle#MergeRequestEvent has it run once the merge is committed, and nothing else may.</description>

@@ -287,12 +287,20 @@ feature("SEC-PFS-224: a closing word completes a confidential issue only of who 
                 operationId: "sip-merge-" + name
             })
             const request = {repositoryId: ids.repositoryId, mergeRequestNum}
-            const expectedRevision = lib.op(username, SITE, "getMergeRequest", request).mergeRequest.revision
-            const {state} = lib.op(username, SITE, "mergeMergeRequest", {...request, expectedRevision})
+            const {mergeRequest, mergeEffects} = lib.op(username, SITE, "getMergeRequest", request)
+            const {state} = lib.op(username, SITE, "mergeMergeRequest", {...request, expectedRevision: mergeRequest.revision})
             lib.settle(ids.repositoryId)
-            return {merge: state, issue: read(name).state}
+            const told = ec.entity
+                .find("moqui.security.user.NotificationMessageByUser")
+                .condition({topic: "CommitCommandRefused", userId: username})
+                .disableAuthz()
+                .count()
+            // what the page says that the merge does, and what who merged was told that it did not do
+            const said = {closes: mergeEffects.issues.map(({issueNumber}) => issueNumber), others: mergeEffects.otherCount}
+            return {merge: state, issue: read(name).state, said, told: Number(told)}
         }
         return {
+            numbers,
             byMaintainer,
             byOwner,
             nobody,
@@ -300,13 +308,14 @@ feature("SEC-PFS-224: a closing word completes a confidential issue only of who 
             ownerMerges: merge("SIP_OWNER", "owned")
         }
     },
-    then({byMaintainer, byOwner, nobody, maintainerMerges, ownerMerges}) {
+    then({numbers, byMaintainer, byOwner, nobody, maintainerMerges, ownerMerges}) {
         byMaintainer == {state: "open", linked: 0}
         byOwner == {state: "closed", linked: 1}
         // issue 2 is public
         nobody.length == 1
         nobody[0].complete == false
-        maintainerMerges == {merge: "merged", issue: "open"}
-        ownerMerges == {merge: "merged", issue: "closed"}
+        // the Maintainer learns nothing of it, neither before the merge nor after
+        maintainerMerges == {merge: "merged", issue: "open", said: {closes: [], others: 0}, told: 0}
+        ownerMerges == {merge: "merged", issue: "closed", said: {closes: [numbers.owned], others: 0}, told: 0}
     }
 })
