@@ -558,25 +558,65 @@ const albumFolder = path => {
 // ----- books -----
 // The book of a title in a folder. One that only the names of sound files speak for has ~ before it, until a file says its title
 const bookKey = (path, title) => digest(["book", albumFolder(path), plain(title) || title].join("\n"))
-function bookBy(place, key) {
+function booksBy(place, key) {
     const {mediaLibraryId} = place.library
     const found = rowsIn(ITEM, "groupKey", [key, "~" + key], {mediaLibraryId, itemTypeEnumId: "MitBook"})
-    return found.find(item => !isHeld(item) && !item.removedDate) || null
+    return found.filter(item => !isHeld(item) && !item.removedDate)
+}
+// The one of these books that an edition of another kind joins, as with the versions of a film: its main file still has that name, nobody said which book it is, it is by no other author,
+// and it is none that others are shown, who would see more by it. Two files of one kind and title are two books
+const SAID_OF_BOOK = ["editions", "title", "creators", "series", "releaseYear"]
+function bookFor(place, books, key, type, author) {
+    const free = books.filter(
+        item =>
+            !SAID_OF_BOOK.some(name => heldOf(item).has(name)) &&
+            !rows(EDITION, {mediaItemId: item.mediaItemId, editionTypeEnumId: type}).length &&
+            isBookNamed(place, item, key) &&
+            !isByOther(item, author)
+    )
+    const shown = free.length ? catalog.shownBeside(free.map(item => item.mediaItemId)) : new Set()
+    return free.find(item => !shown.has(item.mediaItemId)) || null
+}
+// The main files of a book are its EPUB, else its PDF, else its sound files, which have a name by their folder or the title that they said
+function isBookNamed({top}, {mediaItemId, title}, key) {
+    const editions = rows(EDITION, {mediaItemId})
+    const main = ["MetEpub", "MetPdf", "MetAudiobook"].map(type => editions.filter(row => row.editionTypeEnumId === type)).find(some => some.length)
+    const files = readIn(
+        FILE,
+        "mediaEditionId",
+        (main || []).map(row => row.mediaEditionId),
+        {fileRoleEnumId: "MfrContent"}
+    )
+    const titlesOf = ({path}) =>
+        names.typeOf(path)?.kind === "book"
+            ? [names.bookOf(path, top).title]
+            : [title, names.bookFolderOf(path, top)?.title, names.partOf(nameOf(path)).title].filter(Boolean)
+    return files.length > 0 && files.every(file => titlesOf(file).some(name => bookKey(file.path, name) === key))
 }
 function addBook(work, row) {
     const {title, author} = names.bookOf(row.path, work.place.top)
     const type = extensionOf(row.path) === "pdf" ? "MetPdf" : "MetEpub"
     const key = bookKey(row.path, title)
-    const book = bookBy(work.place, key)
-    // two files of one kind and title are two books
-    const isFree = book && !rows(EDITION, {mediaItemId: book.mediaItemId, editionTypeEnumId: type}).length
-    if (isFree) {
+    const book = bookFor(work.place, booksBy(work.place, key), key, type, author)
+    if (book) {
         notAllOf(book, null)
         return attach(row, addEdition(book.mediaItemId, type, {sequenceNum: 2}))
     }
-    const made = added(work, addItem(work, row, "MitBook", title, {groupKey: book ? null : key}), type)
+    const made = added(work, addItem(work, row, "MitBook", title, {groupKey: key}), type)
     if (author) setCreators(made.item, "McroAuthor", [author])
     attach(row, made.mediaEditionId)
+}
+// Whether a book names an author and none who has a word of this name
+function isByOther({mediaItemId}, author) {
+    const links = rows(M + "MediaItemCreator", {mediaItemId, roleEnumId: "McroAuthor"})
+    const known = readIn(
+        M + "MediaCreator",
+        "mediaCreatorId",
+        links.map(link => link.mediaCreatorId)
+    )
+    const wordsOf = name => plain(name).split(" ").filter(word => word.length > 1)
+    const all = new Set(known.flatMap(row => wordsOf(row.creatorName)))
+    return !!author && all.size > 0 && !wordsOf(author).some(word => all.has(word))
 }
 // A sound file of a book: a file of its own (.m4b), with others whose names say that they are its parts, or one of a folder that is a book
 function addPart(work, row) {
@@ -596,7 +636,10 @@ function notAllOf(book, fromItemId) {
 // The audiobook edition of the book of a title in the folder of a file, made when there is none. fromItemId: the book that the file is of until now
 function audiobookOf(work, row, title, author, isTold, fromItemId = null) {
     const key = bookKey(row.path, title)
-    const found = bookBy(work.place, key)
+    const books = booksBy(work.place, key)
+    // one that has sound files has all of them that say so
+    const isHeard = item => rows(EDITION, {mediaItemId: item.mediaItemId, editionTypeEnumId: "MetAudiobook"}).length > 0
+    const found = books.find(isHeard) || bookFor(work.place, books, key, "MetAudiobook", author)
     const book = found || addItem(work, row, "MitBook", title, {groupKey: (isTold ? "" : "~") + key, fromItemId})
     if (found) notAllOf(found, fromItemId)
     else {
@@ -616,7 +659,8 @@ function placePart(place, fileRow, edition, item, {title, author}) {
     const key = bookKey(fileRow.path, told)
     if (item.groupKey === key) return item
     const isByName = String(item.groupKey || "").startsWith("~")
-    const other = bookBy(place, key)
+    const others = booksBy(place, key)
+    const other = others.find(row => row.mediaItemId === item.mediaItemId) || others[0] || null
     const isAlone = rows(EDITION, {mediaItemId: item.mediaItemId}).length === 1
     const isWhole =
         !other && isAlone && rows(FILE, {mediaEditionId: edition.mediaEditionId, fileRoleEnumId: "MfrContent"}).length === 1
@@ -727,7 +771,10 @@ function giveCover(item, cover) {
     if (!editions.length) return
     cover.setAll({mediaEditionId: editions[0].mediaEditionId, ...withWork("MwsPictures")}).update()
     const [row] = rowsIn(ITEM, "mediaItemId", [item.mediaItemId])
-    if (!row.coverFileId && !heldOf(row).has("coverFileId")) row.setAll({coverFileId: cover.mediaFileId}).update()
+    // before the cover that is in a book, or the first page of a PDF
+    const [known] = row.itemTypeEnumId === "MitBook" ? readIn(FILE, "mediaFileId", [row.coverFileId]) : []
+    const isOpen = !row.coverFileId || known?.fileRoleEnumId === "MfrContent"
+    if (isOpen && !heldOf(row).has("coverFileId")) row.setAll({coverFileId: cover.mediaFileId}).update()
 }
 // Covers that wait: of the one film or book in their folder. That of an album waits until a song's tags name it. In a library of everything one beside
 // photos alone is a photo

@@ -33,7 +33,7 @@ const where = (field, operator, value) => ec.entity.conditionFactory.makeConditi
 const KINDS = {
     MctAlbum: {types: ["MitPhoto", "MitVideo"], repeats: false, refusal: "An album is of photos and videos"},
     MctPlaylist: {types: ["MitTrack"], repeats: true, most: 10000, sorts: ["MctsOrder"], refusal: "A playlist is of songs"},
-    MctBookshelf: {types: ["MitBook"], repeats: false, refusal: "A bookshelf is of books"}
+    MctBookshelf: {types: ["MitBook"], repeats: false, sorts: ["MctsOrder", "MctsAdded", "MctsTitle"], refusal: "A bookshelf is of books"}
 }
 const SORTS = {
     MctsOrder: "sequenceNum,itemSeqId",
@@ -467,6 +467,17 @@ function entries(ask, conditions, view = ENTRY) {
     return closed.length ? query.condition(where("mediaLibraryId", "not-in", closed)) : query
 }
 const dayOf = value => (value == null ? null : calendarDateText(value))
+// The covers of the books that stand for shelves, by the item: a book has its cover by its own file and not by a picture of it
+function coversOfBooks(rows, coverOf, ask) {
+    const shelves = rows.filter(({row}) => row.collectionTypeEnumId === "MctBookshelf")
+    const ids = unique(shelves.map(({row}) => coverOf.get(row.mediaCollectionId)?.mediaItemId).filter(Boolean))
+    if (!ids.length) return () => null
+    const {coversOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMusic.js")
+    const books = readIn(ITEM, "mediaItemId", ids)
+    const fileOf = coversOf(books, ask)
+    const byId = new Map(books.map(book => [book.mediaItemId, fileOf(book)]))
+    return mediaItemId => byId.get(mediaItemId) ?? null
+}
 // Collections as a page shows them, with the count and the cover that the user sees
 function described(rows, ask) {
     const ids = rows.map(({row}) => row.mediaCollectionId)
@@ -510,6 +521,7 @@ function described(rows, ask) {
     )
     const items = Array.from(coverOf.values()).filter(Boolean)
     const pictures = new Map(shown(uniqueItems(items), ask).map(item => [item.mediaItemId, item]))
+    const bookCoverOf = coversOfBooks(rows, coverOf, ask)
     return rows.map(({row, grant}) => {
         const count = counts.get(row.mediaCollectionId)
         const cover = pictures.get(coverOf.get(row.mediaCollectionId)?.mediaItemId)
@@ -520,7 +532,7 @@ function described(rows, ask) {
             description: row.description ?? null,
             sortEnumId: row.sortEnumId || "MctsOrder",
             coverItemId: row.coverItemId ?? null,
-            coverFile: cover?.pictureFile ?? null,
+            coverFile: (row.collectionTypeEnumId === "MctBookshelf" ? bookCoverOf(cover?.mediaItemId) : cover?.pictureFile) ?? null,
             placeholder: cover?.placeholder ?? null,
             itemCount: Number(count?.itemCount || 0),
             firstDay: dayOf(count?.firstDay),

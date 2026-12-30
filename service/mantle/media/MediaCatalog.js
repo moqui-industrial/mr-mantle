@@ -672,9 +672,9 @@ function dropFiles(fileRows) {
 // Everything of an item goes to another of its library, and the item is no more: its editions with everybody's place in them, its places in collections, its
 // tags and creators, and what people marked. Its shares end, as they gave less than the other item now is. Answers how many did
 function mergeItem(fromId, toId) {
-    const move = (entityName, keyOf, both = () => {}) => {
+    const move = (entityName, keyOf, both = () => {}, isMoved = () => true) => {
         const there = new Map(rows(M + entityName, {mediaItemId: toId}).map(row => [keyOf(row), row]))
-        for (const row of rows(M + entityName, {mediaItemId: fromId})) {
+        for (const row of rows(M + entityName, {mediaItemId: fromId}).filter(isMoved)) {
             const same = there.get(keyOf(row))
             const values = row.getMap()
             row.delete()
@@ -689,8 +689,15 @@ function mergeItem(fromId, toId) {
     for (const edition of rows(EDITION, {mediaItemId: fromId})) edition.setAll({mediaItemId: toId}).update()
     move("MediaCollectionItem", row => row.mediaCollectionId)
     move("MediaItemTag", row => row.mediaTagId)
-    move("MediaItemSeries", row => row.mediaSeriesId)
-    move("MediaItemCreator", row => [row.mediaCreatorId, row.roleEnumId, row.mediaEditionId].join())
+    // an item has one series, and in each part the people that its own files or somebody named: those of the other only where it has none. What is left goes with the other
+    if (!rows(M + "MediaItemSeries", {mediaItemId: toId}).length) move("MediaItemSeries", row => row.mediaSeriesId)
+    const roles = new Set(rows(M + "MediaItemCreator", {mediaItemId: toId, mediaEditionId: null}).map(row => row.roleEnumId))
+    move(
+        "MediaItemCreator",
+        row => [row.mediaCreatorId, row.roleEnumId, row.mediaEditionId].join(),
+        () => {},
+        row => !!row.mediaEditionId || !roles.has(row.roleEnumId)
+    )
     move("MediaItemPlace", () => "")
     move(
         "MediaItemUser",

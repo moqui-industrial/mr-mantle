@@ -2,7 +2,7 @@
 // household's, managed by Bob, with Carol who adds to it and Sam who sees it; BOBS is Bob's own, of which Dan has one photo and an album with another.
 // Run: ./moq test mr-mantle --spec MediaTimeline
 const prefix = "MPTL"
-const {HOME, OTHER, GROUP, id, system, make, people, library, share, item, source, file, libraryOf, itemOf, collectionOf, by, M} =
+const {HOME, OTHER, GROUP, id, as, system, make, people, library, share, item, source, file, libraryOf, itemOf, collectionOf, by, M} =
     ec.resource.script("component://mr-mantle/test/media/MediaFixture.js").fixture({prefix, call, login})
 const {one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const I = "MediaItemServices."
@@ -127,6 +127,34 @@ feature("a favorite is its person's own, and of what they see", {
         others == ""
         isSame == true
         refused == "RECORD_UNAVAILABLE"
+    }
+})
+
+feature("an agent that works for somebody is not told which photos, videos and music are their favorites", {
+    when() {
+        system(() => {
+            library("SONGS", {ownerUserId: id("BOB"), mediaKindEnumId: "MlkMusic"})
+            item("SONG", "SONGS", {itemTypeEnumId: "MitTrack"})
+        })
+        by("BOB", HOME, I + "set#MediaItemUser", {mediaItemIdList: ["SNOW", "FILM", "SONG"].map(name => id(name)), isFavorite: true})
+        const ask = (service, parameters) => call(M + service, parameters)
+        const lists = isFavorite => [
+            ask(I + "get#MediaTimelineItems", {groupId: "2025-12", isFavorite}).itemList,
+            ask("MediaVideoServices.find#Videos", {isFavorite}).videoList,
+            ask("MediaMusicServices.find#MusicTracks", {isFavorite}).trackList
+        ]
+        const said = () => ({
+            // how many are listed as favorites, by the filter and by what each says of itself
+            asked: lists(true).map(rows => Array.from(rows).length).join(),
+            marked: lists(false).map(rows => Array.from(rows).filter(row => row.isFavorite).length).join(),
+            months: ask(I + "get#MediaTimeline", {isFavorite: true}).itemCount,
+            first: Array.from(ask(I + "get#MediaHighlights", {}).favoriteList).length
+        })
+        return as("BOB", HOME, () => ({own: said(), agent: withWithheld({tools: ["spec"]}, said)}))
+    },
+    then({own, agent}) {
+        own == {asked: "1,1,1", marked: "1,1,1", months: 1, first: 1}
+        agent == {asked: "0,0,0", marked: "0,0,0", months: 0, first: 0}
     }
 })
 

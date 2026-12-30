@@ -146,7 +146,7 @@ a month of 100,000 photos costs what one of 1,000 does.
   libraries that the user has alone: who sees one shared photo does not learn whose it is by it.
 - `get#MediaTimelinePlace`: where one item is in that list, for a page that opens at it.
 
-`MediaEditing.js` has one item with its details, and what is done with up to 1000 at once: `set#MediaItemUser` for the user's own favorites
+`MediaEditing.js` has one item with its details, and what is done with up to 1000 at once: `set#MediaItemUser` for the user's own favorites (no list tells an agent that works for them which those are)
 and `update#MediaItem`, which writes the catalog and never the file. What a person corrects is held (`heldFields`); `fileFieldList` gives a
 field back to the file, which is read again after the commit, or by the job where they are many. All items are changed or none.
 
@@ -283,7 +283,8 @@ told nothing. No change of these rows is in the audit log.
 - A video is finished in its last 5 percent, an audiobook at the end of its last part, and a book with `isEnd` or by hand (`finish#MediaProgress`). It stays so until
   `restart#MediaProgress`. `forget#MediaProgress` removes one place.
 - `find#MediaBookmarks`, `save#MediaBookmark`, `remove#MediaBookmark`: bookmarks, highlights (`color`) and notes. A new one has the device's own `clientRef` and is one however
-  often it is sent. One that was taken away can come back for a day.
+  often it is sent. A change says what the device knew the note and the color as (`wasList`): when they were changed elsewhere since, nothing is replaced and `isChangedElsewhere` says so, and the device
+  keeps its own as another bookmark. One that was taken away can come back for a day.
 - `clear#MediaHistory` forgets every place, what was finished, and how often and when something was opened. Favorites, ratings, bookmarks and notes stay.
   `export#MediaRecord` answers all of it as data for its person; no page calls it yet.
 
@@ -357,6 +358,29 @@ when they lose the permission, and a child's does not.
 A new share tells each person that it gives something to, but who shares, by the topic
 `MediaShared`, whose message has ids and no name. While one of the same person's of the last hour is unread there is no other in that household. What is
 added to an album later is told to nobody.
+
+## Books
+
+`service/mantle/media/MediaBooks.js` (`MediaBookServices.xml`) answers what a page of books asks, by the one condition of each find as music does: books, authors and series of all that the user has,
+one book with its editions, and books by their ids. An item is a book, and an **edition** is one form of it: an EPUB, a PDF or an audiobook, each with its own file, language and place.
+
+**What is known of a book** (`MediaBookDetails.js`) is read from its files: an EPUB's title, authors, series and number, language, ISBN, publisher, year, subjects and words about it (as plain text), and of a PDF
+its title, author, language and pages, by the browser that prints for this server (up to 25 MB). What an EPUB says goes before what a PDF says, whose title is taken only where there is no EPUB and it looks like
+one. Else the names of the file and its folders say it (`Author/Title.epub`, `Author - Title.pdf`). A PDF that no browser can read here keeps the title by its name, and is asked for again by `clean#MediaCatalog`. The cover is a picture beside the
+file, else the one in the EPUB, else the first page of the PDF, drawn by `get#DerivedPicture` as the pictures of photos are.
+
+**Which files are one book**: those of one folder with one title, unless they name different authors. As with the versions of a film, a new file joins only while the book's own file still has that name and nobody corrected which book it is (title, authors, series or year) or said what belongs to it.
+Nothing else is joined by itself, nor is a file ever put into a book that others are shown. Two books of one title and
+first author in different folders are asked about (`get#MediaProblems` `bookList`); `settle#MediaBooks` answers for pairs of them that they are the same, which joins them, or two books, which is kept. The first of two that are joined keeps its series, authors and title, and has of the other what it says nothing of itself; the editions
+that came keep what both books were (`joinedText`, `MediaBookJoins.js`), so `separate#MediaEdition` has each as it was, but for corrections since the join, and with `isUndo` it takes the join back whole. Each is then again of the person who added it, films and photos too. Stars and favorites stay with the first. To join what a guest has takes
+`MEDIA_SHARE_OUTSIDE`, for photos and videos too.
+
+- `update#BookItems` corrects books, 1000 at the most, as `update#MusicItems` does songs, with `fileFieldList`, `undoList` and `backList`. The files are not changed.
+- `read#BookPackage`, `get#BookMember` and `search#Book` give the parts of an EPUB that a reader needs, cleaned ([Books](https://github.com/moqui/mr-moqui/blob/master/docs/interfaces/Books.md)), for the revision that the page has; another one is
+  answered `changed`. A PDF is read by ranges of `open#MediaFile`. Who may not save a file has no whole EPUB or PDF from any of them, and of a PDF parts of 4 MB at the most.
+- `rate#Book` keeps the stars that a person gives a book. They are the person's alone, as their place, bookmarks and finished books are ([A person's place](#a-persons-place)): there is no average and no count.
+
+A **shelf** is a `MediaCollection` of the type `MctBookshelf`, with books alone, in the order that a person gives it, by title or by when they were added. All else is as for albums.
 
 ## Search
 
