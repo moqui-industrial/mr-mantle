@@ -230,5 +230,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="OCC" name="organizationPartyId"/>
         <alias entity-alias="OCC" name="statusId"/>
         <alias entity-alias="PM" name="paymentGatewayConfigId"/>
+        <!-- read by the organization filters of the contract and the payment method -->
+        <alias entity-alias="CON" name="contractOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="PM" name="ownerPartyId" default-select="false"/>
     </view-entity>
 </entities>
