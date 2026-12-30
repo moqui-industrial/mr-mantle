@@ -80,7 +80,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="collectionName"/>
             <parameter name="description" allow-html="none"><description>Empty for none</description></parameter>
             <parameter name="coverItemId"><description>One of its items; empty for the one that was put there first</description></parameter>
-            <parameter name="sortEnumId"><description>MctsOrder, MctsTaken, MctsAdded or MctsTitle</description></parameter>
+            <parameter name="sortEnumId"><description>MctsOrder, MctsTaken, MctsAdded or MctsTitle; of a playlist MctsOrder alone</description></parameter>
         </in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').update(context)</script></actions>
     </service>
@@ -101,7 +101,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="add" noun="CollectionItems" allow-remote="false">
         <description>Put items into a collection, at its end, for who may add to it. Who has the collection sees each that the user may add to the library of,
             for as long as that is so; the others are there for who sees them anyway (unsharedCount). Where a guest has the collection, or puts something there that others see, it takes MEDIA_SHARE_OUTSIDE. An album is of photos
-            and videos, a playlist of songs, which may be in it twice, and a bookshelf of books (KIND_DIFFERS).</description>
+            and videos, a playlist of songs, at most 10,000 with one as often as it was chosen, and a bookshelf of books (KIND_DIFFERS).</description>
         <in-parameters>
             <parameter name="mediaCollectionId" required="true"/>
             <parameter name="mediaItemIdList" type="List" required="true"><description>1000 at the most</description></parameter>

@@ -29,10 +29,10 @@ const says = (words, values) => ec.resource.expand(L(words), "", values)
 const now = () => ec.user.nowTimestamp
 const missing = () => denied("RECORD_UNAVAILABLE", L("That is not available"))
 const where = (field, operator, value) => ec.entity.conditionFactory.makeCondition(field, operator, value)
-// What a kind is of, and whether the same item is there twice
+// What a kind is of, whether the same item is there twice, and the orders that it has where those are not all
 const KINDS = {
     MctAlbum: {types: ["MitPhoto", "MitVideo"], repeats: false, refusal: "An album is of photos and videos"},
-    MctPlaylist: {types: ["MitTrack"], repeats: true, refusal: "A playlist is of songs"},
+    MctPlaylist: {types: ["MitTrack"], repeats: true, most: 10000, sorts: ["MctsOrder"], refusal: "A playlist is of songs"},
     MctBookshelf: {types: ["MitBook"], repeats: false, refusal: "A bookshelf is of books"}
 }
 const SORTS = {
@@ -67,8 +67,9 @@ function nameFrom(value) {
     return name
 }
 const wordsFrom = value => text(value).slice(0, 4000) || null
-function sortFrom(value) {
-    if (!Object.hasOwn(SORTS, value)) denied("SORT_UNKNOWN", L("Choose an order"))
+function sortFrom(value, collectionTypeEnumId) {
+    const sorts = KINDS[collectionTypeEnumId]?.sorts || Object.keys(SORTS)
+    if (!sorts.includes(value)) denied("SORT_UNKNOWN", L("Choose an order"))
     return value
 }
 const touch = (row, values = {}) => row.setAll({...values, changedDate: now()}).update()
@@ -85,7 +86,7 @@ function create(parameters) {
         description: wordsFrom(parameters.description),
         ownerUserId: ec.user.userId,
         organizationPartyId: households.mode()?.householdPartyId || null,
-        sortEnumId: text(parameters.sortEnumId) ? sortFrom(text(parameters.sortEnumId)) : "MctsOrder",
+        sortEnumId: text(parameters.sortEnumId) ? sortFrom(text(parameters.sortEnumId), collectionTypeEnumId) : "MctsOrder",
         createdDate: now(),
         changedDate: now()
     }
@@ -99,7 +100,7 @@ function update(parameters) {
     const values = {}
     if (given(parameters, "collectionName")) values.collectionName = nameFrom(parameters.collectionName)
     if (given(parameters, "description")) values.description = wordsFrom(parameters.description)
-    if (given(parameters, "sortEnumId")) values.sortEnumId = sortFrom(text(parameters.sortEnumId))
+    if (given(parameters, "sortEnumId")) values.sortEnumId = sortFrom(text(parameters.sortEnumId), row.collectionTypeEnumId)
     if (given(parameters, "coverItemId")) {
         const coverItemId = text(parameters.coverItemId) || null
         const isThere = coverItemId && one(LINK, {mediaCollectionId: row.mediaCollectionId, mediaItemId: coverItemId})
@@ -174,7 +175,8 @@ function entriesOf(list) {
 // add#CollectionItems. unsharedCount: those that are not the user's to show others, which who has the collection sees only where they see them anyway. nowSharedCount: those that
 // were there already, by somebody who may not show them others, and are there from now on by the user, who may
 function add({mediaCollectionId, mediaItemIdList}) {
-    const asked = unique(idsOf(mediaItemIdList))
+    const chosen = idsOf(mediaItemIdList)
+    const asked = unique(chosen)
     const ask = media.reader()
     const {row} = held(mediaCollectionId, CONTRIBUTE, ask, {isHeld: true})
     const kind = KINDS[row.collectionTypeEnumId]
@@ -188,7 +190,11 @@ function add({mediaCollectionId, mediaItemIdList}) {
     if (asked.some(id => !kind.types.includes(items.get(id).itemTypeEnumId))) denied("KIND_DIFFERS", L(kind.refusal))
     const links = linksOf(row.mediaCollectionId)
     const there = new Set(kind.repeats ? [] : links.map(link => link.mediaItemId))
-    const ids = asked.filter(id => !there.has(id))
+    // of a kind that has one more than once, as often as it was chosen
+    const going = kind.repeats ? chosen : asked
+    const ids = going.filter(id => !there.has(id))
+    if (kind.most && links.length + ids.length > kind.most)
+        denied("TOO_MANY", says("A playlist has ${count} songs at the most", {count: kind.most}))
     const isMineToShow = id => grants.get(id)?.level >= CONTRIBUTE
     const unshared = ids.filter(id => !isMineToShow(id))
     const again = links.filter(
@@ -252,7 +258,7 @@ function add({mediaCollectionId, mediaItemIdList}) {
     })
     return {
         addedCount: ids.length,
-        alreadyCount: asked.length - ids.length,
+        alreadyCount: going.length - ids.length,
         nowSharedCount: taken.length,
         unsharedCount: unshared.length,
         hiddenCount: hiddenFromGuests(
@@ -444,7 +450,7 @@ function moveBack(row, list, sortEnumId) {
             due.map(({itemSeqId, was}) => [itemSeqId, was])
         )
         const isAsLeft = (row.sortEnumId || "MctsOrder") === "MctsOrder"
-        touch(row, sortEnumId && isAsLeft ? {sortEnumId: sortFrom(sortEnumId)} : {})
+        touch(row, sortEnumId && isAsLeft ? {sortEnumId: sortFrom(sortEnumId, row.collectionTypeEnumId)} : {})
     })
     return {movedCount: due.length, leftCount: backList.length - due.length, sortEnumId: "MctsOrder", undoList: []}
 }

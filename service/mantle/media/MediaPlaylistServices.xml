@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Playlists (mr-home plan/design-media.md §6, Music): the collections of the type MctPlaylist, of songs in an order of a person's own. They are made, changed, deleted and
+    had back as every collection is, by MediaCollectionServices.xml, and shared by MediaAccessServices.share#Media. Here is what they alone need. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="get" noun="MediaPlaylists" allow-remote="false" read-only="true">
+        <description>The playlists of the current user and those that were shared with them, by name.</description>
+        <in-parameters>
+            <parameter name="onlyToAdd" type="Boolean"><description>Those alone that the user may add to</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="playlistList" type="List"><description>{mediaCollectionId, collectionName, description, trackCount, durationMs, coverFileList (at most four, {mediaFileId, revision}), isMine, ownerName, mayAdd, manages, readers (who hears it, as MediaCollectionServices.get#MediaCollections, for who adds to it)}, all of what the user sees in it</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaPlaylists.js').playlists(context))</script></actions>
+    </service>
+    <service verb="get" noun="MediaPlaylist" allow-remote="false" read-only="true">
+        <description>A playlist with its songs that the user sees, in its order.</description>
+        <in-parameters>
+            <parameter name="mediaCollectionId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="playlist" type="Map"><description>As get#MediaPlaylists</description></parameter>
+            <parameter name="trackList" type="List"><description>As MediaMusicServices.find#MusicTracks, with itemSeqId and mayTakeOut</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaPlaylists.js').playlist(context))</script></actions>
+    </service>
+    <service verb="get" noun="PlaylistQueue" allow-remote="false" read-only="true">
+        <description>What is played of a playlist, at most 1,000 songs.</description>
+        <in-parameters>
+            <parameter name="mediaCollectionId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="entryList" type="List"><description>As MediaMusicServices.get#MusicQueue</description></parameter>
+            <parameter name="itemSeqIdList" type="List"><description>The place of each in the playlist</description></parameter>
+            <parameter name="itemCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaPlaylists.js').queue(context))</script></actions>
+    </service>
+    <service verb="add" noun="PlaylistItems" allow-remote="false">
+        <description>Put songs, or the songs of albums, at the end of a playlist, as MediaCollectionServices.add#CollectionItems does with songs: who has the playlist hears each that the user may add to the library of, for as long as that is so.</description>
+        <in-parameters>
+            <parameter name="mediaCollectionId" required="true"/>
+            <parameter name="mediaItemIdList" type="List" required="true"><description>Songs and albums, 1000 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="addedCount" type="Integer"/>
+            <parameter name="unsharedCount" type="Integer"><description>Those that are there only for who sees them anyway</description></parameter>
+            <parameter name="undoList" type="List"><description>{itemSeqId, mediaItemId}, the entryList of MediaCollectionServices.remove#CollectionItems, which takes 1000 at a time</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaPlaylists.js').add(context))</script></actions>
+    </service>
+    <service verb="export" noun="MediaPlaylist" allow-remote="false" read-only="true">
+        <description>A playlist as the text of an M3U8 file, of the songs that the user sees. A song is named by the path of its file for who adds to its library, and else by its artist, album and title.</description>
+        <in-parameters>
+            <parameter name="mediaCollectionId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="m3uText"/>
+            <parameter name="fileName"/>
+            <parameter name="trackCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaPlaylists.js').exported(context))</script></actions>
+    </service>
+    <service verb="import" noun="MediaPlaylist" allow-remote="false">
+        <description>Make a playlist of an M3U or M3U8 file, or add what is in it to one. No path in it is opened: each is compared with the ends of the paths of the songs that the user sees, and then its title and artist with theirs. A song that has the name of the file alone in common is not added, and told of in perhapsList. With no song added there is no playlist made.</description>
+        <in-parameters>
+            <parameter name="m3uText" required="true" allow-html="any"><description>2 MB and 5,000 songs at the most</description></parameter>
+            <parameter name="fileName"/>
+            <parameter name="collectionName"><description>Else as the file says, or its name</description></parameter>
+            <parameter name="mediaCollectionId"><description>One to add to</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="mediaCollectionId"/>
+            <parameter name="collectionName"><description>What the playlist is called, or would be</description></parameter>
+            <parameter name="addedCount" type="Integer"/>
+            <parameter name="unsharedCount" type="Integer"/>
+            <parameter name="perhapsList" type="List"><description>What may be a song, for the user to say: {said, as the file says it, mediaItemId, title, artistName, albumTitle}</description></parameter>
+            <parameter name="notFoundList" type="List"><description>What was not found among the user's music, as the file says it</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaPlaylists.js').imported(context))</script></actions>
+    </service>
+</services>
