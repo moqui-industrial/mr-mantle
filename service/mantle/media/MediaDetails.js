@@ -6,6 +6,7 @@
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
+const albums = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAlbums.js")
 const times = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
 const scans = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScan.js")
@@ -54,15 +55,21 @@ function drain({mostSeconds = null} = {}) {
     const until = Date.now() + (mostSeconds || scans.setting("work-seconds", 1)) * 1000
     const out = {doneCount: 0, failedCount: 0, waitingCount: 0}
     const away = sourcesAway()
+    const library = {readAgain: new Map(), failed: new Set()}
     while (Date.now() < until) {
-        // the details of all before the pictures of any: they put the photos in their order
-        const step = STEPS.find(step => (out.files = claim(step, away)).length)
+        // the details of all before the pictures of any: they put the photos in their order, and say which album is which
+        const claimed = step => (out.files = claim(step, away)).length
+        let step = ["MwsUnclear", "MwsDetails"].find(claimed)
+        if (!step) {
+            settleAlbums(library, away)
+            step = STEPS.find(claimed)
+        }
         if (!step) break
         const places = new Map()
         let isBusy = false
         for (const row of out.files) {
             if (Date.now() > until + MINUTE) break
-            const state = away.includes(row.mediaSourceId) ? "away" : workOn(row, places)
+            const state = away.includes(row.mediaSourceId) ? "away" : workOn(row, places, library.readAgain)
             // one disk that is not there stops no other source: its files wait, and the next claims are without them
             if (state === "away" && !away.includes(row.mediaSourceId)) away.push(row.mediaSourceId)
             out[(["away", "changed"].includes(state) ? "waiting" : state) + "Count"]++
@@ -72,18 +79,68 @@ function drain({mostSeconds = null} = {}) {
         if (isBusy) break
     }
     delete out.files
+    // where others go on for long
+    settleAlbums(library, away)
     return out
+}
+// Songs that wait for their album (MediaAlbums.js settleSongs), in each library of which every file that changed is read
+function settleAlbums({failed}, away) {
+    const query = find(FILE, {workStepEnumId: "MwsAlbum", statusId: "MfilPresent"}).condition(
+        "nextWorkDate",
+        "less-equals",
+        now()
+    )
+    const waiting = Array.from(query.selectField("mediaSourceId").distinct(true).list(), row => row.mediaSourceId)
+    const libraryIds = new Set(rowsIn(SOURCE, "mediaSourceId", waiting).map(source => source.mediaLibraryId))
+    for (const mediaLibraryId of libraryIds) {
+        if (failed.has(mediaLibraryId)) continue
+        try {
+            if (!isBeingRead(mediaLibraryId, away)) albums.settleSongs(mediaLibraryId)
+        } catch (error) {
+            failed.add(mediaLibraryId)
+            ec.logger.error(`The songs of media library ${mediaLibraryId} still wait for their albums: ${catalog.told(error)}`)
+        }
+    }
+}
+// Whether a scan goes on in it, or files are to be read soon
+function isBeingRead(mediaLibraryId, away) {
+    const sources = rows(SOURCE, {mediaLibraryId}).filter(source => !away.includes(source.mediaSourceId))
+    if (sources.some(scans.isScanning)) return true
+    const ids = sources.map(source => source.mediaSourceId)
+    const due = find(FILE, {workStepEnumId: "MwsDetails", statusId: "MfilPresent"}).condition(
+        "nextWorkDate",
+        "less-equals",
+        later(LEASE_MILLIS)
+    )
+    return ids.length > 0 && due.condition("mediaSourceId", "in", ids).selectField("mediaFileId").limit(1).list().length > 0
+}
+// Whether songs of a library that have an album are read again, by which albums may change: asked once a minute
+function isReadAgain(mediaLibraryId, known) {
+    const last = known.get(mediaLibraryId)
+    if (last && last.at > Date.now() - MINUTE) return last.isSo
+    const query = find(M + "MediaTrackFile", {mediaLibraryId, itemTypeEnumId: "MitTrack", fileStatusId: "MfilPresent"})
+        .condition("workStepEnumId", "in", ["MwsDetails", "MwsAlbum"])
+        .condition("nextWorkDate", "is-not-null", null)
+        .condition("parentItemId", "is-not-null", null)
+    const isSo = query.selectField("mediaItemId").limit(1).list().length > 0
+    known.set(mediaLibraryId, {isSo, at: Date.now()})
+    return isSo
 }
 // read#MediaDetails
 function readNow(mediaFileIdList) {
     const places = new Map()
+    const readAgain = new Map()
     for (const row of rowsIn(FILE, "mediaFileId", Array.from(mediaFileIdList)))
-        if (row.workStepEnumId === "MwsDetails" && row.statusId === "MfilPresent") workOn(row, places)
+        if (row.workStepEnumId === "MwsDetails" && row.statusId === "MfilPresent") workOn(row, places, readAgain)
+    settleAlbums({failed: new Set()}, sourcesAway())
 }
-function workOn(row, places) {
+function workOn(row, places, readAgain) {
     const {mediaFileId, mediaSourceId} = row
     try {
-        if (!places.has(mediaSourceId)) places.set(mediaSourceId, catalog.placeOf(one(SOURCE, {mediaSourceId})))
+        if (!places.has(mediaSourceId)) {
+            const its = catalog.placeOf(one(SOURCE, {mediaSourceId}))
+            places.set(mediaSourceId, {...its, isReadAgain: () => isReadAgain(its.source.mediaLibraryId, readAgain)})
+        }
         const place = places.get(mediaSourceId)
         if (!place.library || place.library.closedDate || !ec.resource.getStorageStatus(place.location).available)
             return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "away")
@@ -192,11 +249,11 @@ function details(place, row) {
     const kind = type?.kind
     const reader = READERS[kind]
     if (!reader || !row.mediaEditionId) return keepWork(row, {...catalog.withWork("MwsDone"), nextWorkDate: null}, "done")
-    const isRead = kind !== "book"
-    const out = isRead ? said(kind, place, row) : {}
+    const hasDetails = kind !== "book"
+    const out = hasDetails ? said(kind, place, row) : {}
     if (times.NOT_NOW.includes(out.reasonCode)) return notNow(row, kind)
     // written while it was read
-    if (isRead && !catalog.isAsKnown(place, row)) return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "changed")
+    if (hasDetails && !catalog.isAsKnown(place, row)) return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "changed")
     const isWaiting = out.reasonCode === "notAvailable"
     // a camera's raw file that nothing here reads is no fault of the file
     const isFailed = !!out.reasonCode && !isWaiting && !(kind === "raw" && out.reasonCode === "unsupported")
@@ -222,11 +279,13 @@ function details(place, row) {
         const item = edition && lockItem(edition.mediaItemId)
         // of a file that says nothing now what is known stays, and a song that has no album yet has that of its folder
         const isSaid = !isFailed && !isWaiting
-        if (item && (isSaid || (item.itemTypeEnumId === "MitTrack" && !item.parentItemId)))
-            reader({place, file, edition, item, out: out.reasonCode ? {} : out})
+        const isRead = item && (isSaid || (item.itemTypeEnumId === "MitTrack" && !item.parentItemId))
+        // of a song that waits for its album, what its file has meanwhile
+        const waiting = isRead ? reader({place, file, edition, item, out: out.reasonCode ? {} : out}) : null
         const kept = find(FILE, {mediaFileId: row.mediaFileId}).one()
         const hasPicture = isSaid && !!out.info?.coverArt && isCover(kept)
-        kept.setAll({quickTag, ...next, ...(hasPicture ? toPictures : {})}).update()
+        const toAlbum = isSaid && item?.itemTypeEnumId === "MitTrack" ? waiting : null
+        kept.setAll({quickTag, albumSaid: null, ...next, ...(hasPicture ? toPictures : {}), ...toAlbum}).update()
         tellReadable(row, kept)
     })
     return isFailed ? "failed" : "done"
@@ -361,8 +420,8 @@ const yearOf = value => (/(?:^|\D)((?:1[5-9]|20)\d\d)(?:\D|$)/.exec(String(value
 function ofSound(work) {
     const {place, file, edition, item, out} = work
     const tags = times.tagsOf(out)
-    if (item.itemTypeEnumId === "MitTrack") ofSong(work, tags)
-    if (item.itemTypeEnumId !== "MitBook") return
+    if (item.itemTypeEnumId === "MitTrack") return ofSong(work, tags)
+    if (item.itemTypeEnumId !== "MitBook") return null
     const book = grouping.placePart(place, file, edition, item, {
         title: tags.album || (names.extensionOf(file.path) === "m4b" ? tags.title : null),
         author: tags.albumartist || tags.artist
@@ -377,6 +436,7 @@ function ofSound(work) {
     if (year && !book.releaseYear) setDetails(book, {releaseYear: Number(year)})
     if (out.durationMs) keepChapters(kept, out)
     if (out.info?.coverArt) grouping.coverIn(book, kept)
+    return null
 }
 function ofSong({place, file, item, out}, tags) {
     const byName = names.songOf(file.path, place.top)
@@ -397,10 +457,10 @@ function ofSong({place, file, item, out}, tags) {
     grouping.setTags(item, "MttGenre", listed(tags.genre))
     const isCompilation = String(tags.compilation || "") === "1"
     const albumArtist = tags.albumartist || (isCompilation ? ec.l10n.localize("Various artists") : null)
-    grouping.placeTrack(place, file, item, {
+    return albums.placeTrack(place, file, item, {
         album: album.title,
         albumArtist,
-        artist: tags.artist,
+        artist: tags.artist || null,
         releaseYear,
         hasPicture: !!out.info?.coverArt
     })

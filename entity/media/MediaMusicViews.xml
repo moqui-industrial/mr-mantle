@@ -41,13 +41,14 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="mediaCreatorId"/></member-entity>
         <alias-all entity-alias="ITM"/>
         <alias name="albumSortTitle" entity-alias="ALB" field="sortTitle"/>
+        <alias name="albumFullTitle" entity-alias="ALB" field="title"/>
         <alias name="albumYear" entity-alias="ALB" field="releaseYear"/>
         <alias name="artistName" entity-alias="CRE" field="creatorName"/>
         <alias name="artistSortName" entity-alias="CRE" field="sortName"/>
         <alias name="mixed" type="number-float"><complex-alias expression="RANDOM()"/></alias>
     </view-entity>
     <view-entity entity-name="MediaTrackFile" package="mantle.media" generic-access="none">
-        <description>Songs with their files, to find those that a playlist of another program names.</description>
+        <description>Songs with their files, to find those that a playlist of another program names, and those that are to be read again.</description>
         <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
         <member-entity entity-alias="EDT" entity-name="mantle.media.MediaEdition" join-from-alias="ITM">
             <key-map field-name="mediaItemId"/></member-entity>
@@ -56,6 +57,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ITM"/>
         <alias name="path" entity-alias="FIL"/>
         <alias name="fileRoleEnumId" entity-alias="FIL"/>
+        <alias name="fileStatusId" entity-alias="FIL" field="statusId"/>
+        <alias name="fileSourceId" entity-alias="FIL" field="mediaSourceId"/>
+        <alias name="workStepEnumId" entity-alias="FIL"/>
+        <alias name="nextWorkDate" entity-alias="FIL"/>
     </view-entity>
     <view-entity entity-name="MediaTrackCount" package="mantle.media" generic-access="none">
         <description>The songs of an album, how many and how long.</description>

@@ -1,11 +1,13 @@
 // What a person says of songs and albums (mr-home plan/design-media.md §4 and §6; MediaMusicServices.xml update#MusicItems): titles, artists, the album that a song is on
 // and its place there, a year and genres. As in MediaEditing.js it is kept with the item and held against its files (heldFields), which nothing here writes to, until
 // somebody takes the file's own word again, and an undo puts back what is still as that change left it. Who may change an item is who may take it away
-// (MediaItems.js itemsFor). An album is there as long as it has songs: songs that are given another album's title go there. CC0 plus patent grant.
+// (MediaItems.js itemsFor). An album is there as long as it has songs: songs that are given another album's title go there. One that is left without any is kept for a
+// day, removed, so that an undo has it back with its shares, its cover and what people marked. CC0 plus patent grant.
 const {find, text, unique, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {denied, given} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
+const albums = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAlbums.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const {itemsFor, filesOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaItems.js")
 const {M, ITEM, EDITION, LIBRARY, asSystem, heldOf, make, readIn} = catalog
@@ -117,7 +119,7 @@ const free = item => ({mediaItemId: item.mediaItemId, mediaLibraryId: item.media
 function albumOf(item, title, artistName) {
     const {mediaLibraryId} = item
     const artists = grouping.listed(artistName)
-    const found = grouping.albumNamed(mediaLibraryId, title, artists[0])
+    const found = albums.albumNamed(mediaLibraryId, title, artists[0])
     if (found) return found.mediaItemId
     const album = make(ITEM, {
         mediaLibraryId,
@@ -133,11 +135,12 @@ function albumOf(item, title, artistName) {
     grouping.setCreators(album, "McroAlbumArtist", artists)
     return album.mediaItemId
 }
-// The album of an undo, when it is one of the item's own library that is there still. What it is, is asked of the row: a find of one by its key leaves out what else is
+// The album of an undo, when it is one of the item's own library that is there still, or that was left without songs. What it is, is asked of the row: a find of one by its key leaves out what else is
 // in its map
 function albumThere({mediaLibraryId}, albumId) {
     const row = text(albumId) ? find(ITEM, {mediaItemId: text(albumId)}).one() : null
-    const isAlbum = row?.itemTypeEnumId === ALBUM && row.mediaLibraryId === mediaLibraryId && !row.removedDate
+    const isAlbum =
+        row?.itemTypeEnumId === ALBUM && row.mediaLibraryId === mediaLibraryId && (!row.removedDate || !!row.emptiedDate)
     return isAlbum ? row.mediaItemId : null
 }
 // One field of an item as a person says it, held against its files, or with isOfFile given back to them
@@ -185,8 +188,18 @@ function finish(before, items, again) {
         const old = before.get(row.mediaItemId)
         if (old && row.parentItemId && !left.has(old)) catalog.handCovers(old, row.parentItemId)
     }
-    catalog.settleAlbums(moved.flatMap(row => [before.get(row.mediaItemId), row.parentItemId]).filter(Boolean))
-    const files = filesOf(now.filter(row => moved.includes(row) || again.has(row.mediaItemId)))
+    const albumIds = unique(moved.flatMap(row => [before.get(row.mediaItemId), row.parentItemId]).filter(Boolean))
+    // those that have songs again
+    const backAgain = readIn(
+        ITEM,
+        "mediaItemId",
+        moved.map(row => row.parentItemId)
+    ).filter(album => album.emptiedDate)
+    const without = backAgain.map(catalog.takeCovers).filter(Boolean)
+    catalog.settleAlbums(albumIds, {isKept: true})
+    const bare = readIn(ITEM, "parentItemId", without.concat(catalog.looseCovers(albumIds)))
+    const isAgain = row => moved.includes(row) || again.has(row.mediaItemId)
+    const files = filesOf(now.filter(isAgain).concat(bare.filter(song => !now.some(row => row.mediaItemId === song.mediaItemId))))
         .map(({file}) => file)
         .filter(file => file.statusId === "MfilPresent" && file.fileRoleEnumId === "MfrContent")
     for (const file of files) file.setAll(catalog.withWork("MwsDetails")).update()

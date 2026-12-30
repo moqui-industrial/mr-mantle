@@ -80,7 +80,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="collectionName"/>
             <parameter name="description" allow-html="none"><description>Empty for none</description></parameter>
             <parameter name="coverItemId"><description>One of its items; empty for the one that was put there first</description></parameter>
-            <parameter name="sortEnumId"><description>MctsOrder, MctsTaken, MctsAdded or MctsTitle</description></parameter>
+            <parameter name="sortEnumId"><description>MctsOrder, MctsTaken, MctsAdded or MctsTitle; of a playlist MctsOrder alone</description></parameter>
         </in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').update(context)</script></actions>
     </service>

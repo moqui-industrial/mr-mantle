@@ -36,9 +36,9 @@ const ORDERS = {
     },
     [TRACK]: {
         title: "sortTitle,title,mediaItemId",
-        artist: "artistSortName,albumYear,albumSortTitle,parentItemId," + IN_ALBUM,
-        album: "albumSortTitle,parentItemId," + IN_ALBUM,
-        added: "-addedDate,albumSortTitle,parentItemId," + IN_ALBUM,
+        artist: "artistSortName,albumYear,albumSortTitle,albumFullTitle,parentItemId," + IN_ALBUM,
+        album: "albumSortTitle,albumFullTitle,parentItemId," + IN_ALBUM,
+        added: "-addedDate,albumSortTitle,albumFullTitle,parentItemId," + IN_ALBUM,
         mixed: "mixed"
     }
 }

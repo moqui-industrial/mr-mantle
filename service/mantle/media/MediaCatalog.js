@@ -408,8 +408,9 @@ function write(row, values) {
     const changes = Object.entries(values).filter(([name, value]) => !isSame(name, value))
     if (changes.length) row.setAll(Object.fromEntries(changes)).update()
 }
-// Albums as their tracks are: out of the library with the last of them, and gone when they have none
-function settleAlbums(albumIds) {
+// Albums as their tracks are: out of the library with the last of them, and gone when they have none. isKept: a person took them, who may take that back
+// (emptiedDate), so that an album without songs is kept for a day with its shares
+function settleAlbums(albumIds, {isKept = false} = {}) {
     const ids = unique(albumIds)
     if (!ids.length) return
     const tracks = readIn(ITEM, "parentItemId", ids)
@@ -417,11 +418,14 @@ function settleAlbums(albumIds) {
     for (const album of readIn(ITEM, "mediaItemId", ids, {itemTypeEnumId: "MitMusicAlbum"})) {
         const own = tracks.filter(track => track.parentItemId === album.mediaItemId)
         if (!own.length) {
-            empty.push(album.mediaItemId)
+            const emptiedDate = album.emptiedDate || (isKept ? now() : null)
+            if (emptiedDate) write(album, {emptiedDate, removedDate: emptiedDate})
+            else empty.push(album.mediaItemId)
             continue
         }
         const left = own.filter(track => !track.removedDate)
         write(album, {
+            emptiedDate: null,
             removedDate: left.length ? null : album.removedDate || now(),
             missingDate: left.length && left.every(track => track.missingDate) ? album.missingDate || now() : null
         })
@@ -441,6 +445,52 @@ function handCovers(fromId, toId) {
     if (now?.fileRoleEnumId === "MfrCover" || heldOf(album).has("coverFileId")) return
     const chosen = covers.find(cover => cover.mediaFileId === old.coverFileId) || covers[0]
     write(album, {coverFileId: chosen.mediaFileId, placeholder: old.placeholder ?? null})
+}
+
+// The cover of an album that has songs again is its own again, from the album that had it meanwhile (handCovers), but where a person chose it there. Answers the id of
+// that one when it has none now
+function takeCovers(album) {
+    const [cover] = readIn(FILE, "mediaFileId", [album.coverFileId], {fileRoleEnumId: "MfrCover"})
+    const [edition] = rows(EDITION, {mediaItemId: album.mediaItemId})
+    const [from] = readIn(EDITION, "mediaEditionId", [cover?.mediaEditionId])
+    if (!edition || !from || from.mediaItemId === album.mediaItemId) return null
+    const [other] = readIn(ITEM, "mediaItemId", [from.mediaItemId])
+    const isItsOwn = other.coverFileId === cover.mediaFileId
+    if (isItsOwn && heldOf(other).has("coverFileId")) return null
+    if (isItsOwn) write(other, {coverFileId: null, placeholder: null})
+    cover.setAll({mediaEditionId: edition.mediaEditionId}).update()
+    return isItsOwn ? other.mediaItemId : null
+}
+// Albums whose cover is the picture in a song that is not one of theirs any more have none, until one of their own songs is read. Answers their ids
+function looseCovers(albumIds) {
+    const albums = readIn(ITEM, "mediaItemId", albumIds, {itemTypeEnumId: "MitMusicAlbum"}).filter(album => !album.emptiedDate)
+    const files = readIn(
+        FILE,
+        "mediaFileId",
+        albums.map(album => album.coverFileId),
+        {fileRoleEnumId: "MfrContent"}
+    )
+    const editions = readIn(
+        EDITION,
+        "mediaEditionId",
+        files.map(file => file.mediaEditionId)
+    )
+    const songs = readIn(
+        ITEM,
+        "mediaItemId",
+        editions.map(edition => edition.mediaItemId)
+    )
+    const parentOf = ({mediaEditionId}) => {
+        const edition = editions.find(row => row.mediaEditionId === mediaEditionId)
+        return songs.find(song => song.mediaItemId === edition?.mediaItemId)?.parentItemId
+    }
+    const isLoose = album => {
+        const file = files.find(row => row.mediaFileId === album.coverFileId)
+        return !!file && parentOf(file) !== album.mediaItemId && !heldOf(album).has("coverFileId")
+    }
+    const loose = albums.filter(isLoose)
+    for (const album of loose) write(album, {coverFileId: null, placeholder: null})
+    return loose.map(album => album.mediaItemId)
 }
 
 // ----- items that go -----
@@ -656,6 +706,8 @@ const holding = (item, ...fields) => Array.from(new Set([...heldOf(item), ...fie
     settleItems,
     settleAlbums,
     handCovers,
+    takeCovers,
+    looseCovers,
     itemsFollow,
     rehome,
     withoutUnused,

@@ -34,6 +34,8 @@ const songCalled = title => Array.from(ask("BOB", U + "find#MusicTracks", {searc
 const correct = (who, ids, values) => ask(who, U + "update#MusicItems", {mediaItemIdList: ids, ...values})
 const inPlaylist = (who, mediaCollectionId) =>
     Array.from(ask(who, P + "get#MediaPlaylist", {mediaCollectionId}).trackList || [], row => row.title).join()
+const itemCalled = title => system(() => ec.entity.find("mantle.media.MediaItem").condition({title}).one())
+const undo = ({undoList}) => ask("BOB", U + "update#MusicItems", {backList: undoList})
 const at = {}
 
 spec({
@@ -263,8 +265,9 @@ feature("a playlist is in a person's own order, and who has it hears what its so
         const withSams = [inPlaylist("BOB", mediaCollectionId), inPlaylist("DAN", mediaCollectionId)]
         ask("SAM", C + "remove#CollectionItems", list({entryList: sams.undoList}))
         const readers = ask("BOB", P + "get#MediaPlaylist", list()).playlist.readers
+        // what somebody else put there stays, and is counted
+        const {leftCount} = ask("SAM", C + "remove#CollectionItems", list({entryList: entries().slice(0, 1)}))
         const others = [
-            ask("SAM", C + "remove#CollectionItems", list({entryList: entries().slice(0, 1)})),
             ask("SAM", C + "update#MediaCollection", list({collectionName: "Ours"})),
             ask("ERIN", P + "get#MediaPlaylist", list()),
             make("DAN", "Kept")
@@ -282,7 +285,7 @@ feature("a playlist is in a person's own order, and who has it hears what its so
             dan: inPlaylist("DAN", mediaCollectionId),
             sams: [sams.addedCount, sams.unsharedCount, ...withSams],
             readers: [readers.personList.length, readers.hasGuest],
-            others,
+            others: [leftCount, ...others],
             deleted,
             queue: ask("BOB", P + "get#PlaylistQueue", list()).entryList.length,
             added: added.map(row => row.addedCount)
@@ -298,7 +301,7 @@ feature("a playlist is in a person's own order, and who has it hears what its so
         dan == first
         sams == [1, 1, first + ",Lamp", first]
         readers == [2, true]
-        others == ["PERMISSION_DENIED", "PERMISSION_DENIED", "RECORD_UNAVAILABLE", "PERMISSION_DENIED"]
+        others == [1, "PERMISSION_DENIED", "RECORD_UNAVAILABLE", "PERMISSION_DENIED"]
         deleted == ["RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE"]
         queue == 5
         added == [3, 2]
@@ -326,7 +329,7 @@ feature("a playlist file goes out and comes back, and what is not found is told 
         const other = ask("SAM", P + "import#MediaPlaylist", {m3uText: foreign, fileName: "Old phone.m3u"})
         const none = ask("SAM", P + "import#MediaPlaylist", {m3uText: "nothing.mp3"})
         // the name of a file is no proof, and what it says of the song is
-        const doubtful = ["y.flac", "#EXTINF:200,Cy - Other", "Phone/CD1/1.flac", "#EXTINF:200,Rain", "a.mp3"].join("\n")
+        const doubtful = ["y.flac", "#EXTINF:60,Cy - Other", "Phone/CD1/1.flac", "#EXTINF:200,Rain", "a.mp3"].join("\n")
         const perhaps = ask("SAM", P + "import#MediaPlaylist", {m3uText: doubtful, collectionName: "Maybe"})
         return {
             fileName,
@@ -344,10 +347,18 @@ feature("a playlist file goes out and comes back, and what is not found is told 
                 perhaps.collectionName,
                 ...Array.from(perhaps.perhapsList, row => `${row.said}=${row.title}`)
             ],
-            empty: code(ask("SAM", P + "import#MediaPlaylist", {m3uText: "#EXTM3U"}))
+            empty: code(ask("SAM", P + "import#MediaPlaylist", {m3uText: "#EXTM3U"})),
+            // an album beside a song that is there twice, and an order that a playlist has not
+            twice: ask("BOB", P + "add#PlaylistItems", {
+                mediaCollectionId: back.mediaCollectionId,
+                mediaItemIdList: [songCalled("Rain"), albumCalled("Party"), songCalled("Rain")].map(row => row.mediaItemId)
+            }).addedCount,
+            sorted: code(
+                ask("BOB", C + "update#MediaCollection", {mediaCollectionId: back.mediaCollectionId, sortEnumId: "MctsTaken"})
+            )
         }
     },
-    then({fileName, lines, back, guests, other, named, none, perhaps, empty}) {
+    then({fileName, lines, back, guests, other, named, none, perhaps, empty, twice, sorted}) {
         fileName == "Drive.m3u8"
         lines == [12, "#PLAYLIST:Drive", "#EXTINF:60,Ann Lee - Rain", "Ann/Blue/CD1/1.flac"]
         back == [5, "Rain,Fog,Rain,Four,Three"]
@@ -357,6 +368,8 @@ feature("a playlist file goes out and comes back, and what is not found is told 
         none == [null, "nothing.mp3"]
         perhaps == [null, "Maybe", "y.flac=Rain live", "Cy - Other=Rain", "Rain=Rain"]
         empty == "NO_SONGS"
+        twice == 4
+        sorted == "SORT_UNKNOWN"
     }
 })
 
@@ -384,17 +397,104 @@ feature("an album whose files get another title is that album still, and its cov
         scan()
         const after = [albums("BOB", {search: "kay"}), row("Casting").mediaItemId === mediaItemId, coverOf("Casting")]
         const kept = [albums("BOB", {isFavorite: true}), albums("DAN")]
-        correct(
+        const moved = correct(
             "BOB",
             ["Tide", "Shoal", "Buoy"].map(title => songCalled(title).mediaItemId),
             {albumTitle: "Harbor"}
         )
-        return {before, after, kept, named: [albums("BOB", {search: "kay"}), coverOf("Harbor")]}
+        const named = [albums("BOB", {search: "kay"}), coverOf("Harbor")]
+        undo(moved)
+        return {before, after, kept, named, back: [albums("DAN", {search: "kay"}), coverOf("Casting")]}
     },
-    then({before, after, kept, named}) {
+    then({before, after, kept, named, back}) {
         before == "Nets/Kay/3"
         after == ["Casting/Kay/3", true, "Kay/Nets/cover.jpg"]
         kept == ["Casting/Kay/3", "Casting/Kay/3"]
         named == ["Harbor/Kay/3", "Kay/Nets/cover.jpg"]
+        back == ["Casting/Kay/3", "Kay/Nets/cover.jpg"]
     }
 })
+
+feature("an undo has an album back with who has it, its cover and what people marked, whatever its songs were given to", {
+    when() {
+        for (const n of [1, 2])
+            write(`Gil/${n}.flac`, {TITLE: "Gil " + n, ARTIST: "Gil", ALBUM: "Fins"}, {picture: n === 1 ? "fins" : null})
+        scan()
+        const {mediaItemId} = itemCalled("Fins")
+        ask("BOB", "MediaItemServices.set#MediaItemUser", {mediaItemIdList: [mediaItemId], isFavorite: true})
+        system(() => share({mediaItemId}, "DAN"))
+        const ids = ["Gil 1", "Gil 2"].map(title => songCalled(title).mediaItemId)
+        const cover = itemCalled("Fins").coverFileId
+        const stateOf = () => {
+            const row = itemCalled("Fins")
+            return [row.mediaItemId === mediaItemId, row.coverFileId === cover, albums("DAN", {search: "fins"})].join()
+        }
+        const given = [{albumTitle: "Party", albumArtistName: "Various artists"}, {albumTitle: "Scales"}].map(values => {
+            const moved = correct("BOB", ids, values)
+            const without = [albums("BOB", {search: "fins"}), albums("DAN", {search: "fins"})].join()
+            undo(moved)
+            return [without, stateOf()].join("|")
+        })
+        return {given, marked: albums("BOB", {isFavorite: true, search: "fins"}), scales: albums("BOB", {search: "scales"})}
+    },
+    then({given, marked, scales}) {
+        given == [",|true,true,Fins/Gil/2", ",|true,true,Fins/Gil/2"]
+        marked == "Fins/Gil/2"
+        scales == ""
+    }
+})
+
+feature(
+    "albums whose files change titles with each other are the albums that they were, and a new song waits to come into a shared one",
+    {
+        when() {
+            const tags = (title, album, artist = "Eve") => ({TITLE: title, ARTIST: artist, ALBUM: album})
+            const both = (first, second, seconds) => {
+                for (const n of [1, 2]) write(`Eve/a/${n}.flac`, tags("Oak " + n, first), {seconds})
+                for (const n of [1, 2]) write(`Eve/b/${n}.flac`, tags("Elm " + n, second), {seconds})
+            }
+            both("North", "South", 60)
+            scan()
+            const north = itemCalled("North").mediaItemId
+            system(() => share({mediaItemId: north}, "DAN"))
+            both("South", "North", 61)
+            // a new one of the album that has the title now
+            write("Eve/c/3.flac", tags("Oak 3", "South"))
+            scan()
+            const dans = () => songs("DAN", {search: "eve"})
+            const swapped = [itemCalled("South").mediaItemId === north, dans()]
+            const mediaLibraryId = libraryOf("HOUSE").mediaLibraryId
+            const problems = () =>
+                Array.from(
+                    ask("BOB", "MediaItemServices.get#MediaProblems", {mediaLibraryId, problemKind: "unclear"}).problemList
+                )
+            const say = isSame => ask("BOB", "MediaItemServices.settle#MediaFile", {shownList: problems(), isSame})
+            const asked = problems().map(row => `${row.title}: ${row.message}`)
+            const settled = say(true).settledCount
+            const after = dans()
+            write("Eve/c/4.flac", tags("Oak 4", "South"))
+            scan()
+            const waits = [problems().length, dans()]
+            say(false)
+            const own = [albums("BOB", {search: "eve"}), dans()]
+            // each of them says the same again
+            write("Eve/c/4.flac", tags("Oak 4", "South"), {seconds: 62})
+            scan()
+            const again = [problems().length, dans()]
+            // who performs it is another for all songs of an album that says no artist of its own
+            for (const n of [1, 2]) write(`Eve/b/${n}.flac`, tags("Elm " + n, "North", "Fay"), {seconds: 63})
+            scan()
+            return {swapped, asked, settled, after, waits, own, again, artist: albums("BOB", {search: "north"})}
+        },
+        then({swapped, asked, settled, after, waits, own, again, artist}) {
+            swapped == [true, "Oak 1,Oak 2"]
+            asked == ["Oak 3: By its tags it is on South, which others are shown"]
+            settled == 1
+            after == "Oak 1,Oak 2,Oak 3"
+            waits == [1, after]
+            own == ["North/Eve/2,South/Eve/3,South/Eve/1", after]
+            again == [0, after]
+            artist == "North/Fay/2"
+        }
+    }
+)

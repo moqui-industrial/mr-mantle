@@ -344,14 +344,14 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="MediaProblems" allow-remote="false" read-only="true">
         <description>What the scans of a library could not settle, for who manages it: files that are missing, new files that several missing ones may be or whose old storage is not
-            there (unclear), files that could not be read (unreadable), and files with the same content within this library (duplicate).</description>
+            there, or songs that may come into an album that others are shown (unclear), files that could not be read (unreadable), and files with the same content within this library (duplicate).</description>
         <in-parameters>
             <parameter name="mediaLibraryId" required="true"/>
             <parameter name="problemKind"><description>missing, unclear, unreadable or duplicate; all when empty</description></parameter>
             <parameter name="limit" type="Integer" default="100"><description>Of each kind, 500 at the most</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="problemList" type="List"><description>{problemKind, mediaFileId, mediaSourceId, mediaItemId, title, path, fileSize, contentTag, statusId, itemTypeEnumId, isWholeMissing (nothing else of the item is there)}, with missingDate, message and nextWorkDate, or candidateList (of unclear: the files that it may be) with isReplaced and a message when it is in the place of a photo or video that is shared;
+            <parameter name="problemList" type="List"><description>{problemKind, mediaFileId, mediaSourceId, mediaItemId, title, path, fileSize, contentTag, statusId, itemTypeEnumId, isWholeMissing (nothing else of the item is there)}, with missingDate, message and nextWorkDate, or candidateList (of unclear: the files that it may be) with isReplaced and a message when it is in the place of a photo or video that is shared, or with isForAlbum and a message when it is a song whose tags name an album that others are shown;
                 of duplicate {problemKind, fileSize, fileList}, of files that are there now, each with isAlone (its item has no other file)</description></parameter>
             <parameter name="unreadList" type="List"><description>{mediaSourceId, path, isFolder, isEmpty, reason} of what the last scans could not read, where nothing is taken for deleted. isEmpty: a folder that is there with none of its files, which confirm#EmptySource settles</description></parameter>
         </out-parameters>
@@ -369,13 +369,14 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="settle" noun="MediaFile" allow-remote="false">
         <description>Say what a file is, for who manages its library: one that the library had and that is gone (knownMediaFileId), whose item has it from now on with all that people did
-            with it, or without that a new one. Of files that are in the place of a shared photo or video (isReplaced), one answer goes for many: shownList with isSame.</description>
+            with it, or without that a new one. Of files that are in the place of a shared photo or video (isReplaced), and of songs that may come into an album that others are shown
+            (isForAlbum), one answer goes for many: shownList with isSame.</description>
         <in-parameters>
             <parameter name="mediaFileId"/>
             <parameter name="knownMediaFileId"/>
             <parameter name="shownList" type="List"><description>What the page showed, {mediaFileId, contentTag, statusId} of each. With mediaFileId of the files that are asked of, and it is
                 refused when one is another now. Without it of those that the answer is for, 1000 at the most; one with another content since, or that was answered, is left out</description></parameter>
-            <parameter name="isSame" type="Boolean"><description>With the list: true when each is the one whose place it has, edited, which keeps its shares and albums; false when each is a new one</description></parameter>
+            <parameter name="isSame" type="Boolean"><description>With the list: true when each is the one whose place it has, edited, which keeps its shares and albums, or a song of that album, which who has the album hears from then on; false when each is a new one, or on an album of that title that others are not shown</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="mediaItemId"/>

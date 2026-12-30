@@ -6,6 +6,7 @@ const details = ec.resource.script("component://mr-mantle/service/mantle/media/M
 const {find, one, rows, toMillis} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {M, SOURCE, FILE, ITEM, apart, join} = catalog
 const KEPT_DAYS = 30
+const DAY = 24 * 3600000
 
 // hash_MediaFiles_daily. Only files with one quick tag can be the same, so nothing else is read whole
 function hash() {
@@ -61,7 +62,7 @@ function hashFile({mediaFileId, mediaSourceId, path, contentTag}) {
 // clean_MediaCatalog_daily
 function clean() {
     const cf = ec.entity.conditionFactory
-    const before = new Date(Date.now() - KEPT_DAYS * 24 * 3600000)
+    const before = new Date(Date.now() - KEPT_DAYS * DAY)
     let droppedCount = 0
     const old = Array.from(
         find(SOURCE, {statusId: "MsoDisconnected"})
@@ -88,7 +89,20 @@ function clean() {
     } catch (error) {
         ec.logger.error(`Drives of media libraries have the names they had: ${catalog.told(error)}`)
     }
+    try {
+        const emptied = find(ITEM).condition("emptiedDate", "less", new Date(Date.now() - DAY))
+        const ids = Array.from(emptied.selectField("mediaItemId").list(), row => row.mediaItemId)
+        for (const part of catalog.slices(ids)) apart(() => dropEmptied(part))
+    } catch (error) {
+        ec.logger.error(`Albums that nothing is of any more are still in the catalog: ${catalog.told(error)}`)
+    }
     return {droppedCount, queuedCount: details.requeueWaiting()}
+}
+// Albums that a correction left without songs, and that no undo had back
+function dropEmptied(ids) {
+    const items = Array.from(find(ITEM).condition("mediaItemId", "in", ids).orderByKey().forUpdate(true).list())
+    const empty = items.filter(({mediaItemId, emptiedDate}) => emptiedDate && !rows(ITEM, {parentItemId: mediaItemId}).length)
+    catalog.dropItems(empty.map(item => item.mediaItemId))
 }
 // With start#MediaScans, each minute: an offer that counts no more, as somebody has a drive in or around its folder since, is told of once, to who made it and to who
 // manages a library with a folder by it. No notice says that there is a drive but the one to who runs the server, and none whose

@@ -4,9 +4,9 @@
 // sees a song while who put it there may add to the song's library, and else who sees it anyway. What a person does not see is neither shown nor counted, and the
 // order of a playlist is that of all its songs.
 //
-// A file that comes in names paths of another computer. They are never opened: each is compared with the ends of the paths of songs that the person sees,
-// and then its title and artist with theirs. The name of a file alone is no proof ("01.mp3"): such a song is told as one that it may be. One that is not found is told as
-// the file says it, whether there is a song of that name for others or not.
+// A file that comes in names paths of another computer. They are never opened: what a line says of its song, the title and the artist, is compared with the songs that the
+// person sees, and where it says nothing the end of its path with theirs. The name of a file is no proof ("01.mp3"), nor is it with the length: such a song is told as one
+// that it may be. One that is not found is told as the file says it, whether there is a song of that name for others or not.
 // CC0 plus patent grant.
 const {find, text, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {denied, one, partyName} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -155,9 +155,10 @@ function queue({mediaCollectionId}) {
 // ----- add#PlaylistItems -----
 // Songs, and albums as their songs, that the user sees
 function songsOf(mediaItemIdList) {
-    const ids = unique(Array.from(mediaItemIdList || [], text).filter(Boolean))
+    const asked = Array.from(mediaItemIdList || [], text).filter(Boolean)
+    const ids = unique(asked)
     if (!ids.length) denied("ITEM_REQUIRED", L("Choose something first"))
-    if (ids.length > MOST_ITEMS) denied("TOO_MANY", says("Choose ${count} at the most", {count: MOST_ITEMS}))
+    if (asked.length > MOST_ITEMS) denied("TOO_MANY", says("Choose ${count} at the most", {count: MOST_ITEMS}))
     const {conditionOf} = households
     const list = music.listOf(music.TRACK, {})
     if (!list) missing()
@@ -170,12 +171,18 @@ function songsOf(mediaItemIdList) {
             .limit(MOST_SONGS)
             .list()
     )
-    const byId = new Map(rows.map(row => [row.mediaItemId, row]))
-    const songs = ids.flatMap(id => (byId.has(id) ? [byId.get(id)] : rows.filter(row => row.parentItemId === id)))
-    if (ids.some(id => !byId.has(id) && !rows.some(row => row.parentItemId === id))) missing()
-    // in the list as it was chosen, where the same song may be more than once
-    const asked = Array.from(mediaItemIdList, text)
-    return asked.length === ids.length ? songs : asked.map(id => byId.get(id)).filter(Boolean)
+    const songs = new Map(rows.map(row => [row.mediaItemId, [row]]))
+    for (const row of rows) {
+        const {parentItemId} = row
+        if (!parentItemId) continue
+        if (!songs.has(parentItemId)) songs.set(parentItemId, [])
+        songs.get(parentItemId).push(row)
+    }
+    if (!ids.every(id => songs.has(id))) missing()
+    // in the order in which they were chosen, where the same may be more than once
+    const all = asked.flatMap(id => songs.get(id))
+    if (all.length > MOST_SONGS) denied("TOO_MANY", says("Choose ${count} at the most", {count: MOST_SONGS}))
+    return all
 }
 function add({mediaCollectionId, mediaItemIdList}) {
     held(mediaCollectionId, media.reader())
@@ -331,71 +338,103 @@ function perhapsOf(entries, found, list) {
             return {said, mediaItemId, title, artistName, albumTitle}
         })
 }
-// The song of each entry: {sure} or {perhaps}, its id, or null. All songs that the user sees are looked through once. One is the entry's when the end of its path is and what the
-// file says of it agrees, or by its title and artist; where a file says no more than paths, by the whole path of the song or three names of it
+// The song of each entry: {sure} or {perhaps}, its id, or null. All songs that the user sees are looked through once. What a line says of its song goes first: one of that title and
+// artist is it, of several the one whose path and length are the nearest. By a title alone its path or its length has to say so too, and so for another version of the title,
+// "Rain (Live)" for "Rain". Where a line says no more than a path it is the song of that path as a whole, or of three names of it. Anything else is one that it may be
 const NEAR_SECONDS = 2
 const MOST_ALIKE = 200
 const endsOf = path => [3, 2, 1].filter(count => path.length >= count).map(count => path.slice(-count).join("/"))
+const wordsIn = value =>
+    String(value || "")
+        .normalize("NFC")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim()
 function matched(entries, list) {
     const paths = entries.map(entry => (entry.path ? foldersOf(entry.path) : []))
     // by the last three names, the last two and the last
     const byEnd = new Map(paths.flatMap(path => endsOf(path).map(end => [end, []])))
-    const titles = new Set()
-    const labels = entries.map(entry => labelOf(entry, titles))
-    const byTitle = new Map(Array.from(titles, title => [title, []]))
-    const put = (some, known) => {
-        if (some && some.length < MOST_ALIKE) some.push(known)
-    }
+    const labels = entries.map(labelOf)
+    const byTitle = new Map(labels.flat().map(({title}) => [title, []]))
     const rows = list
         .narrow(find(M + "MediaTrackFile"))
         .condition("fileRoleEnumId", "MfrContent")
-        .selectField("mediaItemId,path,sortTitle,durationMs")
+        .selectField("mediaItemId,path,title,sortTitle,durationMs")
         .list()
     for (const row of rows) {
         const path = foldersOf(row.path)
         const {mediaItemId, sortTitle, durationMs} = row
-        const known = {mediaItemId, path, title: sortTitle, seconds: durationMs == null ? null : Number(durationMs) / 1000}
-        for (const end of endsOf(path)) put(byEnd.get(end), known)
-        put(byTitle.get(sortTitle), known)
+        const seconds = durationMs == null ? null : Number(durationMs) / 1000
+        const known = {mediaItemId, path, words: wordsIn(row.title), seconds}
+        for (const end of endsOf(path)) {
+            const alike = byEnd.get(end)
+            if (alike && alike.length < MOST_ALIKE) alike.push(known)
+        }
+        byTitle.get(sortTitle)?.push(known)
     }
     const artists = artistsOf(unique(Array.from(byTitle.values()).flatMap(some => some.map(({mediaItemId}) => mediaItemId))))
-    const apart = (known, {seconds}) => (seconds > 0 && known.seconds != null ? Math.abs(known.seconds - seconds) : Infinity)
-    const nearest = (some, entry) =>
-        some.reduce((best, known) => (best && apart(best, entry) <= apart(known, entry) ? best : known), null)
+    // the songs of a title and an artist, once for all lines that say them
+    const songsBy = new Map()
+    const calledBy = ({title, artist, artistList}) => {
+        const key = title + "\n" + artist
+        if (!songsBy.has(key)) {
+            const isBy = ({mediaItemId}) => artistList.some(name => artists.get(mediaItemId)?.has(name))
+            songsBy.set(key, byTitle.get(title).filter(isBy))
+        }
+        return songsBy.get(key)
+    }
     return entries.map((entry, index) => {
         const path = paths[index]
-        const said = labels[index]
-        const alike = byEnd.get(endsOf(path).find(end => byEnd.get(end).length)) || []
-        const isSaid = said.length > 0 || entry.seconds > 0
-        const agrees = known => said.some(({title}) => title === known.title) || apart(known, entry) <= NEAR_SECONDS
+        const apart = known => (entry.seconds > 0 && known.seconds != null ? Math.abs(known.seconds - entry.seconds) : Infinity)
+        const isNear = known => apart(known) <= NEAR_SECONDS
         const isWhole = known => {
             const same = sameEnd(known.path, path)
             return same >= 3 || (same > 1 && same === known.path.length)
         }
-        const sure = nearest(alike.filter(isSaid ? agrees : isWhole), entry)
-        if (sure) return {sure: sure.mediaItemId}
-        let perhaps = nearest(alike, entry)
-        for (const {artist, title} of said) {
-            const all = byTitle.get(title)
-            const some = all.filter(known => !artist || artists.get(known.mediaItemId)?.has(artist))
-            const found = nearest(some, entry)
-            if (found && (artist || apart(found, entry) <= NEAR_SECONDS)) return {sure: found.mediaItemId}
-            perhaps ||= found || nearest(all, entry)
+        const isLike = known => isNear(known) || sameEnd(known.path, path) > 0
+        const rankOf = known => [Number(isWhole(known)), Number(isNear(known)), sameEnd(known.path, path), -apart(known)]
+        const isBefore = (left, right) => {
+            const at = left.findIndex((value, place) => value !== right[place])
+            return at >= 0 && left[at] > right[at]
         }
-        return perhaps ? {perhaps: perhaps.mediaItemId} : null
+        const best = some =>
+            some.reduce((found, known) => {
+                const rank = rankOf(known)
+                return found && !isBefore(rank, found.rank) ? found : {known, rank}
+            }, null)?.known
+        const said = labels[index]
+        for (const label of said) {
+            const some = label.artist ? calledBy(label) : byTitle.get(label.title)
+            const sameWords = some.filter(known => known.words === label.words)
+            const sure = label.artist && sameWords.length ? sameWords : some.filter(isLike)
+            if (sure.length) return {sure: best(sure).mediaItemId}
+        }
+        const alike = byEnd.get(endsOf(path).find(end => byEnd.get(end).length)) || []
+        const titled = said.flatMap(({title}) => byTitle.get(title))
+        const whole = best((said.length ? titled : alike).filter(isWhole))
+        if (whole) return {sure: whole.mediaItemId}
+        const perhaps = said
+            .map(calledBy)
+            .concat([titled, alike])
+            .find(some => some.length)
+        return perhaps ? {perhaps: best(perhaps).mediaItemId} : null
     })
 }
-// "Artist - Title", or a title alone
-function labelOf({label}, titles) {
+// "Artist - Title", or a title alone (then artist is null, and artistList empty). Several artists are named in one text, as "Cy, Di" or "Kay feat. Bo"
+function labelOf({label}) {
     if (!label) return []
     const parts = label.split(" - ")
-    const all = parts.slice(1).map((none, index) => ({
-        artist: names.plain(parts.slice(0, index + 1).join(" - ")),
-        title: names.sortable(parts.slice(index + 1).join(" - "))
-    }))
-    const found = all.concat({artist: null, title: names.sortable(label)}).filter(({title}) => title)
-    for (const {title} of found) titles.add(title)
-    return found
+    const calledIn = title => ({title: names.sortable(title), words: wordsIn(title)})
+    const all = parts.slice(1).map((none, index) => {
+        const artist = parts.slice(0, index + 1).join(" - ")
+        const each = artist.split(/\s*[,;&/]\s*|\s+(?:feat|ft|featuring)\b\.?\s*/i)
+        return {
+            ...calledIn(parts.slice(index + 1).join(" - ")),
+            artist: names.plain(artist),
+            artistList: unique([artist, ...each].map(names.plain).filter(Boolean))
+        }
+    })
+    return all.concat({...calledIn(label), artist: null, artistList: []}).filter(({title}) => title)
 }
 function artistsOf(ids) {
     const links = readIn(M + "MediaItemCreator", "mediaItemId", ids, {roleEnumId: "McroArtist"})

@@ -60,6 +60,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="addedByUserId" type="id"/>
         <field name="removedDate" type="date-time"><description>When it was removed from the library: from then only who contributes to the
             library finds it, to put it back, and a scan does not add it again.</description></field>
+        <field name="emptiedDate" type="date-time"><description>Of an album whose last song somebody's correction gave to another one: it is removed, and kept
+            with its shares for a day, so that an undo has it back. No song comes into it by itself meanwhile.</description></field>
         <field name="missingDate" type="date-time"><description>Since when none of its files is there any more. Empty while one is.</description></field>
         <relationship type="one" related="mantle.media.MediaLibrary" short-alias="library"/>
         <relationship type="one-nofk" related="mantle.media.MediaSource" short-alias="source"/>
@@ -182,11 +184,14 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="insteadOfFileId" type="id"><description>Of a new file that waits (MwsUnclear) in the place of one of an item that others are shown: that one, which is
             missing until somebody says whether this is the same photo, edited, or another. While nextWorkDate is set its time is still to be
             read, and nobody is asked.</description></field>
+        <field name="albumSaid" type="text-long"><description>Of a song that waits for its album (MwsAlbum), JSON: what its tags say of that, by which it is found
+            (MediaGrouping.js placeTrack), and albumId, the one that others are shown and that it may come into.</description></field>
         <field name="keptDate" type="date-time"><description>When somebody said to leave it as it is, so that it is in no list of
             problems until its state changes.</description></field>
         <field name="workStepEnumId" type="id"/>
         <field name="nextWorkDate" type="date-time"><description>When the step is due; empty with nothing to do. A server that works on it moves
-            it ahead first, so that no other does. MwsDetails with none waits for the media helper, which this server had not.</description></field>
+            it ahead first, so that no other does. MwsDetails with none waits for the media helper, which this server had not, and MwsAlbum
+            with none for somebody to say whether the song belongs in an album that others are shown.</description></field>
         <field name="workFailCount" type="number-integer"/>
         <field name="workMessage" type="text-medium"><description>Why it could not be read, in words for who manages the library.</description></field>
         <relationship type="one" related="mantle.media.MediaSource" filter-through="all" short-alias="source"/>
@@ -223,6 +228,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- it has the content of several files that are gone, or several have that of one, or it has the place of a photo that others are shown: a person says
                 which it was -->
             <moqui.basic.Enumeration enumId="MwsUnclear" description="Moved, and it is unclear from where" sequenceNum="5" enumTypeId="MediaWorkStep"/>
+            <!-- its tags name another album than its own, or one that others are shown: it is placed once all changed files of the library are read -->
+            <moqui.basic.Enumeration enumId="MwsAlbum" description="Find its album" sequenceNum="6" enumTypeId="MediaWorkStep"/>
             <moqui.basic.StatusType statusTypeId="MediaFile" description="Media file"/>
             <moqui.basic.StatusItem statusId="MfilPresent" statusTypeId="MediaFile" description="Present" sequenceNum="1"/>
             <moqui.basic.StatusItem statusId="MfilMissing" statusTypeId="MediaFile" description="Missing" sequenceNum="2"/>
