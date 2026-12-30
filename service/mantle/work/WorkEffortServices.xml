@@ -307,7 +307,9 @@ along with this software (see the LICENSE.md file). If not, see
             through another Mantle service), one they may change, by the rule of its kind (WorkAccess.js requireChange), which
             keeps its kind, goes only into a project or under a parent they may change too, and gets another owner only as
             WorkAccess.js takesOwner says and other costs or another client budget only by one who manages money
-            (takesMoney).</description>
+            (takesMoney). Another time given for an event, or a cancelled event set back, is checked against its rooms and equipment as
+            mantle.work.EventServices.update#EventOccurrence checks it (check#ResourceBookings): a clash refuses the change, a
+            booking with approvers is asked again, and warningList names the equipment they could no longer book.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
@@ -315,6 +317,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortName" allow-html="any"/>
             <parameter name="description" allow-html="any"/>
         </in-parameters>
+        <out-parameters><parameter name="warningList" type="List"><description>For an event that was checked: the texts of
+            check#ResourceBookings' warningList, when there are any</description></parameter></out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
             <if condition="workEffort == null">
@@ -329,7 +333,13 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').updateRefusal(workEffortId, name =&gt; context.containsKey(name) ? context[name] : undefined)"/>
             <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').writeStatus(workEffortId, statusId)</script>
+            <set field="bookings" from="ec.resource.script('component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js')"/>
+            <set field="eventBefore" from="bookings.eventBefore(workEffort)"/>
             <service-call name="update#mantle.work.effort.WorkEffort" in-map="context"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <set field="warnings" from="bookings.changedEventWarnings(eventBefore, name =&gt; context.containsKey(name))"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <if condition="warnings.length"><set field="warningList" from="warnings"/></if>
         </actions>
     </service>
 
@@ -398,8 +408,8 @@ along with this software (see the LICENSE.md file). If not, see
             Called by a person (not through another Mantle service), a task's party by either rule (WorkAccess.js
             requirePartyAdd: the projects rule or BOSS Commons', the owner or an assignee), a project's by one who manages it
             (requireParty: a party they reach, who works for no organization or in the group of organizations they work for),
-            a project's milestone or event by one who works in the project, an event of no project by its owner or a party on
-            it. On a household's task only somebody of the household is put (HouseholdTasks.js), and a child puts nobody on work whom
+            a project's milestone or event by one who works in the project, an event of no project by one who may change it (its
+            owner or an editor of its calendar: check#EventAccess). On a household's task only somebody of the household is put (HouseholdTasks.js), and a child puts nobody on work whom
             what they give by name does not reach. A watcher follows a task through
             CommunicationServices.follow#Record instead.</description>
         <in-parameters>
@@ -466,7 +476,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="update" noun="WorkEffortParty">
         <description>Change the selected assignment on the authorized work effort. Its effective start is displayed by the
-            editor and is not resubmitted as identity. The caller is checked as add#WorkEffortParty's is. A party or role
+            editor and is not resubmitted as identity. The caller is checked as add#WorkEffortParty's is, and a party on an
+            event of no project answers for themselves, again after they declined. A party or role
             given must be the assignment's.</description>
         <in-parameters>
             <parameter name="workEffortPartyId" required="true"/>
@@ -483,12 +494,13 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requirePartyAdd(context)"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requirePartyAdd(context, true)"><return/></if>
             <set field="assignments" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkPartyPeriods.js')"/>
             <set field="assignment" from="assignments.selected(context)"/>
-            <!-- an assignment that ended, or that was declined, is given again as a new one is -->
+            <!-- an assignment that ended, or that was declined, is given again as a new one is; who declined an event may take it after all -->
             <if condition="(assignments.lengthens(assignment, context) || (statusId &amp;&amp; ['WeptDeclined', 'WeptUnassigned'].includes(assignment.statusId)))
-                    &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireParty({workEffortId, partyId:assignment.partyId, roleTypeId:assignment.roleTypeId})"><return/></if>
+                    &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireParty({workEffortId, partyId:assignment.partyId, roleTypeId:assignment.roleTypeId,
+                    workEffortPartyId:assignment.workEffortPartyId}, assignment.statusId === 'WeptDeclined' &amp;&amp; !assignments.lengthens(assignment, context))"><return/></if>
             <if condition="assignments.lengthens(assignment, context)">
                 <service-call name="mantle.smithy.SmithyIssueServices.check#TaskParty" disable-authz="true"
                         in-map="{workEffortId:workEffortId, partyId:assignment.partyId}"/>
@@ -503,7 +515,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="remove" noun="WorkEffortParty">
         <description>End a party's current assignments on a work effort now, in one role when given, or the one named by
             workEffortPartyId, which is cancelled at its start when it has not begun. The caller is checked as
-            add#WorkEffortParty's is.</description>
+            add#WorkEffortParty's is, and a party on an event of no project may leave it.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="partyId"><description>Required without workEffortPartyId</description></parameter>
@@ -516,7 +528,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="!workEffortPartyId &amp;&amp; !partyId"><return error="true" message="Choose an assignment or a party"/></if>
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requirePartyAdd(context)"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requirePartyAdd(context, true)"><return/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPartyPeriods.js').end(context)</script>
         </actions>
     </service>

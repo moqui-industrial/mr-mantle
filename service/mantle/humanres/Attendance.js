@@ -664,6 +664,8 @@ function dayLine(day, names, organizations, now, kinds, toDecide) {
         statusText: dayStatusTexts[day.statusId] || day.statusId,
         timeZone: zone,
         toDecide: !!toDecide,
+        attendanceCorrectionId: toDecide?.attendanceCorrectionId || null,
+        recordRevision: toDecide?.recordRevision || null,
         canCorrect: kinds.some(kind => correctsKinds.includes(kind)) && day.statusId !== "AdsCorrectionAsked"
     }
 }
@@ -689,13 +691,18 @@ function reachCondition(userScope, mine) {
     if (!parts.length) return null
     return parts.reduce((all, part) => factory.makeCondition(all, "or", part))
 }
-// The days whose waiting correction the caller decides now (Approvals.js waitingFor): {attendanceDayId: attendanceCorrectionId}.
+// The days whose waiting correction the caller decides now (Approvals.js waitingFor): {attendanceDayId: {attendanceCorrectionId,
+// recordRevision}}, what a decision of the day listed names.
 function daysToDecide() {
     const found = {}
     for (const row of approvals().waitingFor(listCap)) {
         if (row.approvalKindEnumId !== attendanceKind) continue
         const correction = one(CORRECTION, {attendanceCorrectionId: row.recordId})
-        if (correction) found[correction.attendanceDayId] = correction.attendanceCorrectionId
+        if (correction)
+            found[correction.attendanceDayId] = {
+                attendanceCorrectionId: correction.attendanceCorrectionId,
+                recordRevision: row.recordRevision
+            }
     }
     return found
 }
@@ -835,6 +842,7 @@ function getDay(p) {
         punches,
         corrections,
         waitingCorrectionId: waiting?.attendanceCorrectionId || null,
+        recordRevision: waitingLine?.approval?.recordRevision || null,
         access: kinds,
         canCorrect: line.canCorrect,
         canDecide: !!waitingLine?.approval?.canDecide,
@@ -967,6 +975,7 @@ const correctionAnswer = correction => ({
 // approve or refuse the step waiting (through record#Decision at the correction's revision): the last approval makes the correction
 // the day's attendance; a refusal needs a reason. withdraw: the person or who asked, while it waits. Under the employment's lock;
 // one who reads nothing of it is answered as for a missing one. A decision retried answers the first.
+const CORRECTION_CHANGED = "This correction changed since it was read; open it again"
 function decideCorrection(p) {
     const userScope = people.scopeOf()
     const action = text(p.decision) || "approve"
@@ -996,14 +1005,18 @@ function decideCorrection(p) {
             repeated: false
         })
     }
+    lib.requireRevisionNamed(p.recordRevision)
     const asked = correction.statusId
+    // one withdrawn since: what waits is another correction
+    if (asked === "AcsWithdrawn") denied("REVISION_CHANGED", ec.l10n.localize(CORRECTION_CHANGED))
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: attendanceKind,
         approvalId: text(p.approvalId) || null,
         recordId: correction.attendanceCorrectionId,
         decision: action,
         reason: text(p.reason) || null,
-        recordRevision: text(p.recordRevision) || null,
+        recordRevision: text(p.recordRevision),
+        changedText: CORRECTION_CHANGED,
         approvalStepIds: p.approvalStepIds || null,
         operationKey: text(p.operationKey) || null
     })

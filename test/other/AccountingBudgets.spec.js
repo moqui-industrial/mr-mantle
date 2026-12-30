@@ -70,6 +70,11 @@ function user(kind, permissions, outside = false) {
         fromDate: 0
     })
 }
+// approved by the user at the revision they read
+function approveBudget(id) {
+    const {recordRevision} = budgets("get#BudgetAmounts", {budgetId: id})
+    return budgets("change#BudgetState", {budgetId: id, action: "approve", recordRevision})
+}
 function report(p) {
     return helper().call("mantle.other.BudgetReportServices.run#BudgetVariance", Object.assign({organizationPartyId: org}, p))
 }
@@ -158,7 +163,7 @@ feature("a budget editor drafts a budget that another user approves as revision 
         login(users.approver)
         budgets("store#BudgetItem", {budgetId: editedId, glAccountId: spreadAccount, amount: 25})
         const changerApproval = refused("mantle.other.BudgetServices.change#BudgetState", {budgetId: editedId, action: "approve"})
-        const approved = budgets("change#BudgetState", {budgetId, action: "approve"})
+        const approved = approveBudget(budgetId)
         login(users.gl)
         const draftEdit = refused("mantle.other.BudgetServices.store#BudgetItemsSubPeriods", {
             budgetId,
@@ -981,7 +986,7 @@ feature("an editor moves amounts within the approved total; a raise waits for a 
         user("reviser", ["BUDGET_APPROVE", "BUDGET_EDIT", "ACCOUNTING_VIEW"])
         user("raiseApprover", ["BUDGET_APPROVE", "ACCOUNTING_VIEW"])
         login(users.raiseApprover)
-        budgets("change#BudgetState", {budgetId: id, action: "approve"})
+        approveBudget(id)
         // within the total: lowered and raised in two revisions
         login(users.gl)
         const lowered = revise([{glAccountId: spreadAccount, amount: 20}], "Less travel")
@@ -1080,7 +1085,7 @@ feature("a budget with two lines of an account counts both; one approved by data
         login(users.gl)
         budgets("store#BudgetItem", {...line, budgetItemSeqId: doubled, amount: 60})
         login(users.approver)
-        budgets("change#BudgetState", {budgetId: id, action: "approve"})
+        approveBudget(id)
         login(users.gl)
         const revise = (budgetId, line, changeReason) => budgets("revise#Budget", {budgetId, lines: [line], changeReason})
         const raised = revise(id, {budgetItemSeqId: first, amount: 130}, "The first line only")
@@ -1134,10 +1139,10 @@ feature("an organization's rule asking two budget approvers keeps the draft wait
             const id = budgets("create#Budget", {timePeriodId: yearId, description: "Two approvers"}).budgetId
             budgets("store#BudgetItem", {budgetId: id, glAccountId: controlAccount, amount: 30})
             login(users.approver)
-            const first = budgets("change#BudgetState", {budgetId: id, action: "approve"})
+            const first = approveBudget(id)
             const waiting = one("mantle.other.budget.Budget", {budgetId: id}).statusId
             login(users.second)
-            const second = budgets("change#BudgetState", {budgetId: id, action: "approve"})
+            const second = approveBudget(id)
             return {first, waiting, second, approvalSame: first.approvalId === second.approvalId}
         } finally {
             login("john.doe")
@@ -1169,15 +1174,15 @@ feature("an item deleted between two votes makes a new revision: the first vote 
             budgets("store#BudgetItem", {budgetId: id, glAccountId: controlAccount, amount: 40})
             const extra = budgets("store#BudgetItem", {budgetId: id, glAccountId: spreadAccount, amount: 60}).budgetItemSeqId
             login(users.approver)
-            const first = budgets("change#BudgetState", {budgetId: id, action: "approve"})
+            const first = approveBudget(id)
             // the second line goes; the newest stamp of what is left is the one the first vote saw
             login(users.gl)
             budgets("store#BudgetItem", {budgetId: id, budgetItemSeqId: extra})
             login(users.second)
-            const second = budgets("change#BudgetState", {budgetId: id, action: "approve"})
+            const second = approveBudget(id)
             const firstStatus = one("mantle.approval.Approval", {approvalId: first.approvalId}).statusId
             login(users.approver)
-            const again = budgets("change#BudgetState", {budgetId: id, action: "approve"})
+            const again = approveBudget(id)
             return {first, second, firstStatus, again}
         } finally {
             login("john.doe")
@@ -1192,6 +1197,33 @@ feature("an item deleted between two votes makes a new revision: the first vote 
         second.statusId == "BudgetDraft" && second.approvalStatusId == "ApvPending"
         again.approvalId == second.approvalId
         again.statusId == "BudgetApproved" && again.approvalStatusId == "ApvApproved"
+    }
+})
+
+feature("a draft is approved at the revision that the approver read: one changed since is refused", {
+    when() {
+        login(users.gl)
+        const id = budgets("create#Budget", {timePeriodId: yearId, description: "Changed since"}).budgetId
+        const line = {budgetId: id, glAccountId: controlAccount, amount: 40}
+        const {budgetItemSeqId} = budgets("store#BudgetItem", line)
+        login(users.approver)
+        const {recordRevision} = budgets("get#BudgetAmounts", {budgetId: id})
+        login(users.gl)
+        budgets("store#BudgetItem", {...line, budgetItemSeqId, amount: 9000})
+        login(users.approver)
+        const approve = revision => refused("mantle.other.BudgetServices.change#BudgetState", {budgetId: id, action: "approve", recordRevision: revision})
+        const answers = [approve(recordRevision), approve(null)]
+        const status = () => one("mantle.other.budget.Budget", {budgetId: id}).statusId
+        const waiting = status()
+        // looked at again, it is approved as it is now
+        const again = approve(budgets("get#BudgetAmounts", {budgetId: id}).recordRevision)
+        return {answers, waiting, again, last: status()}
+    },
+    then({answers, waiting, again, last}) {
+        answers[0].includes("REVISION_CHANGED") && answers[1].includes("REVISION_REQUIRED")
+        waiting == "BudgetDraft"
+        !again
+        last == "BudgetApproved"
     }
 })
 
@@ -1234,7 +1266,7 @@ feature("an all-organizations holder who is not on the organization's staff deci
         login(users.outsider)
         const outsider = refused("mantle.other.BudgetServices.change#BudgetState", {budgetId: id, action: "approve"})
         login(users.allOrgs)
-        const approved = budgets("change#BudgetState", {budgetId: id, action: "approve"})
+        const approved = approveBudget(id)
         login("john.doe")
         const decision = rows("mantle.approval.ApprovalDecision", {approvalId: approved.approvalId})[0]
         return {reader, outsider, approved, decision}

@@ -59,6 +59,14 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="W" name="wOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
+    <view-entity entity-name="SmithyReleaseAssetTotal" package="mantle.smithy">
+        <description>The bytes of the release files of a repository, or of all the repositories a find names when
+            repositoryId is not selected: what a namespace's limit on them counts.</description>
+        <member-entity entity-alias="A" entity-name="mantle.smithy.SmithyReleaseAsset"/>
+        <alias entity-alias="A" name="repositoryId"/>
+        <alias entity-alias="A" name="sizeBytes" function="sum"/>
+    </view-entity>
+
     <view-entity entity-name="SmithyGroupReview" package="mantle.smithy">
         <member-entity entity-alias="M" entity-name="moqui.resource.GitMergeRequest"/>
         <member-entity entity-alias="R" entity-name="mantle.smithy.SmithyRepository" join-from-alias="M">

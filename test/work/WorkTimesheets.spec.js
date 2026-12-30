@@ -71,6 +71,8 @@ const one = (entityName, fields) => ec.entity.find(entityName).condition(fields)
 const all = (entityName, fields) => Array.from(ec.entity.find(entityName).condition(fields).list())
 const num = (value) => value == null ? null : Number(String(value))
 const sheet = () => one("mantle.work.time.Timesheet", { timesheetId: made.timesheetId })
+// what a decision of the week names, as the approver reads it
+const revision = () => call(`${TS}.get#TimesheetAccess`, { timesheetId: made.timesheetId }).recordRevision
 const messagesOf = (topic, recordId) => all("moqui.security.user.NotificationMessage", { topic, recordEntityName: "mantle.work.time.Timesheet", recordId })
 const usersOf = (message) => all("moqui.security.user.NotificationMessageUser", { notificationMessageId: message.notificationMessageId })
 const entry = (fields) => call(`${TIME}.store#TimeEntry`, Object.assign({ partyId: "ORG_ZIZI_JD", rateTypeEnumId: "RatpStandard" }, fields)).timeEntryId
@@ -210,7 +212,7 @@ feature("submit: only joe submits his week; then it is locked, and its approvers
 feature("return: not by bob; john.doe returns it with a reason, which joe hears of and Chatter keeps", {
     when() {
         const outsider = as("bob.developer", () => errorOf(`${TS}.return#Timesheet`, { timesheetId: made.timesheetId, reason: "Not mine" }))
-        const returned = as("john.doe", () => call(`${TS}.return#Timesheet`, { timesheetId: made.timesheetId, reason: "Monday needs its full day" }))
+        const returned = as("john.doe", () => call(`${TS}.return#Timesheet`, { timesheetId: made.timesheetId, recordRevision: revision(), reason: "Monday needs its full day" }))
         const week = as("joe.developer", () => call(`${TS}.get#PartyWeek`, { date: "2032-02-18" }).week)
         const notes = all("mantle.party.communication.CommunicationEventRecord", { recordEntityName: "mantle.work.time.Timesheet", recordId: made.timesheetId })
         return { outsider, returned, week, notes, approvals: messagesOf("TimesheetApproval", made.timesheetId),
@@ -237,13 +239,15 @@ feature("joe fixes Monday and submits again; john.doe approves from the notice; 
         made.fix = entry({ workEffortId: made.task1, fromDate: "2032-02-16 15:00:00", hours: "4.5", comments: "Finished the cells" })
         as("joe.developer", () => call(`${TS}.submit#Timesheet`, { timesheetId: made.timesheetId }))
         const notice = messagesOf("TimesheetApproval", made.timesheetId).find((message) => usersOf(message).some((row) => row.viewedDate == null))
+        // a notice from before notices named the revision
+        const unnamed = as("john.doe", () => errorOf(`${TS}.return#TimesheetNotice`, { recordId: made.timesheetId, message: {}, reason: "Not read" }))
         const approved = as("john.doe", () => call("org.moqui.ui.NotificationServices.approve#NotificationMessage", { notificationMessageId: notice.notificationMessageId }))
         const status1 = sheet().statusId
         const week = as("joe.developer", () => call(`${TS}.get#PartyWeek`, { date: "2032-02-18" }).week)
         const reopened = as("john.doe", () => call(`${TS}.reopen#Timesheet`, { timesheetId: made.timesheetId, reason: "One more fix" }))
         const status2 = sheet().statusId
         as("joe.developer", () => call(`${TS}.submit#Timesheet`, { timesheetId: made.timesheetId }))
-        as("john.doe", () => call(`${TS}.approve#Timesheet`, { timesheetId: made.timesheetId }))
+        as("john.doe", () => call(`${TS}.approve#Timesheet`, { timesheetId: made.timesheetId, recordRevision: revision() }))
         // an invoiced entry: the week stays approved
         const invoiced = one("mantle.work.time.TimeEntry", { timeEntryId: made.monday })
         invoiced.invoiceId = "TSW_INVOICE"
@@ -251,9 +255,10 @@ feature("joe fixes Monday and submits again; john.doe approves from the notice; 
         const refused = as("john.doe", () => errorOf(`${TS}.reopen#Timesheet`, { timesheetId: made.timesheetId }))
         invoiced.invoiceId = null
         invoiced.update()
-        return { approved, status1, week, reopened, status2, refused, approvedNotices: messagesOf("TimesheetApproved", made.timesheetId) }
+        return { unnamed, approved, status1, week, reopened, status2, refused, approvedNotices: messagesOf("TimesheetApproved", made.timesheetId) }
     },
-    then({ approved, status1, week, reopened, status2, refused, approvedNotices }) {
+    then({ unnamed, approved, status1, week, reopened, status2, refused, approvedNotices }) {
+        unnamed.includes("Open it to decide") && !unnamed.includes("changed since")
         status1 == "TmshApproved"
         week.timesheet.approvedByName == "John Doe"
         week.timesheet.approvedDate != null

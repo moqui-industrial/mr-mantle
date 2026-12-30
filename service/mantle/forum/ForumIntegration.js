@@ -111,6 +111,8 @@
             const partyId = partyByHandle(p.siteId, p.handle)
             if (partyId === me())
                 invalid('Staff cannot grant themselves access')
+            // a grant of reading asks a recent sign-in, as a change of a role does (Forum.js); ending one asks none
+            ec.resource.script('component://mr-mantle/service/mantle/public/RecentSignIn.js').required()
             const key = {
                 partyId,
                 siteId: p.siteId,

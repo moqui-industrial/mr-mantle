@@ -70,7 +70,7 @@ function libraries({withSizes}) {
         if (grant.level < CONTRIBUTE) return {...told(row, grant, ask), ...size}
         const state = row.closedDate ? {} : stateOf(own, ask)
         if (grant.level < MANAGE) return {...told(row, grant, ask), ...size, ...state}
-        const waits = row.closedDate ? {} : counts(own)
+        const waits = row.closedDate ? {} : counts(own, row)
         const {audienceEnumId, audienceText} = row.closedDate ? {} : audience({mediaLibraryId: row.mediaLibraryId})
         const kept = every.filter(source => source.mediaLibraryId === row.mediaLibraryId && isKept(source))
         const goneCount = row.closedDate ? 0 : latestOf(kept, own).filter(source => needsAnswer(source, row)).length
@@ -123,7 +123,7 @@ function library({mediaLibraryId, mediaSourceId}) {
     shown.waitingCount = work()?.condition("nextWorkDate", "is-not-null", null).count() || 0
     shown.helperCount = work({nextWorkDate: null})?.count() || 0
     if (level >= MANAGE)
-        shown.problems = {...counts(used), goneCount: latestOf(kept, used).filter(source => needsAnswer(source, row)).length}
+        shown.problems = {...counts(used, row), goneCount: latestOf(kept, used).filter(source => needsAnswer(source, row)).length}
     return shown
 }
 // Whether a folder that was taken away can come back with all that the library knew of it

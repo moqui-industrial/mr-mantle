@@ -537,7 +537,7 @@ feature(
             call(B + "store#BudgetItem", {budgetId, glAccountId: state.account, amount: 50})
             login(state.budgetApprover)
             ec.artifactExecution.disableAuthz()
-            call(B + "change#BudgetState", {budgetId, action: "approve"})
+            call(B + "change#BudgetState", {budgetId, action: "approve", recordRevision: call(B + "get#BudgetAmounts", {budgetId}).recordRevision})
             login(state.finance)
             ec.artifactExecution.disableAuthz()
             call(B + "store#Policy", {

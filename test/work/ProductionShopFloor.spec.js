@@ -831,7 +831,15 @@ feature(
             const entry = one(TIME, {timeEntryId: state.entryId || rows(TIME, {workEffortId: r.assemble})[0].timeEntryId})
             const timesheetId = entry.timesheetId
             const submitted = run("psf_operator", T + "submit#Timesheet", {timesheetId})
-            const approved = run("psf_super", T + "approve#Timesheet", {timesheetId})
+            // changed after the supervisor's page was read (as with the week's lock off): refused, and approved as it is now
+            const shown = () =>
+                run("psf_super", P + "get#ProductionTime", {workEffortId: r.workEffortId}).productionTime.timesheetRows.find(
+                    row => row.timesheetId === timesheetId
+                ).recordRevision
+            const read = shown()
+            call("update#" + TIME, {timeEntryId: taskEntry.timeEntryId, hours: 1})
+            const stale = run("psf_super", T + "approve#Timesheet", {timesheetId, recordRevision: read})
+            const approved = run("psf_super", T + "approve#Timesheet", {timesheetId, recordRevision: shown()})
             const afterApproval = rows(EVENT, {sourceRecordEntityName: TIME, sourceRecordId: entry.timeEntryId})
             const time = run("psf_super", P + "get#ProductionTime", {workEffortId: r.workEffortId}).productionTime
             const reopened = run("psf_super", T + "reopen#Timesheet", {timesheetId, reason: "Wrong week"})
@@ -849,6 +857,7 @@ feature(
                 taskEntry,
                 entry,
                 submitted,
+                stale,
                 approved,
                 afterApproval,
                 time,
@@ -865,6 +874,7 @@ feature(
             x.taskEntry.error == ""
             one(TIME, {timeEntryId: x.offEntry.timeEntryId}).timesheetId == x.entry.timesheetId
             x.submitted.error == ""
+            x.stale.error.includes("REVISION_CHANGED")
             x.approved.error == ""
             x.afterApproval.length == 1
             x.afterApproval[0].costEventTypeEnumId == "PcetLabor"
@@ -903,7 +913,8 @@ feature(
             const sync = () => run("psf_super", P + "sync#ProductionLaborCost", {timeEntryIdList: [timeEntryId]})
             const timesheetId = entry.timesheetId
             const submitted = run("psf_operator", T + "submit#Timesheet", {timesheetId})
-            const approved = run("psf_super", T + "approve#Timesheet", {timesheetId})
+            const {recordRevision} = run("psf_super", T + "get#TimesheetAccess", {timesheetId})
+            const approved = run("psf_super", T + "approve#Timesheet", {timesheetId, recordRevision})
             const afterApproval = events()
             const repeated = sync()
             // a change of what values it while approved (a plain update, as with the week's lock off): set-up time

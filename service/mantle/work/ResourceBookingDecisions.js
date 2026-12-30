@@ -225,7 +225,8 @@ function withdrawn(workEffortId, p = null) {
 
 // ===== an application's own event moved or cancelled (F356) =====
 // People's training sessions, interviews and leave are kept events (EventServices.get#ManagedEvents): their services check their own
-// rules and write the WorkEffort with update#WorkEffort, which no booking rule sees. They call these after that write. Each runs the
+// rules and write the WorkEffort themselves, which checks no booking (update#WorkEffort checks one for a person's own call alone,
+// changedEventWarnings below). They call these after that write. Each runs the
 // booking services as the system (check#EventAccess's contract for an application's call), so a recruiter or development editor who
 // is not the organizer gets the same rules: no user is an approver (a booking needing approval is asked again) and a clash is named
 // Busy (eventVisibility, F358).
@@ -267,6 +268,52 @@ function currentBookings(workEffortId) {
     return rooms.concat(assets)
 }
 const hasBookings = workEffortId => currentBookings(workEffortId).length > 0
+
+// ===== an event changed field by field (update#WorkEffort) =====
+// the fields of an event's time: planned, and those that say how it was
+const plannedFields = ["estimatedStartDate", "estimatedCompletionDate", "estimatedWorkDuration", "timeUomId", "allDayStart", "allDayEnd"]
+const actualFields = ["actualStartDate", "actualCompletionDate", "actualWorkDuration"]
+// What changedEventWarnings asks of an event before the write: its row's fields; null for another kind, and for a production run,
+// whose equipment Manufacturing plans.
+const eventBefore = row =>
+    row?.workEffortTypeEnumId === "WetEvent" && row.purposeEnumId !== "WepProductionRun" ? Object.assign({}, row.getMap()) : null
+// The time that an event with these fields holds its rooms and equipment, by the actual times where it has them, as the calendar and
+// check#ResourceBookings read it: a text of the start and the end (an hour after it when there is none), empty with no start.
+function heldTime(fields) {
+    if (!(fields.actualStartDate || fields.estimatedStartDate || fields.allDayStart)) return ""
+    const {startDate, endDate} = ec.service
+        .sync()
+        .name("mantle.work.WorkEffortServices.get#WorkEffortStartEnd")
+        .parameters({workEffortId: fields.workEffortId, workEffort: fields})
+        .disableAuthz()
+        .call()
+    const start = Number(ms(startDate))
+    return start + " " + (endDate == null ? start + 3600000 : Number(ms(endDate)))
+}
+// A person's own call of update#WorkEffort, once the row is written (before: eventBefore; given: whether the call gave a field): a
+// new time is checked against the event's rooms and equipment as update#EventOccurrence checks it (check#ResourceBookings), and so
+// is the time of one that was cancelled and is set back; a clash refuses the write. Only the fields given make a new time: not the
+// actual date that a change of status stamps, nor the times a meeting had as it is completed. A cancelled event holds nothing. One
+// who may change the event and not book for it (a member of its project, an assignee of an activity) has it checked as the system,
+// as for a kept event. Answers what to warn of; a refusal is an error message.
+function changedEventWarnings(before, given) {
+    if (!before || !lib.personCall()) return []
+    const {workEffortId} = before
+    const row = ec.entity.find(WORK).condition("workEffortId", workEffortId).useCache(false).disableAuthz().one()
+    if (row.statusId === "WeCancelled") return []
+    if (before.statusId !== "WeCancelled") {
+        const over = ["WeComplete", "WeClosed"].includes(row.statusId)
+        const fields = (over ? plannedFields : plannedFields.concat(actualFields)).filter(given)
+        const written = row.getMap()
+        const after = Object.assign({}, before, Object.fromEntries(fields.map(field => [field, written[field]])))
+        if (!fields.length || heldTime(after) === heldTime(before)) return []
+    }
+    const check = () =>
+        ec.service.sync().name("mantle.work.EventServices.check#ResourceBookings").parameters({workEffortId}).call()?.warningList
+    if (call("mantle.work.EventServices.check#EventAccess", {workEffortId, permission: "check"}).canBook) return Array.from(check() || [])
+    ec.artifactExecution.runAsSystem(check)
+    return []
+}
 
 // ===== who decides =====
 // Whether the user is a current approver of the resource.
@@ -634,6 +681,8 @@ function findRequests(p) {
     tellOrganizer,
     withdrawn,
     keptEventMoved,
+    eventBefore,
+    changedEventWarnings,
     keptEventCancelled,
     execute: (op, p) => {
         const operations = {

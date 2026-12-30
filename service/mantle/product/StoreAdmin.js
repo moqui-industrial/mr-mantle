@@ -147,6 +147,23 @@ function scope(need = "view") {
     }
     return {organizationPartyIds, storeLimit, systemAdmin, canEdit, partyId}
 }
+// Of users of the store's organization, those who work the store: not who is limited to other stores (scope), an administrator aside.
+function staffOf(productStoreId, userIds) {
+    if (!userIds.length) return []
+    const among = (entity, fields, field, ids) => Array.from(find(entity, fields).condition(field, "in", ids).list()).filter(row => active(row))
+    const administrators = new Set(
+        among("moqui.security.UserGroupMember", {userGroupId: "ADMIN"}, "userId", userIds).map(row => row.userId)
+    )
+    const accounts = Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list())
+    const partyIds = accounts.map(row => row.partyId).filter(Boolean)
+    const limits = partyIds.length ? among(S + "ProductStoreParty", {roleTypeId: "StoreStaff"}, "partyId", partyIds) : []
+    return accounts
+        .filter(({userId, partyId}) => {
+            const mine = limits.filter(row => row.partyId === partyId)
+            return !mine.length || administrators.has(userId) || mine.some(row => row.productStoreId === productStoreId)
+        })
+        .map(row => row.userId)
+}
 // every organization is every business
 const owns = (s, partyId) =>
     !!partyId && (s.organizationPartyIds ? s.organizationPartyIds.includes(partyId) : !ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").foreign(partyId))
@@ -1827,6 +1844,7 @@ const operations = {
     cloneValues,
     staffedStore,
     staffedGroup,
+    staffOf,
     // P3 (StoreMerchandising.js): the dated save, the date and reason checks and row dates, shared by the store modules
     dateOf,
     reason,

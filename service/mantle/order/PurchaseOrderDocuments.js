@@ -4,7 +4,8 @@
 // Mantle's send#Invoice path: the print rendered to a PDF stored once per print as the order's OrderContent (type
 // OctPurchaseOrderIssued, named by its revision), one send#EmailTemplate per recipient with the bytes attached, each recorded
 // as an OrderEmailMessage with the revision sent; a recipient the revision was already sent to is not sent again, and the
-// same operation key answers the first result. The recipients are the supplier's EmailOrder addresses, else EmailPrimary.
+// same operation key answers the first result. The recipients are the supplier's EmailOrder addresses, else EmailPrimary; those
+// a buyer gives are addresses of the supplier or of its current contacts (SEC-BAP-271).
 // A send to anyone, or a revision already sent to them (an order back from a hold), moves an approved order to Sent.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const orders = ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
@@ -238,6 +239,34 @@ function recipientsOf(partyId) {
     }
     return []
 }
+// The addresses a buyer gives (comma, semicolon or line separated), lower case, each once.
+const givenAddresses = toAddresses =>
+    Array.from(
+        new Set(
+            String(toAddresses)
+                .split(/[,;\n]+/)
+                .map(address => address.trim().toLowerCase())
+                .filter(Boolean)
+        )
+    )
+// Whom a purchase order's mail may go to, {value, label} by address: the supplier's current addresses and those of its current
+// contacts (OrderConfirmations.js allowedRecipients), as a customer's order mail has it.
+function recipientOptions(supplierPartyId) {
+    const allowed = ec.resource
+        .script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
+        .allowedRecipients([supplierPartyId])
+    for (const address of recipientsOf(supplierPartyId)) if (!allowed.has(address)) allowed.set(address, supplierPartyId)
+    return Array.from(allowed.entries()).map(([address, partyId]) => ({value: address, label: address + " · " + partyName(partyId)}))
+}
+function requireSupplierAddresses(supplierPartyId, addresses) {
+    const allowed = new Set(recipientOptions(supplierPartyId).map(option => option.value))
+    for (const address of addresses)
+        if (!allowed.has(address))
+            denied(
+                "RECIPIENT_UNCHECKED",
+                address + " is not an address of " + partyName(supplierPartyId) + " or of its contacts; add it to the supplier first"
+            )
+}
 // The addresses a revision was already sent to: the order's email messages of that revision that went or are queued.
 function sentTo(orderId, revision) {
     const ids = rows("mantle.order.OrderEmailMessage", {orderId})
@@ -284,16 +313,9 @@ function sendOf(po, p) {
     const revision = Number(order.orderRevision ?? 1)
     const recipientList = blank(p.toAddresses)
         ? recipientsOf(po.supplierPartyId)
-        : Array.from(
-              new Set(
-                  String(p.toAddresses)
-                      .split(/[,;\n]+/)
-                      .map(address => address.trim().toLowerCase())
-                      .filter(Boolean)
-              )
-          )
+        : givenAddresses(p.toAddresses)
     if (!recipientList.length)
-        denied("RECIPIENT_REQUIRED", partyName(po.supplierPartyId) + " has no order or primary email address; give one")
+        denied("RECIPIENT_REQUIRED", partyName(po.supplierPartyId) + " has no order or primary email address; add one to the supplier")
     if (recipientList.length > 20) denied("RECIPIENT_LIMIT", "Send to at most 20 recipients at once")
     // the request as asked (the revision reviewed, not the current one), and its replay before the state checks: a retry
     // of a send that went through answers its result though the send moved the order to Sent (or, without the commercial
@@ -306,6 +328,7 @@ function sendOf(po, p) {
     }
     const operation = lib.operation(p, "PurchaseOrderSend", po.organizationPartyId, request)
     if (operation.old) return lib.previous(operation)
+    if (!blank(p.toAddresses)) requireSupplierAddresses(po.supplierPartyId, recipientList)
     if (!sendStatuses.includes(order.statusId))
         denied("ORDER_SEND_STATE", "Purchase order " + po.orderId + " is sent once it is approved")
     // the approval it goes out on is of what it is now (ApprovedOrders.js)
@@ -463,6 +486,10 @@ const operations = {print, send}
     orderAt,
     // P9: the reminders' recipients (PurchaseRevisions.js), as the send's
     recipientsOf,
+    givenAddresses,
+    requireSupplierAddresses,
+    // the Send dialog's choices (mr-boss purchasing/Orders.js)
+    recipientOptions,
     // the organization's sending address for a template, or null; senderOf refuses SENDER_REQUIRED instead (Sourcing.js,
     // PurchaseRevisions.js, Awards.js)
     senderAddress,

@@ -12,9 +12,10 @@
  * - Renewing: create_RecurringOrders hands each Shop base to dispatch#Renewal, and run#Renewals advances occurrences in
  *   flight. The coordinator claims the contract's due period under the contract's lock (unique by contract and period, so
  *   concurrent jobs and retries answer the same occurrence), clones the base with copyPayment=false, and charges only when
- *   the contract records the customer's off-session consent for its method: a renewal payment and its attempt (Accounting's
+ *   the contract records the customer's off-session consent for its method and its organization still takes payments through
+ *   the method's gateway (one disabled or ended for it renews nothing): a renewal payment and its attempt (Accounting's
  *   coordinator, purpose shopRenewal), authorize#SinglePayment with the attempt's operation key and the stored-credential
- *   indicators, in a transaction holding only the payment; then place#Order once. Without consent there is no charge: the
+ *   indicators, in a transaction holding only the payment; then place#Order once. Without either there is no charge: the
  *   occurrence waits for the customer (ResolveRenewal). A decline is retried at the offer's days (1, 3 and 7 by default),
  *   one notice per attempt; an unknown outcome is looked up, never charged again under a new key. Access is extended only
  *   by the renewal's settled fulfillment, from the paid boundary when continuous, else from the payment.
@@ -30,6 +31,7 @@ const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/p
 const carts = () => ec.resource.script("component://mr-mantle/service/mantle/order/ShopCart.js")
 const checkouts = () => ec.resource.script("component://mr-mantle/service/mantle/order/ShopCheckout.js")
 const attempts = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentAttempts.js")
+const paymentScope = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentScope.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const settings = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreCheckout.js")
 const admin = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
@@ -152,13 +154,19 @@ const retryDaysOf = offer => {
         .filter(value => Number.isInteger(value) && value > 0)
     return days.length ? days : limits.retryDays
 }
-// What a store's gateways allow (StoreCheckout.js gatewayCapabilities): the configs whose capabilities include offSession.
+// Whether an organization takes new payments through a gateway: not one disabled or ended for it (PaymentScope.js).
+const takesPayments = (organizationPartyId, paymentGatewayConfigId) =>
+    !!paymentGatewayConfigId && paymentScope().usesGateway(organizationPartyId, paymentGatewayConfigId)
+// What a store's gateways allow (StoreCheckout.js gatewayCapabilities): the configs whose capabilities include offSession, of
+// those its organization takes payments through.
 function offSessionGateways(productStoreId) {
     const out = []
+    const organizationPartyId = one("mantle.product.store.ProductStore", {productStoreId})?.organizationPartyId
     for (const row of rows("mantle.product.store.ProductStorePaymentGateway", {productStoreId})) {
         const config = one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId: row.paymentGatewayConfigId})
         const of = config ? settings().gatewayCapabilities[config.paymentGatewayTypeEnumId] : null
-        if (of && of(config).offSession) out.push(config.paymentGatewayConfigId)
+        if (of && of(config).offSession && takesPayments(organizationPartyId, config.paymentGatewayConfigId))
+            out.push(config.paymentGatewayConfigId)
     }
     return out
 }
@@ -345,7 +353,9 @@ function summary(contract) {
         nextRenewalText: renews ? lib.dateText(contract.nextRenewalDate) : "",
         nextAmount: renews ? money(contract.priceAmount ?? 0, contract.currencyUomId) : null,
         cancelAtText: contract.cancelAtDate ? lib.dateText(contract.cancelAtDate) : "",
-        actionNeeded: !!waiting || (renews && !consentHolds(contract)),
+        actionNeeded: !!waiting || (renews && !!chargeRefusal(contract)),
+        // the card is of a gateway the store charges no more: another card is needed, not another try
+        cardStopped: renews && chargeRefusal(contract)?.failureCode === GATEWAY_STOPPED,
         canCancel: renews,
         canRenewPrepaid: contract.autoRenew !== "Y" && !!renewOffer(contract)
     }
@@ -422,9 +432,11 @@ function getSubscription(p) {
         subscription: Object.assign(summary(contract), {
             termsVersion: contract.termsVersion || "",
             method: current,
-            consentText: consentHolds(contract)
-                ? "You agreed on " + lib.dateText(contract.consentDate) + " to renewal charges of this card"
-                : "Choose a card and agree to renewal charges to keep renewing",
+            consentText: !consentHolds(contract)
+                ? "Choose a card and agree to renewal charges to keep renewing"
+                : chargeRefusal(contract)
+                  ? "The card kept for renewals cannot be charged any more: choose another card and agree to renewal charges"
+                  : "You agreed on " + lib.dateText(contract.consentDate) + " to renewal charges of this card",
             methods: renewalMethods(reached.partyId, contract.productStoreId),
             history,
             renewOffer: contract.autoRenew !== "Y" && renewOffer(contract) ? offerView(renewOffer(contract)) : null
@@ -735,6 +747,35 @@ function consentHolds(contract) {
     const method = one("mantle.account.method.PaymentMethod", {paymentMethodId: contract.paymentMethodId})
     return !!method && !method.thruDate && method.ownerPartyId === contract.customerPartyId && !!method.gatewayCimId
 }
+// Why a renewal is not charged to the contract's card now ({failureCode, failureMessage}), or null: no consent of the
+// customer's, or a gateway its organization has since disabled or ended. What was begun with the gateway goes on (a payment
+// already sent, a capture, a lookup, a refund); a renewal is a new payment.
+const GATEWAY_STOPPED = "GATEWAY_NOT_ENABLED"
+function chargeRefusal(contract) {
+    if (!consentHolds(contract))
+        return {
+            failureCode: "CONSENT_REQUIRED",
+            failureMessage: "No off-session consent is recorded for the subscription's card"
+        }
+    const method = one("mantle.account.method.PaymentMethod", {paymentMethodId: contract.paymentMethodId})
+    return takesPayments(contract.organizationPartyId, method.paymentGatewayConfigId) ? null : gatewayStopped
+}
+const gatewayStopped = {
+    failureCode: GATEWAY_STOPPED,
+    failureMessage: "The organization takes no new payments through the gateway that keeps the subscription's card"
+}
+// An occurrence that is not charged waits for the customer (another card, or the same one once the gateway is back).
+function waitForCustomer(contract, occurrence, refusal, more = {}) {
+    call("update#" + OCC, {
+        storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId,
+        statusId: "SrsActionRequired",
+        ...refusal,
+        ...more
+    })
+    if (contract.statusId !== "ScsPastDue")
+        call("update#" + CONTRACT, {storeRecurringContractId: contract.storeRecurringContractId, statusId: "ScsPastDue"})
+    return {action: true}
+}
 const renewable = contract =>
     !!contract &&
     contract.autoRenew === "Y" &&
@@ -753,13 +794,26 @@ function lockedOccurrence(occurrenceId) {
     return {contract, occurrence: find(OCC, {storeRenewalOccurrenceId: occurrenceId}).forUpdate(true).one()}
 }
 // A contract no longer renewing (cancelled): its unstarted occurrence is closed and its open order cancelled, never charged.
+const isStopped = contract => !contract || contract.statusId === "ScsCancelled" || !!contract.cancelDate
 function closedIfStopped(contract, occurrence) {
-    if (contract && contract.statusId !== "ScsCancelled" && !contract.cancelDate) return false
+    if (!isStopped(contract)) return false
     if (occurrence.orderId && one(ORDER, {orderId: occurrence.orderId})?.statusId === "OrderOpen")
         call("mantle.order.OrderServices.cancel#Order", {orderId: occurrence.orderId})
     if (!doneStates.includes(occurrence.statusId))
         call("update#" + OCC, {storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId, statusId: "SrsCancelled", nextRetryDate: null})
     return true
+}
+// Whether a renewal was charged though its contract had been cancelled meanwhile, and nothing of the charge was given back, by a
+// refund or by revoking its term. A refund of the latest term cancelled the contract while the renewal's payment was on its way, or
+// was approved and its term not given yet, as with an order that is held (a cancellation by the customer or by staff is refused
+// then). The charge and the access stand; the store's staff and the customer are told.
+function chargedAfterCancel(contract, {paymentId, statusId, activatedDate, subscriptionId}) {
+    if (!paymentId || !isStopped(contract)) return false
+    const since = ms(contract.cancelDate) ?? Infinity
+    if (statusId !== "SrsPlaced" && !(statusId === "SrsActivated" && ms(activatedDate) > since)) return false
+    if (subscriptionId && one(SUBSCRIPTION, {subscriptionId})?.accessRevokedDate) return false
+    const {refundTotal} = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
+    return attempts().stateOf(one(P, {paymentId})) === "approved" && refundTotal(paymentId).compare(0) === 0
 }
 // Whether the customer can have a renewal tried again (resume#Renewal, change#SubscriptionMethod): one waiting for a retry
 // or for the customer, or the current period's renewal whose retries ran out, the customer's recovery action after retry
@@ -825,8 +879,9 @@ function prepareStep(p) {
 }
 // what a renewal charges: the order's total as it records it, each line rounded to the currency (Big-Reviews1 3.6)
 const orderTotal = orderId => dec(call("mantle.order.OrderServices.get#OrderTotals", {orderId}).grandTotal)
-// pay: a new renewal payment and its attempt (purpose shopRenewal) when none is in flight and the consent holds; without it,
-// no charge: the occurrence waits for the customer (CONSENT_REQUIRED). An attempt whose outcome is pending or unknown is
+// pay: a new renewal payment and its attempt (purpose shopRenewal) when none is in flight, the consent holds and the
+// organization takes payments through the card's gateway; without them no charge: the occurrence waits for the customer
+// (CONSENT_REQUIRED, GATEWAY_NOT_ENABLED). An attempt whose outcome is pending or unknown is
 // kept, never replaced.
 function payStep(p) {
     const {contract, occurrence} = lockedOccurrence(p.occurrenceId)
@@ -847,17 +902,8 @@ function payStep(p) {
     }
     // a cancellation that came first: nothing is charged
     if (closedIfStopped(contract, occurrence)) return {}
-    if (!consentHolds(contract)) {
-        call("update#" + OCC, {
-            storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId,
-            statusId: "SrsActionRequired",
-            failureCode: "CONSENT_REQUIRED",
-            failureMessage: "No off-session consent is recorded for the subscription's card"
-        })
-        if (contract.statusId !== "ScsPastDue")
-            call("update#" + CONTRACT, {storeRecurringContractId: contract.storeRecurringContractId, statusId: "ScsPastDue"})
-        return {action: true}
-    }
+    const refusal = chargeRefusal(contract)
+    if (refusal) return waitForCustomer(contract, occurrence, refusal)
     const method = one("mantle.account.method.PaymentMethod", {paymentMethodId: contract.paymentMethodId})
     const part = Array.from(find("mantle.order.OrderPart", {orderId: occurrence.orderId}).orderBy("orderPartSeqId").list())[0]
     const paymentId = call("mantle.order.OrderServices.add#OrderPartPayment", {
@@ -908,8 +954,33 @@ function storedCredential(contract) {
     }
     return credential
 }
+// Whether an occurrence's payment was never sent to its gateway and is not to be now: its contract was cancelled since (a refund
+// of its latest term), or the organization takes no new payments through the gateway.
+function stoppedUnsent(contract, occurrence) {
+    const payment = one(P, {paymentId: occurrence.paymentId})
+    return (
+        !attempts().latestAuthorization(payment.paymentId) &&
+        !gatewaySends().unrecorded(payment.paymentId) &&
+        (isStopped(contract) || !takesPayments(occurrence.organizationPartyId, payment.paymentGatewayConfigId))
+    )
+}
+// withdraw: a renewal payment that was not sent (stoppedUnsent) is cancelled. The occurrence of a cancelled contract is closed;
+// else no attempt of the customer's card is counted, and the occurrence waits for the customer.
+function withdrawStep(p) {
+    const {contract, occurrence} = lockedOccurrence(p.occurrenceId)
+    if (!occurrence?.paymentId || occurrence.statusId !== "SrsCharging") return {}
+    const payment = find(P, {paymentId: occurrence.paymentId}).forUpdate(true).one()
+    if (!stoppedUnsent(contract, occurrence)) return {}
+    if (payment.statusId === "PmntPromised") call("update#" + P, {paymentId: payment.paymentId, statusId: "PmntCancelled"})
+    attempts().record(payment.paymentId, "failed", "cancelled")
+    if (closedIfStopped(contract, occurrence)) return {}
+    return waitForCustomer(contract, occurrence, gatewayStopped, {
+        attemptCount: Math.max(0, Number(occurrence.attemptCount || 0) - 1)
+    })
+}
 // authorize: the attempt's payment authorized once, with its operation key (a retry answers the first gateway response)
-// and the stored credential; the transaction holds the payment only.
+// and the stored credential; the transaction holds the payment only. {stopped} for a payment not sent yet whose contract was
+// cancelled, or whose gateway the organization has disabled or ended, since: nothing is sent, and withdrawStep takes it back.
 function authorizeStep(p) {
     const occurrence = one(OCC, {storeRenewalOccurrenceId: p.occurrenceId})
     if (!occurrence?.paymentId || occurrence.statusId !== "SrsCharging") return {}
@@ -918,6 +989,7 @@ function authorizeStep(p) {
     find(P, {paymentId}).forUpdate(true).one()
     if (attempts().latestAuthorization(paymentId)) return {}
     const contract = one(CONTRACT, {storeRecurringContractId: occurrence.storeRecurringContractId})
+    if (stoppedUnsent(contract, occurrence)) return {stopped: true}
     attempts().asAttempt(paymentId, () =>
         call("mantle.account.PaymentServices.authorize#SinglePayment", {
             paymentId,
@@ -932,7 +1004,7 @@ function authorizeStep(p) {
 // apply: what the payment's state means, under the occurrence's lock: approved, place#Order once (the renewal order; its
 // approval starts the settled fulfillment that extends access); declined, cancelled or failed, the next retry at the
 // offer's days from the first failure, or failed once they are used up (the contract past due, access ending with the paid
-// term: no grace); pending or unknown, nothing.
+// term: no grace), and of a contract cancelled since, closed; pending or unknown, nothing.
 function applyStep(p) {
     const {contract, occurrence} = lockedOccurrence(p.occurrenceId)
     if (!occurrence?.paymentId || occurrence.statusId !== "SrsCharging") return {state: occurrence?.statusId}
@@ -952,6 +1024,8 @@ function applyStep(p) {
     if (["declined", "cancelled", "failed"].includes(state)) {
         if (payment.statusId === "PmntPromised") call("update#" + P, {paymentId: payment.paymentId, statusId: "PmntCancelled"})
         attempts().record(payment.paymentId, "failed", state)
+        // of a contract cancelled since (a refund of its latest term) nothing is tried again
+        if (closedIfStopped(contract, occurrence)) return {state: "SrsCancelled"}
         const days = retryDaysOf(contract.storeRecurringOfferId ? one(OFFER, {storeRecurringOfferId: contract.storeRecurringOfferId}) : null)
         const first = ms(occurrence.firstFailureDate) ?? nowMs()
         const failures = Number(occurrence.attemptCount || 1)
@@ -1012,7 +1086,12 @@ function advance(occurrenceId, mode = "job") {
         }
         if (state === "SrsCharging") {
             if (!attempts().latestAuthorization(occurrence.paymentId)) {
-                if (!run("authorize")) break
+                const asked = run("authorize")
+                if (!asked) break
+                if (asked.stopped) {
+                    if (run("withdraw")?.action) notify("action", occurrenceId, null)
+                    break
+                }
             } else if (["pending", "unknown"].includes(attempts().stateOf(one(P, {paymentId: occurrence.paymentId})))) {
                 const row = attempts().attemptOf(occurrence.paymentId)
                 const recently = mode === "page" && row?.lastCheckDate && nowMs() - ms(row.lastCheckDate) < limits.lookupEveryMs
@@ -1024,6 +1103,7 @@ function advance(occurrenceId, mode = "job") {
             const applied = run("apply")
             if (!applied || applied.state === "SrsCharging") break
             if (applied.notice) notify(applied.notice.kind, occurrenceId, applied.notice.paymentId)
+            if (applied.state === "SrsPlaced") tellStaff(occurrenceId)
             continue
         }
         // a placed renewal's fulfillment runs from its approval; the job resumes one that stopped
@@ -1035,7 +1115,9 @@ function advance(occurrenceId, mode = "job") {
 // The renewal's notice once its term is activated (ShopFulfillment.js, after the activation commits).
 function renewedNotice(orderId) {
     const occurrence = orderId ? one(OCC, {orderId}) : null
-    if (occurrence?.statusId === "SrsActivated") notify("renewed", occurrence.storeRenewalOccurrenceId, null)
+    if (occurrence?.statusId !== "SrsActivated") return
+    tellStaff(occurrence.storeRenewalOccurrenceId)
+    notify("renewed", occurrence.storeRenewalOccurrenceId, null)
 }
 // A placed renewal whose approval came later (a hold released) or whose fulfillment stopped: Shop's fulfillment resumed.
 function ensureFulfilled(occurrence) {
@@ -1280,13 +1362,16 @@ function laterStep(p) {
     return {scheduled: true}
 }
 // resume#Renewal (ResolveRenewal): a renewal waiting for the customer or a retry, charged again now with the contract's
-// card (a renewal in flight is answered as it is); without consent it stays waiting (CONSENT_REQUIRED).
+// card (a renewal in flight is answered as it is); without consent, or with a card of a gateway that is
+// disabled or ended for the organization, it stays waiting (CONSENT_REQUIRED, GATEWAY_NOT_ENABLED).
 function resumeRenewal(p) {
     customerCalls()
     const reached = reach(p)
     const contract = contractReached(reached, p.contractId)
     if (!consentHolds(contract))
         refuse("Unprocessable", "CONSENT_REQUIRED", "Choose a card and agree to renewal charges first", "paymentMethodId")
+    if (chargeRefusal(contract))
+        refuse("Unprocessable", GATEWAY_STOPPED, "This card cannot be charged any more: choose another card", "paymentMethodId")
     if (resumeWaiting(contract.storeRecurringContractId, null, true).limited)
         refuse("Tarpit", "RATE_LIMITED", "This renewal was tried again today. Try it again tomorrow")
     for (const row of rows(OCC, {storeRecurringContractId: contract.storeRecurringContractId, organizationPartyId: contract.organizationPartyId}).filter(row => row.statusId === "SrsCharging"))
@@ -1392,6 +1477,56 @@ function revokeLine(orderId, orderItemSeqId) {
 }
 
 // ===== notices =====
+// A charge though a refund cancelled the contract, told to the staff who look after the store's subscriptions, once for its payment.
+// After the renewal's own step, in a transaction of its own: a notice that fails is logged and never stops the renewal. As the
+// system: the customer's own request can have run the renewal, and is not the notice's sender, nor is a staff member who ran it
+// left out. A contract that goes on, as nearly every one does, is not locked for it.
+const CHARGED = "SubscriptionChargedAfterCancel"
+function tellStaff(occurrenceId) {
+    try {
+        const occurrence = one(OCC, {storeRenewalOccurrenceId: occurrenceId})
+        if (!isStopped(one(CONTRACT, {storeRecurringContractId: occurrence?.storeRecurringContractId}))) return
+        const tell = () => step("tellStaff", {occurrenceId})
+        // the fulfillment (renewedNotice) is the system already, where it is not asked for again
+        const {error} = ec.user.userId ? ec.artifactExecution.runAsSystem(tell) : tell()
+        if (error) throw new Error(error)
+    } catch (error) {
+        ec.message.clearErrors()
+        ec.logger.error("Shop renewal " + occurrenceId + " notice to staff not sent: " + firstLine(error.message))
+    }
+}
+function tellStaffStep(p) {
+    const {contract, occurrence} = lockedOccurrence(p.occurrenceId)
+    if (!occurrence || !chargedAfterCancel(contract, occurrence)) return {told: false}
+    const {paymentId, storeRecurringContractId: contractId} = occurrence
+    const told = rows("moqui.security.user.NotificationMessage", {topic: CHARGED, recordEntityName: CONTRACT, recordId: contractId})
+    if (told.some(row => lib.json(row.messageJson, {}).paymentId === paymentId)) return {told: false}
+    const {amount, amountUomId} = one(P, {paymentId})
+    const {notificationMessageId} = ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("notify", {
+        topic: CHARGED,
+        permission: ["COMMERCE_SUBSCRIPTION_MANAGE", "COMMERCE_VIEW"],
+        organizationPartyId: contract.organizationPartyId,
+        among: userIds => admin().staffOf(contract.productStoreId, userIds),
+        recordEntityName: CONTRACT,
+        recordId: contractId,
+        message: {
+            contractId,
+            paymentId,
+            organizationPartyId: contract.organizationPartyId,
+            organizationName: lib.partyName(contract.organizationPartyId),
+            subscriptionName: productName(contract.productId),
+            amountText: ec.l10n.formatCurrency(amount, amountUomId)
+        }
+    })
+    // nothing is kept of a notice whose topic is not there
+    if (!notificationMessageId)
+        ec.logger.warn("Shop renewal " + p.occurrenceId + " notice to staff not kept: load the NotificationTopic " + CHARGED)
+    return {told: !!notificationMessageId}
+}
+// in the renewal's mail of such a charge
+const chargedAfterCancelText =
+    "Your payment was sent before your subscription was cancelled, so this term is paid, your access goes on until its end, " +
+    "and the subscription will not renew."
 // the customer's primary email, else its account's unless disabled (get#PrimaryEmailAddress; Big-Reviews1 3.7)
 const emailOf = partyId =>
     partyId ? call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId}).emailAddress || null : null
@@ -1410,6 +1545,7 @@ function notify(kind, occurrenceId, paymentId) {
         const toAddress = emailOf(contract.customerPartyId)
         if (!email || !toAddress) return
         const store = one("mantle.product.store.ProductStore", {productStoreId: contract.productStoreId})
+        const locale = store?.defaultLocale || one("mantle.public.PublicSite", {siteId: contract.siteId})?.locale || ec.user.locale
         // in a transaction of its own: a notice that cannot be queued never touches the renewal's
         lib.probe("mantle.party.MessageServices.queue#Delivery", {
             eventKey: "shopRenewal:" + kind + ":" + (paymentId || occurrenceId),
@@ -1433,6 +1569,10 @@ function notify(kind, occurrenceId, paymentId) {
                 amount: ec.l10n.formatCurrency(dec(contract.priceAmount), contract.currencyUomId),
                 paidThrough: lib.dateText(contract.paidThroughDate),
                 nextRetry: occurrence.statusId === "SrsRetry" ? lib.dateText(occurrence.nextRetryDate) : "",
+                note:
+                    kind === "renewed" && chargedAfterCancel(contract, occurrence)
+                        ? ec.l10n.localize(chargedAfterCancelText, String(locale))
+                        : "",
                 subscriptionUrl: publicApps().pageUrl(contract.siteId, "shop", "/Subscriptions/" + contract.storeRecurringContractId)
             }
         })
@@ -1447,7 +1587,9 @@ const steps = {
     prepare: prepareStep,
     pay: payStep,
     authorize: authorizeStep,
+    withdraw: withdrawStep,
     apply: applyStep,
+    tellStaff: tellStaffStep,
     failed: failedStep,
     consent: consentStep,
     reopen: reopenStep,
@@ -1498,6 +1640,8 @@ const operations = {
     subscriptionsOf,
     accessActive,
     consentHolds,
+    chargeRefusal,
+    chargedAfterCancel,
     reopenable,
     stopRenewal,
     resumeWaiting,

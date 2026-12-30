@@ -33,7 +33,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="seriesName" entity-alias="SER"/>
     </view-entity>
     <view-entity entity-name="MediaSeriesCount" package="mantle.media" generic-access="none">
-        <description>Series with their items, how many, and when the last one came.</description>
+        <description>Series with their items, how many, and when the last one came, for the pages of videos (MediaVideos.js) and of books (MediaBooks.js). One of the same name in several
+            libraries is one where the find has seriesName and firstSeriesId alone.</description>
         <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
         <member-entity entity-alias="LNK" entity-name="mantle.media.MediaItemSeries" join-from-alias="ITM">
             <key-map field-name="mediaItemId"/></member-entity>
@@ -42,6 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ITM"/>
         <alias name="mediaSeriesId" entity-alias="SER"/>
         <alias name="seriesName" entity-alias="SER"/>
+        <alias name="firstSeriesId" entity-alias="SER" field="mediaSeriesId" function="min"/>
         <alias name="itemCount" entity-alias="ITM" field="mediaItemId" function="count-distinct" type="number-integer"/>
         <alias name="lastAddedDate" entity-alias="ITM" field="addedDate" function="max"/>
     </view-entity>

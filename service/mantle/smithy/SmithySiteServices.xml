@@ -82,7 +82,7 @@
         <description>Add an asset to a release, by a Maintainer with a confirmed address: attachmentId (the caller's staged
             repositoryFile upload that passed scanning), artifactId (an artifact of a pipeline run of the tag) or
             imageName (a container image's name); name defaults to the file's. nameTaken for a name the release has;
-            quotaExceeded when the repository's assets would pass its namespace's Git LFS limit; Unprocessable for an
+            quotaExceeded when the assets of the namespace's repositories together would pass its Git LFS limit; Unprocessable for an
             upload that has not passed scanning, an artifact of another run and a file over 256 MiB. The same operationId
             answers the first result.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -198,5 +198,12 @@
             const found = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").resolveRedirect({siteId, host, path})
             if (found) { targetPath = found.targetPath; status = found.status }
         ]]></script></actions>
+    </service>
+    <service verb="remove" noun="ReleaseAssetFiles" authenticate="anonymous-all" allow-remote="false">
+        <description>Remove the stored files of release assets that were taken out (each siteId and contentLocation), run once that is
+            committed (SmithySite.js dropAssets). Only a file under the site's own folder of release files is removed, and none that a
+            release still has. One that cannot be removed is logged by its location, and the others are removed.</description>
+        <in-parameters><parameter name="fileList" type="List" required="true"/></in-parameters>
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").removeAssetFiles(fileList)</script></actions>
     </service>
 </services>

@@ -1431,14 +1431,23 @@ kit => {
         const hidden = notOwned(repos, userId)
         return Array.from(new Set(issues.filter(issue => hidden(issue.repositoryId)).map(issue => issue.workEffortId))).sort()
     }
+    /* Whether a user (none: null) who writes a commit's text may name an issue: a confidential one only when they may read
+       it, as an Owner, its reporter or, signed in, the site's operator. */
+    function mayName(repo, issue, userId) {
+        if (issue.confidential !== "Y") return true
+        if (userId && userId === ec.user.userId && forum.isOperator(repo.siteId)) return true
+        const a = core.actor(userId || null)
+        return core.issueAccess(core.repositoryRights(repo, a), issue, a, null).canRead
+    }
     /* Whether a commit pushed to a repository Smithy keeps may name a task by its key or a Task trailer (§8.4): a task
-       that is an issue, only this repository's; any other task only of a project linked to the repository, and only when
-       the pusher holds a role on that project that is not a client's. So a push to one repository neither closes nor
-       attaches a commit to a sibling's issue or an internal task of somebody else's. */
+       that is an issue, only this repository's, and a confidential one only by a pusher who may read it; any other task only
+       of a project linked to the repository, and only when the pusher holds a role on that project that is not a client's. So
+       a push to one repository neither closes nor attaches a commit to a sibling's issue or an internal task of somebody
+       else's. */
     const CLIENT_ROLES = ["Customer", "CustomerBillTo", "ClientManager", "ClientBilling"]
     function referenceAllowed(repo, workEffortId, userId, projectIds) {
         const issue = one(M + "SmithyIssue", {workEffortId})
-        if (issue) return issue.repositoryId === repo.repositoryId
+        if (issue) return issue.repositoryId === repo.repositoryId && mayName(repo, issue, userId)
         const task = one(WORK + "WorkEffort", {workEffortId})
         if (!task?.rootWorkEffortId || !projectIds.includes(task.rootWorkEffortId)) return false
         const partyId = userId ? one("moqui.security.UserAccount", {userId})?.partyId : null
@@ -1451,7 +1460,8 @@ kit => {
     }
     const commitText = ec.resource.script("component://mr-mantle/service/mantle/work/CommitText.js")
     /* find#IssueReferences (§8.4): the issues a commit message pushed to a repository names. #n is the issue n of that
-       repository; <repositoryPath>#n the issue n of another repository of the site, as a link only and only one that is
+       repository, a confidential one only when the pusher may read it (who merges, for a merge; with no known user, none);
+       <repositoryPath>#n the issue n of another repository of the site, as a link only and only one that is
        public and that the pusher may view. A reference right after Fix, Close or Resolve (any form and case, an optional
        colon) marks its issue to complete, and only an issue of the pushed repository; not after a word that denies it (don't
        fix #3). At most 50 are read. */
@@ -1477,7 +1487,8 @@ kit => {
             let issue = null
             let complete = false
             if (!path || path === repo.repositoryPath) {
-                issue = one(M + "SmithyIssue", {repositoryId: repo.repositoryId, issueNumber: number})
+                const own = one(M + "SmithyIssue", {repositoryId: repo.repositoryId, issueNumber: number})
+                issue = own && mayName(repo, own, p.userId || null) ? own : null
                 const end = match.index + match[1].length
                 const lead = message.slice(Math.max(0, end - commitText.LEAD_CHARS), end)
                 const word = issue && closes.exec(lead)
@@ -1507,7 +1518,7 @@ kit => {
                 referenceList.push({
                     workEffortId,
                     // the tracker's project, which the repository is linked to, wherever the task is: a confidential
-                    // issue's task is in the companion project, and Fixes #n completes it all the same
+                    // issue's task is in the companion project, and Fixes #n of a pusher who reads it completes it all the same
                     rootWorkEffortId:
                         one(M + "SmithyIssue", {workEffortId})?.repositoryId === repo.repositoryId
                             ? repo.workEffortId

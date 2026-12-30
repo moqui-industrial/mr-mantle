@@ -139,7 +139,8 @@ along with this software (see the LICENSE.md file). If not, see
             fromDate through thruDate and exceptionsOnly (a missing or repeated punch not corrected, or a correction asked). Newest
             first, paged (an export, pageNoLimit, every row up to 5000); each with the person, employer, day, first in and last out
             (an overnight shift's out marked +1), punches, time worked, what is missing in words, state, whether the caller decides
-            it and whether they may correct it. Refuses a caller with none of the four permissions (PERMISSION_DENIED).</description>
+            it (with its attendanceCorrectionId and recordRevision, which the decision names) and whether they may correct it.
+            Refuses a caller with none of the four permissions (PERMISSION_DENIED).</description>
         <in-parameters>
             <parameter name="partyId"/>
             <parameter name="organizationPartyId"/>
@@ -179,6 +180,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="punches" type="List"/>
             <parameter name="corrections" type="List"/>
             <parameter name="waitingCorrectionId"/>
+            <parameter name="recordRevision"><description>The waiting correction's revision, which a decision of it
+                names</description></parameter>
             <parameter name="access" type="List"/>
             <parameter name="canCorrect" type="Boolean"/>
             <parameter name="canDecide" type="Boolean"/>
@@ -227,7 +230,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/RecordPunches -->
     <service verb="decide" noun="Correction" allow-remote="false">
         <description>An attendance correction decided, under its employment's lock. approve or refuse: the step waiting, through
-            PeopleApprovalServices.record#Decision at the correction's revision (recordRevision from a notice); the last approval
+            PeopleApprovalServices.record#Decision at the correction's revision that the page or the notice showed
+            (recordRevision: none is REVISION_REQUIRED, an earlier one, or a correction withdrawn since, REVISION_CHANGED); the last approval
             makes it the day's attendance (the day corrected, its time the correction's; the punches unchanged); a refusal needs a
             reason. withdraw: the person or who asked, while it waits (its approval superseded). One who reads nothing of it is
             answered as for a missing one (RECORD_UNAVAILABLE). A decision retried answers the first (repeated). Refuses:

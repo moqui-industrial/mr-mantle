@@ -153,12 +153,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="mediaFileId"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="bookmarkList" type="List"><description>{mediaBookmarkId, noteText, color (of a highlight), createdDate, changedDate} with the place, as save#MediaProgress</description></parameter>
+            <parameter name="bookmarkList" type="List"><description>{mediaBookmarkId, noteText, color (of a highlight), createdDate, changedDate} with the place, as save#MediaProgress, and in an audiobook wholeMs (where it is in all of it), chapterNum and chapterTitle</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookmarks.js').list(context))</script></actions>
     </service>
     <service verb="save" noun="MediaBookmark" allow-remote="false">
-        <description>Keep a bookmark, a highlight or a note in a book or an audiobook, or change its note, color or text.</description>
+        <description>Keep a bookmark, a highlight or a note in a book or an audiobook, or change its note, color or text. A note or a color that was changed elsewhere since is not replaced.</description>
         <in-parameters>
             <parameter name="mediaBookmarkId"><description>One that is there, to change it</description></parameter>
             <parameter name="clientRef"><description>The device's own key of a new one: sent again it is the same bookmark</description></parameter>
@@ -172,11 +172,15 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="structureTag"><description>That of the content which the device has open; else the edition's</description></parameter>
             <parameter name="noteText" allow-html="any"><description>Plain text; empty for none</description></parameter>
             <parameter name="color"><description>Of a highlight</description></parameter>
+            <parameter name="wasList" type="List" allow-html="any"><description>To change one: [{noteText, color}], first as the person saw it, then what this device sent since without an answer. Where it is none of these now it was changed elsewhere</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="mediaBookmarkId"/>
             <parameter name="mediaEditionId"/>
             <parameter name="isRemoved" type="Boolean"><description>It was taken away since, and stays so</description></parameter>
+            <parameter name="isChangedElsewhere" type="Boolean"><description>Its note or color is neither what the person saw nor what was sent, so nothing was changed. The device keeps its own as a mark with another clientRef</description></parameter>
+            <parameter name="noteText" allow-html="any"><description>As it is now</description></parameter>
+            <parameter name="color"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookmarks.js').save(context))</script></actions>
     </service>
@@ -186,8 +190,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="mediaBookmarkId"/>
             <parameter name="clientRef"><description>Instead, the device's own key of it</description></parameter>
             <parameter name="isBack" type="Boolean"><description>Have it back</description></parameter>
+            <parameter name="wasList" type="List" allow-html="any"><description>As in save#MediaBookmark: one with another note than these stays</description></parameter>
         </in-parameters>
-        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookmarks.js').remove(context)</script></actions>
+        <out-parameters>
+            <parameter name="isChangedElsewhere" type="Boolean"><description>It has another note than the person saw, and stays</description></parameter>
+            <parameter name="noteText" allow-html="any"><description>As it is now</description></parameter>
+            <parameter name="color"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookmarks.js').remove(context))</script></actions>
     </service>
     <service verb="clear" noun="MediaHistory" allow-remote="false">
         <description>Forget all that the user read, heard and watched: every place, also in what was removed since, what they finished, and how often and when they opened something. Favorites, ratings, bookmarks and notes stay.</description>
@@ -200,7 +210,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>All that Media keeps of the user's own reading, hearing and watching, as data for them. What they do not see any more has no title, no place and no words of the content.</description>
         <out-parameters>
             <parameter name="progressList" type="List"><description>As get#MediaProgress, with title</description></parameter>
-            <parameter name="bookmarkList" type="List"><description>As find#MediaBookmarks, with title</description></parameter>
+            <parameter name="bookmarkList" type="List"><description>As find#MediaBookmarks, with title and mediaItemId</description></parameter>
             <parameter name="keptList" type="List"><description>Places in what was removed for good within a year, which nothing names: {hasPlace, offsetMs, fraction, savedDate, stateEnumId, startedDate, finishedDate, finishedCount, keptDate}</description></parameter>
             <parameter name="markList" type="List"><description>{mediaItemId, title, isFavorite, rating, playCount, lastOpenedDate}</description></parameter>
         </out-parameters>

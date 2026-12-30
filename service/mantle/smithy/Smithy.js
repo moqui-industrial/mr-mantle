@@ -1488,6 +1488,7 @@ function privileged(work) {
     readComponent: p => privileged(() => core.withMemo(() => siteModule.readComponent(p || {}))),
     resolveRedirect: p => privileged(() => siteModule.resolveRedirect(p || {})),
     releaseCard: link => privileged(() => core.withMemo(() => siteModule.releaseCard(link))),
+    removeAssetFiles: fileList => privileged(() => siteModule.removeAssetFiles(fileList)),
     // DG8: a step of a GitHub import, the job that steps them, and the claim of an import's placeholders by a GitHub
     // sign-in (SmithyImportServices.xml)
     runImport: p => privileged(() => core.withMemo(() => importModule.runStep(p || {}))),

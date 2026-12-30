@@ -432,3 +432,62 @@ feature(
         }
     }
 )
+
+// WORKING_HOURS_EDIT is Customer Service's: with it, its administrator keeps the hours of any organization, one of another area
+// those of the organization they work for
+feature(
+    "an administrator of Customer Service with the working-hours permission sets any organization's hours, one of Warehouse their own organization's",
+    {
+        when() {
+            call("create#mantle.party.PartyRole", {partyId: otherOrg, roleTypeId: "OrgInternal"})
+            const administrator = (id, area) => {
+                const userId = person(prefix + id, false)
+                call("create#mantle.party.PartyRelationship", {
+                    relationshipTypeEnumId: "PrtEmployee",
+                    fromPartyId: userId,
+                    fromRoleTypeId: "Employee",
+                    toPartyId: otherOrg,
+                    toRoleTypeId: "OrgInternal",
+                    fromDate: since
+                })
+                call("create#moqui.security.UserGroup", {userGroupId: userId, description: "Spec administrator of " + area})
+                call("create#moqui.security.UserGroupPermission", {
+                    userGroupId: userId,
+                    userPermissionId: "WORKING_HOURS_EDIT",
+                    fromDate: since
+                })
+                call("create#moqui.security.UserGroupMember", {userGroupId: userId, userId, fromDate: since})
+                ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(userId, area)
+                return userId
+            }
+            const store = (username, partyId, workEnd) =>
+                ec.resource
+                    .script("component://mr-mantle/test/ServiceGrants.js")
+                    .held(username, C + "store#WorkingHours", {partyId, workStart: "08:00", workEnd, timeZone: zone}, [
+                        "MANTLE_ACTIVE_ORG"
+                    ])
+            const byWarehouse = administrator("_HOURS_WH", "WAREHOUSE")
+            const byService = administrator("_HOURS_CS", "CUSTOMER_SERVICE")
+            // a team is its organization's; a person of no organization has hours of their own alone
+            const outside = person(prefix + "_HOURS_OUTSIDE", false)
+            return {
+                serviceTeam: store(byService, team, "16:30"),
+                servicePerson: store(byService, outside, "16:30"),
+                serviceSelf: store(byService, byService, "14:00"),
+                warehouseOther: store(byWarehouse, org, "15:00"),
+                warehouseOwn: store(byWarehouse, otherOrg, "15:30"),
+                serviceOther: store(byService, org, "16:00"),
+                orgHours: call(C + "get#WorkingHours", {partyId: org}),
+                ownHours: call(C + "get#WorkingHours", {partyId: otherOrg})
+            }
+        },
+        then({warehouseOther, warehouseOwn, serviceOther, serviceTeam, servicePerson, serviceSelf, orgHours, ownHours}) {
+            code(warehouseOther) == "PERMISSION_DENIED"
+            warehouseOwn.error == ""
+            serviceOther.error == "" && serviceTeam.error == "" && serviceSelf.error == ""
+            code(servicePerson) == "PERMISSION_DENIED"
+            orgHours.text.includes("08:00-16:00")
+            ownHours.text.includes("08:00-15:30")
+        }
+    }
+)

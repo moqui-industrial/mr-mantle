@@ -128,7 +128,7 @@ spec({
 
 feature("approving the week posts its project time at cost from labor clearing, without production or vendor time", {
     when() {
-        call("mantle.work.TimesheetServices.approve#Timesheet", {timesheetId: f.sheetId})
+        call("mantle.work.TimesheetServices.approve#Timesheet", {timesheetId: f.sheetId, recordRevision: call("mantle.work.TimesheetServices.get#TimesheetAccess", {timesheetId: f.sheetId}).recordRevision})
         const lines = costLines()
         const operation = ec.entity
             .find("mantle.ledger.transaction.PostingOperation")
@@ -195,7 +195,7 @@ feature(
         when() {
             setFlag("N")
             sheetStatus("TmshCompleted")
-            call("mantle.work.TimesheetServices.approve#Timesheet", {timesheetId: f.sheetId})
+            call("mantle.work.TimesheetServices.approve#Timesheet", {timesheetId: f.sheetId, recordRevision: call("mantle.work.TimesheetServices.get#TimesheetAccess", {timesheetId: f.sheetId}).recordRevision})
             const offNet = netCost()
             setFlag("Y")
             const request = {runKindEnumId: "PrkProjectCost", organizationPartyId: f.org, timePeriodId: f.monthId}

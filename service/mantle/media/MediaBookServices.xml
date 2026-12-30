@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Books (mr-home plan/design-media.md §6): the books, authors and series of the libraries that the current user sees in this request, and a book by its parts for a reader, in any household of theirs. A
+    cover's address is /apps/mediaFile with its mediaFileId, revision and a size, and so is that of a PDF, by ranges. Bookshelves are MediaCollectionServices.xml's, places and bookmarks MediaProgressServices.xml's. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="find" noun="Books" allow-remote="false" read-only="true">
+        <description>A page of the books that the current user sees.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="author"><description>The mediaCreatorId of an author or a narrator: what has that name, in any library</description></parameter>
+            <parameter name="series"><description>The mediaSeriesId of a series, as author</description></parameter>
+            <parameter name="genre"><description>As get#BookChoices names it</description></parameter>
+            <parameter name="language"><description>As get#BookChoices names it: en, of an edition in any of its forms</description></parameter>
+            <parameter name="kind"><description>read, for those with an EPUB or a PDF, or listen, for those with an audiobook</description></parameter>
+            <parameter name="state"><description>Of the user's own place: reading, finished or new (not begun). An agent for them finds nothing by it, nor by isFavorite, and is told no rating, favorite or place</description></parameter>
+            <parameter name="mediaCollectionId"><description>A bookshelf that the user has</description></parameter>
+            <parameter name="isFavorite" type="Boolean"/>
+            <parameter name="search"><description>Words that are all in the title, the series or the name of any author, or an ISBN</description></parameter>
+            <parameter name="orderBy"><description>title (the default), author, series, year (the newest first) or added (the last first)</description></parameter>
+            <parameter name="from" type="Integer"/>
+            <parameter name="count" type="Integer" default="100"><description>500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="bookList" type="List"><description>{mediaItemId, title, authorList ({author, authorName}), authorName, series, seriesName, seriesText (its number there), releaseYear, editionTypeList, coverFile ({mediaFileId, revision}), placeholder, isFavorite, rating, stateEnumId and fraction (the user's place), isMissing, isUnreadable, addedDate, mayChange}</description></parameter>
+            <parameter name="itemCount" type="Integer"><description>Of all pages, with the first one</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBooks.js').books(context))</script></actions>
+    </service>
+    <service verb="find" noun="BookAuthors" allow-remote="false" read-only="true">
+        <description>A page of the authors of books that the current user sees, by name, one of the same name in several libraries once.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="search"/>
+            <parameter name="from" type="Integer"/>
+            <parameter name="count" type="Integer" default="100"><description>500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="authorList" type="List"><description>{author, authorName, bookCount}</description></parameter>
+            <parameter name="itemCount" type="Integer"><description>Of all pages, with the first one</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBooks.js').authors(context))</script></actions>
+    </service>
+    <service verb="find" noun="BookSeries" allow-remote="false" read-only="true">
+        <description>A page of the series of books that the current user sees, as find#BookAuthors.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="search"/>
+            <parameter name="from" type="Integer"/>
+            <parameter name="count" type="Integer" default="100"><description>500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="seriesList" type="List"><description>{series, seriesName, bookCount}</description></parameter>
+            <parameter name="itemCount" type="Integer"><description>Of all pages, with the first one</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBooks.js').series(context))</script></actions>
+    </service>
+    <service verb="get" noun="BookChoices" allow-remote="false" read-only="true">
+        <description>By what books may be narrowed, and the names of the author and the series that a page is narrowed to.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="author"/>
+            <parameter name="series"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="libraryList" type="List"><description>{mediaLibraryId, libraryName}</description></parameter>
+            <parameter name="genreList" type="List"><description>{genre, bookCount}, 500 at the most</description></parameter>
+            <parameter name="languageList" type="List"><description>Codes, as en</description></parameter>
+            <parameter name="kindList" type="List"><description>read, listen</description></parameter>
+            <parameter name="authorName"><description>None for one of whom the user sees nothing</description></parameter>
+            <parameter name="seriesName"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBooks.js').choices(context))</script></actions>
+    </service>
+    <service verb="get" noun="Book" allow-remote="false" read-only="true">
+        <description>One book that the current user sees, with what can be read and listened to of it, and their own place in each.</description>
+        <in-parameters>
+            <parameter name="mediaItemId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="book" type="Map"><description>As find#Books, with description, genreList, narratorList ({author, authorName}), libraryName (for who has the library), mayShare, musicLibraryId (its library, where the book may be an album of music and the user manages that), heldFieldList (what somebody corrected, for who may change it) and nextBook ({mediaItemId, title, seriesText}, the next of its series that the user sees)</description></parameter>
+            <parameter name="editionList" type="List"><description>{mediaEditionId, editionTypeEnumId (MetEpub, MetPdf, MetAudiobook), editionName (when it has one of its own), fileName (for who may see where it is), languageTag, publisher, publishedYear, identifier (its ISBN), pageCount, durationMs, isFixed, structureTag, isMissing, isUnreadable, problemText, file ({mediaFileId, revision, fileSize}, not of an audiobook), mayDownload, progress (as get#MediaProgress, for the user alone)}</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBooks.js').book(context))</script></actions>
+    </service>
+    <service verb="get" noun="BookList" allow-remote="false" read-only="true">
+        <description>Of up to 1,000 books those that the current user sees, in the order of their ids.</description>
+        <in-parameters>
+            <parameter name="mediaItemIdList" type="List" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="bookList" type="List"><description>As find#Books, with description, languageTag, genreList and heldFieldList</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBooks.js').bookList(context))</script></actions>
+    </service>
+    <service verb="rate" noun="Book" allow-remote="false">
+        <description>The current user's own stars for a book that they see. Nobody else is told of them, and no average is made.</description>
+        <in-parameters>
+            <parameter name="mediaItemId" required="true"/>
+            <parameter name="rating"><description>1 to 5, or empty for none</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="wasRating" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBooks.js').rate(context))</script></actions>
+    </service>
+    <service verb="update" noun="BookItems" allow-remote="false">
+        <description>Correct what is said of books, by who manages their library or added them and may still add to it. Only what is given is changed, and it stays when their files are read again, until fileFieldList gives a
+            field back to them. The files are not written to.</description>
+        <in-parameters>
+            <parameter name="mediaItemIdList" type="List"><description>1000 at the most; of one alone a title, a number and words about it</description></parameter>
+            <parameter name="title"/>
+            <parameter name="authorName"><description>Several with a semicolon between</description></parameter>
+            <parameter name="seriesName"/>
+            <parameter name="seriesText"><description>Its number in the series, as 2.5</description></parameter>
+            <parameter name="releaseYear"/>
+            <parameter name="languageTag"><description>As en or pt-BR</description></parameter>
+            <parameter name="genre"><description>Subjects, several with a semicolon between</description></parameter>
+            <parameter name="description" allow-html="any"><description>Plain text, 20,000 characters at the most</description></parameter>
+            <parameter name="fileFieldList" type="List"><description>Of these names those that are what the files say again</description></parameter>
+            <parameter name="backList" type="List"><description>An undoList, and nothing else</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="changedCount" type="Integer"/>
+            <parameter name="leftCount" type="Integer"><description>With backList, those of which something stays as it is, as it was changed since</description></parameter>
+            <parameter name="undoList" type="List"><description>{mediaItemId, was, now}: to take it back</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookEdits.js').update(context))</script></actions>
+    </service>
+    <service verb="settle" noun="MediaBooks" allow-remote="false">
+        <description>Answer whether books of a library that look alike are the same (get#MediaProblems, bookList), by who manages it. The same are one book with several editions from then on, with all that
+            people did with either; of others nobody is asked again.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId" required="true"/>
+            <parameter name="pairList" type="List" required="true"><description>{mediaItemId, otherItemId} of book and other as the problems have them</description></parameter>
+            <parameter name="isSame" type="Boolean"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="settledCount" type="Integer"/>
+            <parameter name="changedCount" type="Integer"><description>Those that are not asked any more, as something changed since</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookDetails.js').settle(context))</script></actions>
+    </service>
+
+    <!-- a book by its parts, for a route: whatever household the request is of, as open#MediaFile (MediaItemServices.xml) -->
+    <service verb="read" noun="BookPackage" allow-remote="false" read-only="true" transaction="ignore">
+        <description>What an EPUB that the current user sees says of itself, for the reader. revision is as open#MediaFile has it.</description>
+        <in-parameters>
+            <parameter name="mediaFileId"/>
+            <parameter name="revision"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="bookPackage" type="Map"><description>As org.moqui.media.MediaServices.read#BookPackage</description></parameter>
+            <parameter name="reasonCode"><description>notFound, for one that is not there and one that is not theirs alike, changed for another revision, or as that service has it</description></parameter>
+            <parameter name="message"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookParts.js').open(context))</script></actions>
+    </service>
+    <service verb="get" noun="BookMember" allow-remote="false" read-only="true" transaction="ignore">
+        <description>One member of it, cleaned.</description>
+        <in-parameters>
+            <parameter name="mediaFileId"/>
+            <parameter name="revision"/>
+            <parameter name="memberPath"/>
+            <parameter name="structureTag"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="member" type="Map"><description>As org.moqui.media.MediaServices.get#BookMember</description></parameter>
+            <parameter name="reasonCode"/>
+            <parameter name="message"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookParts.js').member(context))</script></actions>
+    </service>
+    <service verb="search" noun="Book" allow-remote="false" read-only="true" transaction="ignore">
+        <description>The places of it that have some words.</description>
+        <in-parameters>
+            <parameter name="mediaFileId"/>
+            <parameter name="revision"/>
+            <parameter name="query" allow-html="any"/>
+            <parameter name="after"/>
+            <parameter name="limit" type="Integer" default="50"/>
+            <parameter name="structureTag"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="found" type="Map"><description>As org.moqui.media.MediaServices.search#Book</description></parameter>
+            <parameter name="reasonCode"/>
+            <parameter name="message"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookParts.js').search(context))</script></actions>
+    </service>
+</services>

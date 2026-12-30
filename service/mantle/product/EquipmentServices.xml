@@ -145,6 +145,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== AssetMaintenanceContent Services ========== -->
     <service verb="create" noun="AssetMaintenanceContent">
+        <description>Add a file to a maintenance record, by anyone who sees the record and its equipment.</description>
         <in-parameters>
             <parameter name="assetMaintenanceId" required="true"/>
             <parameter name="contentTypeEnumId"/>
@@ -165,6 +166,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="AssetMaintenanceContent">
+        <description>Change or replace a file of a maintenance record. A person's call needs what update#AssetMaintenance asks, for a
+            file they added too.</description>
         <in-parameters>
             <parameter name="assetMaintenanceId" required="true"/>
             <parameter name="recordContentId" required="true"/>
@@ -178,12 +181,15 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="parentAsset">
                 <field-map field-name="assetId" from="maintenance.assetId"/></entity-find-one>
             <if condition="!parentAsset"><return error="true" message="Maintenance asset unavailable"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/MaintenanceResources.js').requirePersonAsset(maintenance.assetId)</script>
             <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
             <script>files.update('mantle.product.maintenance.AssetMaintenance', assetMaintenanceId, recordContentId,
                     {contentTypeEnumId:context.contentTypeEnumId ?? undefined, description:context.description ?? undefined, contentFile:context.contentFile})</script>
         </actions>
     </service>
     <service verb="save" noun="AssetMaintenanceContentFile">
+        <description>Replace a file of a maintenance record. A person's call needs what update#AssetMaintenance asks, for a file they
+            added too.</description>
         <in-parameters>
             <parameter name="assetMaintenanceId" required="true"/>
             <parameter name="recordContentId" required="true"/>
@@ -196,6 +202,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="parentAsset">
                 <field-map field-name="assetId" from="maintenance.assetId"/></entity-find-one>
             <if condition="!parentAsset"><return error="true" message="Maintenance asset unavailable"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/MaintenanceResources.js').requirePersonAsset(maintenance.assetId)</script>
             <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
             <set field="contentLocation" from="files.save('mantle.product.maintenance.AssetMaintenance', assetMaintenanceId, recordContentId, contentFile)"/>
         </actions>
