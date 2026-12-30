@@ -190,7 +190,10 @@ shown the album any more, the song comes into it by itself.
 - `update#MusicItems` (`MediaSongs.js`) corrects songs or albums, 1000 at the most, as `update#MediaItem` does photos: what a person says is held,
   the files are not changed, `fileFieldList` gives a field back to the file, and `undoList` taken back changes only what is still as it was left.
   Another `albumTitle` moves songs into the album of that name, made where there is none. An album that is left without songs is kept for a day, removed
-  (`emptiedDate`), so that the undo has it back with its shares, cover and favorites; `clean#MediaCatalog` then removes it.
+  (`emptiedDate`), so that the undo has it back with its shares, cover and favorites; `clean#MediaCatalog` then
+  removes it. Into an album that a guest has, who may share with guests puts songs, as into a playlist, and
+  `get#SharedAlbums` names those that the user may not add to. An undo puts a song back where it was (`leftAlbumId`)
+  without that, while nobody has the album who had it not then.
 
 A **playlist** is a `MediaCollection` of the type `MctPlaylist`, made, changed, shared, deleted and had back as the others are ([below](#albums-and-other-collections)).
 To add a song to a shared playlist shares the song: who has the playlist hears it while who added it contributes to its library, and else only who sees it anyway.

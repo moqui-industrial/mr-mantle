@@ -2,11 +2,15 @@
 // and its place there, a year and genres. As in MediaEditing.js it is kept with the item and held against its files (heldFields), which nothing here writes to, until
 // somebody takes the file's own word again, and an undo puts back what is still as that change left it. Who may change an item is who may take it away
 // (MediaItems.js itemsFor). An album is there as long as it has songs: songs that are given another album's title go there. One that is left without any is kept for a
-// day, removed, so that an undo has it back with its shares, its cover and what people marked. CC0 plus patent grant.
-const {find, text, unique, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+// day, removed, so that an undo has it back with its shares, its cover and what people marked. Into an album that others are shown a song comes as one into a playlist:
+// where a guest has it, from who may share with guests (MediaShares.js keptAlbums). CC0 plus patent grant.
+const {find, text, toMillis, unique, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {denied, given} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const {reader} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
+const {keptAlbums} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
 const albums = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAlbums.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const {itemsFor, filesOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaItems.js")
@@ -184,8 +188,10 @@ function finish(before, items, again) {
             moved.map(row => before.get(row.mediaItemId))
         ).map(row => row.parentItemId)
     )
+    const leftDate = ec.user.nowTimestamp
     for (const row of moved) {
         const old = before.get(row.mediaItemId)
+        catalog.write(row, {leftAlbumId: old || null, leftDate: old ? leftDate : null})
         if (old && row.parentItemId && !left.has(old)) catalog.handCovers(old, row.parentItemId)
     }
     const albumIds = unique(moved.flatMap(row => [before.get(row.mediaItemId), row.parentItemId]).filter(Boolean))
@@ -208,13 +214,32 @@ function finish(before, items, again) {
     if (mediaFileIdList.length && mediaFileIdList.length <= 20)
         ec.service.special().name("mantle.media.MediaWorkServices.read#MediaDetails").parameters({mediaFileIdList}).runOnCommit()
 }
-// Changes the items by work(item, set), set(name, state) being each change of a field; answers {changedCount, undoList}
-function change(ids, work) {
+// Whether a song was on an album until a correction took it from there, by what is kept with the song, and nobody has the album by a share who had it not then
+function wasThere({leftAlbumId, leftDate}, albumId) {
+    if (!leftDate || leftAlbumId !== albumId) return false
+    const left = toMillis(leftDate)
+    const isIn = time => share => !(toMillis(share.fromDate) > time) && !(share.thruDate && toMillis(share.thruDate) <= time)
+    const whom = share => [share.userId, share.userGroupId].join(" ")
+    const shares = readIn(M + "MediaShare", "mediaItemId", [albumId])
+    const then = new Set(shares.filter(isIn(left)).map(whom))
+    return shares.filter(isIn(Date.now())).every(share => then.has(whom(share)))
+}
+// Changes the items by work(item, set), set(name, state) being each change of a field; answers {changedCount, undoList}. All of it, or none where a song would come into an album
+// into which the user puts none. isUndo: but for those that go back where they were
+function change(ids, work, {isUndo = false} = {}) {
+    const {comingIds, ...out} = changeAll(ids, work, isUndo)
+    // asked as the user, whose right it is, of the albums that the songs are on now
+    const [why] = comingIds.length ? keptAlbums(comingIds, reader()).values() : []
+    if (why) denied("PERMISSION_DENIED", why)
+    return out
+}
+function changeAll(ids, work, isUndo) {
     return asSystem(() => {
         holdLibraries(readIn(ITEM, "mediaItemId", ids))
         const items = locked(ids)
         const was = statesOf(items)
         const parents = new Map(items.map(item => [item.mediaItemId, item.parentItemId || null]))
+        const lefts = new Map(items.map(({mediaItemId, leftAlbumId, leftDate}) => [mediaItemId, {leftAlbumId, leftDate}]))
         const again = new Set()
         const changed = new Set()
         for (const item of items)
@@ -225,6 +250,11 @@ function change(ids, work) {
             })
         const some = readIn(ITEM, "mediaItemId", Array.from(changed))
         const states = statesOf(some)
+        const isComing = ({mediaItemId, parentItemId}) =>
+            !!parentItemId &&
+            parentItemId !== parents.get(mediaItemId) &&
+            !(isUndo && wasThere(lefts.get(mediaItemId), parentItemId))
+        const comingIds = unique(some.filter(isComing).map(row => row.parentItemId))
         finish(parents, some, again)
         const undoList = some
             .map(({mediaItemId, itemTypeEnumId}) => {
@@ -234,7 +264,7 @@ function change(ids, work) {
                 return others.length ? {mediaItemId, was: partOf(before), now: partOf(now)} : null
             })
             .filter(Boolean)
-        return {changedCount: changed.size, undoList}
+        return {changedCount: changed.size, undoList, comingIds}
     })
 }
 
@@ -291,21 +321,66 @@ function takeBack(backList) {
         .map(item => item.mediaItemId)
     let wholeCount = 0
     const {changedCount} = ids.length
-        ? change(ids, (item, states, set) => {
-              const {was, now} = rowOf.get(item.mediaItemId)
-              const asked = FIELDS[item.itemTypeEnumId].filter(name => was?.[name] && now?.[name])
-              const due = asked.filter(name => isSameState(states[name], now[name]))
-              if (due.length === asked.length) wholeCount++
-              for (const name of due) {
-                  const {value, albumId, artistName, isOfFile} = was[name]
-                  // an album that went with its last song is made again as it was called, which its files may not say
-                  const isGone = name === "albumTitle" && !!text(value) && !albumThere(item, albumId)
-                  const state = {value: wordFrom(name, value), albumId, artistName: names.clip(artistName)}
-                  set(name, {...state, isOfFile: yes(isOfFile) && !isGone})
-              }
-          })
+        ? change(
+              ids,
+              (item, states, set) => {
+                  const {was, now} = rowOf.get(item.mediaItemId)
+                  const asked = FIELDS[item.itemTypeEnumId].filter(name => was?.[name] && now?.[name])
+                  const due = asked.filter(name => isSameState(states[name], now[name]))
+                  if (due.length === asked.length) wholeCount++
+                  for (const name of due) {
+                      const {value, albumId, artistName, isOfFile} = was[name]
+                      // an album that went with its last song is made again as it was called, which its files may not say
+                      const isGone = name === "albumTitle" && !!text(value) && !albumThere(item, albumId)
+                      const state = {value: wordFrom(name, value), albumId, artistName: names.clip(artistName)}
+                      set(name, {...state, isOfFile: yes(isOfFile) && !isGone})
+                  }
+              },
+              {isUndo: true}
+          )
         : {changedCount: 0}
     return {changedCount, leftCount: rowOf.size - wholeCount, undoList: []}
 }
 
-;({update})
+// get#SharedAlbums: of the libraries of these songs the albums into which the user puts no song, as a guest has them, each with why: {mediaItemId, title, artistName, keptText},
+// and artistList, by whom an album is that is given to these songs with no artist (update)
+function sharedAlbums({mediaItemIdList}) {
+    const items = itemsFor(mediaItemIdList, {withTracks: false})
+    const libraryIds = unique(items.map(item => item.mediaLibraryId))
+    // keptAlbums asks which of the shares are of now
+    const isShared = households.conditionOf({
+        _exists: M + "MediaShare",
+        _on: {mediaItemId: "mediaItemId"},
+        _where: {fromDate: null, _comp: "is-not-null"}
+    })
+    const rows = Array.from(
+        find(ITEM, {itemTypeEnumId: ALBUM, removedDate: null})
+            .condition("mediaLibraryId", "in", libraryIds)
+            .condition(isShared)
+            .orderByKey()
+            .list()
+    )
+    const kept = rows.length
+        ? keptAlbums(
+              rows.map(row => row.mediaItemId),
+              reader()
+          )
+        : new Map()
+    const found = rows.filter(row => kept.has(row.mediaItemId))
+    const {artistOf} = namesOf(found)
+    const artists = Array.from(
+        found.length ? statesOf(items).values() : [],
+        was => was.albumTitle?.artistName || was.artistName.value
+    )
+    return {
+        artistList: unique(artists.filter(Boolean)),
+        albumList: found.map(row => ({
+            mediaItemId: row.mediaItemId,
+            title: row.title,
+            artistName: artistOf(row),
+            keptText: kept.get(row.mediaItemId)
+        }))
+    }
+}
+
+;({update, sharedAlbums})

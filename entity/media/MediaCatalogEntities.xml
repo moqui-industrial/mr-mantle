@@ -62,6 +62,9 @@ along with this software (see the LICENSE.md file). If not, see
             library finds it, to put it back, and a scan does not add it again.</description></field>
         <field name="emptiedDate" type="date-time"><description>Of an album whose last song somebody's correction gave to another one: it is removed, and kept
             with its shares for a day, so that an undo has it back. No song comes into it by itself meanwhile.</description></field>
+        <field name="leftAlbumId" type="id"><description>Of a song: the album that the last correction took it from, at leftDate. By it an undo puts the song back there without asking
+            who may share with guests, while that album is shared with nobody who had it not then (MediaSongs.js).</description></field>
+        <field name="leftDate" type="date-time"/>
         <field name="missingDate" type="date-time"><description>Since when none of its files is there any more. Empty while one is.</description></field>
         <relationship type="one" related="mantle.media.MediaLibrary" short-alias="library"/>
         <relationship type="one-nofk" related="mantle.media.MediaSource" short-alias="source"/>
