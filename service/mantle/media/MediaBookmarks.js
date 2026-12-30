@@ -1,17 +1,29 @@
 // What a person marked and noted in books and audiobooks, and all that Media keeps of what they read, heard and watched, to forget it or to take it along (mr-home
 // plan/design-media.md §3, §7; MediaProgressServices.xml). A highlight is a bookmark with a color. The rows are the current user's alone, by the rules of MediaProgress.js, and are
 // told while they see the book. CC0 plus patent grant.
-const {find, text, rowsIn, unique, yes, uncheckedCall} = ec.resource.script(
-    "component://framework/service/org/moqui/ScriptLib.js"
-)
+const {find, text, rowsIn, unique, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {denied, given} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const keptPlaces = ec.resource.script("component://mr-mantle/service/mantle/media/MediaKeptPlaces.js")
+const {put} = keptPlaces
 const {clip} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
-const {mine, mineOnly, missing, editionFor, editionsFor, placeFrom, shownPlace, shownProgress, PROGRESS, DEVICE} =
-    ec.resource.script("component://mr-mantle/service/mantle/media/MediaProgress.js")
+const {
+    mine,
+    mineOnly,
+    missing,
+    nowForgotten,
+    editionFor,
+    editionsFor,
+    placeFrom,
+    shownPlace,
+    shownProgress,
+    PLACE_FIELDS,
+    PROGRESS,
+    DEVICE
+} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaProgress.js")
 const [BOOKMARK, MARK] = ["mantle.media.MediaBookmark", "mantle.media.MediaItemUser"]
 const [MOST_QUOTE, MOST_NOTE, MOST_SHOWN] = [4000, 20000, 5000]
 const KEPT_DAYS = 1
+const NO_PLACE = Object.fromEntries(PLACE_FIELDS.map(field => [field, null]))
 const L = words => ec.l10n.localize(words)
 
 const shown = (row, found) => ({
@@ -67,14 +79,13 @@ function save(parameters) {
                 .map(([name, from]) => [name, from(parameters[name])])
         )
         const isChanged = Object.entries(values).some(([name, value]) => (row[name] ?? null) !== value)
-        if (isChanged && !row.removedDate)
-            uncheckedCall("update#" + BOOKMARK, {mediaBookmarkId: row.mediaBookmarkId, ...values, changedDate})
+        if (isChanged && !row.removedDate) put("update", BOOKMARK, {mediaBookmarkId: row.mediaBookmarkId, ...values, changedDate})
         return {mediaBookmarkId: row.mediaBookmarkId, mediaEditionId: edition.mediaEditionId, isRemoved: !!row.removedDate}
     }
     const clientRef = text(parameters.clientRef).slice(0, 100) || denied("REF_REQUIRED", L("Say which bookmark this is"))
     const found = editionFor(parameters)
     if (found.item.itemTypeEnumId !== "MitBook") missing()
-    const {mediaBookmarkId} = uncheckedCall("create#" + BOOKMARK, {
+    const {mediaBookmarkId} = put("create", BOOKMARK, {
         ...placeFrom(parameters, found),
         quoteText: quoteFrom(parameters.quoteText),
         userId: ec.user.userId,
@@ -94,7 +105,7 @@ function remove(parameters) {
     // one that was never sent, or is long gone
     if (!row) return
     const removedDate = yes(parameters.isBack) ? null : row.removedDate || ec.user.nowTimestamp
-    uncheckedCall("update#" + BOOKMARK, {mediaBookmarkId: row.mediaBookmarkId, removedDate})
+    put("update", BOOKMARK, {mediaBookmarkId: row.mediaBookmarkId, removedDate})
 }
 // Nightly (clean#MediaCatalog)
 function clean() {
@@ -111,8 +122,9 @@ function clear({withBookmarks}) {
     for (const entityName of [DEVICE, PROGRESS, keptPlaces.KEPT, ...(yes(withBookmarks) ? [BOOKMARK] : [])])
         find(entityName, {userId}).deleteAll()
     find(MARK, {userId}).updateAll({playCount: null, lastOpenedDate: null})
+    nowForgotten()
 }
-// export#MediaRecord: all of it as data, for its person. What they see no more has no title, and no words of the book
+// export#MediaRecord: all of it as data, for its person. What they see no more has no title, place or words of the book
 function record() {
     const userId = mineOnly()
     const all = (entityName, where = {}) =>
@@ -127,7 +139,7 @@ function record() {
     const bare = row => ({edition: {mediaEditionId: row.mediaEditionId}})
     const told = (row, show) => {
         const values = show(row, found.get(row.mediaEditionId) || bare(row))
-        return {title: titleOf(row), ...values, ...(found.has(row.mediaEditionId) ? {} : {quoteText: null, chapterTitle: null})}
+        return {title: titleOf(row), ...values, ...(found.has(row.mediaEditionId) ? {} : NO_PLACE)}
     }
     const ask = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js").reader()
     const items = rowsIn(

@@ -1,7 +1,7 @@
 // Where a person is in a film or a book, and their bookmarks (service/mantle/media/MediaProgress.js, MediaBookmarks.js): two devices of one person, two people of one household, a
 // share that ends and comes back, forgetting, and what was removed for good and is added again. Bob has the libraries, which Carol sees. Run: ./moq test mr-mantle --spec MediaProgress
 const prefix = "MPG"
-const {HOME, id, system, people, library, source, item, libraryOf, by, M, make, share} = ec.resource
+const {HOME, id, as, system, people, library, source, item, libraryOf, by, M, make, share} = ec.resource
     .script("component://mr-mantle/test/media/MediaFixture.js")
     .fixture({prefix, call, login})
 const P = "MediaProgressServices."
@@ -25,7 +25,10 @@ const post = (who, deviceKey, baseRevision, place, more = {}) =>
     by(who, HOME, P + "save#MediaProgress", {deviceKey, baseRevision, savedAt: ++clock, ...place, ...more})
 const at = offsetMs => ({...film, offsetMs})
 const placeOf = (who, of = film) => by(who, HOME, P + "get#MediaProgress", of)
-const told = ({isTaken, isAsked, revision, place}) => [isTaken, isAsked ?? null, revision ?? null, place?.offsetMs ?? null].join()
+// revisions count from the first of the place, which is a time
+let begun = 0
+const told = ({isTaken, isAsked, revision, place}) =>
+    [isTaken, isAsked ?? null, revision == null ? null : revision - begun + 1, place?.offsetMs ?? null].join()
 // an item with an edition, whose files have their names, or its own
 function thing(name, of, itemTypeEnumId, editionTypeEnumId, contentType, {files = [{}], ...edition} = {}) {
     item(name, of, {itemTypeEnumId})
@@ -77,7 +80,9 @@ spec({
 
 feature("a save goes on from what its device read or wrote, and one of another device since is kept to be offered once", {
     when() {
-        const first = told(post("BOB", "phone", 0, at(10000)))
+        const one = post("BOB", "phone", 0, at(10000))
+        begun = one.revision
+        const first = told(one)
         const again = told(post("BOB", "phone", 0, at(12000)))
         // the same one twice, at once and after another device
         const sentAt = clock
@@ -92,6 +97,8 @@ feature("a save goes on from what its device read or wrote, and one of another d
         const offer = () => by("BOB", HOME, P + "offer#DevicePlace", {...film, deviceKey: "desk"}).place
         const offers = [offer(), offer()].map(place => place && [place.offsetMs, place.deviceName, place.isThisDevice].join())
         const stays = told(post("BOB", "phone", asked.revision, at(17000), {isMoved: true}))
+        // from another page of it, after its clock was set right
+        const slow = told(post("BOB", "phone", read, at(30000), {isMoved: true, savedAt: 5}))
         return {
             first,
             again,
@@ -103,10 +110,11 @@ feature("a save goes on from what its device read or wrote, and one of another d
             asked: [told(asked), asked.place.deviceName],
             kept,
             offers,
-            stays
+            stays,
+            slow
         }
     },
-    then({first, again, twice, other, repeated, late, step, asked, kept, offers, stays}) {
+    then({first, again, twice, other, repeated, late, step, asked, kept, offers, stays, slow}) {
         first == "true,,1,"
         again == "true,,2,"
         twice == "false,,2,"
@@ -118,6 +126,7 @@ feature("a save goes on from what its device read or wrote, and one of another d
         kept == 40000
         offers == ["17000,Phone,false", null]
         stays == "true,,4,"
+        slow == "false,true,4,17000"
     }
 })
 
@@ -175,7 +184,9 @@ feature("who does not see a book any more is told nothing of it, and with access
                     ? code(marks)
                     : Array.from(marks.bookmarkList, row => [row.noteText, row.color, row.quoteText.length].join()).join(),
                 going: Array.from(by("CAROL", HOME, P + "find#MediaToContinue").goingList, row => row.title).join(),
-                record: kept.filter(row => row.mediaEditionId === id("EMMA")).map(row => [row.title, !!row.quoteText].join())
+                record: kept
+                    .filter(row => row.mediaEditionId === id("EMMA"))
+                    .map(row => [row.title, !!row.quoteText, !!row.locator, row.fraction != null].join())
             }
         }
         const shares = () =>
@@ -198,11 +209,11 @@ feature("who does not see a book any more is told nothing of it, and with access
         before.place == "text/20.xhtml,80"
         before.marks == "Better,yellow,5"
         before.going == "EMMA,FILM"
-        before.record == ["EMMA,true", "EMMA,true"]
+        before.record == ["EMMA,true,true,true", "EMMA,true,true,true"]
         without.place == "RECORD_UNAVAILABLE"
         without.marks == "RECORD_UNAVAILABLE"
         without.going == "FILM"
-        without.record == [",false", ",false"]
+        without.record == [",false,false,false", ",false,false,false"]
         without.saved == "RECORD_UNAVAILABLE"
         after == before
         others == 0
@@ -250,6 +261,58 @@ feature("who forgets what they read, heard and watched has their favorites and b
         audited == 0
     }
 })
+
+feature(
+    "what waited on a device while the person forgot their places brings none back, and two first saves at once make one place",
+    {
+        when() {
+            const forget = () => by("CAROL", HOME, P + "forget#MediaProgress", film)
+            const late = (base, offsetMs) =>
+                post("CAROL", "tablet", base, at(offsetMs), {isLate: true, savedAt: Date.now() + 86400000}).isTaken
+            const offsetOf = () => placeOf("CAROL").progress?.offsetMs ?? null
+            // a page of before, with no place there, and one with a place that is forgotten
+            const none = placeOf("CAROL").revision
+            const old = post("CAROL", "phone", none, at(5000)).revision
+            forget()
+            const first = [late(none, 9000), offsetOf()]
+            post("CAROL", "phone", placeOf("CAROL").revision, at(7000))
+            const second = [late(old, 9000), late(none, 9000), offsetOf(), rows("MediaProgressDevice", "CAROL").length]
+            forget()
+            const after = [late(placeOf("CAROL").revision, 9000), offsetOf()]
+            forget()
+            const once = as("CAROL", HOME, () =>
+                ["phone", "desk"]
+                    .map(deviceKey => {
+                        const values = {...at(8000), deviceKey, savedAt: 1, baseRevision: 0}
+                        return ec.service
+                            .async()
+                            .name("mantle.media." + P + "save#MediaProgress")
+                            .parameters(values)
+                            .callFuture()
+                    })
+                    .map(future => future.get().isTaken)
+            )
+            // the database would say whose and of what
+            const {put} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaKeptPlaces.js")
+            let error = ""
+            try {
+                const keys = {userId: id("CAROL"), mediaEditionId: id("FILM")}
+                system(() => ec.transaction.runRequireNew(null, "Twice", () => put("create", M + "MediaProgress", keys)))
+            } catch (thrown) {
+                error = String(thrown.message)
+            }
+            ec.message.clearErrors()
+            return {first, second, after, once: Array.from(once).sort(), said: [!!error, error.includes(prefix + "_")]}
+        },
+        then({first, second, after, once, said}) {
+            first == [false, null]
+            second == [false, false, 7000, 0]
+            after == [true, 9000]
+            once == [false, true]
+            said == [true, false]
+        }
+    }
+)
 
 feature(
     "what was removed for good and is added again has the place of each person at their next opening, until they forget it or a year is over",

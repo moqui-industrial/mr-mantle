@@ -34,7 +34,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="structureTag" type="text-medium"><description>That of the edition when the place was kept.</description></field>
         <field name="playbackRate" type="number-float"/>
         <field name="subtitleChoice" type="text-short"/>
-        <field name="progressRevision" type="number-integer"><description>Goes up by one with each save; a device sends the one it read.</description></field>
+        <field name="progressRevision" type="number-integer"><description>Goes up by one with each save; a device sends the one it read. The first is the time in milliseconds, so that
+            none comes again after the place was forgotten.</description></field>
+        <field name="firstRevision" type="number-integer"><description>The first since the person was in the edition, or forgot it.</description></field>
         <field name="savedByDevice" type="id-long"><description>A key that the browser or the app made for itself, for this account, until a sign-out.</description></field>
         <field name="deviceName" type="text-medium"><description>The name of that device where it signs in by itself; empty for a browser.</description></field>
         <field name="savedAt" type="number-integer"><description>When it was by that device's own clock, in milliseconds: of two posts of one device the later counts, and the

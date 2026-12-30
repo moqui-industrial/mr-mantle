@@ -2,9 +2,7 @@
 // mantle.media.MediaProgressKept). An edition is told again by its identifier or, with none, by the content of the file that the place is in, and never by its title.
 // The record has a digest of that for the one person, and nothing that says what it was: no words, no names and no ids. MediaCatalog.js keeps a place as the rows go, and
 // the person's next opening takes it over (open#MediaProgress), which asks first whether they see the edition. CC0 plus patent grant.
-const {find, text, toMillis, unique, json, uncheckedCall} = ec.resource.script(
-    "component://framework/service/org/moqui/ScriptLib.js"
-)
+const {find, text, toMillis, unique, json} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {M, FILE, readIn} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const [PROGRESS, KEPT] = [M + "MediaProgress", M + "MediaProgressKept"]
 const KEPT_DAYS = 365
@@ -12,6 +10,21 @@ const KEPT_DAYS = 365
 const FIELDS =
     "locatorTypeEnumId,offsetMs,fraction,stateEnumId,playbackRate,savedDate,startedDate,finishedDate,finishedCount".split(",")
 
+// A write of a row of what a person did, by a service that asked whose it is: its values. An error of the database names the row's keys, by which the log would say who read
+// what, so it is told without them
+function put(work, entityName, values) {
+    const isDisabled = ec.artifactExecution.disableAuthz()
+    try {
+        const row = ec.entity.makeValue(entityName).setAll(values)
+        if (!row.containsPrimaryKey()) row.setSequencedIdPrimary()
+        row[work]()
+        return row.getMap()
+    } catch {
+        throw new Error("What a person did in Media was not written: " + work + " " + entityName)
+    } finally {
+        if (!isDisabled) ec.artifactExecution.enableAuthz()
+    }
+}
 const digestOf = (userId, kind, value) => (value ? ec.resource.digestText([userId, kind, value].join("\n")) : null)
 // An ISBN, a UUID or the like, however it is written: a word or a short number is none
 function identifierOf({identifier, editionTypeEnumId}) {
@@ -55,7 +68,7 @@ function keep(editions, fileIds = null) {
         const key = {userId, editionDigest}
         const there = find(KEPT, key).one()
         if (there && toMillis(there.savedDate) > toMillis(row.savedDate)) continue
-        uncheckedCall("store#" + KEPT, {
+        put("store", KEPT, {
             ...key,
             ...Object.fromEntries(FIELDS.map(field => [field, row[field] ?? null])),
             locator: bareLocator(row.locator),
@@ -111,4 +124,4 @@ const clean = () =>
         .condition("keptDate", "less", new Date(Date.now() - KEPT_DAYS * 86400000))
         .deleteAll()
 
-;({keep, has, take, forget, clean, KEPT})
+;({put, keep, has, take, forget, clean, KEPT})

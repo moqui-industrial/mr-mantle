@@ -30,16 +30,16 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="deviceKey" required="true"><description>A key that the browser or app made for itself</description></parameter>
             <parameter name="deviceName"><description>What an app calls the device; the name of a device that signs in by itself goes first. Empty for a browser</description></parameter>
             <parameter name="savedAt" type="Long"><description>When it was by the device's clock, in milliseconds, each higher than the one before; else now</description></parameter>
-            <parameter name="baseRevision" type="Integer"><description>The revision that this device last read or wrote; 0 where there was no place</description></parameter>
+            <parameter name="baseRevision" type="Long"><description>The revision that this device last read or wrote, also one below zero, where there was no place</description></parameter>
             <parameter name="isMoved" type="Boolean"><description>The person went there on purpose just now</description></parameter>
-            <parameter name="isLate" type="Boolean"><description>It waited, as there was no connection</description></parameter>
+            <parameter name="isLate" type="Boolean"><description>It waited, as there was no connection. One of before the user forgot the place, or of a page from before they forgot any, is not taken</description></parameter>
             <parameter name="isEnd" type="Boolean"><description>The file or the book is at its end. A video is finished in its last 5 percent, and an audiobook with its last part</description></parameter>
             <parameter name="playbackRate" type="Double"/>
             <parameter name="subtitleChoice"/>
         </in-parameters>
         <out-parameters>
             <parameter name="isTaken" type="Boolean"/>
-            <parameter name="revision" type="Integer"><description>The current one; none for a post that is out of date and changes nothing</description></parameter>
+            <parameter name="revision" type="Long"><description>The current one; none for a post that is out of date and changes nothing</description></parameter>
             <parameter name="isAsked" type="Boolean"><description>Not taken, and the person is to say whether they go to the other place or stay. To stay, save again with this revision</description></parameter>
             <parameter name="place" type="Map"><description>Not taken: the place that is there, {mediaEditionId, locatorTypeEnumId, locator, mediaFileId, offsetMs, fraction, quoteText, chapterNum, chapterTitle, structureTag, isChanged (the content is another since), deviceName, savedDate}</description></parameter>
         </out-parameters>
@@ -53,7 +53,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="progress" type="Map"><description>Null for none. A place as save#MediaProgress has it, with hasPlace, stateEnumId, playbackRate, subtitleChoice, revision, startedDate, finishedDate and finishedCount</description></parameter>
-            <parameter name="revision" type="Integer"><description>0 for none</description></parameter>
+            <parameter name="revision" type="Long"><description>Below zero for none: a save sends it back as baseRevision all the same, which says since when the device knew of none</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').get(context))</script></actions>
     </service>
@@ -65,7 +65,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="progress" type="Map"><description>As get#MediaProgress</description></parameter>
-            <parameter name="revision" type="Integer"><description>0 for none</description></parameter>
+            <parameter name="revision" type="Long"><description>Below zero for none: a save sends it back as baseRevision all the same, which says since when the device knew of none</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').open(context))</script></actions>
     </service>
@@ -113,7 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="savedAt" type="Long"><description>When it was by the device's clock, in milliseconds, each higher than the one before; else now</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="revision" type="Integer"><description>For the device's next save</description></parameter>
+            <parameter name="revision" type="Long"><description>For the device's next save</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').finish(context))</script></actions>
     </service>
@@ -127,7 +127,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="savedAt" type="Long"><description>When it was by the device's clock, in milliseconds, each higher than the one before; else now</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="revision" type="Integer"><description>For the device's next save</description></parameter>
+            <parameter name="revision" type="Long"><description>For the device's next save</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').restart(context))</script></actions>
     </service>
@@ -190,7 +190,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookmarks.js').clear(context)</script></actions>
     </service>
     <service verb="export" noun="MediaRecord" allow-remote="false" read-only="true">
-        <description>All that Media keeps of the user's own reading, hearing and watching, as data for them. What they do not see any more has no title and no words of the content.</description>
+        <description>All that Media keeps of the user's own reading, hearing and watching, as data for them. What they do not see any more has no title, no place and no words of the content.</description>
         <out-parameters>
             <parameter name="progressList" type="List"><description>As get#MediaProgress, with title</description></parameter>
             <parameter name="bookmarkList" type="List"><description>As find#MediaBookmarks, with title</description></parameter>

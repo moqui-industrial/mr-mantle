@@ -219,10 +219,13 @@ told nothing. No change of these rows is in the audit log.
   | The place that is there | Answer |
   | --- | --- |
   | has the `baseRevision`, or there is none | `isTaken`, with the next `revision` |
-  | was written by the same device | `isTaken`; but a post that is no later by `savedAt`, as one sent twice, changes nothing |
+  | was written by the same device | `isTaken`; but one sent twice (the same `savedAt`), or that waited and is earlier than the last, changes nothing. One made just now with an earlier time, as after a clock was set right, is as of another device |
   | was written by another device since | Not taken. It is kept as this device's place, and `place` is the one that is there. `isAsked` when the person moved there just now (`isMoved`, and not `isLate`): to stay they save again with the `revision` that was answered |
 
-  Which one is further on, or later by a clock, is never asked. A post that waited (`isLate`) brings back no place that the person forgot meanwhile.
+  Which one is further on, or later by a clock, is never asked. A post that waited (`isLate`) brings back no place that the person
+  forgot meanwhile. The first `revision` of a place is the server's time in milliseconds, so one of before the forgetting is told by it. Where there is no place the answered `revision` is that
+  time below zero, which the device sends back: a first place that waited, from a page of before the person last forgot any place (the time alone is kept, as their preference
+  `mantle.media.forgottenAt`), is not taken, whatever the device's clock says. An error of a write is logged without the person and the edition.
 - `get#MediaProgress` and `get#MediaProgressList` answer places, and `open#MediaProgress` one for a page that opens the edition. `offer#DevicePlace` answers the last place of another device that was not taken, once.
 - `find#MediaToContinue`: what was begun and not finished, the last first, with the rule of who sees what in the find.
 - A video is finished in its last 5 percent, an audiobook at the end of its last part, and a book with `isEnd` or by hand (`finish#MediaProgress`). It stays so until

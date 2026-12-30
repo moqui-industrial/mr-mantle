@@ -7,17 +7,18 @@
 // one device alone, whose posts may come twice or out of order.
 //
 // While the person sees the item no more its place stays, and is told in no answer. What is removed for good leaves it for a year (MediaKeptPlaces.js). CC0 plus patent grant.
-const {find, text, toMillis, unique, yes, json, uncheckedCall} = ec.resource.script(
-    "component://framework/service/org/moqui/ScriptLib.js"
-)
+const {find, text, toMillis, unique, yes, json} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {denied, given} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const scope = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScope.js")
 const {M, ITEM, EDITION, FILE, readIn} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const {revisionOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBytes.js")
 const keptPlaces = ec.resource.script("component://mr-mantle/service/mantle/media/MediaKeptPlaces.js")
+const {put} = keptPlaces
 const {clip} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const [PROGRESS, DEVICE] = [M + "MediaProgress", M + "MediaProgressDevice"]
+// when the user last forgot a place, by the server's clock and of nothing by name
+const FORGOTTEN = "mantle.media.forgottenAt"
 const [GOING, FINISHED] = ["MpsInProgress", "MpsFinished"]
 const [CFI, PAGE, TIME] = ["MlocCfi", "MlocPage", "MlocTime"]
 const LOCATORS = {MetEpub: [CFI, PAGE], MetPdf: [PAGE], MetAudiobook: [TIME]}
@@ -159,15 +160,33 @@ function withChapter(place, {edition}) {
 // ----- save#MediaProgress -----
 const keyOf = mediaEditionId => ({userId: ec.user.userId, mediaEditionId})
 const rowOf = mediaEditionId => find(PROGRESS, keyOf(mediaEditionId)).one()
-// The row, which is this save's until it ends. Two devices that begin at once make one
+// The row, which is this save's until it ends. Two devices that begin at once make one: there is no row yet to wait for, so the second waits for the account
 function locked(mediaEditionId) {
     const read = () => find(PROGRESS, keyOf(mediaEditionId)).forUpdate(true).one()
     const row = read()
     if (row) return row
-    uncheckedCall("store#" + PROGRESS, keyOf(mediaEditionId))
+    find("moqui.security.UserAccount", {userId: ec.user.userId}).selectField("userId").forNoKeyUpdate(true).one()
+    const made = read()
+    if (made) return made
+    put("create", PROGRESS, keyOf(mediaEditionId))
     return read()
 }
-const write = values => uncheckedCall("update#" + PROGRESS, values)
+const write = values => put("update", PROGRESS, values)
+// The next revision of a row. The first is the server's time in milliseconds, which is above all that a forgotten place of the edition had
+const nextOf = row => {
+    const revision = number(row.progressRevision)
+    if (revision) return {progressRevision: revision + 1}
+    const first = Date.now()
+    return {progressRevision: first, firstRevision: first}
+}
+// Whether what waited on a device is of before the user forgot: it went on from a place that is no more, or there was none as its page was opened (revision, below), and the
+// user forgot something since. When it was made is known by the device's clock alone, which may be wrong, so one of after that from a page of before it is not taken either
+function isForgotten(row, base) {
+    if (base > 0) return !row?.progressRevision || base < number(row.firstRevision)
+    const forgottenAt = number(ec.user.getPreference(FORGOTTEN))
+    return forgottenAt != null && -base <= forgottenAt
+}
+const nowForgotten = () => ec.user.setPreference(FORGOTTEN, String(Date.now()))
 const deviceOf = ({deviceKey}) => text(deviceKey).slice(0, 100) || denied("DEVICE_REQUIRED", L("Say which device this is"))
 // The name that a device has among those that sign in by themselves, else what the app calls itself; a browser has none
 function deviceNameOf({deviceName}) {
@@ -198,25 +217,27 @@ function save(parameters) {
     const base = number(parameters.baseRevision)
     const savedAt = number(parameters.savedAt) ?? Date.now()
     const isLate = yes(parameters.isLate)
-    // what waited on a device while the person forgot the place elsewhere does not bring it back
-    if (isLate && base > 0 && !rowOf(mediaEditionId)) return {isTaken: false}
+    if (isLate && isForgotten(rowOf(mediaEditionId), base)) return {isTaken: false}
     const row = locked(mediaEditionId)
     const revision = number(row.progressRevision) || 0
     const isCurrent = revision === 0 || base === revision
     const isSame = row.savedByDevice === deviceKey
     if (!isCurrent) {
-        // sent twice, or after a later one of the same device
-        if (isSame && savedAt <= number(row.savedAt)) return {isTaken: false, revision}
-        if (row.priorDevice === deviceKey && savedAt <= number(row.priorAt)) return {isTaken: false}
-        if (!isSame) return keepApart({row, found, place, deviceKey, isAsked: yes(parameters.isMoved) && !isLate, parameters})
+        const lastAt = isSame ? number(row.savedAt) : row.priorDevice === deviceKey ? number(row.priorAt) : null
+        // sent twice, or after a later one of the same device. One that is made just now and says an earlier time is of a clock that was set right
+        if (lastAt != null && (savedAt === lastAt || (isLate && savedAt < lastAt)))
+            return isSame ? {isTaken: false, revision} : {isTaken: false}
+        if (!isSame || savedAt < lastAt)
+            return keepApart({row, found, place, deviceKey, isAsked: yes(parameters.isMoved) && !isLate, parameters})
     }
     const isEnd =
         (yes(parameters.isEnd) && isLastPart(found)) || (found.item.itemTypeEnumId === "MitVideo" && place.fraction >= WATCHED)
+    const next = nextOf(row)
     const values = {
         ...keyOf(mediaEditionId),
         ...place,
         ...stateAfter(row, isEnd),
-        progressRevision: revision + 1,
+        ...next,
         savedByDevice: deviceKey,
         deviceName: deviceNameOf(parameters),
         savedAt,
@@ -229,12 +250,12 @@ function save(parameters) {
     write(values)
     // where this device was has no use any more, as it goes on from here
     if (row.hasDevicePlace === "Y") find(DEVICE, {...keyOf(mediaEditionId), deviceKey}).deleteAll()
-    return {isTaken: true, revision: revision + 1}
+    return {isTaken: true, revision: next.progressRevision}
 }
 // Another device was elsewhere since: what this one says is its own place, and the answer has the other. isAsked: the person went there just now, so they say which it is
 function keepApart({row, found, place, deviceKey, isAsked, parameters}) {
     const key = keyOf(found.edition.mediaEditionId)
-    uncheckedCall("store#" + DEVICE, {
+    put("store", DEVICE, {
         ...key,
         deviceKey,
         deviceName: deviceNameOf(parameters),
@@ -246,12 +267,13 @@ function keepApart({row, found, place, deviceKey, isAsked, parameters}) {
 }
 
 // ----- get#MediaProgress, get#MediaProgressList -----
+// Of an edition with no place the revision is the server's time below zero, which a device sends back: so a save says since when it knew of none
 function get(parameters) {
     if (!mine()) return {progress: null, revision: 0}
     const found = editionFor(parameters)
     const row = rowOf(found.edition.mediaEditionId)
     const progress = row?.progressRevision ? withChapter(shownProgress(row, found), found) : null
-    return {progress, revision: progress?.revision || 0}
+    return {progress, revision: progress?.revision || -Date.now()}
 }
 // open#MediaProgress: the same as something is opened, with the place of before it was removed for good and added again
 function open(parameters) {
@@ -261,7 +283,7 @@ function open(parameters) {
     const isNew = !rowOf(mediaEditionId)?.progressRevision && keptPlaces.has(found)
     // of two pages that open it at once the second finds the place there
     const kept = isNew && !locked(mediaEditionId).progressRevision ? keptPlaces.take(found) : null
-    if (kept) write({...keyOf(mediaEditionId), ...kept, progressRevision: 1})
+    if (kept) write({...keyOf(mediaEditionId), ...kept, ...nextOf({})})
     return get(parameters)
 }
 function list({mediaEditionIdList}) {
@@ -362,17 +384,17 @@ function settle(parameters, changesOf) {
     mineOnly()
     const {mediaEditionId} = editionFor(parameters).edition
     const row = locked(mediaEditionId)
-    const revision = (number(row.progressRevision) || 0) + 1
+    const next = nextOf(row)
     write({
         ...keyOf(mediaEditionId),
         ...changesOf(row),
-        progressRevision: revision,
+        ...next,
         savedByDevice: text(parameters.deviceKey).slice(0, 100) || null,
         deviceName: deviceNameOf(parameters),
         savedAt: number(parameters.savedAt) ?? Date.now(),
         savedDate: ec.user.nowTimestamp
     })
-    return {revision}
+    return {revision: next.progressRevision}
 }
 const finish = parameters => settle(parameters, row => stateAfter(row, true))
 const restart = parameters =>
@@ -387,6 +409,7 @@ function forget(parameters) {
     const {edition} = editionFor(parameters)
     for (const entityName of [DEVICE, PROGRESS]) find(entityName, keyOf(edition.mediaEditionId)).deleteAll()
     keptPlaces.forget(edition)
+    nowForgotten()
 }
 
 ;({
@@ -399,6 +422,7 @@ function forget(parameters) {
     finish,
     restart,
     forget,
+    nowForgotten,
     mine,
     mineOnly,
     missing,
