@@ -251,13 +251,19 @@ feature("W-2 form data, wage and tax records for the year, and the EFW2 file", {
 
 // generate#Efw2File is unfinished upstream: it builds the RA, RE, RW and RS records but never the RT, RU, RV and RF totals,
 // and never sets its fileText output, so this checks it runs through the employee and employer lookups for the closed year.
-feature("generate an EFW2 file for the closed year runs", {
+feature("generate an EFW2 file for the closed year runs, for the year's employer", {
     when() {
-        const out = call("mantle.humanres.PayrollDocumentServices.generate#Efw2File", { timePeriodId: yearId, submitterPartyId: orgId })
-        return { out }
+        const file = (companyPartyId) => call("mantle.humanres.PayrollDocumentServices.generate#Efw2File", { timePeriodId: yearId, submitterPartyId: orgId, companyPartyId })
+        const out = file()
+        const same = file(orgId)
+        let other = ""
+        try { file(employeeId) } catch (e) { other = String(e.message) }
+        ec.message.clearErrors()
+        return { out, same, other }
     },
-    then({ out }) {
-        out != null
+    then({ out, same, other }) {
+        out != null && same != null
+        other.includes("The company is not the employer of the time period")
     },
 })
 

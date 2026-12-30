@@ -10,7 +10,12 @@ The line that payroll writes on the invoice of a garnishment or other payee (`Pa
 employee and the payee's own reference, and no longer their identification number: give the case or account number that the payee
 knows them by as the adjustment's `payeeReference`. The party setting `PayrollEmployeePartyIdType`, which chose the number, is gone.
 Lines already written keep their text. A `PayrollPayeeInvoiceItemDescription` of your own must not use `partySsn`, which is no longer
-there. The year's wage and tax services (`PayrollDocumentServices`) also ask that the period's employer is one of the user's organizations.
+there.
+
+A person who calls the payroll services of a pay period (`PayrollServices`, the approval of its invoices and its payments included) or
+the year's wage and tax services (`PayrollDocumentServices`) works for the period's employer in People: they need a People read
+permission, such as `PEOPLE_DIRECTORY_VIEW`, beside `PAYROLL_VIEW`, and `PAYROLL_EDIT` too for what changes the pay or its payments. With
+`PAYROLL_VIEW` alone the period is not available to them.
 
 ## The task and event documents carry their organization and calendars: reindex them (December 2026)
 

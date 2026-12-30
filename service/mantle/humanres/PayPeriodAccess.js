@@ -1,7 +1,8 @@
-// Who runs a payroll period with PayrollServices (process#TimePeriodPay, process#EmploymentPay, reopen#PayrollPeriod and the amounts
-// they read), which take in all of an employment's time: for a person's call (EntityLib.personCall; a Mantle service beneath has
-// been asked, and a job with no user passes) a payroll reader (PAYROLL_VIEW) whose People scope has the employer, and an editor
-// (PAYROLL_EDIT) for a change. Another employer's period or employment is a missing one. CC0 plus patent grant.
+// Who runs a payroll period with PayrollServices (process#TimePeriodPay, process#EmploymentPay, reopen#PayrollPeriod, the approval
+// of its invoices, its payments and the amounts they read), which take in all of an employment's time: for a person's call
+// (EntityLib.personCall; a Mantle service beneath has been asked, and a job with no user passes) a payroll reader (PAYROLL_VIEW)
+// whose People scope has the employer, and an editor (PAYROLL_EDIT) for a change. Another employer's period or employment is a
+// missing one. CC0 plus patent grant.
 // hemp: mr-mantle:process/ProcessPayrollPeriod
 const {one, personCall, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 
