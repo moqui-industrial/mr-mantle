@@ -481,6 +481,16 @@ function tellJoined(member, inviterUserId) {
         {...placeOf(member), memberName}
     )
 }
+// Whom the household trusts was changed: told to its other organizers. The page of its settings has which
+function tellTrust(organizationPartyId) {
+    const changedByName = lib.partyName(me(), {stored: true}) || ec.user.username
+    send(
+        "HouseholdAccessChanged",
+        organizers(organizationPartyId).filter(userId => userId !== ec.user.userId),
+        {...placeOf({organizationPartyId, householdMemberId: null}), changedByName},
+        "${changedByName} changed which households ${householdName} trusts"
+    )
+}
 // Something waits for an answer of a household's organizers: a child it helps to sign in is invited elsewhere, or another household offers
 // it that help (householdMemberId, whose page has the answer)
 function tellWaiting({organizationPartyId, householdMemberId = null, memberName, otherName = null}) {
@@ -922,6 +932,7 @@ function getMember(p) {
     requireIn,
     startThings,
     tell,
+    tellTrust,
     tellJoined,
     tellWaiting,
     // of one account of a person, closed or not (HouseholdSignIn.js)

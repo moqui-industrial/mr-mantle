@@ -1,6 +1,6 @@
 // The items that the files of a source are (mr-home plan/design-media.md §4, Grouping). A scan has a first answer by their names (group): a photo with its motion
 // video and its raw file, a film with its subtitles, a song, a book's file, and a folder of sound files as one book. What is read in the files corrects it
-// (MediaDetails.js): the album of a song (placeTrack), the book of a sound file (placePart), and a video that is no motion video (partVideo) or is one that
+// (MediaDetails.js): the album of a song (MediaAlbums.js), the book of a sound file (placePart), and a video that is no motion video (partVideo) or is one that
 // came before its photo or after it (joinFilm). An item whose
 // editions somebody joined or separated (editions in MediaItem.heldFields) is left as it is: nothing joins or leaves it by itself. Runs as the system.
 // CC0 plus patent grant.
@@ -299,6 +299,11 @@ function partVideo(place, fileRow, edition, item, said) {
 }
 
 // ----- creators and tags -----
+// Several names in one text, as tags have them
+const listed = value =>
+    String(value || "")
+        .split(/\s*[;\0]\s*/)
+        .filter(Boolean)
 function named(entityName, key, mediaLibraryId, conditions, values) {
     const [found] = rows(M + entityName, {mediaLibraryId, ...conditions})
     return (found || make(M + entityName, {mediaLibraryId, ...conditions, ...values}))[key]
@@ -351,43 +356,6 @@ function addSong(work, row) {
     const {title, trackNum, discNum} = names.songOf(row.path, work.place.top)
     attach(row, added(work, addItem(work, row, "MitTrack", title, {trackNum, discNum})).mediaEditionId)
 }
-// The album that a song is on, by the artist and the title of the album that its tags name, whatever its folder, and with no artist of the album by its folder;
-// without tags by the names of its folders
-function placeTrack(place, fileRow, track, {album, albumArtist, artist, releaseYear, hasPicture}) {
-    if (heldOf(track).has("parentItemId")) return
-    const byName = names.songOf(fileRow.path, place.top)
-    const title = clip(album) || byName.album
-    const folder = digest(albumFolder(fileRow.path))
-    const by = clip(albumArtist) || (album ? null : byName.albumArtist)
-    const wanted = title ? digest(["album", by ? plain(by) : folder, plain(title) || title].join("\n")) : null
-    const old = track.parentItemId
-    const {mediaLibraryId} = track
-    const [found] = wanted ? rows(ITEM, {mediaLibraryId, groupKey: wanted, itemTypeEnumId: "MitMusicAlbum"}) : []
-    const work = {place, addedByUserId: track.addedByUserId, itemCount: 0}
-    const parent =
-        found ||
-        (wanted
-            ? added(work, addItem(work, fileRow, "MitMusicAlbum", title, {groupKey: wanted, releaseYear: releaseYear ?? null}))
-                  .item
-            : null)
-    if (parent) {
-        const performer = by || clip(artist) || byName.albumArtist
-        const has = rows(M + "MediaItemCreator", {mediaItemId: parent.mediaItemId, roleEnumId: "McroAlbumArtist"})
-        // one that only its songs' artists speak for has none once they differ
-        if (!found) setCreators(parent, "McroAlbumArtist", [performer])
-        else if (!by && has.length && performer) {
-            const [creator] = rowsIn(M + "MediaCreator", "mediaCreatorId", [has[0].mediaCreatorId])
-            if (plain(creator?.creatorName) !== plain(performer)) setCreators(parent, "McroAlbumArtist", [])
-        }
-        if (releaseYear && !parent.releaseYear && !heldOf(parent).has("releaseYear")) parent.setAll({releaseYear}).update()
-        coverOf(place, parent, fileRow.path)
-        if (hasPicture) coverIn(parent, fileRow)
-    }
-    if ((old || null) !== (parent?.mediaItemId || null)) {
-        track.setAll({parentItemId: parent?.mediaItemId || null}).update()
-        catalog.settleAlbums([old, parent?.mediaItemId])
-    }
-}
 // Without the folder of one disc
 const albumFolder = path => {
     const folder = folderOf(path)
@@ -428,7 +396,7 @@ function addPart(work, row) {
     work.audiobooks.add(mediaEditionId)
     return book
 }
-// A book that the files of one other book made (fromItemId) has a file that was not of that
+// A book or an album that the files of one other made (fromItemId) has a file that was not of that
 function notAllOf(book, fromItemId) {
     if (book.fromItemId && book.fromItemId !== fromItemId) book.setAll({fromItemId: null}).update()
 }
@@ -571,7 +539,6 @@ function placeCovers(work) {
 ;({
     group,
     coverIn,
-    placeTrack,
     placePart,
     partVideo,
     joinFilm,
@@ -579,8 +546,14 @@ function placeCovers(work) {
     dropEmpty,
     setCreators,
     setTags,
+    listed,
+    notAllOf,
+    isShared,
+    albumFolder,
+    coverOf,
     dayAt,
     addItem,
+    added,
     isHeld,
     waitingCovers
 })

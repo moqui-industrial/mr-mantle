@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Media in a search (MediaSearch.js; mr-home plan/design-media.md §12, HM-SEARCH). -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="search" noun="Media" allow-remote="false" read-only="true">
+        <description>What the current user sees in Media by words, for a search over many things: photos and videos, albums and libraries. Each word is in the title or the
+            description of an item, its tags, the name of an album of the user's that it is in, or, in the user's libraries alone, the name of the library or of who added it; words that say a day,
+            a month or a year find what was taken then. Whose an item is is a condition of the find, so no count or page tells of others.</description>
+        <in-parameters>
+            <parameter name="text" required="true"/>
+            <parameter name="limit" type="Integer" default="10"><description>Of each list, 100 at the most</description></parameter>
+            <parameter name="from" type="Integer"><description>A place in the items</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="itemList" type="List"><description>As get#MediaItemList</description></parameter>
+            <parameter name="hasMore" type="Boolean"><description>More items than these</description></parameter>
+            <parameter name="collectionList" type="List"><description>{mediaCollectionId, collectionTypeEnumId, collectionName, isMine, ownerName}, with no from</description></parameter>
+            <parameter name="libraryList" type="List"><description>{mediaLibraryId, libraryName}, with no from</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaSearch.js').search(context))</script></actions>
+    </service>
+</services>

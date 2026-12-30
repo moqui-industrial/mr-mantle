@@ -374,6 +374,8 @@
     <moqui.security.ArtifactGroup artifactGroupId="MantleMapPlaceServices" description="Mantle's map adapters"/>
     <moqui.security.ArtifactGroupMember artifactGroupId="MantleMapPlaceServices" artifactTypeEnumId="AT_SERVICE" inheritAuthz="N"
             nameIsPattern="Y" artifactName="mantle\.other\.MapPlaceServices\.(find#[A-Za-z]+|get#(PostalAddress|Party|Facility|Asset|TransactionAddress)Place)"/>
+    <moqui.security.ArtifactGroupMember artifactGroupId="MantleMapPlaceServices" artifactTypeEnumId="AT_SERVICE" inheritAuthz="N"
+            nameIsPattern="Y" artifactName="mantle\.media\.MediaMapServices\.(get#PhotoPlace|find#PhotoPlaces)"/>
     <moqui.security.ArtifactGroupMember artifactGroupId="MantleMapPlaceServices" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"
             nameIsPattern="N" artifactName="mantle.other.MapPlaceServices.store#PostalAddressPlace"/>
     <moqui.security.ArtifactGroupMember artifactGroupId="MantleMapPlaceServices" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"

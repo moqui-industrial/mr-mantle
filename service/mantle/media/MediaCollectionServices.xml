@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Albums, playlists and bookshelves (MediaCollections.js; mr-home plan/design-media.md §3, §9). Each checks its caller, whatever the authorization. Who else has one is said by
+    MediaAccessServices.share#Media. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="get" noun="MediaCollections" allow-remote="false" read-only="true">
+        <description>The albums, playlists and bookshelves that the current user has, their own and those that were shared with them, the last changed first.</description>
+        <in-parameters>
+            <parameter name="collectionTypeEnumId"><description>MctAlbum, MctPlaylist or MctBookshelf; all when empty</description></parameter>
+            <parameter name="onlyToAdd" type="Boolean"><description>Those alone that the user may add to</description></parameter>
+            <parameter name="limit" type="Integer" default="200"><description>500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="collectionList" type="List"><description>{mediaCollectionId, collectionTypeEnumId, collectionName, description, sortEnumId, coverItemId, coverFile ({mediaFileId, revision}), placeholder,
+                itemCount, firstDay, lastDay (of what the user sees in it), isMine, ownerName, mayAdd, manages, changedDate, version, and readers for who adds to it:
+                {withHousehold, personList ({userId, name, isGuest}), hasOthers, hasGuest}, without the user}</description></parameter>
+            <parameter name="hasMore" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').list(context))</script></actions>
+    </service>
+    <service verb="get" noun="DeletedCollections" allow-remote="false" read-only="true">
+        <description>The current user's own collections that were deleted and can be had back with restore#MediaCollection, the last first.</description>
+        <in-parameters><parameter name="collectionTypeEnumId"/></in-parameters>
+        <out-parameters><parameter name="collectionList" type="List"><description>{mediaCollectionId, collectionTypeEnumId, collectionName, deletedDate, endDate}</description></parameter></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').deleted(context))</script></actions>
+    </service>
+    <service verb="get" noun="MediaCollection" allow-remote="false" read-only="true">
+        <description>One collection that the user has.</description>
+        <in-parameters>
+            <parameter name="mediaCollectionId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="collection" type="Map"><description>As get#MediaCollections</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').get(context))</script></actions>
+    </service>
+    <service verb="get" noun="MediaCollectionItems" allow-remote="false" read-only="true">
+        <description>The items of a collection that the user sees, in its order, from a place in it. The count of get#MediaCollection is of these.</description>
+        <in-parameters>
+            <parameter name="mediaCollectionId" required="true"/>
+            <parameter name="from" type="Integer"/>
+            <parameter name="count" type="Integer" default="100"><description>500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="itemList" type="List"><description>As get#MediaItemList, with itemSeqId and mayTakeOut</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').items(context))</script></actions>
+    </service>
+    <service verb="create" noun="MediaCollection" allow-remote="false">
+        <description>Make a collection of one's own, in the household in use, which nobody else has until it is shared. Not for a guest there, nor for an account from outside.</description>
+        <in-parameters>
+            <parameter name="collectionTypeEnumId" default-value="MctAlbum"/>
+            <parameter name="collectionName" required="true"/>
+            <parameter name="description" allow-html="none"/>
+            <parameter name="sortEnumId"/>
+            <parameter name="mediaItemIdList" type="List"><description>What goes into it at once, as add#CollectionItems</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="mediaCollectionId"/>
+            <parameter name="addedCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').create(context))</script></actions>
+    </service>
+    <service verb="update" noun="MediaCollection" allow-remote="false">
+        <description>Change what a collection is called and said of, its cover or its order, for who manages it. What is not given stays.</description>
+        <in-parameters>
+            <parameter name="mediaCollectionId" required="true"/>
+            <parameter name="collectionName"/>
+            <parameter name="description" allow-html="none"><description>Empty for none</description></parameter>
+            <parameter name="coverItemId"><description>One of its items; empty for the one that was put there first</description></parameter>
+            <parameter name="sortEnumId"><description>MctsOrder, MctsTaken, MctsAdded or MctsTitle; of a playlist MctsOrder alone</description></parameter>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').update(context)</script></actions>
+    </service>
+    <service verb="delete" noun="MediaCollection" allow-remote="false">
+        <description>Delete a collection, by its owner. Its items stay in their libraries, and nobody has them by it any more. For 30 days restore#MediaCollection has it back.</description>
+        <in-parameters>
+            <parameter name="mediaCollectionId" required="true"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').remove(context)</script></actions>
+    </service>
+    <service verb="restore" noun="MediaCollection" allow-remote="false">
+        <description>Have a deleted collection back as it was, with its shares, by its owner.</description>
+        <in-parameters>
+            <parameter name="mediaCollectionId" required="true"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').restore(context)</script></actions>
+    </service>
+    <service verb="add" noun="CollectionItems" allow-remote="false">
+        <description>Put items into a collection, at its end, for who may add to it. Who has the collection sees each that the user may add to the library of,
+            for as long as that is so; the others are there for who sees them anyway (unsharedCount). Where a guest has the collection, or puts something there that others see, it takes MEDIA_SHARE_OUTSIDE. An album is of photos
+            and videos, a playlist of songs, at most 10,000 with one as often as it was chosen, and a bookshelf of books (KIND_DIFFERS).</description>
+        <in-parameters>
+            <parameter name="mediaCollectionId" required="true"/>
+            <parameter name="mediaItemIdList" type="List" required="true"><description>1000 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="addedCount" type="Integer"/>
+            <parameter name="alreadyCount" type="Integer"><description>Those that were in it, where each is in it once</description></parameter>
+            <parameter name="nowSharedCount" type="Integer"><description>Of those that were in it, how many were there by somebody who may not show them, and are by the user now</description></parameter>
+            <parameter name="unsharedCount" type="Integer"/>
+            <parameter name="hiddenCount" type="Integer"><description>Of those that are in it now, how many a guest who has the collection does not see, as who put them there, or
+                whose library they are of, may not share outside the household</description></parameter>
+            <parameter name="undoList" type="List"><description>{itemSeqId, mediaItemId}, the entryList of remove#CollectionItems</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').add(context))</script></actions>
+    </service>
+    <service verb="remove" noun="CollectionItems" allow-remote="false">
+        <description>Take items out of a collection, for who manages it, and for who adds to it what they put there.</description>
+        <in-parameters>
+            <parameter name="mediaCollectionId" required="true"/>
+            <parameter name="entryList" type="List" required="true"><description>{itemSeqId, mediaItemId}, 1000 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="removedCount" type="Integer"/>
+            <parameter name="leftCount" type="Integer"><description>Those that are not there as the list says, or are there by somebody else, for who does not manage it</description></parameter>
+            <parameter name="removalId"><description>For restore#CollectionItems, within a day</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').takeOut(context))</script></actions>
+    </service>
+    <service verb="restore" noun="CollectionItems" allow-remote="false">
+        <description>Put back what was taken out of a collection at once, by who took it out: in its place, and in the name of who had put it there, while they may add to it still.</description>
+        <in-parameters>
+            <parameter name="mediaCollectionId" required="true"/>
+            <parameter name="removalId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="restoredCount" type="Integer"/>
+            <parameter name="leftCount" type="Integer"><description>Those that are there again already, that are gone, or whose giver adds to it no more</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').putBack(context))</script></actions>
+    </service>
+    <service verb="move" noun="CollectionItems" allow-remote="false">
+        <description>Move items of a collection before another, or to its end, for who manages it. The collection has its own order from then on (MctsOrder).</description>
+        <in-parameters>
+            <parameter name="mediaCollectionId" required="true"/>
+            <parameter name="itemSeqIdList" type="List"><description>1000 at the most; not with backList</description></parameter>
+            <parameter name="beforeItemSeqId"><description>Empty for the end</description></parameter>
+            <parameter name="backList" type="List"><description>An undoList: each that is still where that move left it goes back</description></parameter>
+            <parameter name="sortEnumId"><description>With backList, the order as it was</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="movedCount" type="Integer"/>
+            <parameter name="leftCount" type="Integer"><description>With backList, those that were moved since</description></parameter>
+            <parameter name="sortEnumId"><description>The order before</description></parameter>
+            <parameter name="undoList" type="List"><description>{itemSeqId, was, now}</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').move(context))</script></actions>
+    </service>
+</services>

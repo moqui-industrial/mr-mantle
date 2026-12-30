@@ -170,7 +170,7 @@ function putBack(items) {
         const kept = all.filter(({file}) => file.statusId !== "MfilTrashed")
         const withFiles = new Set(kept.map(({item}) => item.mediaItemId))
         for (const item of items)
-            if (withFiles.has(item.mediaItemId) || item.itemTypeEnumId === "MitMusicAlbum")
+            if (withFiles.has(item.mediaItemId) || (item.itemTypeEnumId === "MitMusicAlbum" && !item.emptiedDate))
                 item.setAll({removedDate: null}).update()
         catalog.settleItems(items.map(item => item.mediaItemId))
         catalog.settleAlbums(items.map(item => item.mediaItemId).concat(items.map(item => item.parentItemId)))

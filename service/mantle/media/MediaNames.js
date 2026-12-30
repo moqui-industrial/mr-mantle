@@ -131,6 +131,14 @@ function filmOf(path) {
 }
 const DISC = /^(?:cd|dis[ck]|disque|disco)[ ._-]*(\d{1,2})\b.*$/i
 const isDiscFolder = name => DISC.test(name)
+// The album that a tag names, without the number of its disc: "Blue (Disc 2)", "Blue [CD 2]" and "Blue - CD2" are {title: "Blue", discNum: 2}
+function albumOf(value) {
+    const title = clip(value)
+    const found = /^(.+?)\s*(?:[([]\s*(?:cd|dis[ck])\s*(\d{1,2})\b[^)\]]*[)\]]|[-,:]\s*(?:cd|dis[ck])\s*(\d{1,2}))$/i.exec(
+        title || ""
+    )
+    return found ? {title: found[1], discNum: Number(found[2] || found[3])} : {title, discNum: null}
+}
 // What the names say of a song: Artist/Album/CD1/03 - Title.flac. top is the source's folder, whose name says nothing
 function songOf(path, top) {
     const within = folderOf(path).slice(top ? top.length + 1 : 0)
@@ -267,6 +275,7 @@ function like(pattern, name) {
     sortable,
     filmOf,
     songOf,
+    albumOf,
     isDiscFolder,
     partOf,
     bookOf,

@@ -84,6 +84,7 @@ const album = (name, owner, organizationPartyId) =>
 // somebody puts an item into an album
 const puts = (name, mediaCollectionId, mediaItemId, itemSeqId = "01") =>
     system(() => make(M + "MediaCollectionItem", {mediaCollectionId, itemSeqId, mediaItemId, addedByUserId: id(name)}))
+const givers = mediaCollectionId => rows(M + "MediaCollectionItem", {mediaCollectionId}).map(row => row.givenByUserId)
 const adders = mediaCollectionId => rows(M + "MediaCollectionItem", {mediaCollectionId}).map(row => row.addedByUserId)
 // Someone's things of Media, as Shared outside or the page of the guest names them
 const listed = list =>
@@ -355,6 +356,7 @@ feature(
             return {
                 managers: [managed, managers(at.films)],
                 adders: albums.map(adders),
+                givers: givers(albums[0]),
                 album: [level("CAROL", {mediaCollectionId: at.album}, null), level("BOB", {mediaCollectionId: at.album}, OTHER)],
                 carol: [{mediaLibraryId: at.films}, {mediaLibraryId: at.carols}].map(target => level("CAROL", target, null)),
                 sam: [{mediaLibraryId: at.films}, {mediaLibraryId: at.carols}, {mediaCollectionId: at.album}].map(target =>
@@ -376,6 +378,8 @@ feature(
             it.managers == ["CAROL,SAM", "BOB,SAM"]
             // Bob may add to the library, and Erin may not
             it.adders == [[id("BOB")], []]
+            // whose it was says still what a guest of Bob's sees of it
+            it.givers == [id("CAROL")]
             it.album == [3, 1]
             it.carol == [0, 3]
             it.sam == [3, 0, 0]

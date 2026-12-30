@@ -60,7 +60,8 @@ function mayChange(label) {
 /* The label with the id for a change of it; null, with an error, when there is none or it is not the user's to change. */
 function changeable(workEffortCategoryId) {
     const label = ec.entity.find(CATEGORY).condition({workEffortCategoryId}).one()
-    if (label?.categoryTypeEnumId !== "WcatLabel") return refused("${workEffortCategoryId} is not a label", {workEffortCategoryId})
+    if (label?.categoryTypeEnumId !== "WcatLabel")
+        return refused("${workEffortCategoryId} is not a label", {workEffortCategoryId})
     if (mayChange(label)) return label
     const message = label.ownerPartyId
         ? "PERMISSION_DENIED: Label ${name} is another organization's"
@@ -77,8 +78,9 @@ function ofManaged(rootWorkEffortId) {
 function usable(workEffortCategoryId, workEffortId) {
     const own = labels(false).condition({workEffortCategoryId}).list()[0]
     if (own) return own
-    const label = one(CATEGORY, {workEffortCategoryId, ...LABEL})
-    if (!label?.ownerPartyId) return null
+    // its type is asked of the row: a find of one by its key leaves out what else is in its map
+    const label = one(CATEGORY, {workEffortCategoryId})
+    if (label?.categoryTypeEnumId !== LABEL.categoryTypeEnumId || !label.ownerPartyId) return null
     const item = one("mantle.work.effort.WorkEffort", {workEffortId})
     return managedOwner(item?.rootWorkEffortId || workEffortId) === label.ownerPartyId ? label : null
 }

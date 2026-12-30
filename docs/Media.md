@@ -98,7 +98,8 @@ date. Else it waits as `MwsUnclear` in no item, with the known file in `insteadO
 neither. `get#MediaProblems` lists it with `isReplaced` and a message. `settle#MediaFile` answers one, or many at once with
 `shownList` and `isSame`: the same photo, edited, which keeps its shares and albums, or a new one. A scan reads the time of 50 such
 files at the most, and `drain_MediaWork_frequent` that of the rest, which wait meanwhile and are not listed yet. A change by Files or
-WebDAV is an edit at once, as they tell of a deletion.
+WebDAV is an edit at once, as they tell of a deletion. A song that its tags put into an album that others are shown waits in the same list
+(`isForAlbum`, [below](#music)).
 
 An answer is about what a person was shown. A page sends `shownList`, the `mediaFileId`, `contentTag` and `statusId` of each file it showed, to
 `settle#MediaFile`, `keep#MediaProblems`, `remove#MediaItem` and `trash#MediaOriginal`. Of an answer for many, those that changed since stay asked
@@ -124,7 +125,7 @@ past `FileServices` calls `index#DriveFiles` after that, as they do, or the file
 ## Photos by month
 
 `service/mantle/media/MediaTimeline.js` answers what a page of photos asks: the photos and videos of every library, album and share that the
-user has, or of one library, the favorites, one kind, one year, or what one person added. Films (`MlkVideos`), closed libraries and removed
+user has, or of one library or collection, the favorites, one kind, one year, or what one person added. Films (`MlkVideos`), closed libraries and removed
 items are not in it. Who sees what is one condition of the find (`MediaScope.condition`), with no list of ids and no check for each item, so
 a month of 100,000 photos costs what one of 1,000 does.
 
@@ -134,7 +135,7 @@ a month of 100,000 photos costs what one of 1,000 does.
 - `get#MediaTimelineItems`: some items of a month by their place in it, in one order, by `takenDay`, `takenLocal` and `mediaItemId`, newest
   first. Each file is `{mediaFileId, revision}` for `/apps/mediaFile`, the `revision` from `revisionOf` of `MediaBytes.js`; `originalFile`
   only where the user may have the original.
-- `get#MediaTimelineChoices`: by what the list may be narrowed. Who added an item is told, and asked for by `addedByUserId`, of the
+- `get#MediaTimelineChoices`: by what the list may be narrowed. By a library or an album that is not the user's nothing is found. Who added an item is told, and asked for by `addedByUserId`, of the
   libraries that the user has alone: who sees one shared photo does not learn whose it is by it.
 - `get#MediaTimelinePlace`: where one item is in that list, for a page that opens at it.
 
@@ -158,13 +159,139 @@ the person's own file. Both services find the library again when the last part i
 person's are looked in. `written#MediaUpload` answers `same`, an item of that library with the same content, `isRemoved` for one that was
 taken out, and leaves both. `settle#MediaCopies` puts the new one in the trash when the person says so, after it put a removed one back.
 
+## Music
+
+`service/mantle/media/MediaMusic.js` answers what a page of music asks: the albums, songs, artists and genres of every library, album of music and
+share that the user has. As with photos, who sees what is one condition of each find, and a count is of what that find has. Audiobooks are
+books and not in it. A song that was shared alone says nothing of its album.
+
+**Which songs are one album** (`MediaAlbums.js` `placeTrack`): those of one library whose tags have the same album and album artist, in whatever
+folders. The number of a disc in the title of an album ("Blue (Disc 2)", "Blue CD2") is its disc and no part of the title; other words in brackets are
+("Blue (Live)" is another album). Songs of a compilation, and songs of one folder with one album and several artists, are one album too, whose artist
+is *Various artists* where the tags say compilation, else nobody. Without an album in its tags a song is placed by its folders and its name:
+`Artist/Album/01 - Title.ext`, with a folder for each disc where there is one. "Kay feat. Bo" is on the albums of Kay. The cover is a picture in the
+album's folder (`cover`, `folder`, `front`), else the one in a song's file. An album whose songs name no album artist has their artist once all agree. Two artists' albums of one title in one folder, with no album artist in their tags, are one album as those of a
+compilation are: a person gives the songs their album artist.
+
+**When files say another album** their songs stay where they are and wait (`MwsAlbum`) until the scan has ended and every changed file of the library is
+read. Then `settleSongs` decides for all of them which album has which title, before one is moved: the album that most of a title's songs were in, and that
+keeps none under its old title, is that album still, renamed, with its shares, favorites and cover. So two albums that change titles with each other
+each keep what is theirs. A scan never puts a song into an album that others are shown, by a share or a collection, unless it was in it: the file waits with an empty
+`nextWorkDate`, and who manages the library answers `settle#MediaFile` with `isSame`: it belongs there, or it is on an album of that title that
+they are not shown. Where a guest has the album the first takes `MEDIA_SHARE_OUTSIDE`, as adding to a playlist does, and `keptText` says who may answer. Once nobody else is
+shown the album any more, the song comes into it by itself.
+
+- `find#MusicAlbums`, `find#MusicTracks`, `find#MusicArtists`, `get#MusicChoices`: lists by library, artist, genre, favorites and words. An
+  artist is a name, kept for each library and shown once; `artist` is the id of any of them.
+- `get#MusicAlbum`, `get#MusicTrackList`, `get#MusicArtist`: one album with its songs, some songs, and a name.
+- `get#MusicQueue`: what a player is given, 1000 songs at the most, in the order of a list or mixed. `get#MusicSource` says where a song's file
+  is, before each play, as who plays it. With `isUnplayed`, for a browser that does not play the file, it is the address of a copy that plays,
+  which `make#PlayableCopy` begins when it is asked for (`open#MediaFile` with `playable`); without the media helper there is none.
+- `update#MusicItems` (`MediaSongs.js`) corrects songs or albums, 1000 at the most, as `update#MediaItem` does photos: what a person says is held,
+  the files are not changed, `fileFieldList` gives a field back to the file, and `undoList` taken back changes only what is still as it was left.
+  Another `albumTitle` moves songs into the album of that name, made where there is none. An album that is left without songs is kept for a day, removed
+  (`emptiedDate`), so that the undo has it back with its shares, cover and favorites; `clean#MediaCatalog` then
+  removes it. Into an album that a guest has, who may share with guests puts songs, as into a playlist, and
+  `get#SharedAlbums` names those that the user may not add to. An undo puts a song back where it was (`leftAlbumId`)
+  without that, while nobody has the album who had it not then.
+
+A **playlist** is a `MediaCollection` of the type `MctPlaylist`, made, changed, shared, deleted and had back as the others are ([below](#albums-and-other-collections)).
+To add a song to a shared playlist shares the song: who has the playlist hears it while who added it contributes to its library, and else only who sees it anyway.
+Its count is of the songs that the asker sees. `MediaPlaylists.js` (`MediaPlaylistServices.xml`) has what playlists alone need:
+
+- `get#MediaPlaylists`, `get#MediaPlaylist` and `get#PlaylistQueue`: playlists as songs, with their length, covers and `readers`.
+- `add#PlaylistItems` is `add#CollectionItems` with albums opened into their songs. A playlist has the order that a person gives it and no other.
+- `export#MediaPlaylist` writes M3U8, with a file's path in its library for who contributes to that library, else `Artist/Album/1-01 Title.ext`.
+- `import#MediaPlaylist` finds the lines of an M3U among the songs that the user sees and opens no path of the file. A song is a line's when the line names its artist
+  and title, or its title alone with its length or the name of its file; of a line that is only a path, when three names of it are or the whole path in the
+  library, and so for a line whose words find nothing, when its length or the title before the artist agrees. One that has less in common, as the name of its file and its length, is not added and answered as `perhapsList`, for the person to say. What was not found is answered as the
+  file has it, whatever the reason.
+
+## Albums and other collections
+
+`MediaCollections.js` (`MediaCollectionServices.xml`) keeps albums (`MctAlbum`, photos and videos), playlists (`MctPlaylist`, songs, one
+as often as wanted) and bookshelves (`MctBookshelf`). A collection is its owner's, in the household that it was made in, or in none. A
+guest makes none.
+
+| Who has it by | They |
+| --- | --- |
+| `MshView` | see it, and in it what the person who put it there may share, or what they see anyway |
+| `MshContribute` | also add what they see, and take out what they added |
+| `MshManage` | also name it, order it, choose the cover, take out anything and share it |
+| being its owner | also delete it |
+
+- `create#`, `update#`, `get#MediaCollection` and `get#MediaCollections`: with the count, the days and the cover of what the asker sees of
+  it, and `readers` for who adds to it, `{withHousehold, personList, hasOthers, hasGuest}`, so that a page says who will see what is added.
+- `add#CollectionItems`, `remove#`, `restore#` and `move#`: 1000 at once. An add where a guest has the collection asks for
+  `MEDIA_SHARE_OUTSIDE`, and so does a guest's where others have it; `unsharedCount` tells of items that are not the person's to show
+  others. One that is there already by somebody who may not show it is from then on by who adds it again and may (`nowSharedCount`). Who does
+  not manage the collection takes out what is theirs, and the rest is counted (`leftCount`). A removal is undone by its `removalId`: the
+  server keeps for a day in whose name each item was there, as that name decides who sees it, and no page sends one. `move#CollectionItems`
+  answers an `undoList` that leaves what was moved since.
+- `delete#MediaCollection` closes it to everybody for 30 days, in which `get#DeletedCollections` names it to its owner and
+  `restore#MediaCollection` has it back with its shares. `clean#MediaCatalog` then removes it. The items are never touched.
+
+## Sharing, and its notice
+
+`get#MediaShareChoices` answers with whom a library, a collection or an item may be shared here, `get#MediaAudience` who sees it and by
+what, and `share#Media` and `end#MediaShare` do it. A share of a collection gives files and places only of items whose library the sharer may
+add to: the `content` of the choices and `makerCount` of each share say of how many.
+
+Three rules of a guest are in `MediaAccess.js`, asked by the grant of an item and by the find (`MediaScope.js`) alike, as something is read, so
+that a permission given or taken, or an app turned on, counts at once:
+
+- **What others put into a collection** (`hiddenBy`). Who does not live in the household of the collection sees by it only what is there of
+  somebody who may share outside that household (`MEDIA_SHARE_OUTSIDE`), and nothing of the personal library of somebody who may not. So a
+  child's photos stay hidden from the guests of others. What an adult puts there from the household's library is the adult's to show,
+  whoever uploaded it. A collection of no household is held to the households that its owner lives in: who lives in one of them is no guest
+  of it, and others see nothing where there is none. Who left and whose items stayed in the owner's name is kept in `givenByUserId`, and has
+  the say still. The `content` of a guest in the choices has a `giverList` of whose items they see and a `hiddenList` of whose they do not;
+  `hiddenCount` of `add#CollectionItems` counts what some guest who has it does not see.
+- **The personal library of another, or one item of it** (`keptBy`). Who manages that library may share it, and who may add to it an item of
+  it, and to somebody who lives in no household with its owner either opens only while the owner may share outside, as in a collection. `share#Media` refuses it (`OWNER_KEEPS`),
+  the choices say why (`keptText`), and it is asked again as it is read. An item of the household's library is for who shares it to show, and
+  what the owner shares themself is theirs.
+- **A child with Media off at home** (`isHeldOff`): a child for whom the app is on in no household that they live in has nothing that
+  another household shares with them as its guest, nor what somebody shares of their own who lives in no household with them, a guest of the
+  child's household too (`takes`, the one place that decides it). What is shared where they live is there either way. Who shares is not
+  told: the choices say only that it is a child whose own household decides (`isChildElsewhere`: a guest here, or anywhere the user does not
+  live), and no notice goes to one for whom it does not open.
+
+A household can trust others (`HouseholdServices.add#TrustedHousehold`; `Households.js` `trust()`), and both of a child's rules give way to one that a household
+trusts where the child lives as a child. What somebody who lives there shares opens for a child with Media off, of their own in either household, and
+of that household's things in its own (`takes`). A guest who lives there is shown what is the child's own (`isOwnOf`: their personal library, its items and their
+albums), in a collection and by a share of another, and the child shares that with the guest without `MEDIA_SHARE_OUTSIDE` (`isTrustedBy`). What the child puts into an album from the household's
+library, or from anybody else's, stays hidden from guests as without trust.
+
+It is asked as something is read, so no share is changed as a trust is given or ended. For that a child's share with who does not live with them, or of a household's thing with
+who does not live in it, opens only where the child may share outside, or by trust and of the child's own (`childGives`). An adult's share stands
+when they lose the permission, and a child's does not.
+
+A new share tells each person that it gives something to, but who shares, by the topic
+`MediaShared`, whose message has ids and no name. While one of the same person's of the last hour is unread there is no other in that household. What is
+added to an album later is told to nobody.
+
+## Search
+
+`MediaSearchServices.search#Media` finds photos and videos by their title, words and tags, the albums they are in, a day, month or year,
+and, in the libraries that the asker sees, by the library and who added them; and collections and libraries by their names. It asks the
+catalog and no search index: the condition that says who sees an item (`MediaScope`) is a part of the find. An index would need a second
+copy of that rule. The answer has no total, only `hasMore`.
+
+## On a map
+
+`MediaMap.js` has the services of the map adapter `homePhotos` ([Map adapters](MapAdapters.md)). `find#PhotoPlaces` counts many photos in
+one square of 10 to 0.001 degrees, by the size of the area, as one point, and `get#PhotosInArea` lists those of a point, by the same
+expression in the database, or of an area. Both
+have in the find itself that the asker sees the item and may see its place.
+
 ## Work on files
 
-`drain_MediaWork_frequent` reads the details of new and changed files (`read#ImageInfo`, `probe#Media`) and then makes their pictures of
+`drain_MediaWork_frequent` reads the details of new and changed files (`read#ImageInfo`, `read#SoundInfo`, `probe#Media`) and then makes their pictures of
 320 pixels, the newest first. It claims 20 files at a time by moving `nextWorkDate` ahead. A file that cannot be read is
 `MwsUnreadable` and tried again after a day, a week and a month, then only when it changes. Files of a disk that is not there wait, and stop
-no others. Without the media helper the names
-of files and folders are all that is known of videos and sound, and the files wait for it.
+no others. The tags, length and cover of the usual sound files are read without the media helper. Without it the names
+of files and folders are all that is known of videos and of other sound, and those files wait for it.
 
 Details come from what a person corrected (`MediaItem.heldFields`), then the file, then its name and folders. `takenDay` is the day where the
 photo was taken, never shifted by a zone; `takenLocal` orders a day. What was joined or separated by hand has `editions` in
