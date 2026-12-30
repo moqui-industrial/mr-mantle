@@ -4,6 +4,12 @@
 // to see it alone, a collection that holds it, one's own or shared. A share of an item, and an item in a collection, count while who made the
 // share, or put the item there, may contribute to the item's library. A track is seen as its album is, while that was not removed.
 //
+// A guest of the household that a collection is of sees by it what is there of somebody who may share outside that household (hiddenBy), so that a child's photos
+// stay hidden from the guests of others. That is asked as something is read, of who may do so now.
+//
+// A child for whom Media is turned off at home, in each household that they live in, has nothing that another household shares with them as its guest (isHeldOff):
+// it is for their own to share it with them. What is shared where they live is there for them either way. Who shares is not told of it.
+//
 // A source counts while who connected it could share its folder in Files, or while the offer that it came by is in effect (isConnected). The files of one
 // that does not are there for nobody, and an item of it (MediaItem.mediaSourceId) for who manages the library alone.
 //
@@ -17,6 +23,7 @@
 const {find, one, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {person, memberLevel, sharesOf, covers} = ec.resource.script("component://framework/service/org/moqui/resource/Shares.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const Access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const [LIBRARY, SHARE, COLLECTION, COLLECTION_ITEM, ITEM, PLACE, EDITION, FILE, SOURCE, OFFER] = [
     "MediaLibrary",
     "MediaShare",
@@ -121,9 +128,12 @@ function isConnected(source) {
     return mine(who).some(share => share.permissionEnumId === "RspEdit" && covers(share, top) && counts(share))
 }
 
+// The app of an application with households that a child has or has not, by the key of its root screen
+const APP_KEY = "Media"
 // The answers for a person: the user in this request, or with userId any other, whose request is not known, so everywhere. Null for nobody.
-// What it read it keeps, so make one for a piece of work and none across a change of a share.
-function reader({userId = null, everywhere = false} = {}) {
+// What it read it keeps, so make one for a piece of work and none across a change of a share. asShared: as if Media were on for a child at home, for what is told to
+// who shares with them
+function reader({userId = null, everywhere = false, asShared = false} = {}) {
     const askedId = userId || ec.user.userId
     if (!askedId) return null
     const who = person(askedId)
@@ -133,13 +143,34 @@ function reader({userId = null, everywhere = false} = {}) {
         let kept
         return () => (kept === undefined ? (kept = read()) : kept)
     }
-    const places = once(
-        () => new Map(households.membershipsOf(who.partyId).map(row => [row.organizationPartyId, row.memberKindEnumId]))
-    )
+    const memberships = once(() => households.membershipsOf(who.partyId))
+    const places = once(() => new Map(memberships().map(row => [row.organizationPartyId, row.memberKindEnumId])))
     // Whether what is of an organization, or of none, is there for the person in the request
-    const reaches = organizationPartyId => {
+    const isOfPlace = organizationPartyId => {
         if (!organizationPartyId) return true
         return isWide ? places().has(organizationPartyId) : !!mode && mode.householdPartyId === organizationPartyId
+    }
+    // The households that the person lives in, and whether they are a child with Media off in all of them
+    const homeRows = once(() => memberships().filter(row => LIVES_THERE.includes(row.memberKindEnumId)))
+    const homes = () => homeRows().map(row => row.organizationPartyId)
+    const isHeldOff = once(() => {
+        if (asShared || !homeRows().some(row => row.memberKindEnumId === "HmkChild")) return false
+        const householdMemberId = homeRows().map(row => row.householdMemberId)
+        const isOn = find("mantle.party.HouseholdMemberApp", {appKey: APP_KEY})
+            .condition("householdMemberId", "in", householdMemberId)
+            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+            .limit(1)
+        return isOn.list().length === 0
+    })
+    const livesHere = organizationPartyId => (!isWide && mode?.memberKind !== "HmkGuest") || homes().includes(organizationPartyId)
+    const reaches = organizationPartyId =>
+        isOfPlace(organizationPartyId) && (!organizationPartyId || livesHere(organizationPartyId) || !isHeldOff())
+    // Whether a share gives the person something of what it is of: that of no household is shared where who shares it and they live both. So what a guest of the
+    // household that a child lives in shares with them there of their own stays closed while Media is off for the child: that is decided here alone
+    const takes = ({createdByUserId}, {organizationPartyId}) => {
+        if (organizationPartyId || !isHeldOff()) return true
+        const theirs = createdByUserId ? maker(createdByUserId).homes() : []
+        return theirs.some(home => homes().includes(home))
     }
     // A share as what it gives in the person's place there: a guest of the household sees, and changes nothing
     const shareGrant = (share, organizationPartyId, showLocation = share.showLocation) => {
@@ -165,9 +196,9 @@ function reader({userId = null, everywhere = false} = {}) {
         if (!row || !reaches(row.organizationPartyId)) return NOTHING
         if (row.ownerUserId === who.userId && !row.organizationPartyId) return grant(MANAGE)
         const found = highest(
-            (shares().ofLibrary.get(row.mediaLibraryId) || []).map(share =>
-                shareGrant(share, row.organizationPartyId, share.showLocation || row.showLocation)
-            )
+            (shares().ofLibrary.get(row.mediaLibraryId) || [])
+                .filter(share => takes(share, row))
+                .map(share => shareGrant(share, row.organizationPartyId, share.showLocation || row.showLocation))
         )
         return row.closedDate && found.level < MANAGE ? NOTHING : found
     }
@@ -191,6 +222,43 @@ function reader({userId = null, everywhere = false} = {}) {
     }
     const contributes = (makerId, libraryRow) => !!makerId && maker(makerId).library(libraryRow).level >= CONTRIBUTE
 
+    // ----- a guest, and what others put into a collection -----
+    // The households whose word a collection's guests are held to: its own, or of one that is of none those that its owner lives in
+    const homesOf = ({ownerUserId, organizationPartyId}) =>
+        organizationPartyId ? [organizationPartyId] : ownerUserId ? maker(ownerUserId).homes() : []
+    // The same for the person: none for who is no guest, as they live in one of them (or in one of lived). Null where it is of no household and its owner lives in none
+    function apart(row, lived = homes()) {
+        if (!row.organizationPartyId && row.ownerUserId === who.userId) return []
+        const asked = homesOf(row)
+        if (!asked.length) return null
+        return asked.some(home => lived.includes(home)) ? [] : asked
+    }
+    const senders = new Map()
+    function mayShareOutside(home, userId) {
+        const key = home + " " + userId
+        if (!senders.has(key)) senders.set(key, Access.heldIn([userId], "MEDIA_SHARE_OUTSIDE", home).length > 0)
+        return senders.get(key)
+    }
+    // The rule of a guest: what somebody gave to a collection is there for who does not live in these households (apart, or homesOf for any guest) if the giver may
+    // share outside each of them, and whose own the library is. Answers who may not, or null
+    function hiddenBy(among, giverId, {ownerUserId, organizationPartyId}) {
+        if (!among) return giverId
+        const asked = organizationPartyId || !ownerUserId ? [giverId] : [giverId, ownerUserId]
+        return asked.find(userId => !among.every(home => mayShareOutside(home, userId))) || null
+    }
+    // The same of one item that somebody shares by itself from the personal library of another: who may not share it outside, or null. What is of the household's
+    // library is for who shares it to show
+    const keptBy = ({createdByUserId}, libraryRow, lived = homes()) =>
+        libraryRow.organizationPartyId || createdByUserId === libraryRow.ownerUserId
+            ? null
+            : hiddenBy(apart(libraryRow, lived), libraryRow.ownerUserId, libraryRow)
+    // Whether a share of an item gives it to the person, by who may add to its library (contributes)
+    const passes = (share, libraryRow) => takes(share, libraryRow) && !keptBy(share, libraryRow)
+    const giverOf = link => link.givenByUserId || link.addedByUserId
+    // Whether an item in a collection is there for the person by it
+    const opens = (collectionRow, link, libraryRow) =>
+        contributes(link.addedByUserId, libraryRow) && !hiddenBy(apart(collectionRow), giverOf(link), libraryRow)
+
     // ----- sources, each asked once -----
     const asked = new Map()
     function connected(row) {
@@ -211,13 +279,15 @@ function reader({userId = null, everywhere = false} = {}) {
     // ----- collections -----
     // One's own is there where its organization is, and once one is no longer in that household, wherever one is at home
     const isOwnHere = organizationPartyId =>
-        isWide || reaches(organizationPartyId) || (!!mode && !places().has(organizationPartyId))
+        isWide || isOfPlace(organizationPartyId) || (!!mode && !places().has(organizationPartyId))
     function collection(row) {
         if (!row || row.deletedDate) return NOTHING
         if (row.ownerUserId === who.userId) return isOwnHere(row.organizationPartyId) ? grant(MANAGE) : NOTHING
         if (!reaches(row.organizationPartyId)) return NOTHING
         return highest(
-            (shares().ofCollection.get(row.mediaCollectionId) || []).map(share => shareGrant(share, row.organizationPartyId))
+            (shares().ofCollection.get(row.mediaCollectionId) || [])
+                .filter(share => takes(share, row))
+                .map(share => shareGrant(share, row.organizationPartyId))
         )
     }
     const collections = once(() => {
@@ -292,14 +362,18 @@ function reader({userId = null, everywhere = false} = {}) {
     // who made it, who has no say of an item whose library they do not contribute to.
     function grantsBeside(mediaItemId, links, libraryRow) {
         const own = (shares().ofItem.get(mediaItemId) || [])
-            .filter(share => contributes(share.createdByUserId, libraryRow))
+            .filter(share => contributes(share.createdByUserId, libraryRow) && passes(share, libraryRow))
             .map(share => grant(VIEW, share.mayDownload === "Y", share.showLocation === "Y"))
         const held = (links.get(mediaItemId) || [])
-            .filter(link => contributes(link.addedByUserId, libraryRow))
+            .filter(link => opens(collections().get(link.mediaCollectionId).row, link, libraryRow))
             .flatMap(({mediaCollectionId}) => [
                 grant(VIEW, false, false),
                 ...(shares().ofCollection.get(mediaCollectionId) || [])
-                    .filter(share => contributes(share.createdByUserId, libraryRow))
+                    .filter(
+                        share =>
+                            contributes(share.createdByUserId, libraryRow) &&
+                            takes(share, collections().get(mediaCollectionId).row)
+                    )
                     .map(share => grant(VIEW, share.mayDownload === "Y", share.showLocation === "Y"))
             ])
         return own.concat(held)
@@ -351,12 +425,21 @@ function reader({userId = null, everywhere = false} = {}) {
         who,
         mode,
         reaches,
+        takes,
         shares,
         library,
         libraries,
         libraryIds,
         maker,
         contributes,
+        homes,
+        homesOf,
+        apart,
+        hiddenBy,
+        keptBy,
+        passes,
+        giverOf,
+        opens,
         connected,
         lost,
         collection,

@@ -2,9 +2,8 @@
 // who adds to it and Sam who sees it; BOBS is Bob's own and CAROLS is Carol's. Dan is a guest of the household, with whom Bob may share.
 // Run: ./moq test mr-mantle --spec MediaCollections
 const prefix = "MPCL"
-const {HOME, OTHER, GROUP, id, system, people, member, library, share, item, source, file, libraryOf, by, M, make} = ec.resource
-    .script("component://mr-mantle/test/media/MediaFixture.js")
-    .fixture({prefix, call, login})
+const {HOME, OTHER, GROUP, id, system, people, member, allow, library, share, item, source, file, libraryOf, by, M, make} =
+    ec.resource.script("component://mr-mantle/test/media/MediaFixture.js").fixture({prefix, call, login})
 const {rows} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const C = "MediaCollectionServices."
 const A = "MediaAccessServices."
@@ -184,9 +183,8 @@ feature("who puts something there takes it out, and it is put back in the name o
         const ended = sees("DAN", "LAKE")
         const added = add("CAROL", "TRIP", ["TREE"])
         const bobSees = [sees("BOB", "TREE")]
-        const notHers = code(
-            ask("CAROL", "remove#CollectionItems", {...at("TRIP"), entryList: [entryOf("CAROL", "TRIP", "LAKE")]})
-        )
+        const hers = ask("CAROL", "remove#CollectionItems", {...at("TRIP"), entryList: [entryOf("CAROL", "TRIP", "LAKE")]})
+        const notHers = hers.removedCount + " " + hers.leftCount
         const out = ask("BOB", "remove#CollectionItems", {...at("TRIP"), entryList: [entryOf("BOB", "TRIP", "TREE")]})
         bobSees.push(sees("BOB", "TREE"))
         const notTheirs = code(ask("CAROL", "restore#CollectionItems", {...at("TRIP"), removalId: out.removalId}))
@@ -208,7 +206,7 @@ feature("who puts something there takes it out, and it is put back in the name o
     then({ended, bobSees, notHers, notTheirs, back, giver, undone}) {
         ended == 0
         bobSees == [1, 0, 1]
-        notHers == "PERMISSION_DENIED"
+        notHers == "0 1"
         notTheirs == "RECORD_UNAVAILABLE"
         back.restoredCount == 1
         giver == "CAROL"
@@ -313,6 +311,87 @@ feature("a photo that somebody added who may not show it is there by the next wh
     }
 })
 
+feature("a guest sees by an album what is there of who may share outside, and a child's photos stay hidden", {
+    when() {
+        system(() => item("SWIM", "FAMILY", {addedByUserId: id("SAM")}))
+        add("BOB", "KIDS", ["SWIM"])
+        by("BOB", HOME, A + "share#Media", {...at("KIDS"), userId: id("DAN")})
+        const danHas = () => [
+            inside("DAN", "KIDS"),
+            ["LAKE", "TREE", "KITE", "SWIM"].filter(name => sees("DAN", name) === 1).join()
+        ]
+        const before = danHas()
+        const {personList} = by("BOB", HOME, A + "get#MediaShareChoices", at("KIDS"))
+        const {content} = personList.find(person => person.userId === id("DAN"))
+        const {alreadyCount, hiddenCount} = add("BOB", "KIDS", ["KITE", "LAKE"])
+        system(() => allow("SAM", HOME, "MEDIA_SHARE_OUTSIDE"))
+        return {
+            before,
+            allowed: danHas(),
+            hidden: Array.from(content.hiddenList, person => short(person.userId) + " " + person.itemCount),
+            told: [content.itemCount, alreadyCount, hiddenCount].join(" ")
+        }
+    },
+    then({before, allowed, hidden, told}) {
+        // of the household's library Bob shows what Sam had uploaded too
+        before == ["LAKE,SWIM", "LAKE,SWIM"]
+        allowed == ["LAKE,KITE,SWIM", "LAKE,KITE,SWIM"]
+        hidden == ["SAM 1", "CAROL 1"]
+        told == "2 2 1"
+    }
+})
+
+feature("what another household shares with a child as its guest opens for them once Media is on for them at home", {
+    when() {
+        system(() => {
+            library("ERINS", {ownerUserId: id("ERIN")})
+            library("SMITHS", {organizationPartyId: OTHER})
+            share(libraryOf("SMITHS"), "ERIN", "Manage")
+            item("BARN", "ERINS")
+            item("GOAT", "SMITHS")
+            member("SAM", OTHER, "HmkGuest")
+            allow("ERIN", OTHER, "MEDIA_SHARE_OUTSIDE")
+        })
+        const {mediaCollectionId} = ask(
+            "ERIN",
+            "create#MediaCollection",
+            {collectionName: "Farm", mediaItemIdList: [id("BARN"), id("GOAT")]},
+            OTHER
+        )
+        const before = told("SAM").length
+        const gives = target => by("ERIN", OTHER, A + "share#Media", {...target, userId: id("SAM")}).error
+        const errors = [{mediaCollectionId}, libraryOf("ERINS"), {mediaItemId: id("GOAT")}].map(gives)
+        const has = () => {
+            const {incomingList} = by("SAM", OTHER, A + "get#MediaShares")
+            const album = ask("SAM", "get#MediaCollectionItems", {mediaCollectionId}, OTHER)
+            const found = by("SAM", OTHER, "MediaItemServices.get#MediaTimeline").itemCount
+            return [
+                ["BARN", "GOAT", "LAKE"].map(name => sees("SAM", name, name === "LAKE" ? HOME : OTHER)).join(""),
+                album.itemList?.length ?? code(album),
+                incomingList.length,
+                found
+            ].join(" ")
+        }
+        const off = has()
+        const isTold = told("SAM").length > before
+        const [{isChildElsewhere}] = by("ERIN", OTHER, A + "get#MediaShareChoices", {mediaCollectionId}).personList.filter(
+            person => person.userId === id("SAM")
+        )
+        system(() =>
+            make("mantle.party.HouseholdMemberApp", {householdMemberId: id("SAM") + "_" + HOME, appKey: "Media", fromDate: 0})
+        )
+        return {errors, off, isTold, isChildElsewhere, on: has()}
+    },
+    then({errors, off, isTold, isChildElsewhere, on}) {
+        errors == [undefined, undefined, undefined]
+        // what is shared where Sam lives is there either way, as the photo from Carol, and so is a photo of their own
+        off == "001 RECORD_UNAVAILABLE 1 2"
+        !isTold
+        isChildElsewhere
+        on == "111 2 4 4"
+    }
+})
+
 feature("a notice of one household holds back none of another", {
     when() {
         system(() => ["BOB", "CAROL"].forEach(name => member(name, OTHER, "HmkMember")))
@@ -324,6 +403,21 @@ feature("a notice of one household holds back none of another", {
     then({error, more}) {
         error == undefined
         more == 1
+    }
+})
+
+feature("who lives in one of the homes of an album's owner is no guest of it", {
+    when() {
+        const parameters = {collectionName: "Both homes", mediaItemIdList: [id("TREE")]}
+        ids.BOTH = ask("CAROL", "create#MediaCollection", parameters).mediaCollectionId
+        const {error} = by("CAROL", HOME, A + "share#Media", {...at("BOTH"), withHousehold: true})
+        return {error, seen: ["BOB", "SAM"].map(who => inside(who, "BOTH") + sees(who, "TREE")), dan: sees("DAN", "TREE")}
+    },
+    then({error, seen, dan}) {
+        error == undefined
+        // Sam lives in one of Carol's two homes, and Carol may not share outside either
+        seen == ["TREE1", "TREE1"]
+        dan == 0
     }
 })
 
@@ -351,5 +445,32 @@ feature("who became a guest adds to an album of their own what others see with t
         alone == 1
         out == 1
         seen == "PERMISSION_DENIED"
+    }
+})
+
+feature("a photo of somebody's own library goes to a guest by another only while its owner may share outside", {
+    when() {
+        const gives = (item, whom) => code(by("BOB", HOME, A + "share#Media", {mediaItemId: id(item), ...whom}))
+        const dan = {userId: id("DAN")}
+        const found = () => by("DAN", HOME, "MediaItemServices.get#MediaTimeline").itemCount
+        system(() => share(libraryOf("CAROLS"), "BOB", "Contribute"))
+        const refused = [gives("TREE", dan), gives("TREE", {withHousehold: true}), gives("SHORE", dan)]
+        const {personList, withHousehold} = by("BOB", HOME, A + "get#MediaShareChoices", {mediaItemId: id("TREE")})
+        const words = personList.find(person => person.userId === id("DAN")).keptText
+        // a share that is there is asked as it is read
+        system(() => share({mediaItemId: id("TREE")}, "DAN"))
+        const before = [sees("DAN", "TREE"), found()]
+        system(() => allow("CAROL", OTHER, "MEDIA_SHARE_OUTSIDE"))
+        const after = [sees("DAN", "TREE"), found()]
+        return {refused, withHousehold, words, before, after, given: gives("TREE", dan)}
+    },
+    then({refused, withHousehold, words, before, after, given}) {
+        // of the household's library it is Bob's to show
+        refused == ["OWNER_KEEPS", "OWNER_KEEPS", null]
+        withHousehold == false
+        words.includes("may not share with guests")
+        before[0] == 0
+        after == [1, before[1] + 1]
+        given == null
     }
 })

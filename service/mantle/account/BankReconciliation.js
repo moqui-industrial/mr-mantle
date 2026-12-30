@@ -1109,7 +1109,12 @@ function bankLines(p) {
                   .selectField("paymentMethodId")
                   .list()
           ).map(row => row.paymentMethodId)
-    if (!methodIds.length) return lib.page(find(TRANS).condition("paymentMethodId", "_NA_"), p, "lineRows", 0)
+    // an organization without a bank account has no lines, and is named as any other: a page goes on with what is answered here
+    if (!methodIds.length)
+        return Object.assign(lib.page(find(TRANS).condition("paymentMethodId", "_NA_"), p, "lineRows", 0), {
+            organizationPartyId: scope.organizationPartyId,
+            hasBankAccount: false
+        })
     // a find is used once: one for the count, one for the page
     const recordCount = linesQuery(p, methodIds, scope.organizationPartyId).count()
     const page = lib.page(linesQuery(p, methodIds, scope.organizationPartyId), p, "lineRows", recordCount)
@@ -1190,7 +1195,7 @@ function bankLines(p) {
         }
         return lineRow(line, extra, scope.organizationPartyId)
     })
-    return Object.assign(page, {lineRows, organizationPartyId: scope.organizationPartyId})
+    return Object.assign(page, {lineRows, organizationPartyId: scope.organizationPartyId, hasBankAccount: true})
 }
 
 // ---------- statement sessions ----------

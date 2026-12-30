@@ -1225,7 +1225,8 @@ function addStoreOrderNote(p) {
 // ===== get#StoreWorkSummary (Home's WorkCards) =====
 // The work counts of the user's stores (or one): to approve (placed, not yet approved), payment holds, to fulfill
 // (approved, not completed), unpaid (of the recent submitted orders, computed), open carts, stuck placements and notice
-// exceptions; each card opens the scoped list. COMMERCE_VIEW; the recent orders only for COMMERCE_ORDER_VIEW.
+// exceptions; each card opens the scoped list. COMMERCE_VIEW; the recent orders only for COMMERCE_ORDER_VIEW. With only, the counts
+// named there and no recent orders.
 function getStoreWorkSummary(p) {
     const s = scope("view")
     const storeIds = storesFor(s, p.productStoreId)
@@ -1235,8 +1236,10 @@ function getStoreWorkSummary(p) {
         if (extra) query = extra(query)
         return Number(query.count())
     }
-    const counts = {}
+    const counts = {},
+        only = Array.from(p.only || [])
     const each = (key, compute) => {
+        if (only.length && !only.includes(key)) return
         try {
             counts[key] = compute()
         } catch (error) {
@@ -1269,7 +1272,7 @@ function getStoreWorkSummary(p) {
         return found.rows.length
     })
     let recentOrders = []
-    if (s.canOrders && storeIds.length) {
+    if (s.canOrders && storeIds.length && !only.length) {
         const list = Array.from(
             withoutRecurringBases(s.own(find(ORDER)))
                 .condition("productStoreId", "in", storeIds)

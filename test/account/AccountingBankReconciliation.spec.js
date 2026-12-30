@@ -735,6 +735,30 @@ feature(
         }
     }
 )
+feature("an organization without a bank account has no bank lines, and is named in the answer as one that has some", {
+    when() {
+        const partyId = "ACCT_P9_NO_BANK"
+        for (const [entity, fields] of [
+            ["mantle.party.Party", {partyTypeEnumId: "PtyOrganization"}],
+            ["mantle.party.Organization", {organizationName: "New here"}],
+            ["mantle.party.PartyRole", {roleTypeId: "OrgInternal"}]
+        ])
+            call("create#" + entity, {partyId, ...fields})
+        const {organizationPartyId, lineRows, lineRowsCount, hasBankAccount} = native("find#BankLines", {
+            organizationPartyId: partyId,
+            lineState: "open",
+            withSuggestions: true
+        })
+        const other = native("find#BankLines", {organizationPartyId: f.org, lineState: "open"}).hasBankAccount
+        return {has: [hasBankAccount, other], isNamed: organizationPartyId === partyId, count: lineRowsCount, rows: lineRows.length}
+    },
+    then({has, isNamed, count, rows}) {
+        has == [false, true]
+        isNamed
+        count == 0
+        rows == 0
+    }
+})
 feature("a financial account's movements need payment edit authority in its organization", {
     when() {
         const finAccountId = call("mantle.account.FinancialAccountServices.create#FinancialAccount", {

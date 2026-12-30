@@ -12,7 +12,8 @@ const either = (...parts) => ({_join: "or", _list: parts})
 
 // The items that a share of theirs gives, or the collection they are in, where who shared or added them may contribute to their library: a map for
 // each of these people, of the items themselves and of the tracks of an album that was not removed. The items of a collection are named by its rows and not
-// by their ids, of which there may be many thousands. withPlace: those alone whose place it shows, which who shared a collection says as who may contribute too
+// by their ids, of which there may be many thousands. withPlace: those alone whose place it shows, which who shared a collection says as who may contribute too.
+// Of a collection whose guest the person is, those alone that the rule of a guest leaves them (MediaAccess.js hiddenBy)
 function besides(ask, withPlace = false) {
     const parts = []
     const ids = (entityName, field, where) =>
@@ -28,31 +29,50 @@ function besides(ask, withPlace = false) {
     const librariesOf = makerId =>
         Array.from(ask.maker(makerId).libraries().values())
             .filter(({row, grant}) => grant.level >= CONTRIBUTE && !row.closedDate && ask.reaches(row.organizationPartyId))
-            .map(({row}) => row.mediaLibraryId)
-    const give = (makerIds, items) => {
+            .map(({row}) => row)
+    const give = (makerIds, items, isShown = () => true) => {
         const [mine, ...others] = makerIds.map(librariesOf)
-        const mediaLibraryId = mine.filter(id => others.every(list => list.includes(id)))
+        const isTheirs = ({mediaLibraryId: id}) => others.every(list => list.some(row => row.mediaLibraryId === id))
+        const mediaLibraryId = mine.filter(row => isTheirs(row) && isShown(row)).map(row => row.mediaLibraryId)
         if (mediaLibraryId.length)
             for (const field of ["mediaItemId", "parentItemId"]) parts.push({mediaLibraryId, ...items(field)})
     }
     const shows = share => !withPlace || share.showLocation === "Y"
     const shared = Array.from(ask.shares().ofItem.values()).flat().filter(shows)
     for (const makerId of unique(shared.map(share => share.createdByUserId)))
-        give([makerId], field =>
-            byId(
-                field,
-                shared.filter(share => share.createdByUserId === makerId).map(share => share.mediaItemId)
-            )
+        give(
+            [makerId],
+            field =>
+                byId(
+                    field,
+                    shared.filter(share => share.createdByUserId === makerId).map(share => share.mediaItemId)
+                ),
+            libraryRow => ask.passes({createdByUserId: makerId}, libraryRow)
         )
     const named = (field, _exists, _where) => ({_exists, _on: {[field]: "mediaItemId"}, _where})
+    const giversOf = (mediaCollectionId, isGuest) => {
+        const fields = isGuest ? ["addedByUserId", "givenByUserId"] : ["addedByUserId"]
+        const query = find(COLLECTION_ITEM).condition(households.conditionOf({mediaCollectionId}))
+        const rows = Array.from(query.selectField(fields.join()).distinct(true).list())
+        return rows
+            .filter(row => row.addedByUserId)
+            .map(row => Object.fromEntries(fields.map(field => [field, row[field] || null])))
+    }
     const giveOf = (mediaCollectionId, sharerIds) => {
-        if (!mediaCollectionId.length) return
-        for (const addedByUserId of ids(COLLECTION_ITEM, "addedByUserId", {mediaCollectionId})) {
-            const _where = {mediaCollectionId, addedByUserId}
-            give(unique([addedByUserId, ...sharerIds]), field => ({
-                ...named(field, COLLECTION_ITEM, _where),
-                _list: field === "parentItemId" ? [named(field, ITEM, {removedDate: null})] : []
-            }))
+        const byHomes = Map.groupBy(mediaCollectionId, id => JSON.stringify(ask.apart(ask.collections().get(id).row)))
+        for (const [key, some] of byHomes) {
+            const among = JSON.parse(key)
+            // who gave something is asked only for a guest
+            const isGuest = !among || among.length > 0
+            for (const giver of giversOf(some, isGuest))
+                give(
+                    unique([giver.addedByUserId, ...sharerIds]),
+                    field => ({
+                        ...named(field, COLLECTION_ITEM, {mediaCollectionId: some, ...giver}),
+                        _list: field === "parentItemId" ? [named(field, ITEM, {removedDate: null})] : []
+                    }),
+                    libraryRow => !isGuest || !ask.hiddenBy(among, ask.giverOf(giver), libraryRow)
+                )
         }
     }
     const there = Array.from(ask.collections().keys())
@@ -60,7 +80,9 @@ function besides(ask, withPlace = false) {
         giveOf(there, [])
         return parts
     }
-    const showing = there.flatMap(id => (ask.shares().ofCollection.get(id) || []).filter(shows))
+    const showing = there.flatMap(id =>
+        (ask.shares().ofCollection.get(id) || []).filter(share => shows(share) && ask.takes(share, ask.collections().get(id).row))
+    )
     for (const sharerId of unique(showing.map(share => share.createdByUserId)))
         giveOf(unique(showing.filter(share => share.createdByUserId === sharerId).map(share => share.mediaCollectionId)), [
             sharerId

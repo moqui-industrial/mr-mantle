@@ -889,6 +889,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="lineRows" type="List"><description>The page, with its fields under the list's name too
                 (lineRowsCount, lineRowsPageIndex and the others) for a form-list</description></parameter>
             <parameter name="organizationPartyId"/>
+            <parameter name="hasBankAccount" type="Boolean"><description>False where the organization has no bank account yet, so
+                that a page can say why there are no lines</description></parameter>
             <parameter name="recordCount" type="Integer"/>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>
@@ -905,7 +907,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="module" value="component://mr-mantle/service/mantle/account/BankReconciliation.js"/>
             <set field="found" from="ec.resource.script(module).execute('bankLines', context)"/>
-            <script>for (const field of ['lineRows', 'organizationPartyId', 'recordCount', 'pageIndex', 'pageSize',
+            <script>for (const field of ['lineRows', 'organizationPartyId', 'hasBankAccount', 'recordCount', 'pageIndex', 'pageSize',
                 'pageMaxIndex', 'pageRangeLow', 'pageRangeHigh', 'lineRowsCount', 'lineRowsPageIndex', 'lineRowsPageSize',
                 'lineRowsPageMaxIndex', 'lineRowsPageRangeLow', 'lineRowsPageRangeHigh'])
                 context.put(field, found[field])</script>

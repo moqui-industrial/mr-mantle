@@ -10,6 +10,7 @@ const {find, one, rows, rowsIn, unique, text, toMillis, nowMillis, uncheckedCall
 )
 const {denied, partyName} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const Access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const {KINDS, kindOf, currentShares, endRow, managersOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/media/MediaShares.js"
@@ -119,7 +120,7 @@ function takeAlbums(organizationPartyId, userIds) {
         }
 }
 // What they put into albums of others: an item of the household's libraries is in its owner's name there if both may add to its library, as nobody is to see
-// more by it than before, and else it is not in the album any more; nor is one of another library in an album of the household. One in an album that is somebody's own is as a share by name, which stays
+// more by it than before, a guest neither (givenByUserId), and else it is not in the album any more; nor is one of another library in an album of the household. One in an album that is somebody's own is as a share by name, which stays
 function passItems(organizationPartyId, userIds, addedTo) {
     const links = userIds.length ? rowsIn(COLLECTION_ITEM, "addedByUserId", userIds) : []
     if (!links.length) return
@@ -149,7 +150,11 @@ function passItems(organizationPartyId, userIds, addedTo) {
         link.delete()
         const gave = !!library && addedTo.has(link.addedByUserId + " " + library.mediaLibraryId)
         if (gave && mayAdd(ownerUserId, library))
-            uncheckedCall("create#" + COLLECTION_ITEM, {...values, addedByUserId: ownerUserId})
+            uncheckedCall("create#" + COLLECTION_ITEM, {
+                ...values,
+                addedByUserId: ownerUserId,
+                givenByUserId: values.givenByUserId || values.addedByUserId
+            })
     }
 }
 // The folders in use of these libraries that somebody connected by their own right to them
@@ -381,6 +386,7 @@ function copyAlbum({organizationPartyId, mediaCollectionId}) {
     const found = leavingAlbumRows(organizationPartyId).find(({row}) => row.mediaCollectionId === mediaCollectionId)
     if (!found?.links.length) denied("RECORD_UNAVAILABLE", L("That is not available"))
     const {row, links, heirUserId: ownerUserId} = found
+    const ask = media.reader()
     const {audienceUserGroupId: userGroupId} = profileOf(organizationPartyId)
     return ec.artifactExecution.runAsSystem(() => {
         const {collectionTypeEnumId, collectionName, description, sortEnumId, coverItemId} = row
@@ -394,15 +400,21 @@ function copyAlbum({organizationPartyId, mediaCollectionId}) {
             organizationPartyId,
             createdDate: now()
         })
-        for (const {itemSeqId, mediaItemId, sequenceNum, addedDate} of links)
+        // the copy shows a guest no more than this one: what is there of somebody who may not share outside stays theirs
+        const mayShare = userId => Access.heldIn([userId], "MEDIA_SHARE_OUTSIDE", organizationPartyId).length > 0
+        const givenBy = new Map(unique(links.map(ask.giverOf)).map(userId => [userId, mayShare(userId) ? null : userId]))
+        for (const link of links) {
+            const {itemSeqId, mediaItemId, sequenceNum, addedDate} = link
             uncheckedCall("create#" + COLLECTION_ITEM, {
                 mediaCollectionId: made.mediaCollectionId,
                 itemSeqId,
                 mediaItemId,
                 sequenceNum,
                 addedByUserId: ownerUserId,
+                givenByUserId: givenBy.get(ask.giverOf(link)),
                 addedDate
             })
+        }
         uncheckedCall("create#" + SHARE, {
             mediaCollectionId: made.mediaCollectionId,
             userGroupId,
@@ -466,7 +478,8 @@ function listed(owned, isWith, isOf) {
 function given(organizationPartyId, userIds, organizes) {
     const ask = media.reader()
     return userIds.flatMap(userId => {
-        const guest = media.reader({userId, everywhere: true})
+        // with no word of a child for whom Media is off at home
+        const guest = media.reader({userId, everywhere: true, asShared: true})
         return currentShares({userId}).flatMap(share => {
             const target = targetOf(share)
             if (!target || (target.organizationPartyId && target.organizationPartyId !== organizationPartyId)) return []
@@ -489,7 +502,12 @@ function given(organizationPartyId, userIds, organizes) {
 function opens(guest, {kind, row, library}, share) {
     if (kind === "library") return guest.library(row).level > 0
     if (kind === "collection") return guest.collection(row).level > 0
-    return !row.removedDate && !library.closedDate && guest.contributes(share.createdByUserId, library)
+    return (
+        !row.removedDate &&
+        !library.closedDate &&
+        guest.contributes(share.createdByUserId, library) &&
+        !guest.keptBy(share, library)
+    )
 }
 
 ;({
