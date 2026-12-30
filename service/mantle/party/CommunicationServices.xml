@@ -2325,7 +2325,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fileRule" type="Boolean"><description>With checkOnly, whether some who see the record do not read
                 all its files, so each is asked for (recordFile): a party's kept slots and its Constitution (PartyContent.js), a
                 payment's check images (PaymentWorkflow.js treasury), an agreement's approved document, which shows its prices
-                (PurchaseAgreements.js)</description></parameter>
+                (PurchaseAgreements.js), a supplier's quote of an order, which shows its own (OrderFiles.js)</description></parameter>
             <parameter name="recordTypeKnown" type="Boolean"><description>Whether there is a RecordLinkType row of the entity,
                 disabled or not; false says that nothing here has a rule for such records, so a refusal of one is no word on
                 who may see it (org.moqui.chat.ChatServices.check#RecordVisible)</description></parameter>
@@ -3138,7 +3138,8 @@ along with this software (see the LICENSE.md file). If not, see
                 'mantle.account.payment.Payment': () => ec.resource.script('component://mr-mantle/service/mantle/account/PaymentWorkflow.js')
                         .readsFile(recordId, recordFile),
                 'mantle.party.agreement.Agreement': () => ec.resource.script('component://mr-mantle/service/mantle/party/PurchaseAgreements.js')
-                        .readsFile(recordFile)
+                        .readsFile(recordFile),
+                [ORDER]: () => ec.resource.script('component://mr-mantle/service/mantle/order/OrderFiles.js').readsFile(recordFile)
             }
             fileRule = checkOnly && Object.hasOwn(fileRules, recordEntityName)
             ec.message.pushErrors()
@@ -4150,9 +4151,11 @@ along with this software (see the LICENSE.md file). If not, see
                 } else if (contentInfo.recordEntityName === 'mantle.account.method.PaymentMethod' && !ec.resource
                         .script('component://mr-mantle/service/mantle/party/PartyContentReaders.js').readsSignatures())
                     withheldTypes = ['PmctSignaturePrimary', 'PmctSignatureSecondary']
+                else if (recordEntityName === 'mantle.order.OrderHeader')
+                    withheldTypes = ec.resource.script('component://mr-mantle/service/mantle/order/OrderFiles.js').withheldTypeIds()
                 if (withheldTypes.length)
-                    find = find.condition(cf.makeCondition([cf.makeCondition('contentTypeEnumId','is-null',null),
-                            cf.makeCondition('contentTypeEnumId','not-in',withheldTypes)], 'or'))
+                    find = find.condition(cf.makeCondition([cf.makeCondition(contentInfo.typeField,'is-null',null),
+                            cf.makeCondition(contentInfo.typeField,'not-in',withheldTypes)], 'or'))
                 find = find.orderBy('-' + contentInfo.dateField).limit(fetch)
                 if (before) find = find.condition(cf.makeCondition(contentInfo.dateField, 'less', before))
                 for (const value of find.list()) {
