@@ -475,3 +475,48 @@ feature("a calendar subscription is fetched by the job or by a user who manages 
         job.failedCount == 0
     },
 })
+
+// SEC-MAR-214: who may change an event of no project puts people on it and ends their part; one on it has their own part
+feature("an event's people are changed by its owner and an editor of its calendar; one on it answers for themselves, again after a no, and leaves", {
+    when() {
+        setTime(14)
+        const shared = as("Tara", () => {
+            const calendarId = call(`${CAL}.create#Calendar`, { calendarName: "Tara Guests" }).calendarId
+            call(`${CAL}.share#Calendar`, { calendarId, userId: user.Wren, permissionEnumId: "CalpEdit" })
+            return calendarId
+        })
+        const id = as("Tara", () => event("Guests", { estimatedStartDate: at(72 + 9), estimatedCompletionDate: at(72 + 10), calendarId: shared,
+                assignToPartyId: party.Tara }))
+        // under a grant of the services with the filters of their organizations
+        call("create#moqui.security.UserGroup", { userGroupId: "CC_GUESTS", description: "Calendar changes guests" })
+        for (const first of ["Tara", "Umar", "Wren"]) call("create#moqui.security.UserGroupMember", { userGroupId: "CC_GUESTS", userId: user[first],
+                fromDate: past })
+        const service = (verb) => `mantle.work.WorkEffortServices.${verb}#WorkEffortParty`
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services("CC_GUESTS",
+                ["add", "update", "remove"].map(service).concat(`${EV}.check#EventAccess`))
+        const change = (first, verb, fields) => asAuthorized(first, () => errorOf(service(verb), Object.assign({ workEffortId: id }, fields)))
+        const add = (first, other) => change(first, "add", { partyId: party[other], roleTypeId: "Assignee", statusId: "WeptOffered" })
+        const answer = (first, other, statusId) => change(first, "update", { workEffortPartyId: rowOf(id, party[other])?.workEffortPartyId, statusId })
+        const out = { byOwner: add("Tara", "Umar"), byEditor: add("Wren", "Vin"), byGuest: add("Umar", "Yves"),
+            declined: answer("Umar", "Umar", "WeptDeclined"), accepted: answer("Umar", "Umar", "WeptAssigned"), forOther: answer("Umar", "Vin", "WeptDeclined"),
+            endsOther: change("Umar", "remove", { partyId: party.Vin }) }
+        out.answers = [rowOf(id, party.Umar).statusId, rowOf(id, party.Vin).statusId]
+        const offers = (first) => asAuthorized(first, () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js").changesParties(id))
+        out.offered = ["Tara", "Wren", "Umar"].map(offers)
+        out.leaves = change("Umar", "remove", { partyId: party.Umar })
+        out.again = add("Umar", "Umar")
+        out.ownerEnds = change("Tara", "remove", { partyId: party.Vin })
+        out.people = Array.from(ec.entity.find(WEP).condition("workEffortId", id).condition("thruDate", null).list()).map((row) => row.partyId)
+        return out
+    },
+    then({ byOwner, byEditor, byGuest, declined, accepted, forOther, endsOther, answers, offered, leaves, again, ownerEnds, people }) {
+        [byOwner, byEditor, declined, accepted, leaves, ownerEnds] == [null, null, null, null, null, null]
+        byGuest.includes("PERMISSION_DENIED")
+        forOther.includes("PERMISSION_DENIED")
+        endsOther.includes("PERMISSION_DENIED")
+        again.includes("PERMISSION_DENIED")
+        answers == ["WeptAssigned", "WeptOffered"]
+        offered == [true, true, false]
+        people == [party.Tara]
+    },
+})
