@@ -9,6 +9,8 @@
 //   person who has an account. One that touches a unit of an internal organization (a department, a team) or names the internal
 //   organization as its from party is People's or no membership at all, and is refused (RELATIONSHIP_RESTRICTED);
 // - an organization's parent (PrtOrgRollup): IdentityServices store#OrganizationParent, never changed here;
+// - a household's trust in another (PrtTrustedHousehold): HouseholdServices add# and end#TrustedHousehold alone, which no permission
+//   does here;
 // - a reporting line and the membership of a service or sales team, and an account's manager (keptKinds): a holder of the
 //   permission their own service asks.
 // Any other relationship is between two parties the user may read (PartyNotes.js readable), neither a person who is only an
@@ -36,7 +38,9 @@ const keptKinds = {
     // Sales' store#SalesTeam and its members, and set#AccountManager by a sales manager
     PrtSalesTeamOf: ["SALES_TEAM_MANAGE", "SALES_CONFIGURE"],
     PrtSalesTeamMember: ["SALES_TEAM_MANAGE", "SALES_CONFIGURE"],
-    PrtAccountManager: ["SALES_TEAM_MANAGE", "SALES_CONFIGURE"]
+    PrtAccountManager: ["SALES_TEAM_MANAGE", "SALES_CONFIGURE"],
+    // chosen in a household's settings (TrustedHouseholds.js)
+    PrtTrustedHousehold: []
 }
 
 // Whether a relationship of this kind between these parties says who belongs to an internal organization or how the internal
@@ -67,6 +71,8 @@ const mayGive = relationshipTypeEnumId =>
 // The kinds the user may not give, for a form that offers the others.
 const withheldKinds = () => Object.keys(keptKinds).filter(kind => !mayGive(kind))
 function requireKind(relationshipTypeEnumId, toPartyId) {
+    if (!mayGive(relationshipTypeEnumId) && !keptKinds[relationshipTypeEnumId].length)
+        denied("RELATIONSHIP_RESTRICTED", "A household's organizers choose whom it trusts, in its settings")
     if (!mayGive(relationshipTypeEnumId))
         denied("PERMISSION_DENIED", "This kind of relationship needs " + keptKinds[relationshipTypeEnumId].join(" or "))
     // one's own reporting line is another HR editor's, as in People

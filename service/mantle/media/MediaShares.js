@@ -66,14 +66,16 @@ const kindIn = (organizationPartyId, userId) =>
     households.membershipOf(organizationPartyId, one(ACCOUNT, {userId})?.partyId)?.memberKindEnumId || null
 const LIVES_THERE = ["HmkMember", "HmkChild"]
 const livesIn = (organizationPartyId, userId) => LIVES_THERE.includes(kindIn(organizationPartyId, userId))
-// The rule of a guest (design §8, 3): to share with one or as one, and to put one's own where one has it or as one, takes MEDIA_SHARE_OUTSIDE in the household. What
+// The rule of a guest (design §8, 3): to share with one or as one, and to put one's own where one has it or as one, takes MEDIA_SHARE_OUTSIDE in the household, but for a
+// child who shares at home with a guest of a household that theirs trusts (MediaAccess.js isTrustedBy). What
 // others had put into a collection a guest sees where these may share outside too, which MediaAccess.js says as it is read (hiddenBy), and contentOf says for a page
 const mayShareOutside = home => Access.hasIn("MEDIA_SHARE_OUTSIDE", home)
 // Asked as somebody puts into a collection what they may show others
 function maySend(row, ask) {
     const home = row.organizationPartyId || ask.mode?.householdPartyId || null
-    const {hasGuest, hasOthers, withHousehold, personList} = readersOf(row, ask)
+    const {hasOthers, withHousehold, personList} = readersOf(row, ask)
     const isFromOutside = !livesIn(home, ec.user.userId) && (withHousehold || hasOthers || personList.length > 0)
+    const hasGuest = guestsOf(row, ask).some(userId => !ask.maker(userId).isTrustedBy(ec.user.userId))
     if ((!hasGuest && !isFromOutside) || mayShareOutside(home)) return
     denied(
         "PERMISSION_DENIED",
@@ -126,8 +128,9 @@ function contentOf(row, ask) {
         return {list, hasOthers: known.length < byId.size}
     }
     const keeperOf = userId => {
-        const among = userId ? ask.maker(userId).apart(row) : []
-        return group => ask.hiddenBy(among, group.giverId, libraries.get(group.mediaLibraryId))
+        const viewer = userId ? ask.maker(userId) : null
+        const among = viewer?.apart(row)
+        return group => viewer && viewer.hiddenBy(among, group.giverId, libraries.get(group.mediaLibraryId))
     }
     const seenBy = userId => {
         const keeper = keeperOf(userId)
@@ -158,15 +161,20 @@ function contentOf(row, ask) {
 }
 
 // ----- sharing -----
-// Why one item of somebody else's own library does not go to a person or the household, in a sentence, or null (MediaAccess.js keptBy)
+// Why somebody else's own library, or one item of it, does not go to a person or the household, in a sentence, or null (MediaAccess.js keptBy)
 function keptText({kind, row}, {userId}, home, ask) {
-    if (kind !== "item") return null
-    const library = one(KINDS.library.entity, {mediaLibraryId: row.mediaLibraryId})
+    if (kind === "collection") return null
+    const library = kind === "library" ? row : one(KINDS.library.entity, {mediaLibraryId: row.mediaLibraryId})
     const mine = {createdByUserId: ec.user.userId}
     const ownerUserId = userId ? ask.maker(userId).keptBy(mine, library) : ask.keptBy(mine, library, [home])
     if (!ownerUserId) return null
     const name = namesOf([ownerUserId]).get(ownerUserId) || ownerUserId
-    return says("It is of a library of ${name}, who may not share with guests. Only who lives with ${name} can have it", {name})
+    return says(
+        kind === "library"
+            ? "It is a library of ${name}, who does not live with them and may not share with them"
+            : "It is of a library of ${name}, who does not live with them and may not share with them",
+        {name}
+    )
 }
 // Whether the user manages the thing, or the library of an item, and so ends any share of it and is told all
 const managesAll = ({kind, row}, ask) =>
@@ -191,7 +199,9 @@ function share(parameters) {
     if (!isOfHousehold(whom, home)) denied("PERSON_UNAVAILABLE", L("Share with somebody of the household, or with all of it"))
     const isGuest = !!whom.userId && !livesIn(home, whom.userId)
     if (isGuest && level > VIEW) denied("GUEST_SEES", L("A guest sees what is shared with them, and changes nothing"))
-    if ((isGuest || !livesIn(home, ec.user.userId)) && !mayShareOutside(home))
+    const isFromHere = livesIn(home, ec.user.userId)
+    const isTrusted = isGuest && isFromHere && ask.maker(whom.userId).isTrustedBy(ec.user.userId)
+    if ((isGuest || !isFromHere) && !isTrusted && !mayShareOutside(home))
         denied("PERMISSION_DENIED", L("An organizer of the household says who may share with a guest"))
     const kept = keptText(target, whom, home, ask)
     if (kept) denied("OWNER_KEEPS", kept)
@@ -453,7 +463,11 @@ function choices(parameters) {
             }
         ]
     })
-    const isGuest = person => !LIVES_THERE.includes(person.memberKindEnumId)
+    // a guest is there for who may share with them
+    const isOffered = person =>
+        withGuests ||
+        LIVES_THERE.includes(person.memberKindEnumId) ||
+        (isResident && ask.maker(person.userId).isTrustedBy(ec.user.userId))
     const content = kind === "collection" ? contentOf(row, ask) : null
     // for a guest what they would have of it is another
     const withContent = person =>
@@ -463,7 +477,7 @@ function choices(parameters) {
     return {
         organizationPartyId: home,
         householdName: partyName(home, {stored: true}),
-        personList: isResident || withGuests ? people.filter(person => withGuests || !isGuest(person)).map(withContent) : [],
+        personList: isResident || withGuests ? people.filter(isOffered).map(withContent) : [],
         // that there are guests is for who may share with them to know
         mayShareOutside: withGuests,
         // whether a share takes the place of those that others made (share)
@@ -475,6 +489,13 @@ function choices(parameters) {
 // Who has a collection, for who may add to it, by name where the user knows of them: {withHousehold, personList: {userId, name, isGuest}, hasOthers, hasGuest}. A guest
 // here is anybody who lives in no household with who asks
 const readersOf = (row, ask) => readersOfAll([row], ask).get(row.mediaCollectionId)
+// The accounts of such guests, whoever knows of them
+function guestsOf(row, ask) {
+    const home = row.organizationPartyId || ask.mode?.householdPartyId || null
+    const named = currentShares({mediaCollectionId: row.mediaCollectionId}).map(share => share.userId)
+    const others = unique(named.concat(row.ownerUserId)).filter(userId => userId !== ec.user.userId)
+    return others.filter(userId => !home || !livesIn(home, userId))
+}
 // Of many at once, by their ids
 function readersOfAll(collectionRows, ask) {
     const ids = collectionRows.map(row => row.mediaCollectionId)
@@ -708,4 +729,19 @@ function fileSharesOf(places) {
     })
 }
 
-;({share, end, list, audience, choices, readersOfAll, maySend, tellShared, KINDS, kindOf, currentShares, endRow, managersOf})
+;({
+    share,
+    end,
+    list,
+    audience,
+    choices,
+    readersOfAll,
+    guestsOf,
+    maySend,
+    tellShared,
+    KINDS,
+    kindOf,
+    currentShares,
+    endRow,
+    managersOf
+})

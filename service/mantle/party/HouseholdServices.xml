@@ -250,6 +250,37 @@
         </in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdSettings.js').storeSharing(context)</script></actions>
     </service>
+    <!-- The households it trusts (TrustedHouseholds.js; asked by Households.js trust()) -->
+    <service verb="get" noun="TrustedHouseholds" allow-remote="false" read-only="true">
+        <description>The households that this one trusts, for its people (HOUSEHOLD_VIEW), and for who organizes it those it may name (canChange, offerList):
+            that a guest of it lives in, or where somebody who lives in it is a guest. Each {organizationPartyId, name, guestNameList: the guests of
+            this one who live there} and of trustedList fromDate. The name is the household's own only where somebody who lives here is or was in it, else by the guest: Gran's household.</description>
+        <in-parameters><parameter name="organizationPartyId" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="trustedList" type="List"/>
+            <parameter name="offerList" type="List"/>
+            <parameter name="canChange" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/TrustedHouseholds.js').list(context))</script></actions>
+    </service>
+    <service verb="add" noun="TrustedHousehold" allow-remote="false">
+        <description>Trust a household, one of the offerList of get#TrustedHouseholds; any other is refused as one that is not there (RECORD_UNAVAILABLE).
+            Needs HOUSEHOLD_ACCESS_MANAGE. The household's other organizers are told, and the other household is not. Answers it as trustedList has it.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="trustedPartyId" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="trusted" type="Map"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/TrustedHouseholds.js').add(context))</script></actions>
+    </service>
+    <service verb="end" noun="TrustedHousehold" allow-remote="false">
+        <description>Trust a household of the trustedList no more, from now on. As add#TrustedHousehold otherwise.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="trustedPartyId" required="true"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/TrustedHouseholds.js').end(context)</script></actions>
+    </service>
     <!-- Its shared things (HouseholdThings.js) -->
     <service verb="make" noun="SharedThings" allow-remote="false" transaction="ignore">
         <description>Make what is missing of the household's drive, calendar, contact book, room and space for pages, as the caller, an
