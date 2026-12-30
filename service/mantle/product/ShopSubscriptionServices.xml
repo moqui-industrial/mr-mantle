@@ -121,7 +121,7 @@
     </service>
     <!-- hemp: mr-mantle:process/RenewSubscription -->
     <service verb="run" noun="RenewalStep" allow-remote="false">
-        <description>One renewal step of an occurrence in its own transaction (claim, prepare, pay, authorize, apply, failed).</description>
+        <description>One renewal step of an occurrence in its own transaction (claim, prepare, pay, authorize, apply, tellStaff, failed).</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>
@@ -169,7 +169,7 @@
         </actions>
     </service>
     <service verb="get" noun="StoreSubscription" allow-remote="false">
-        <description>SubscriptionDetail (Contract, Renewals, Access): a contract of the user's stores with its accepted terms, paid-through, next renewal and cancellation, the method masked (type and last four) and whether the customer's off-session consent is recorded (no evidence, provider profile or gateway); its renewals (period, order, payment, attempts, outcome, next retry, whether it can be tried again) and the access each paid term gave (resource, from, thru, revoked). COMMERCE_ORDER_VIEW or COMMERCE_SUBSCRIPTION_MANAGE; canCancel and canRetry for a holder of COMMERCE_SUBSCRIPTION_MANAGE.</description>
+        <description>SubscriptionDetail (Contract, Renewals, Access): a contract of the user's stores with its accepted terms, paid-through, next renewal and cancellation, the method masked (type and last four) and whether the customer's off-session consent is recorded (no evidence, provider profile or gateway); its renewals (period, order, payment, attempts, outcome, next retry, whether it can be tried again, whether it was charged although a refund cancelled the subscription, until that is refunded or its term ends: chargedAfterCancel; and whether its term was given: termGiven) and the access each paid term gave (resource, from, thru, revoked). COMMERCE_ORDER_VIEW or COMMERCE_SUBSCRIPTION_MANAGE; canCancel and canRetry for a holder of COMMERCE_SUBSCRIPTION_MANAGE.</description>
         <in-parameters><parameter name="contractId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="subscription" type="Map"/>

@@ -200,6 +200,7 @@ function findStoreSubscriptions(p) {
 // The contract's renewals, newest first: period, order, payment, attempts, state, next retry, its safe failure.
 function occurrenceRow(contract, row) {
     const payment = row.paymentId ? one("mantle.account.payment.Payment", {paymentId: row.paymentId}) : null
+    const term = row.subscriptionId ? one(SUBSCRIPTION, {subscriptionId: row.subscriptionId}) : null
     return {
         occurrenceId: row.storeRenewalOccurrenceId,
         periodText: dateText(row.periodStartDate),
@@ -212,7 +213,11 @@ function occurrenceRow(contract, row) {
         stateText: statusText(row.statusId),
         nextRetryText: row.statusId === "SrsRetry" ? dateText(row.nextRetryDate) : "",
         failureText: row.failureCode ? [row.failureCode, row.failureMessage].filter(Boolean).join(": ") : "",
-        retryable: shop().reopenable(contract, row)
+        retryable: shop().reopenable(contract, row),
+        // charged although a refund cancelled the subscription, and nothing of it given back, until the term it paid for ends
+        chargedAfterCancel: (ms(term?.thruDate) ?? Infinity) > nowMs() && shop().chargedAfterCancel(contract, row),
+        termGiven: row.statusId === "SrsActivated",
+        paidText: payment ? moneyText(payment.amount, payment.amountUomId) : ""
     }
 }
 // get#StoreSubscription (SubscriptionDetail: Contract, Renewals, Access, CancelRenewal, RetryRenewal).

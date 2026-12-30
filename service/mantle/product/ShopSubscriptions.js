@@ -803,6 +803,18 @@ function closedIfStopped(contract, occurrence) {
         call("update#" + OCC, {storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId, statusId: "SrsCancelled", nextRetryDate: null})
     return true
 }
+// Whether a renewal was charged though its contract had been cancelled meanwhile, and nothing of the charge was given back, by a
+// refund or by revoking its term. A refund of the latest term cancelled the contract while the renewal's payment was on its way, or
+// was approved and its term not given yet, as with an order that is held (a cancellation by the customer or by staff is refused
+// then). The charge and the access stand; the store's staff and the customer are told.
+function chargedAfterCancel(contract, {paymentId, statusId, activatedDate, subscriptionId}) {
+    if (!paymentId || !isStopped(contract)) return false
+    const since = ms(contract.cancelDate) ?? Infinity
+    if (statusId !== "SrsPlaced" && !(statusId === "SrsActivated" && ms(activatedDate) > since)) return false
+    if (subscriptionId && one(SUBSCRIPTION, {subscriptionId})?.accessRevokedDate) return false
+    const {refundTotal} = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
+    return attempts().stateOf(one(P, {paymentId})) === "approved" && refundTotal(paymentId).compare(0) === 0
+}
 // Whether the customer can have a renewal tried again (resume#Renewal, change#SubscriptionMethod): one waiting for a retry
 // or for the customer, or the current period's renewal whose retries ran out, the customer's recovery action after retry
 // exhaustion (design-shop §10.2; review R1).
@@ -1091,6 +1103,7 @@ function advance(occurrenceId, mode = "job") {
             const applied = run("apply")
             if (!applied || applied.state === "SrsCharging") break
             if (applied.notice) notify(applied.notice.kind, occurrenceId, applied.notice.paymentId)
+            if (applied.state === "SrsPlaced") tellStaff(occurrenceId)
             continue
         }
         // a placed renewal's fulfillment runs from its approval; the job resumes one that stopped
@@ -1102,7 +1115,9 @@ function advance(occurrenceId, mode = "job") {
 // The renewal's notice once its term is activated (ShopFulfillment.js, after the activation commits).
 function renewedNotice(orderId) {
     const occurrence = orderId ? one(OCC, {orderId}) : null
-    if (occurrence?.statusId === "SrsActivated") notify("renewed", occurrence.storeRenewalOccurrenceId, null)
+    if (occurrence?.statusId !== "SrsActivated") return
+    tellStaff(occurrence.storeRenewalOccurrenceId)
+    notify("renewed", occurrence.storeRenewalOccurrenceId, null)
 }
 // A placed renewal whose approval came later (a hold released) or whose fulfillment stopped: Shop's fulfillment resumed.
 function ensureFulfilled(occurrence) {
@@ -1462,6 +1477,56 @@ function revokeLine(orderId, orderItemSeqId) {
 }
 
 // ===== notices =====
+// A charge though a refund cancelled the contract, told to the staff who look after the store's subscriptions, once for its payment.
+// After the renewal's own step, in a transaction of its own: a notice that fails is logged and never stops the renewal. As the
+// system: the customer's own request can have run the renewal, and is not the notice's sender, nor is a staff member who ran it
+// left out. A contract that goes on, as nearly every one does, is not locked for it.
+const CHARGED = "SubscriptionChargedAfterCancel"
+function tellStaff(occurrenceId) {
+    try {
+        const occurrence = one(OCC, {storeRenewalOccurrenceId: occurrenceId})
+        if (!isStopped(one(CONTRACT, {storeRecurringContractId: occurrence?.storeRecurringContractId}))) return
+        const tell = () => step("tellStaff", {occurrenceId})
+        // the fulfillment (renewedNotice) is the system already, where it is not asked for again
+        const {error} = ec.user.userId ? ec.artifactExecution.runAsSystem(tell) : tell()
+        if (error) throw new Error(error)
+    } catch (error) {
+        ec.message.clearErrors()
+        ec.logger.error("Shop renewal " + occurrenceId + " notice to staff not sent: " + firstLine(error.message))
+    }
+}
+function tellStaffStep(p) {
+    const {contract, occurrence} = lockedOccurrence(p.occurrenceId)
+    if (!occurrence || !chargedAfterCancel(contract, occurrence)) return {told: false}
+    const {paymentId, storeRecurringContractId: contractId} = occurrence
+    const told = rows("moqui.security.user.NotificationMessage", {topic: CHARGED, recordEntityName: CONTRACT, recordId: contractId})
+    if (told.some(row => lib.json(row.messageJson, {}).paymentId === paymentId)) return {told: false}
+    const {amount, amountUomId} = one(P, {paymentId})
+    const {notificationMessageId} = ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("notify", {
+        topic: CHARGED,
+        permission: ["COMMERCE_SUBSCRIPTION_MANAGE", "COMMERCE_VIEW"],
+        organizationPartyId: contract.organizationPartyId,
+        among: userIds => admin().staffOf(contract.productStoreId, userIds),
+        recordEntityName: CONTRACT,
+        recordId: contractId,
+        message: {
+            contractId,
+            paymentId,
+            organizationPartyId: contract.organizationPartyId,
+            organizationName: lib.partyName(contract.organizationPartyId),
+            subscriptionName: productName(contract.productId),
+            amountText: ec.l10n.formatCurrency(amount, amountUomId)
+        }
+    })
+    // nothing is kept of a notice whose topic is not there
+    if (!notificationMessageId)
+        ec.logger.warn("Shop renewal " + p.occurrenceId + " notice to staff not kept: load the NotificationTopic " + CHARGED)
+    return {told: !!notificationMessageId}
+}
+// in the renewal's mail of such a charge
+const chargedAfterCancelText =
+    "Your payment was sent before your subscription was cancelled, so this term is paid, your access goes on until its end, " +
+    "and the subscription will not renew."
 // the customer's primary email, else its account's unless disabled (get#PrimaryEmailAddress; Big-Reviews1 3.7)
 const emailOf = partyId =>
     partyId ? call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId}).emailAddress || null : null
@@ -1480,6 +1545,7 @@ function notify(kind, occurrenceId, paymentId) {
         const toAddress = emailOf(contract.customerPartyId)
         if (!email || !toAddress) return
         const store = one("mantle.product.store.ProductStore", {productStoreId: contract.productStoreId})
+        const locale = store?.defaultLocale || one("mantle.public.PublicSite", {siteId: contract.siteId})?.locale || ec.user.locale
         // in a transaction of its own: a notice that cannot be queued never touches the renewal's
         lib.probe("mantle.party.MessageServices.queue#Delivery", {
             eventKey: "shopRenewal:" + kind + ":" + (paymentId || occurrenceId),
@@ -1503,6 +1569,10 @@ function notify(kind, occurrenceId, paymentId) {
                 amount: ec.l10n.formatCurrency(dec(contract.priceAmount), contract.currencyUomId),
                 paidThrough: lib.dateText(contract.paidThroughDate),
                 nextRetry: occurrence.statusId === "SrsRetry" ? lib.dateText(occurrence.nextRetryDate) : "",
+                note:
+                    kind === "renewed" && chargedAfterCancel(contract, occurrence)
+                        ? ec.l10n.localize(chargedAfterCancelText, String(locale))
+                        : "",
                 subscriptionUrl: publicApps().pageUrl(contract.siteId, "shop", "/Subscriptions/" + contract.storeRecurringContractId)
             }
         })
@@ -1519,6 +1589,7 @@ const steps = {
     authorize: authorizeStep,
     withdraw: withdrawStep,
     apply: applyStep,
+    tellStaff: tellStaffStep,
     failed: failedStep,
     consent: consentStep,
     reopen: reopenStep,
@@ -1570,6 +1641,7 @@ const operations = {
     accessActive,
     consentHolds,
     chargeRefusal,
+    chargedAfterCancel,
     reopenable,
     stopRenewal,
     resumeWaiting,
