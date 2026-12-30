@@ -1,7 +1,8 @@
 // The payment gateway of a subscription's renewals (SEC-PSS-214; ShopSubscriptions.js): a renewal is a new payment, so none is made
 // through a gateway that is disabled or ended for the organization, a dunning retry among them; it waits for the customer's card or a
 // new try, and permitting the gateway again answers how many wait. A payment that was sent goes on. One that was made and not sent is
-// taken back, and where a refund cancelled the contract in between, its renewal is closed and never charged. Standalone: spec-local
+// taken back, and where a refund cancelled the contract in between, its renewal is closed and never charged. One that was sent and is
+// approved after that stands: the store's staff and the customer are told. Standalone: spec-local
 // organization, store, gateways, product, contracts and staff; the purchase that makes a contract is ShopSubscriptions'. Run:
 // ./moq test mr-mantle --spec ShopRenewalGateways
 const R = "mantle.product.ShopSubscriptionServices."
@@ -18,7 +19,10 @@ const ids = {
     product: prefix + "_MONTH",
     resource: prefix + "_RES",
     buyer: prefix + "_BUYER",
-    operator: prefix + "_OPERATOR"
+    operator: prefix + "_OPERATOR",
+    // holds what the operator holds, and is limited to another store
+    elsewhere: prefix + "_ELSEWHERE",
+    otherStore: prefix + "_STORE2"
 }
 const contractId = prefix + "_C1"
 const make = (entity, values) => call("create#" + entity, values)
@@ -92,6 +96,17 @@ function current(id) {
     }
 }
 const notices = occurrenceId => list("mantle.party.MessageDelivery", {eventKey: "shopRenewal:action:" + occurrenceId}).length
+// what the staff were told of the contract's charges, with who was, and the renewal's mail
+const told = id =>
+    list("moqui.security.user.NotificationMessage", {topic: "SubscriptionChargedAfterCancel", recordId: id}).map(row => ({
+        title: row.titleText,
+        users: list("moqui.security.user.NotificationMessageUser", {notificationMessageId: row.notificationMessageId})
+            .map(({userId}) => userId)
+            .filter(userId => userId.startsWith(prefix))
+            .sort()
+    }))
+const renewedMails = occurrenceId =>
+    list("mantle.party.MessageDelivery", {eventKey: "shopRenewal:renewed:" + occurrenceId}).map(row => JSON.parse(row.parametersJson))
 // a charge back of the renewal order's line, which cancels the contract when it paid for its latest term
 const refund = orderId =>
     system(() =>
@@ -174,6 +189,12 @@ spec({
                 requireInventory: "N",
                 defaultDisableShippingCalc: "Y"
             })
+            make(S + "ProductStore", {
+                productStoreId: ids.otherStore,
+                storeName: "Another store",
+                organizationPartyId: ids.org,
+                defaultCurrencyUomId: "USD"
+            })
             for (const settingTypeEnumId of [
                 "PsstOrdApproveNewCust",
                 "PsstOrdApproveAddrMissing",
@@ -244,7 +265,7 @@ spec({
                 availableTime: 1,
                 availableTimeUomId: "TF_mon"
             })
-            // the notice that a subscription needs a card
+            // the notice that a subscription needs a card, and that it renewed
             make("moqui.basic.email.EmailServer", {emailServerId: prefix + "_SMTP", smtpHost: "127.0.0.1", smtpPort: "9", smtpStartTls: "N"})
             make("moqui.basic.email.EmailTemplate", {
                 emailTemplateId: prefix + "_RETRY",
@@ -253,16 +274,18 @@ spec({
                 subject: "Your subscription",
                 bodyScreenLocation: "component://framework/screen/ScreenRenderEmail.xml"
             })
-            make(S + "ProductStoreEmail", {
-                productStoreId: ids.store,
-                emailTypeEnumId: "PsetPaymentRetry",
-                fromDate: 0,
-                emailTemplateId: prefix + "_RETRY"
-            })
-            // the buyer, and the store's subscription operator
+            for (const emailTypeEnumId of ["PsetPaymentRetry", "PsetSubscriptionRenewal"])
+                make(S + "ProductStoreEmail", {
+                    productStoreId: ids.store,
+                    emailTypeEnumId,
+                    fromDate: 0,
+                    emailTemplateId: prefix + "_RETRY"
+                })
+            // the buyer, the store's subscription operator and another store's
             for (const [partyId, roleTypeId] of [
                 [ids.buyer, "Customer"],
-                [ids.operator, null]
+                [ids.operator, null],
+                [ids.elsewhere, null]
             ]) {
                 const emailAddress = partyId.toLowerCase() + "@shrg.example.test"
                 make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
@@ -279,17 +302,25 @@ spec({
                 })
                 make("moqui.security.public.VerifiedAddress", {userId: partyId, emailAddress, verifiedDate: ec.user.nowTimestamp})
             }
-            make("mantle.party.PartyRelationship", {
-                partyRelationshipId: ids.operator,
-                fromPartyId: ids.operator,
-                toPartyId: ids.org,
-                relationshipTypeEnumId: "PrtAgent",
-                fromDate: 0
-            })
             make("moqui.security.UserGroup", {userGroupId: ids.operator, description: "Renewals staff"})
             for (const userPermissionId of ["COMMERCE_VIEW", "COMMERCE_ORDER_VIEW", "COMMERCE_SUBSCRIPTION_MANAGE"])
                 make("moqui.security.UserGroupPermission", {userGroupId: ids.operator, userPermissionId, fromDate: 0})
-            make("moqui.security.UserGroupMember", {userId: ids.operator, userGroupId: ids.operator, fromDate: 0})
+            for (const userId of [ids.operator, ids.elsewhere]) {
+                make("mantle.party.PartyRelationship", {
+                    partyRelationshipId: userId,
+                    fromPartyId: userId,
+                    toPartyId: ids.org,
+                    relationshipTypeEnumId: "PrtAgent",
+                    fromDate: 0
+                })
+                make("moqui.security.UserGroupMember", {userId, userGroupId: ids.operator, fromDate: 0})
+            }
+            make(S + "ProductStoreParty", {
+                productStoreId: ids.otherStore,
+                partyId: ids.elsewhere,
+                roleTypeId: "StoreStaff",
+                fromDate: 0
+            })
             ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(ids.operator, [R + "retry#Renewal"])
             makeContract(contractId)
         })
@@ -490,5 +521,47 @@ feature("a renewal payment sent before a refund cancels the contract, and declin
         order == "OrderCancelled"
         after == "ScsCancelled"
         mails == 0
+    }
+})
+
+feature("a renewal payment sent before a refund cancels the contract, and approved, stands: the staff of the store are told once, the renewal's mail says so, and the contract stays cancelled", {
+    when() {
+        const id = prefix + "_C5"
+        const shown = () => as(ids.operator, R + "get#StoreSubscription", {contractId: id}).renewals[0]
+        system(() => makeContract(id))
+        dueNow(id)
+        run()
+        const paid = current(id)
+        const ordinary = {told: told(id), mails: renewedMails(paid.storeRenewalOccurrenceId), shown: shown()}
+        const occurrenceId = unsent(id)
+        stepOf(id, "authorize", occurrenceId)
+        refund(paid.orderId)
+        const cancelled = contract(id)
+        run()
+        const settled = {occurrence: current(id), told: told(id), mails: renewedMails(occurrenceId), shown: shown(), contract: contract(id)}
+        // once, also when the step and the job run again
+        const again = stepOf(id, "tellStaff", occurrenceId).told
+        run()
+        const toldLater = told(id).length
+        refund(settled.occurrence.orderId)
+        return {paid, ordinary, cancelled, settled, again, toldLater, refunded: shown()}
+    },
+    then({paid, ordinary, cancelled, settled, again, toldLater, refunded}) {
+        paid.statusId == "SrsActivated"
+        ordinary.told == [] && ordinary.shown.chargedAfterCancel == false
+        ordinary.mails.length == 1 && ordinary.mails[0].note == ""
+        cancelled.statusId == "ScsCancelled"
+        settled.occurrence.statusId == "SrsActivated" && settled.occurrence.sent == 1
+        settled.contract.statusId == "ScsCancelled" && settled.contract.nextRenewalDate == null
+        settled.contract.paidThroughDate > cancelled.paidThroughDate
+        settled.told.length == 1
+        settled.told[0].users == [ids.operator]
+        settled.told[0].title.startsWith("Monthly access, subscription " + prefix + "_C5, was charged $12.00 after a refund cancelled it")
+        settled.mails.length == 1
+        settled.mails[0].title == "Your subscription renewed"
+        settled.mails[0].note.startsWith("Your payment was sent before your subscription was cancelled")
+        settled.shown.chargedAfterCancel == true && settled.shown.paidText == "$12.00"
+        again == false && toldLater == 1
+        refunded.chargedAfterCancel == false
     }
 })

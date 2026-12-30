@@ -725,22 +725,24 @@ function organizationUsers(permission, organizationPartyId) {
 function notify(p) {
     // a list of permissions: those whose groups are granted the first, and of them who holds each other one, and of an entry
     // that is a list itself any one, as the access rules answer it (Access.js heldBy: an administrator holds every one)
+    // among: those of them the record is for, as the staff of its store
     const [first, ...others] = [p.permission].flat()
     const userIds = others.reduce(
         (held, entry) => lib.access.heldBy(held, [entry].flat()),
         organizationUsers(first, p.organizationPartyId)
     )
+    const toldIds = p.among ? p.among(userIds) : userIds
     const notification = ec
         .makeNotificationMessage()
         .topic(p.topic)
         .message(p.message)
         .record(p.recordEntityName || I, p.recordId || p.invoiceId)
         .actorUserId(ec.user.userId)
-        .userIds(userIds)
+        .userIds(toldIds)
     // approval for a request to decide something, which the lists of notifications find by
     if (p.reason) notification.reason(p.reason)
     notification.send()
-    return {notificationMessageId: notification.getNotificationMessageId(), notifiedCount: userIds.length}
+    return {notificationMessageId: notification.getNotificationMessageId(), notifiedCount: toldIds.length}
 }
 // A decision clears its notifications: each recipient's copy of the topic's messages about the bill (about the hold, when
 // one is named; or about another record: recordEntityName, recordId) is marked read, so the Approvals lists empty.

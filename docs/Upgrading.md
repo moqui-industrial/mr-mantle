@@ -2186,6 +2186,18 @@ names. The subscription is then Renewal payment due and the customer is asked fo
 in effect whose card (`PaymentMethod.paymentGatewayConfigId`) is kept at such a gateway, and permit it again in Admin, Connections, if
 their renewals are to go on. Once a gateway is permitted again, staff retry each waiting renewal in Commerce.
 
+A renewal payment that was sent before a refund cancelled the subscription, and is approved after it, is told to the staff who look
+after the store's subscriptions. The topic of that notice, `SubscriptionChargedAfterCancel`, is initial data. On a database made
+before it, load it with the server stopped:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/CommerceAndShipping.xml
+```
+
+and with MR BOSS its `data/BossSetupData06CommerceAndAdmin.xml` after it, which has the notice's link. Mantle's file writes its jobs,
+topics and permissions as shipped, so redo a deployment's own changes to them afterwards. The parameters of the subscription
+renewal email have a new one, `note`, which says so to the customer and is empty for any other renewal.
+
 ## The limit on release files is the namespace's (December 2026)
 
 The files of releases count over all the repositories of an account or a group, against its Git LFS limit; they counted for each

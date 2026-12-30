@@ -212,7 +212,10 @@ function occurrenceRow(contract, row) {
         stateText: statusText(row.statusId),
         nextRetryText: row.statusId === "SrsRetry" ? dateText(row.nextRetryDate) : "",
         failureText: row.failureCode ? [row.failureCode, row.failureMessage].filter(Boolean).join(": ") : "",
-        retryable: shop().reopenable(contract, row)
+        retryable: shop().reopenable(contract, row),
+        // charged after a refund cancelled the subscription, and nothing of it given back
+        chargedAfterCancel: shop().chargedAfterCancel(contract, row),
+        paidText: payment ? moneyText(payment.amount, payment.amountUomId) : ""
     }
 }
 // get#StoreSubscription (SubscriptionDetail: Contract, Renewals, Access, CancelRenewal, RetryRenewal).

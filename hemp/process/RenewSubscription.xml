@@ -42,4 +42,6 @@ along with this software (see the LICENSE.md file). If not, see
         a payment is under way.</text></step>
     <step id="tutda"><text>On a cancellation, stop what is to come and keep the access to the end of the period that
         was paid.</text></step>
+    <step id="tq7vd"><text>If a payment already sent is approved after a refund cancelled the subscription, keep the
+        charge and the access for its period, and tell the staff who look after it and the subscriber.</text></step>
 </process-outline>
