@@ -271,7 +271,7 @@ told nothing. No change of these rows is in the audit log.
   often it is sent. A change says what the device knew the note and the color as (`wasList`): when they were changed elsewhere since, nothing is replaced and `isChangedElsewhere` says so, and the device
   keeps its own as another bookmark. One that was taken away can come back for a day.
 - `clear#MediaHistory` forgets every place, what was finished, and how often and when something was opened. Favorites, ratings, bookmarks and notes stay.
-  `export#MediaRecord` answers all of it as data for its person; no page calls it yet.
+  `export#MediaRecord` answers all of it as data for its person. HOME makes the file of a person's bookmarks and notes in books of it.
 
 Who sees an item no more keeps these rows, and is told no title, place or text of it by any of the services. With access again all is as it was. Files that are deleted for
 good, or whose folder is disconnected for a month, take them along, but for the place: `MediaProgressKept` has it for a year (`MediaKeptPlaces.js`), by the person and
@@ -372,7 +372,8 @@ A **shelf** is a `MediaCollection` of the type `MctBookshelf`, with books alone,
 `MediaSearchServices.search#Media` finds photos and videos by their title, words and tags, the albums they are in, a day, month or year,
 and, in the libraries that the asker sees, by the library and who added them; and collections and libraries by their names. It asks the
 catalog and no search index: the condition that says who sees an item (`MediaScope`) is a part of the find. An index would need a second
-copy of that rule. The answer has no total, only `hasMore`.
+copy of that rule. The answer has no total, only `hasMore`. Music, films, series and books are found by the finds of their own pages, with
+the same condition: HOME's search asks each for a few by title (`AlbumServices.xml` of mr-home).
 
 ## On a map
 
