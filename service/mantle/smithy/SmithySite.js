@@ -915,19 +915,21 @@ kit => {
         text(name)
             .replace(/[^A-Za-z0-9._+-]/g, "_")
             .slice(0, 120) || "asset"
-    /* Refuses an asset that would take a repository's assets past its namespace's Git LFS limit. */
+    /* Refuses an asset that would take the release files of its namespace's repositories past the namespace's Git LFS
+       limit, counted over the repositories that limit counts. */
     function roomFor(repo, bytes) {
-        const limit = Number(kit.quota.repositoryQuota(repo).lfsBytes || 0)
-        let used = 0
-        for (const asset of Array.from(
-            find(M + "SmithyReleaseAsset", {repositoryId: repo.repositoryId})
-                .selectField("sizeBytes")
-                .limit(10000)
-                .list()
-        ))
-            used += Number(asset.sizeBytes || 0)
+        const quota = kit.quota.repositoryQuota(repo)
+        const limit = Number(quota.lfsBytes || 0)
+        const ids = quota.lfsRepositoryIds()
+        const used = kit.quota.releaseBytesOf(ids.includes(repo.repositoryId) ? ids : ids.concat([repo.repositoryId]))
         if (used + bytes > limit)
-            invalid("quotaExceeded: The release files would pass this repository's limit of " + limit + " bytes")
+            invalid(
+                "quotaExceeded: The release files of all repositories of this " +
+                    (repo.ownerPartyId ? "account" : "group") +
+                    " would pass its limit of " +
+                    limit +
+                    " bytes"
+            )
     }
     function nameFree(repositoryId, workEffortId, name) {
         if (!ASSET_NAME.test(name)) invalid("nameInvalid[name]: A file name of letters, digits, '.', '_', '+', '-' and spaces")

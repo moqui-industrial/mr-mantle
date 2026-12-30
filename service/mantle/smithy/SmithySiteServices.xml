@@ -82,7 +82,7 @@
         <description>Add an asset to a release, by a Maintainer with a confirmed address: attachmentId (the caller's staged
             repositoryFile upload that passed scanning), artifactId (an artifact of a pipeline run of the tag) or
             imageName (a container image's name); name defaults to the file's. nameTaken for a name the release has;
-            quotaExceeded when the repository's assets would pass its namespace's Git LFS limit; Unprocessable for an
+            quotaExceeded when the assets of the namespace's repositories together would pass its Git LFS limit; Unprocessable for an
             upload that has not passed scanning, an artifact of another run and a file over 256 MiB. The same operationId
             answers the first result.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>

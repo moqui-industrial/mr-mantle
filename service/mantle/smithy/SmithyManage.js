@@ -180,7 +180,8 @@ kit => {
             lfsGroup: nearest("maxLfsBytes") || chain[chain.length - 1]
         }
     }
-    /* What bounds a repository: its namespace's limits, and lfsRepositoryIds(), the repositories its LFS limit counts.
+    /* What bounds a repository: its namespace's limits, and lfsRepositoryIds(), the repositories its LFS limit counts,
+       which the limit on release files, the same number of bytes, counts too.
        A repository whose group chain is broken has no room, so bad data fails closed. */
     function repositoryQuota(repo) {
         const s = core.settings(repo.siteId)
@@ -222,7 +223,20 @@ kit => {
         }
         return used
     }
-    kit.quota = {accountLimits, groupLimits, repositoryQuota, usageOf}
+    /* The bytes of the release files of repositories, summed by the database for at most 1,000 at a time. */
+    function releaseBytesOf(repositoryIds) {
+        let bytes = 0
+        for (let from = 0; from < repositoryIds.length; from += USAGE_CHUNK) {
+            const total = find(M + "SmithyReleaseAssetTotal", {})
+                .condition("repositoryId", "in", repositoryIds.slice(from, from + USAGE_CHUNK))
+                .selectField("sizeBytes")
+                .list()
+            // a sum is a decimal
+            bytes += Number(String(Array.from(total)[0]?.sizeBytes ?? 0))
+        }
+        return bytes
+    }
+    kit.quota = {accountLimits, groupLimits, repositoryQuota, usageOf, releaseBytesOf}
     kit.hosted = hosted
     kit.fresh = fresh
     kit.revisionOf = revisionOf
@@ -1082,6 +1096,7 @@ kit => {
                 repositories: limits.repositories,
                 repositoryBytes: limits.repositoryBytes,
                 lfsBytes: limits.lfsBytes,
+                releaseBytes: limits.lfsBytes,
                 runnerMinutes: minutes.limit
             },
             // what the row itself sets, empty where it leaves the default (setQuota with an empty value clears one)
@@ -1096,6 +1111,8 @@ kit => {
                 // a repository's limit is for one repository: the largest is what is near it
                 repositoryBytes: used ? Math.max(0, ...repositories.map(row => bytes(row, "storedBytes"))) : null,
                 lfsBytes: used ? repositories.reduce((sum, row) => sum + bytes(row, "lfsBytes"), 0) : null,
+                // the release files' own total, held to the same number of bytes as Git LFS
+                releaseBytes: releaseBytesOf(repositories.map(row => row.repositoryId)),
                 // this month's, as the engine counted them; null when they cannot be read
                 runnerMinutes: minutes.used ? minutes.used.minutesUsed : null,
                 runnerPeriod: minutes.used ? minutes.used.periodKey : null

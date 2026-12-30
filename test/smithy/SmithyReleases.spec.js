@@ -330,3 +330,67 @@ feature("a release file is kept under the content root setting, whatever the Mai
         !moved
     }
 })
+
+feature("SEC-PFS-223: the release files of all the repositories of a group count against its one limit", {
+    when() {
+        const upload = (id, byteSize) => {
+            const location = "runtime://tmp/sst-upload-" + ec.user.randomString(8)
+            lib.privileged(() => ec.resource.getLocationReference(location).putText("u".repeat(byteSize)))
+            lib.make("mantle.forum.ForumAttachment", {
+                forumAttachmentId: id,
+                siteId: lib.SITE7,
+                purposeCode: "repositoryFile",
+                ownerPartyId: "SST_MAINT",
+                location,
+                filename: id + ".txt",
+                mimeType: "text/plain",
+                byteSize,
+                statusId: "FasClean"
+            })
+            return op("SST_MAINT", "addReleaseAsset", {tag: "v1.2.0", attachmentId: id, operationId: id})
+        }
+        const usage = () => lib.op(lib.OPERATOR, lib.SITE7, "getQuotaUsage", {groupId: ids.groupId})
+        const before = usage().usage.releaseBytes
+        // another repository of the group, with a release file of 1000 bytes
+        const group = lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: ids.groupId})
+        lib.make("mantle.smithy.SmithyRepository", {
+            repositoryId: "sst_other",
+            siteId: lib.SITE7,
+            smithyGroupId: ids.groupId,
+            slug: "sst-other",
+            repositoryPath: group.groupPath + "/sst-other",
+            visibilityEnumId: "SmvPublic",
+            revision: 1
+        })
+        lib.make("mantle.smithy.SmithyReleaseAsset", {
+            smithyReleaseAssetId: "SST_OTHER_FILE",
+            siteId: lib.SITE7,
+            repositoryId: "sst_other",
+            name: "other.bin",
+            assetKindEnumId: "SakFile",
+            sizeBytes: 1000
+        })
+        lib.set("mantle.smithy.SmithyGroup", {smithyGroupId: ids.groupId}, {maxLfsBytes: before + 1010})
+        let fits, over, during
+        try {
+            fits = upload("SST_UP_FITS", 10)
+            over = upload("SST_UP_OVER", 1)
+            during = usage()
+        } finally {
+            lib.set("mantle.smithy.SmithyGroup", {smithyGroupId: ids.groupId}, {maxLfsBytes: group.maxLfsBytes})
+            lib.privileged(() => {
+                lib.row("mantle.smithy.SmithyReleaseAsset", {smithyReleaseAssetId: "SST_OTHER_FILE"}).delete()
+                lib.row("mantle.smithy.SmithyRepository", {repositoryId: "sst_other"}).delete()
+            })
+        }
+        return {before, fits, over, during}
+    },
+    then({before, fits, over, during}) {
+        before > 0
+        fits.sizeBytes == 10
+        over.reason == "quotaExceeded"
+        over.message.includes("all repositories of this group")
+        during.usage.releaseBytes == before + 1010
+        during.limits.releaseBytes == before + 1010
+    }
+})
