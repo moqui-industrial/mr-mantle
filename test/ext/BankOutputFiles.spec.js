@@ -529,6 +529,31 @@ feature("system messages carry the files: a return is consumed, a file is queued
     },
 })
 
+feature("an approver sends a file to the bank; a cancelled one is not sent", {
+    when() {
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        const fileId = call("create#mantle.account.method.PaymentMethodFile", { paymentMethodId: companyBankId, fileTypeEnumId: "PmftNacha",
+                fileDate: effectiveTime, fileText: "FILE" }).paymentMethodFileId
+        const send = paymentMethodFileId => {
+            ec.message.clearAll()
+            const out = grants.held(approverId, "mantle.account.PaymentMethodServices.produce#PaymentMethodFileSystemMessage",
+                { paymentMethodFileId, systemMessageTypeId: "TestBankOut", systemMessageRemoteId: "TEST_BANK" })
+            const text = String(ec.message.getMessagesString() || "")
+            ec.message.clearAll()
+            const messages = ec.entity.find("moqui.service.message.SystemMessage").condition({ paymentMethodFileId }).disableAuthz().count()
+            return { error: out.error, systemMessageId: out.systemMessageId, text, messages }
+        }
+        return { sent: send(fileId), cancelled: send(cancelledFileId) }
+    },
+    then({ sent, cancelled }) {
+        sent.error == ""
+        sent.systemMessageId != null && sent.messages == 1
+        cancelled.error == ""
+        cancelled.text.includes("File " + cancelledFileId + " is cancelled, so it is not sent")
+        cancelled.systemMessageId == null && cancelled.messages == 0
+    },
+})
+
 feature("the positive pay job generates the file and queues it, and does nothing when there are no checks", {
     when() {
         const bankId = call("mantle.account.PaymentMethodServices.create#BankAccount", { ownerPartyId: organizationPartyId, description: "PosPay Job",

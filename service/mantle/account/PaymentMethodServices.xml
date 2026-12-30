@@ -924,6 +924,8 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{paymentMethodId:paymentMethodFile.paymentMethodId, need:'runApprove'}"/>
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
+            <!-- held from here, as sending it does: of a cancel and a send at once the second sees what the first did -->
+            <entity-find-one entity-name="mantle.account.method.PaymentMethodFile" value-field="paymentMethodFile" for-no-key-update="true" disable-authz="true"/>
             <if condition="paymentMethodFile.isCancelled === 'Y'">
                 <return type="danger" message="File ${paymentMethodFileId} already cancelled"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/BankFiles.js').requireNotWithBank(paymentMethodFile)</script>
@@ -1014,7 +1016,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Send PaymentMethodFile by queueing a SystemMessage. Sending tells the bank to pay, so a direct caller needs
             what making the file needs: payment run approval (PAYMENT_RUN_APPROVE) in the bank account's organization
             (check#BankAccess runApprove), and PAYROLL_VIEW for a file that pays payroll (PayrollOrigin.js requireFile); a
-            caller with authorization off (a job, a payment run's own code) is not checked.</description>
+            caller with authorization off (a job, a payment run's own code) is not checked. A cancelled file is not sent: its
+            payments go in another one.</description>
         <in-parameters>
             <parameter name="paymentMethodFileId" required="true"/>
             <parameter name="systemMessageTypeId"><description>If not specified looked up in PaymentMethodFileType</description></parameter>
@@ -1031,6 +1034,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="ec.message.hasError()"><return/></if>
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireFile(paymentMethodFile)</script>
             </if>
+            <!-- held from here, as cancelling it does (see cancel#PaymentMethodFile) -->
+            <entity-find-one entity-name="mantle.account.method.PaymentMethodFile" value-field="paymentMethodFile" for-no-key-update="true" disable-authz="true"/>
+            <if condition="paymentMethodFile.isCancelled === 'Y'">
+                <return type="danger" message="File ${paymentMethodFileId} is cancelled, so it is not sent"/></if>
 
             <if condition="!systemMessageTypeId || !systemMessageRemoteId">
                 <set field="paymentMethodFileType" from="paymentMethodFile.paymentMethodFileType"/>
