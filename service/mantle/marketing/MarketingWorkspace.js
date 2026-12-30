@@ -327,7 +327,7 @@ const upcomingSources = [
                 .list()
             return {
                 rows: Array.from(found).map(row => ({
-                    kind: "Send",
+                    kind: "Campaign send",
                     title: row.sendName || row.campaignSendId,
                     date: row.scheduledDate,
                     state: one("moqui.basic.StatusItem", {statusId: row.statusId})?.description || row.statusId,

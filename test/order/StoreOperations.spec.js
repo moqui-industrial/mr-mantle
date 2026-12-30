@@ -365,6 +365,8 @@ feature(
                 staffPlaced: record(users.staff, ids.placed),
                 staffStore: run(users.staff, O + "find#StoreOrders", {productStoreId: ids.storeA2}),
                 summary: run(users.reader, O + "get#StoreWorkSummary", {productStoreId: ids.storeA}),
+                // who asks for some of the counts has these, and nothing that takes longer
+                asked: run(users.operator, O + "get#StoreWorkSummary", {productStoreId: ids.storeA, only: ["paymentHolds", "openCarts"]}),
                 // Home's Unpaid count is the Unpaid list's: the same orders
                 unpaidList: run(users.operator, O + "find#StoreOrders", {payment: "unpaid", productStoreId: ids.storeA}),
                 notDue: (() => {
@@ -402,6 +404,7 @@ feature(
             r.summary.counts.openCarts == 2
             r.summary.counts.stuckPlacements == 1
             r.summary.recentOrders == []
+            assert.deepEqual([{...r.asked.counts}, r.asked.recentOrders.length], [{paymentHolds: 1, openCarts: 2}, 0])
             r.summary.counts.unpaid == r.unpaidList.ordersCount && !r.summary.counts.unpaidCapped
             idsOf(r.notDue.orders, "orderId") == [ids.cancelled] && r.notDue.orders[0].paymentKey == "notDue"
         }

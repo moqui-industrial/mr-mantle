@@ -367,6 +367,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Home's work counts for the user's stores (or one): to approve, payment holds, to fulfill, unpaid (payment not received, as find#StoreOrders' unpaid filter; computed over the newest 500 submitted orders, unpaidCapped true when there are more), open carts, stuck placements and notice exceptions, a count that cannot be read being null and named in the log; and the recent submitted orders for a holder of COMMERCE_ORDER_VIEW. COMMERCE_VIEW and the store scope.</description>
         <in-parameters>
             <parameter name="productStoreId"/>
+            <parameter name="only" type="List"><description>The counts to work out, by their names, and nothing else, no recent orders either: unpaid
+                reads the payment of each of 500 orders, which who shows other counts need not ask for. Empty for all.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="counts" type="Map"/>

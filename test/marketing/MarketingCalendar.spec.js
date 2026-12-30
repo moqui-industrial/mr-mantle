@@ -117,7 +117,7 @@ feature("the calendar shows the organization's campaign window, scheduled send a
         kinds["campaign|" + ids.campaign].endDay == day(Date.now() + 10 * dayMs)
         kinds["campaign|" + ids.campaign].endText == day(Date.now() + 11 * dayMs)
         kinds["send|" + prefix + "_SEND"].allDay == false
-        kinds["send|" + prefix + "_SEND"].title == "Send: Calendar newsletter"
+        kinds["send|" + prefix + "_SEND"].title == "Campaign send: Calendar newsletter"
         kinds["send|" + prefix + "_SEND"].stateText.length > 0
         Object.values(kinds).some(item => item.kind === "event" && item.workEffortId === ids.event)
         // another organization's campaign and send are not in the author's calendar, and its organization is refused
@@ -173,7 +173,7 @@ feature("the Campaign calendar collection: listed for MARKETING_VIEW, the same i
         !analyst.includes("projected-MarketingCampaigns")
         collection.readOnly == true
         data.includes("Campaign: Calendar spring")
-        data.includes("Send: Calendar newsletter")
+        data.includes("Campaign send: Calendar newsletter")
         data.includes("Calendar workshop")
         !data.includes("Calendar other")
         !data.includes("@")
