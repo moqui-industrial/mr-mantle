@@ -429,6 +429,20 @@ function settleAlbums(albumIds) {
     if (empty.length) dropItems(empty)
 }
 
+// The covers of an album that goes, or that is another's from now on, are that one's: a picture beside its songs is before one in a song's file
+function handCovers(fromId, toId) {
+    const [edition] = rows(EDITION, {mediaItemId: toId})
+    const from = rows(EDITION, {mediaItemId: fromId}).map(row => row.mediaEditionId)
+    const covers = readIn(FILE, "mediaEditionId", from, {fileRoleEnumId: "MfrCover"})
+    if (!edition || !covers.length) return
+    for (const cover of covers) cover.setAll({mediaEditionId: edition.mediaEditionId}).update()
+    const [old, album] = [fromId, toId].map(mediaItemId => readIn(ITEM, "mediaItemId", [mediaItemId])[0])
+    const [now] = readIn(FILE, "mediaFileId", [album.coverFileId])
+    if (now?.fileRoleEnumId === "MfrCover" || heldOf(album).has("coverFileId")) return
+    const chosen = covers.find(cover => cover.mediaFileId === old.coverFileId) || covers[0]
+    write(album, {coverFileId: chosen.mediaFileId, placeholder: old.placeholder ?? null})
+}
+
 // ----- items that go -----
 const deleteIn = (entityName, field, values) => {
     for (const part of slices(unique(values)))
@@ -466,7 +480,16 @@ function dropItems(itemIds) {
     const ids = unique(itemIds)
     if (!ids.length) return
     withoutUnused(ids, () => {
-        for (const entityName of ["CollectionItem", "CollectionRemoval", "Share", "ItemCreator", "ItemTag", "ItemSeries", "ItemUser", "ItemPlace"])
+        for (const entityName of [
+            "CollectionItem",
+            "CollectionRemoval",
+            "Share",
+            "ItemCreator",
+            "ItemTag",
+            "ItemSeries",
+            "ItemUser",
+            "ItemPlace"
+        ])
             deleteIn("Media" + entityName, "mediaItemId", ids)
         dropEditions(readIn(EDITION, "mediaItemId", ids).map(edition => edition.mediaEditionId))
         for (const part of slices(ids)) find(ITEM).condition("parentItemId", "in", part).updateAll({parentItemId: null})
@@ -632,6 +655,7 @@ const holding = (item, ...fields) => Array.from(new Set([...heldOf(item), ...fie
     takeFiles,
     settleItems,
     settleAlbums,
+    handCovers,
     itemsFollow,
     rehome,
     withoutUnused,

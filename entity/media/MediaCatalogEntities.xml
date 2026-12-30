@@ -51,8 +51,8 @@ along with this software (see the LICENSE.md file). If not, see
             MediaServices.make#DerivedPictures answers them.</description></field>
         <field name="groupKey" type="text-medium"><description>The SHA-256 of what its files agree on, by which a scan finds the album or the book that
             a further file is of (MediaGrouping.js).</description></field>
-        <field name="fromItemId" type="id"><description>Of a book that the tags of sound files made: the book that all of its files were of. Empty once another
-            file is of it.</description></field>
+        <field name="fromItemId" type="id"><description>Of a book or an album that the tags of sound files made: the one that all of its files were of. Empty
+            once another file is of it.</description></field>
         <field name="heldFields" type="text-medium" enable-audit-log="true"><description>The names of the fields that a person corrected, comma
             separated, which a scan leaves alone. editions is among them when somebody joined or separated what the item is made
             of: no file then joins or leaves it by itself.</description></field>

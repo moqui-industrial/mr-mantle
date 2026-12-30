@@ -24,6 +24,8 @@ const MARKS = {
     genre: "tags"
 }
 const MOST = {trackNum: 9999, discNum: 999, releaseYear: 2200}
+// As many as one change has: 1000 albums with their songs
+const MOST_BACK = 20000
 const FIELDS = {
     [TRACK]: Object.keys(MARKS),
     [ALBUM]: ["title", "artistName", "releaseYear"]
@@ -131,8 +133,13 @@ function albumOf(item, title, artistName) {
     grouping.setCreators(album, "McroAlbumArtist", artists)
     return album.mediaItemId
 }
-const albumThere = ({mediaLibraryId}, albumId) =>
-    text(albumId) && find(ITEM, {mediaItemId: text(albumId), mediaLibraryId, itemTypeEnumId: ALBUM}).one()?.mediaItemId
+// The album of an undo, when it is one of the item's own library that is there still. What it is, is asked of the row: a find of one by its key leaves out what else is
+// in its map
+function albumThere({mediaLibraryId}, albumId) {
+    const row = text(albumId) ? find(ITEM, {mediaItemId: text(albumId)}).one() : null
+    const isAlbum = row?.itemTypeEnumId === ALBUM && row.mediaLibraryId === mediaLibraryId && !row.removedDate
+    return isAlbum ? row.mediaItemId : null
+}
 // One field of an item as a person says it, held against its files, or with isOfFile given back to them
 function writeField(item, name, {value, albumId, artistName, isOfFile = false}) {
     const held = heldOf(item)
@@ -144,6 +151,9 @@ function writeField(item, name, {value, albumId, artistName, isOfFile = false}) 
     else if (name === "genre") grouping.setTags(free(item), "MttGenre", grouping.listed(value))
     else if (name === "albumTitle") {
         values.parentItemId = albumThere(item, albumId) || (value ? albumOf(item, value, artistName) : null)
+        // it has a song that a person put there
+        const [album] = values.parentItemId ? readIn(ITEM, "mediaItemId", [values.parentItemId]) : []
+        if (album) grouping.notAllOf(album, null)
     } else values[name] = value
     catalog.write(item, values)
 }
@@ -164,6 +174,17 @@ function finish(before, items, again) {
         items.map(item => item.mediaItemId)
     )
     const moved = now.filter(row => (row.parentItemId || null) !== (before.get(row.mediaItemId) || null))
+    const left = new Set(
+        readIn(
+            ITEM,
+            "parentItemId",
+            moved.map(row => before.get(row.mediaItemId))
+        ).map(row => row.parentItemId)
+    )
+    for (const row of moved) {
+        const old = before.get(row.mediaItemId)
+        if (old && row.parentItemId && !left.has(old)) catalog.handCovers(old, row.parentItemId)
+    }
     catalog.settleAlbums(moved.flatMap(row => [before.get(row.mediaItemId), row.parentItemId]).filter(Boolean))
     const files = filesOf(now.filter(row => moved.includes(row) || again.has(row.mediaItemId)))
         .map(({file}) => file)
@@ -246,8 +267,13 @@ function update(parameters) {
 // An undoList: each field as it was, where it is still as that change left it. What somebody corrected since stays, as does an item that is not there any more or
 // not the user's to change, and is counted (leftCount)
 function takeBack(backList) {
+    const isMap = value => !!value && typeof value === "object"
+    if (backList.length > MOST_BACK || !backList.every(row => isMap(row) && isMap(row.was) && isMap(row.now)))
+        denied("LIST_UNKNOWN", L("That is no list of what was changed"))
     const rowOf = new Map(backList.map(row => [text(row.mediaItemId), row]))
-    const ids = itemsFor(Array.from(rowOf.keys()), {withTracks: false, isPart: true})
+    const ids = catalog
+        .slices(Array.from(rowOf.keys()))
+        .flatMap(part => itemsFor(part, {withTracks: false, isPart: true}))
         .filter(item => FIELDS[item.itemTypeEnumId])
         .map(item => item.mediaItemId)
     let wholeCount = 0

@@ -370,8 +370,10 @@ const albumsCalled = (mediaLibraryId, title) =>
     rows(ITEM, {mediaLibraryId, itemTypeEnumId: "MitMusicAlbum", sortTitle: names.sortable(title)}).filter(
         row => albumKey(row.title) === albumKey(title)
     )
+// Who a song is by first: "Kay feat. Bo" is on an album of Kay
+const leadOf = name => String(name || "").replace(/\s+[([]?(?:feat|ft|featuring)\b\.?\s.*$/i, "")
 function albumBy(albums, artistName) {
-    const wanted = plain(artistName)
+    const wanted = plain(leadOf(artistName))
     if (!albums.length || !wanted) return null
     const links = readIn(
         M + "MediaItemCreator",
@@ -384,7 +386,7 @@ function albumBy(albums, artistName) {
             M + "MediaCreator",
             "mediaCreatorId",
             links.map(link => link.mediaCreatorId)
-        ).map(row => [row.mediaCreatorId, plain(row.creatorName)])
+        ).map(row => [row.mediaCreatorId, plain(leadOf(row.creatorName))])
     )
     const isBy = album =>
         links.some(link => link.mediaItemId === album.mediaItemId && creators.get(link.mediaCreatorId) === wanted)
@@ -419,6 +421,38 @@ function besideIn(place, {mediaFileId, folderHash}, albums) {
     const parents = new Set(tracks.map(track => track.parentItemId))
     return albums.find(album => parents.has(album.mediaItemId)) || null
 }
+// Whether a song is all that an album has, those counted that were removed
+const isOnlySong = ({mediaItemId}, albumId) => {
+    const songs = Array.from(find(ITEM, {parentItemId: albumId}).selectField("mediaItemId").limit(2).list())
+    return songs.length === 1 && songs[0].mediaItemId === mediaItemId
+}
+// The album whose last song goes to a title that nothing else had: it is that album still, with its shares and all that people did with it, and has the songs that went before.
+// made: the album of the new title that those made, or null when this song is the first that says it
+function renamedAlbum(old, made, {title, groupKey, releaseYear, artists}) {
+    if (made) {
+        artists = artistsOfAlbum(made)
+        for (const song of rows(ITEM, {parentItemId: made.mediaItemId})) song.setAll({parentItemId: old.mediaItemId}).update()
+        catalog.handCovers(made.mediaItemId, old.mediaItemId)
+        for (const edition of rows(EDITION, {mediaItemId: made.mediaItemId})) edition.delete()
+        for (const link of rows(M + "MediaItemCreator", {mediaItemId: made.mediaItemId})) link.delete()
+        catalog.mergeItem(made.mediaItemId, old.mediaItemId)
+    }
+    const [album] = rowsIn(ITEM, "mediaItemId", [old.mediaItemId])
+    const held = heldOf(album)
+    const values = {groupKey}
+    if (!held.has("title")) Object.assign(values, {title: clip(title), sortTitle: names.sortable(title)})
+    if (releaseYear && !held.has("releaseYear")) values.releaseYear = releaseYear
+    album.setAll(values).update()
+    setCreators(album, "McroAlbumArtist", artists)
+    return album
+}
+function artistsOfAlbum({mediaItemId}) {
+    const links = rows(M + "MediaItemCreator", {mediaItemId, roleEnumId: "McroAlbumArtist"})
+    links.sort((left, right) => Number(left.sequenceNum) - Number(right.sequenceNum))
+    const ids = links.map(link => link.mediaCreatorId)
+    const creators = new Map(rowsIn(M + "MediaCreator", "mediaCreatorId", ids).map(row => [row.mediaCreatorId, row.creatorName]))
+    return ids.map(id => creators.get(id))
+}
 function placeTrack(place, fileRow, track, {album, albumArtist, artist, releaseYear, hasPicture}) {
     if (heldOf(track).has("parentItemId")) {
         const [own] = track.parentItemId ? rowsIn(ITEM, "mediaItemId", [track.parentItemId]) : []
@@ -429,28 +463,36 @@ function placeTrack(place, fileRow, track, {album, albumArtist, artist, releaseY
     const title = clip(album) || byName.album
     const by = clip(albumArtist) || (album ? null : byName.albumArtist)
     const performer = by || clip(artist) || byName.albumArtist
-    const old = track.parentItemId
+    const old = track.parentItemId || null
     const {groupKey, found} = title ? albumFor(place, fileRow, track, title, by, performer) : {}
     const work = {place, addedByUserId: track.addedByUserId, itemCount: 0}
-    const parent =
-        found ||
-        (title
-            ? added(work, addItem(work, fileRow, "MitMusicAlbum", title, {groupKey, releaseYear: releaseYear ?? null})).item
-            : null)
+    const artists = by ? listed(by) : listed(performer).map(leadOf)
+    const isMoving = !!old && !!title && found?.mediaItemId !== old
+    const isLast = isMoving && isOnlySong(track, old)
+    const isOnlyHere = !found || (found.fromItemId === old && !heldOf(found).size && !isShared(found))
+    let parent = found || null
+    if (isLast && isOnlyHere) {
+        const [album] = rowsIn(ITEM, "mediaItemId", [old])
+        parent = renamedAlbum(album, found, {title, groupKey, releaseYear, artists})
+    } else if (!found && title) {
+        const values = {groupKey, releaseYear: releaseYear ?? null, fromItemId: old}
+        parent = added(work, addItem(work, fileRow, "MitMusicAlbum", title, values)).item
+        setCreators(parent, "McroAlbumArtist", artists)
+    } else if (found && found.mediaItemId !== old) notAllOf(found, old)
     if (parent) {
         const has = rows(M + "MediaItemCreator", {mediaItemId: parent.mediaItemId, roleEnumId: "McroAlbumArtist"})
         // one that only its songs' artists speak for has none once they differ
-        if (!found) setCreators(parent, "McroAlbumArtist", listed(performer))
-        else if (!by && has.length && performer) {
+        if (found && !by && has.length && performer) {
             const [creator] = rowsIn(M + "MediaCreator", "mediaCreatorId", [has[0].mediaCreatorId])
-            if (plain(creator?.creatorName) !== plain(listed(performer)[0])) setCreators(parent, "McroAlbumArtist", [])
+            if (plain(leadOf(creator?.creatorName)) !== plain(artists[0])) setCreators(parent, "McroAlbumArtist", [])
         }
         if (releaseYear && !parent.releaseYear && !heldOf(parent).has("releaseYear")) parent.setAll({releaseYear}).update()
         coverOf(place, parent, fileRow.path)
         if (hasPicture) coverIn(parent, fileRow)
     } else if (hasPicture) coverIn(track, fileRow)
-    if ((old || null) !== (parent?.mediaItemId || null)) {
+    if (old !== (parent?.mediaItemId || null)) {
         track.setAll({parentItemId: parent?.mediaItemId || null}).update()
+        if (isLast) catalog.handCovers(old, parent.mediaItemId)
         catalog.settleAlbums([old, parent?.mediaItemId])
     }
 }
@@ -494,7 +536,7 @@ function addPart(work, row) {
     work.audiobooks.add(mediaEditionId)
     return book
 }
-// A book that the files of one other book made (fromItemId) has a file that was not of that
+// A book or an album that the files of one other made (fromItemId) has a file that was not of that
 function notAllOf(book, fromItemId) {
     if (book.fromItemId && book.fromItemId !== fromItemId) book.setAll({fromItemId: null}).update()
 }
@@ -647,6 +689,7 @@ function placeCovers(work) {
     setTags,
     listed,
     albumNamed,
+    notAllOf,
     dayAt,
     addItem,
     isHeld,

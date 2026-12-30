@@ -1,5 +1,5 @@
 // Music (service/mantle/media/MediaMusic.js, MediaSongs.js, MediaPlaylists.js, and MediaGrouping.js placeTrack): what the tags of made files say, which songs are one album, who sees
-// what, what a person corrects and takes back, playlists, and M3U8. Bob manages HOUSE, the household's, to which Carol adds and which Sam sees; SMITHS is of
+// what, what a person corrects and takes back, playlists by the services of collections, and M3U8. Bob manages HOUSE, the household's, to which Carol adds and which Sam sees; SMITHS is of
 // another household. Run: ./moq test mr-mantle --spec MediaMusic
 const prefix = "MMU"
 const {HOME, OTHER, GROUP, id, system, people, library, share, source, libraryOf, by} = ec.resource
@@ -7,7 +7,12 @@ const {HOME, OTHER, GROUP, id, system, people, library, share, source, libraryOf
     .fixture({prefix, call, login})
 const {flac} = ec.resource.script("component://mr-mantle/test/media/MadeMusic.js")
 const DISK = "runtime://tmp/spec-media-music"
-const [U, P, W] = ["MediaMusicServices.", "MediaPlaylistServices.", "mantle.media.MediaWorkServices."]
+const [U, P, C, W] = [
+    "MediaMusicServices.",
+    "MediaPlaylistServices.",
+    "MediaCollectionServices.",
+    "mantle.media.MediaWorkServices."
+]
 const homeOf = who => (who === "ERIN" ? OTHER : HOME)
 const ask = (who, service, parameters = {}) => by(who, homeOf(who), service, parameters)
 const code = answer => /\b([A-Z]+_[A-Z_]+):/.exec(answer.error || "")?.[1] || answer.error || null
@@ -192,6 +197,13 @@ feature("what a person corrects holds over a new scan, and an undo takes back wh
         scan()
         const kept = songCalled("One again")
         const back = ask("BOB", U + "update#MusicItems", {backList: moved.undoList})
+        // an undo names an album of the song's own library, or a title there
+        const secret = ask("ERIN", U + "find#MusicTracks").trackList[0]
+        const now = correct("BOB", [two], {albumTitle: "Party", albumArtistName: "Various artists"}).undoList[0]
+        const row = {...now, was: {albumTitle: {...now.was.albumTitle, albumId: secret.albumId}}}
+        ask("BOB", U + "update#MusicItems", {backList: [row]})
+        const own = [songCalled("Two again").albumTitle, albums("ERIN")]
+        const odd = code(ask("BOB", U + "update#MusicItems", {backList: [{mediaItemId: two, was: "x"}]}))
         const again = correct("BOB", [one], {fileFieldList: ["genre"]})
         read()
         const genres = [one, two].map(mediaItemId => {
@@ -203,79 +215,93 @@ feature("what a person corrects holds over a new scan, and an undo takes back wh
             after,
             kept: [kept.albumTitle, kept.artistName].join(),
             back: [back.changedCount, back.leftCount, songCalled("One again").albumTitle],
+            own,
+            odd,
             genres,
             count: again.changedCount
         }
     },
-    then({refused, after, kept, back, genres, count}) {
+    then({refused, after, kept, back, own, odd, genres, count}) {
         refused == ["PERMISSION_DENIED", "PERMISSION_DENIED", "ONE_TITLE", "KIND_DIFFERS", "NUMBER_UNKNOWN"]
         after == "Blue/Ann Lee/3,Blue (Live)/Ann Lee/1,Old Songs/Ed Moe/1,Party/Various artists/4"
         kept == "Party,Zed"
         back == [2, 0, "Top Hits"]
+        own == ["Top Hits", "Hidden/Ann Lee/1"]
+        odd == "LIST_UNKNOWN"
         genres == ["Rock", "Dance,Pop"]
         count == 1
     }
 })
 
-feature("a playlist is in a person's own order, and who has it sees what its songs' givers may share", {
+feature("a playlist is in a person's own order, and who has it hears what its songs' givers may share", {
     when() {
-        const ids = ["Rain", "Fog", "Three"].map(title => songCalled(title).mediaItemId)
-        const {mediaCollectionId} = ask("BOB", P + "create#MediaPlaylist", {
-            collectionName: "Drive",
-            mediaItemIdList: [ids[0], ids[1], ids[0]]
-        })
+        const ids = ["Rain", "Fog", "Lamp"].map(title => songCalled(title).mediaItemId)
+        const make = (who, collectionName) =>
+            ask(who, C + "create#MediaCollection", {collectionTypeEnumId: "MctPlaylist", collectionName})
+        const {mediaCollectionId} = make("BOB", "Drive")
         const list = parameters => ({mediaCollectionId, ...parameters})
+        const put = (who, mediaItemIdList) => ask(who, P + "add#PlaylistItems", list({mediaItemIdList}))
         at.playlist = mediaCollectionId
-        const added = ask("BOB", P + "add#PlaylistItems", list({mediaItemIdList: [albumCalled("Party").mediaItemId]}))
+        // one song twice at once, and an album as its songs
+        const added = [put("BOB", [ids[0], ids[1], ids[0]]), put("BOB", [albumCalled("Party").mediaItemId])]
         const first = inPlaylist("BOB", mediaCollectionId)
         const entries = () => Array.from(ask("BOB", P + "get#MediaPlaylist", list()).trackList)
-        const moved = ask(
-            "BOB",
-            P + "move#PlaylistItems",
-            list({itemSeqIdList: [entries()[3].itemSeqId], beforeItemSeqId: entries()[0].itemSeqId})
-        )
+        const move = parameters => ask("BOB", C + "move#CollectionItems", list(parameters))
+        const moved = move({itemSeqIdList: [entries()[3].itemSeqId], beforeItemSeqId: entries()[0].itemSeqId})
         const second = inPlaylist("BOB", mediaCollectionId)
-        ask("BOB", P + "move#PlaylistItems", list({backList: moved.undoList}))
-        const out = ask("BOB", P + "remove#PlaylistItems", list({entryList: entries().slice(0, 2)}))
+        move({backList: moved.undoList, sortEnumId: moved.sortEnumId})
+        const out = ask("BOB", C + "remove#CollectionItems", list({entryList: entries().slice(0, 2)}))
         const third = inPlaylist("BOB", mediaCollectionId)
-        const put = ask("BOB", P + "restore#PlaylistItems", list({removalId: out.removalId}))
+        const back = ask("BOB", C + "restore#CollectionItems", list({removalId: out.removalId}))
         const before = code(ask("DAN", P + "get#MediaPlaylist", list()))
         system(() => {
             share({mediaCollectionId}, "SAM", "Contribute")
             share({mediaCollectionId}, "DAN")
         })
+        // Sam sees the song and may not show it: it is there for who sees it anyway
+        const sams = put("SAM", [ids[2]])
+        const withSams = [inPlaylist("BOB", mediaCollectionId), inPlaylist("DAN", mediaCollectionId)]
+        ask("SAM", C + "remove#CollectionItems", list({entryList: sams.undoList}))
+        const readers = ask("BOB", P + "get#MediaPlaylist", list()).playlist.readers
+        const others = [
+            ask("SAM", C + "remove#CollectionItems", list({entryList: entries().slice(0, 1)})),
+            ask("SAM", C + "update#MediaCollection", list({collectionName: "Ours"})),
+            ask("ERIN", P + "get#MediaPlaylist", list()),
+            make("DAN", "Kept")
+        ].map(code)
+        ask("BOB", C + "delete#MediaCollection", list())
+        const deleted = ["BOB", "DAN"].map(who => code(ask(who, P + "get#PlaylistQueue", list())))
+        ask("BOB", C + "restore#MediaCollection", list())
         return {
             first,
             second,
             third,
             fourth: inPlaylist("BOB", mediaCollectionId),
-            put: put.restoredCount,
+            restored: back.restoredCount,
             before,
             dan: inPlaylist("DAN", mediaCollectionId),
-            // Sam sees the songs, and gives a guest none
-            sam: code(ask("SAM", P + "add#PlaylistItems", list({mediaItemIdList: [ids[2]]}))),
-            others: [
-                ask("SAM", P + "remove#PlaylistItems", list({entryList: entries().slice(0, 1)})),
-                ask("SAM", P + "update#MediaPlaylist", list({collectionName: "Ours"})),
-                ask("ERIN", P + "get#MediaPlaylist", list()),
-                ask("DAN", P + "create#MediaPlaylist", {collectionName: "Kept"})
-            ].map(code),
+            sams: [sams.addedCount, sams.unsharedCount, ...withSams],
+            readers: [readers.personList.length, readers.hasGuest],
+            others,
+            deleted,
             queue: ask("BOB", P + "get#PlaylistQueue", list()).entryList.length,
-            added: added.addedCount
+            added: added.map(row => row.addedCount)
         }
     },
-    then({first, second, third, fourth, put, before, dan, sam, others, queue, added}) {
+    then({first, second, third, fourth, restored, before, dan, sams, readers, others, deleted, queue, added}) {
         first == "Rain,Fog,Rain,Four,Three"
         second == "Four,Rain,Fog,Rain,Three"
         third == "Rain,Four,Three"
         fourth == first
-        put == 2
+        restored == 2
         before == "RECORD_UNAVAILABLE"
         dan == first
-        sam == "PERMISSION_DENIED"
+        sams == [1, 1, first + ",Lamp", first]
+        readers == [2, true]
         others == ["PERMISSION_DENIED", "PERMISSION_DENIED", "RECORD_UNAVAILABLE", "PERMISSION_DENIED"]
+        deleted == ["RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE"]
         queue == 5
-        added == 2
+        added == [3, 2]
     }
 })
 
@@ -299,6 +325,9 @@ feature("a playlist file goes out and comes back, and what is not found is told 
         ].join("\r\n")
         const other = ask("SAM", P + "import#MediaPlaylist", {m3uText: foreign, fileName: "Old phone.m3u"})
         const none = ask("SAM", P + "import#MediaPlaylist", {m3uText: "nothing.mp3"})
+        // the name of a file is no proof, and what it says of the song is
+        const doubtful = ["y.flac", "#EXTINF:200,Cy - Other", "Phone/CD1/1.flac", "#EXTINF:200,Rain", "a.mp3"].join("\n")
+        const perhaps = ask("SAM", P + "import#MediaPlaylist", {m3uText: doubtful, collectionName: "Maybe"})
         return {
             fileName,
             lines: [lines.length, lines[1], lines[2], lines[3]],
@@ -310,10 +339,15 @@ feature("a playlist file goes out and comes back, and what is not found is told 
                 row => row.collectionName
             ).join(),
             none: [none.mediaCollectionId, Array.from(none.notFoundList).join()],
+            perhaps: [
+                perhaps.mediaCollectionId,
+                perhaps.collectionName,
+                ...Array.from(perhaps.perhapsList, row => `${row.said}=${row.title}`)
+            ],
             empty: code(ask("SAM", P + "import#MediaPlaylist", {m3uText: "#EXTM3U"}))
         }
     },
-    then({fileName, lines, back, guests, other, named, none, empty}) {
+    then({fileName, lines, back, guests, other, named, none, perhaps, empty}) {
         fileName == "Drive.m3u8"
         lines == [12, "#PLAYLIST:Drive", "#EXTINF:60,Ann Lee - Rain", "Ann/Blue/CD1/1.flac"]
         back == [5, "Rain,Fog,Rain,Four,Three"]
@@ -321,6 +355,46 @@ feature("a playlist file goes out and comes back, and what is not found is told 
         other == ["Snow,Fog,Three", "Ann Lee - Secret|../../etc/passwd|http://example.com/song.mp3"]
         named == "Drive,Old phone"
         none == [null, "nothing.mp3"]
+        perhaps == [null, "Maybe", "y.flac=Rain live", "Cy - Other=Rain", "Rain=Rain"]
         empty == "NO_SONGS"
+    }
+})
+
+feature("an album whose files get another title is that album still, and its cover stays with its songs", {
+    when() {
+        const tags = (title, album, artist = "Kay") => ({TITLE: title, ARTIST: artist, ALBUM: album})
+        write("Kay/Nets/1.flac", tags("Tide", "Nets"))
+        write("Kay/Nets/2.flac", tags("Shoal", "Nets"))
+        ec.resource.getLocationReference(DISK + "/Kay/Nets/cover.jpg").putBytes(flac({}))
+        // of the same artist with somebody beside, in another folder
+        write("Kay/More/3.flac", tags("Buoy", "Nets", "Kay feat. Bo"))
+        scan()
+        const row = title => system(() => ec.entity.find("mantle.media.MediaItem").condition({title}).one())
+        const coverOf = title => {
+            const {coverFileId: mediaFileId} = row(title)
+            return system(() => ec.entity.find("mantle.media.MediaFile").condition({mediaFileId}).one())?.path
+        }
+        const {mediaItemId} = row("Nets")
+        const before = albums("BOB", {search: "nets"})
+        ask("BOB", "MediaItemServices.set#MediaItemUser", {mediaItemIdList: [mediaItemId], isFavorite: true})
+        system(() => share({mediaItemId}, "DAN"))
+        write("Kay/Nets/1.flac", tags("Tide", "Casting"), {seconds: 61})
+        write("Kay/Nets/2.flac", tags("Shoal", "Casting"), {seconds: 61})
+        write("Kay/More/3.flac", tags("Buoy", "Casting", "Kay feat. Bo"), {seconds: 61})
+        scan()
+        const after = [albums("BOB", {search: "kay"}), row("Casting").mediaItemId === mediaItemId, coverOf("Casting")]
+        const kept = [albums("BOB", {isFavorite: true}), albums("DAN")]
+        correct(
+            "BOB",
+            ["Tide", "Shoal", "Buoy"].map(title => songCalled(title).mediaItemId),
+            {albumTitle: "Harbor"}
+        )
+        return {before, after, kept, named: [albums("BOB", {search: "kay"}), coverOf("Harbor")]}
+    },
+    then({before, after, kept, named}) {
+        before == "Nets/Kay/3"
+        after == ["Casting/Kay/3", true, "Kay/Nets/cover.jpg"]
+        kept == ["Casting/Kay/3", "Casting/Kay/3"]
+        named == ["Harbor/Kay/3", "Kay/Nets/cover.jpg"]
     }
 })

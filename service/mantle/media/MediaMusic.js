@@ -44,10 +44,18 @@ const ORDERS = {
 }
 
 // ----- which -----
-// All ids of the names that are one artist's
-function artistIds(artist) {
+// All ids of the names that are one artist's, for who sees something of that one: which names there are else is not told, not even by what is found
+function artistIds(artist, ask) {
     const row = text(artist) ? one(M + "MediaCreator", {mediaCreatorId: text(artist)}) : null
-    if (!row) return []
+    const isSeen =
+        row &&
+        find(M + "MediaCreatorCount", {mediaCreatorId: row.mediaCreatorId})
+            .condition(scope.condition("MediaItem", ask))
+            .condition("removedDate", null)
+            .selectField("mediaCreatorId")
+            .limit(1)
+            .list().length
+    if (!isSeen) return []
     const same = row.sortName == null ? {mediaCreatorId: row.mediaCreatorId} : {sortName: row.sortName}
     return Array.from(
         find(M + "MediaCreator", same)
@@ -82,7 +90,7 @@ function listOf(itemTypeEnumId, {mediaLibraryId, artist, genre, isFavorite, sear
         wheres.push({_exists: MARK, _on: {mediaItemId: "mediaItemId"}, _where: {userId: ec.user.userId, isFavorite: "Y"}})
     const isAlbum = itemTypeEnumId === ALBUM
     if (text(artist)) {
-        const ids = artistIds(artist)
+        const ids = artistIds(artist, ask)
         const own = byArtist(ids, ["McroArtist", "McroAlbumArtist"])
         wheres.push(isAlbum ? {_join: "or", _list: [own, withSong(own)]} : own)
     }
@@ -172,7 +180,7 @@ function artists({mediaLibraryId, search, from, count}) {
 // get#MusicArtist
 function artistOf({artist}) {
     const list = listOf([ALBUM, TRACK], {})
-    const ids = list ? artistIds(artist) : []
+    const ids = list ? artistIds(artist, list.ask) : []
     if (!ids.length) return {artistName: null}
     const query = list.narrow(find(M + "MediaCreatorCount")).condition("mediaCreatorId", "in", ids)
     return {artistName: Array.from(query.selectField("sortName,firstName").list())[0]?.firstName || null}
@@ -219,6 +227,30 @@ function album({mediaItemId}) {
         },
         trackList: shownTracks(rows, list.ask).map(track => ({...track, genreList: genres.get(track.mediaItemId) || []}))
     }
+}
+// get#MusicAlbumList: albums by their ids, with their genres, for a page that corrects them
+function albumList({mediaItemIdList}) {
+    const ids = unique(Array.from(mediaItemIdList || [], text).filter(Boolean)).slice(0, MOST_PLAYED)
+    const list = listOf(ALBUM, {})
+    if (!list || !ids.length) return {albumList: []}
+    const rows = Array.from(list.narrow(find(ITEM)).condition("mediaItemId", "in", ids).selectField(FIELDS).list())
+    const songs = rows.length
+        ? Array.from(
+              listOf(TRACK, {})
+                  .narrow(find(ITEM))
+                  .condition(
+                      "parentItemId",
+                      "in",
+                      rows.map(row => row.mediaItemId)
+                  )
+                  .selectField("mediaItemId,parentItemId")
+                  .list()
+          )
+        : []
+    const genres = genresOf(songs.map(song => song.mediaItemId))
+    const byAlbum = Map.groupBy(songs, song => song.parentItemId)
+    const genresIn = id => unique((byAlbum.get(id) || []).flatMap(song => genres.get(song.mediaItemId) || [])).slice(0, 20)
+    return {albumList: shownAlbums(rows, list).map(album => ({...album, genreList: genresIn(album.mediaItemId)}))}
 }
 // The songs of albums that the user sees, in their order
 const tracksOf = (albumIds, list) =>
@@ -294,8 +326,9 @@ function creatorsOf(ids, roles) {
         ).map(row => [row.mediaCreatorId, row.creatorName])
     )
     links.sort((left, right) => (Number(left.sequenceNum) || 0) - (Number(right.sequenceNum) || 0))
+    const byItem = Map.groupBy(links, link => link.mediaItemId + " " + link.roleEnumId)
     return (mediaItemId, role) => {
-        const own = links.filter(link => link.mediaItemId === mediaItemId && link.roleEnumId === role)
+        const own = byItem.get(mediaItemId + " " + role) || []
         return {
             artist: own[0]?.mediaCreatorId ?? null,
             artistName: own.map(link => creators.get(link.mediaCreatorId)).join(", ") || null
@@ -488,6 +521,7 @@ function source({mediaItemId, isUnplayed}) {
     artistOf,
     choices,
     album,
+    albumList,
     trackList,
     queue,
     source,

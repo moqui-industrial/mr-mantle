@@ -168,8 +168,10 @@ books and not in it. A song that was shared alone says nothing of its album.
 folders. The number of a disc in the title of an album ("Blue (Disc 2)", "Blue CD2") is its disc and no part of the title; other words in brackets are
 ("Blue (Live)" is another album). Songs of a compilation, and songs of one folder with one album and several artists, are one album too, whose artist
 is *Various artists* where the tags say compilation, else nobody. Without an album in its tags a song is placed by its folders and its name:
-`Artist/Album/01 - Title.ext`, with a folder for each disc where there is one. The cover is a picture in the album's folder (`cover`, `folder`,
-`front`), else the one in a song's file.
+`Artist/Album/01 - Title.ext`, with a folder for each disc where there is one. "Kay feat. Bo" is on the albums of Kay. The cover is a picture in the
+album's folder (`cover`, `folder`, `front`), else the one in a song's file. An album whose files all get one other title is that album still, renamed, with its
+shares and favorites. Two artists' albums of one title in one folder, with no album artist in their tags, are one album as those of a
+compilation are: a person gives the songs their album artist.
 
 - `find#MusicAlbums`, `find#MusicTracks`, `find#MusicArtists`, `get#MusicChoices`: lists by library, artist, genre, favorites and words. An
   artist is a name, kept for each library and shown once; `artist` is the id of any of them.
@@ -181,10 +183,17 @@ is *Various artists* where the tags say compilation, else nobody. Without an alb
   the files are not changed, `fileFieldList` gives a field back to the file, and `undoList` taken back changes only what is still as it was left.
   Another `albumTitle` moves songs into the album of that name, made where there is none.
 
-A **playlist** is a `MediaCollection` of the type `MctPlaylist` (`MediaPlaylists.js`, `MediaPlaylistServices.xml`). Each person sees of it the songs that they see
-in their libraries, and its count is of those: to add a song to a shared playlist shares no song. `export#MediaPlaylist` writes M3U8, with a file's
-path in its library for who contributes to that library, else `Artist/Album/1-01 Title.ext`. `import#MediaPlaylist` finds the lines of an M3U among the songs that the user sees, by
-the end of the path and else by artist and title, and opens no path of the file. What was not found is answered as the file has it, whatever the reason.
+A **playlist** is a `MediaCollection` of the type `MctPlaylist`, made, changed, shared, deleted and had back as the others are ([below](#albums-and-other-collections)).
+To add a song to a shared playlist shares the song: who has the playlist hears it while who added it contributes to its library, and else only who sees it anyway.
+Its count is of the songs that the asker sees. `MediaPlaylists.js` (`MediaPlaylistServices.xml`) has what playlists alone need:
+
+- `get#MediaPlaylists`, `get#MediaPlaylist` and `get#PlaylistQueue`: playlists as songs, with their length, covers and `readers`.
+- `add#PlaylistItems` is `add#CollectionItems` with albums opened into their songs.
+- `export#MediaPlaylist` writes M3U8, with a file's path in its library for who contributes to that library, else `Artist/Album/1-01 Title.ext`.
+- `import#MediaPlaylist` finds the lines of an M3U among the songs that the user sees and opens no path of the file. A song is a line's when the end of
+  its path is and its title or length agrees, or by artist and title; of a line that is only a path, when three names of it are or the whole path in the
+  library. One that has less in common is not added and answered as `perhapsList`, for the person to say. What was not found is answered as the
+  file has it, whatever the reason.
 
 ## Albums and other collections
 

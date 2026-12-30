@@ -32,7 +32,7 @@ const where = (field, operator, value) => ec.entity.conditionFactory.makeConditi
 // What a kind is of, and whether the same item is there twice
 const KINDS = {
     MctAlbum: {types: ["MitPhoto", "MitVideo"], repeats: false, refusal: "An album is of photos and videos"},
-    MctPlaylist: {types: ["MitTrack"], repeats: true, refusal: "A playlist is of songs"},
+    MctPlaylist: {types: ["MitTrack"], repeats: true, most: 10000, refusal: "A playlist is of songs"},
     MctBookshelf: {types: ["MitBook"], repeats: false, refusal: "A bookshelf is of books"}
 }
 const SORTS = {
@@ -174,7 +174,8 @@ function entriesOf(list) {
 // add#CollectionItems. unsharedCount: those that are not the user's to show others, which who has the collection sees only where they see them anyway. nowSharedCount: those that
 // were there already, by somebody who may not show them others, and are there from now on by the user, who may
 function add({mediaCollectionId, mediaItemIdList}) {
-    const asked = unique(idsOf(mediaItemIdList))
+    const chosen = idsOf(mediaItemIdList)
+    const asked = unique(chosen)
     const ask = media.reader()
     const {row} = held(mediaCollectionId, CONTRIBUTE, ask, {isHeld: true})
     const kind = KINDS[row.collectionTypeEnumId]
@@ -188,7 +189,11 @@ function add({mediaCollectionId, mediaItemIdList}) {
     if (asked.some(id => !kind.types.includes(items.get(id).itemTypeEnumId))) denied("KIND_DIFFERS", L(kind.refusal))
     const links = linksOf(row.mediaCollectionId)
     const there = new Set(kind.repeats ? [] : links.map(link => link.mediaItemId))
-    const ids = asked.filter(id => !there.has(id))
+    // of a kind that has one more than once, as often as it was chosen
+    const going = kind.repeats ? chosen : asked
+    const ids = going.filter(id => !there.has(id))
+    if (kind.most && links.length + ids.length > kind.most)
+        denied("TOO_MANY", says("A playlist has ${count} songs at the most", {count: kind.most}))
     const isMineToShow = id => grants.get(id)?.level >= CONTRIBUTE
     const unshared = ids.filter(id => !isMineToShow(id))
     const again = links.filter(
@@ -231,7 +236,7 @@ function add({mediaCollectionId, mediaItemIdList}) {
     })
     return {
         addedCount: ids.length,
-        alreadyCount: asked.length - ids.length,
+        alreadyCount: going.length - ids.length,
         nowSharedCount: taken.length,
         unsharedCount: unshared.length,
         undoList
