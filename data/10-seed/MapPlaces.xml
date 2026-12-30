@@ -24,6 +24,10 @@
     <moqui.maps.MapAdapter mapAdapterKey="event" description="Event" sequenceNum="150"
             contextServiceName="mantle.other.MapPlaceServices.get#EventPlace"
             storeServiceName="mantle.other.MapPlaceServices.store#EventPlace"/>
+    <!-- read only: where a photo or a video of Media was taken, for who may see that (service/mantle/media/MediaMap.js). Its layer is the application's -->
+    <moqui.maps.MapAdapter mapAdapterKey="homePhotos" description="Photos" sequenceNum="160"
+            contextServiceName="mantle.media.MediaMapServices.get#PhotoPlace"
+            featuresServiceName="mantle.media.MediaMapServices.find#PhotoPlaces"/>
 
     <!-- Their grants, and PARTY_LOCATION_EDIT, are initial settings: data/15-seed-initial/Access.xml. -->
 

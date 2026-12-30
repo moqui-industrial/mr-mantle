@@ -79,6 +79,11 @@ function clean() {
         }
     followHouseholds()
     try {
+        apart(() => ec.resource.script("component://mr-mantle/service/mantle/media/MediaCollections.js").clean())
+    } catch (error) {
+        ec.logger.error(`Deleted albums are still in the catalog: ${catalog.told(error)}`)
+    }
+    try {
         apart(() => ec.resource.script("component://mr-mantle/service/mantle/media/MediaDrives.js").renameLibraryDrives())
     } catch (error) {
         ec.logger.error(`Drives of media libraries have the names they had: ${catalog.told(error)}`)

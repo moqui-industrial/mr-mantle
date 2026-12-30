@@ -124,7 +124,7 @@ past `FileServices` calls `index#DriveFiles` after that, as they do, or the file
 ## Photos by month
 
 `service/mantle/media/MediaTimeline.js` answers what a page of photos asks: the photos and videos of every library, album and share that the
-user has, or of one library, the favorites, one kind, one year, or what one person added. Films (`MlkVideos`), closed libraries and removed
+user has, or of one library or collection, the favorites, one kind, one year, or what one person added. Films (`MlkVideos`), closed libraries and removed
 items are not in it. Who sees what is one condition of the find (`MediaScope.condition`), with no list of ids and no check for each item, so
 a month of 100,000 photos costs what one of 1,000 does.
 
@@ -134,7 +134,7 @@ a month of 100,000 photos costs what one of 1,000 does.
 - `get#MediaTimelineItems`: some items of a month by their place in it, in one order, by `takenDay`, `takenLocal` and `mediaItemId`, newest
   first. Each file is `{mediaFileId, revision}` for `/apps/mediaFile`, the `revision` from `revisionOf` of `MediaBytes.js`; `originalFile`
   only where the user may have the original.
-- `get#MediaTimelineChoices`: by what the list may be narrowed. Who added an item is told, and asked for by `addedByUserId`, of the
+- `get#MediaTimelineChoices`: by what the list may be narrowed. By a library or an album that is not the user's nothing is found. Who added an item is told, and asked for by `addedByUserId`, of the
   libraries that the user has alone: who sees one shared photo does not learn whose it is by it.
 - `get#MediaTimelinePlace`: where one item is in that list, for a page that opens at it.
 
@@ -185,6 +185,53 @@ A **playlist** is a `MediaCollection` of the type `MctPlaylist` (`MediaPlaylists
 in their libraries, and its count is of those: to add a song to a shared playlist shares no song. `export#MediaPlaylist` writes M3U8, with a file's
 path in its library for who contributes to that library, else `Artist/Album/1-01 Title.ext`. `import#MediaPlaylist` finds the lines of an M3U among the songs that the user sees, by
 the end of the path and else by artist and title, and opens no path of the file. What was not found is answered as the file has it, whatever the reason.
+
+## Albums and other collections
+
+`MediaCollections.js` (`MediaCollectionServices.xml`) keeps albums (`MctAlbum`, photos and videos), playlists (`MctPlaylist`, songs, one
+as often as wanted) and bookshelves (`MctBookshelf`). A collection is its owner's, in the household that it was made in, or in none. A
+guest makes none.
+
+| Who has it by | They |
+| --- | --- |
+| `MshView` | see it, and in it what the person who put it there may share, or what they see anyway |
+| `MshContribute` | also add what they see, and take out what they added |
+| `MshManage` | also name it, order it, choose the cover, take out anything and share it |
+| being its owner | also delete it |
+
+- `create#`, `update#`, `get#MediaCollection` and `get#MediaCollections`: with the count, the days and the cover of what the asker sees of
+  it, and `readers` for who adds to it, `{withHousehold, personList, hasOthers, hasGuest}`, so that a page says who will see what is added.
+- `add#CollectionItems`, `remove#`, `restore#` and `move#`: 1000 at once. An add where a guest has the collection asks for
+  `MEDIA_SHARE_OUTSIDE`, and so does a guest's where others have it; `unsharedCount` tells of items that are not the person's to show
+  others. One that is there already by somebody who may not show it is from then on by who adds it again and may (`nowSharedCount`). A removal is undone by its `removalId`: the
+  server keeps for a day in whose name each item was there, as that name decides who sees it, and no page sends one. `move#CollectionItems`
+  answers an `undoList` that leaves what was moved since.
+- `delete#MediaCollection` closes it to everybody for 30 days, in which `get#DeletedCollections` names it to its owner and
+  `restore#MediaCollection` has it back with its shares. `clean#MediaCatalog` then removes it. The items are never touched.
+
+## Sharing, and its notice
+
+`get#MediaShareChoices` answers with whom a library, a collection or an item may be shared here, `get#MediaAudience` who sees it and by
+what, and `share#Media` and `end#MediaShare` do it. A share of a collection gives files and places only of items whose library the sharer may
+add to: the `content` of the choices and `makerCount` of each share say of how many. What others put into a collection goes to a guest with
+it by the word of who shares it, a child's too, and `content.giverList` names them; that rule is in one place, `maySend` and what is beside
+it in `MediaShares.js`. A new share tells each person that it gives something to, but who shares, by the topic
+`MediaShared`, whose message has ids and no name. While one of the same person's of the last hour is unread there is no other in that household. What is
+added to an album later is told to nobody.
+
+## Search
+
+`MediaSearchServices.search#Media` finds photos and videos by their title, words and tags, the albums they are in, a day, month or year,
+and, in the libraries that the asker sees, by the library and who added them; and collections and libraries by their names. It asks the
+catalog and no search index: the condition that says who sees an item (`MediaScope`) is a part of the find. An index would need a second
+copy of that rule. The answer has no total, only `hasMore`.
+
+## On a map
+
+`MediaMap.js` has the services of the map adapter `homePhotos` ([Map adapters](MapAdapters.md)). `find#PhotoPlaces` counts many photos in
+one square of 10 to 0.001 degrees, by the size of the area, as one point, and `get#PhotosInArea` lists those of a point, by the same
+expression in the database, or of an area. Both
+have in the find itself that the asker sees the item and may see its place.
 
 ## Work on files
 

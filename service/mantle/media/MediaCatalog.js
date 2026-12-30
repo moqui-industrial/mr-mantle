@@ -466,7 +466,7 @@ function dropItems(itemIds) {
     const ids = unique(itemIds)
     if (!ids.length) return
     withoutUnused(ids, () => {
-        for (const entityName of ["CollectionItem", "Share", "ItemCreator", "ItemTag", "ItemSeries", "ItemUser", "ItemPlace"])
+        for (const entityName of ["CollectionItem", "CollectionRemoval", "Share", "ItemCreator", "ItemTag", "ItemSeries", "ItemUser", "ItemPlace"])
             deleteIn("Media" + entityName, "mediaItemId", ids)
         dropEditions(readIn(EDITION, "mediaItemId", ids).map(edition => edition.mediaEditionId))
         for (const part of slices(ids)) find(ITEM).condition("parentItemId", "in", part).updateAll({parentItemId: null})
