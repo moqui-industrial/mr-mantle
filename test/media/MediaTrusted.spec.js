@@ -186,6 +186,43 @@ feature("a child's word opens to such a guest what is the child's own alone, and
 })
 
 feature(
+    "a child's own playlist gives a guest of a trusted household the songs of the child's own library alone, and takes no other guest",
+    {
+        when() {
+            system(() => {
+                library("SONGS", {ownerUserId: id("SAM"), mediaKindEnumId: "MlkMusic"})
+                library("RECORDS", {organizationPartyId: HOME, mediaKindEnumId: "MlkMusic"})
+                share(libraryOf("RECORDS"), "SAM", "Contribute")
+                for (const [name, of] of [
+                    ["TUNE", "SONGS"],
+                    ["WALTZ", "RECORDS"]
+                ])
+                    item(name, of, {itemTypeEnumId: "MitTrack"})
+            })
+            const {mediaCollectionId} = by("SAM", HOME, "MediaCollectionServices.create#MediaCollection", {
+                collectionTypeEnumId: "MctPlaylist",
+                collectionName: "Tunes"
+            })
+            const given = ["GRAN", "DAN"].map(whom => gives("SAM", {mediaCollectionId}, whom))
+            const mediaItemIdList = ["TUNE", "WALTZ"].map(id)
+            const put = by("SAM", HOME, "MediaPlaylistServices.add#PlaylistItems", {mediaCollectionId, mediaItemIdList})
+            const {trackList} = by("GRAN", HOME, "MediaPlaylistServices.get#MediaPlaylist", {mediaCollectionId})
+            const heard = Array.from(trackList, row => row.title)
+            isTrusted(false)
+            const more = code(by("SAM", HOME, "MediaPlaylistServices.add#PlaylistItems", {mediaCollectionId, mediaItemIdList}))
+            isTrusted(true)
+            return {given, added: put.addedCount, heard, more}
+        },
+        then({given, added, heard, more}) {
+            given == [null, "PERMISSION_DENIED"]
+            added == 2
+            heard == ["TUNE"]
+            more == "PERMISSION_DENIED"
+        }
+    }
+)
+
+feature(
     "the whole library of a child goes to a guest by who manages it only while the child may share outside, or trusts their household",
     {
         when() {

@@ -31,6 +31,8 @@ const TEXTS = {
 
 // ----- the claim -----
 const isClaimed = row => !!row.scanClaimKey && toMillis(row.scanClaimDate) > Date.now() - CLAIM_MILLIS
+// Whether one goes on, or is to go on where it was
+const isScanning = row => isClaimed(row) || (row.statusId === "MsoActive" && !!row.scanCursor)
 const lockSource = mediaSourceId => find(SOURCE, {mediaSourceId}).forUpdate(true).one()
 function begin(mediaSourceId) {
     return apart(() => {
@@ -533,4 +535,4 @@ function ask(mediaSourceIds) {
         })
 }
 
-;({scan, startDue, run, waitingBefore, ask, isElsewhere, isClaimed, markGone, setting, TEXTS})
+;({scan, startDue, run, waitingBefore, ask, isElsewhere, isClaimed, isScanning, markGone, setting, TEXTS})
