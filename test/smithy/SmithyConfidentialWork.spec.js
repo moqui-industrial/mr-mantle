@@ -208,10 +208,14 @@ feature("the Owners by the filters are those of Smithy's own rule, for every acc
         JSON.stringify(Object.entries(owners).sort()) == '[["SCW_NAMESPACE",1],["SCW_ONREPO",1],["SCW_OWNER",2],["SCW_STAFF",2]]'
     }
 })
-feature("a new confidential issue changes nobody's filter", {
+feature("a new confidential issue changes nobody's filter, nor does another order of the same projects in the database", {
     when() {
         const people = ["MANAGER", "ASSIGNEE", "ADMIN", "OUTSIDER", "STAFF"].map(name => "SCW_" + name)
         const before = people.map(maps)
+        // a table that the database has counted is read as it lies, and a row that is written lies behind the others
+        if (ec.entity.getDatabaseConfName(WORK) === "postgres")
+            lib.privileged(() => ec.entity.runSqlStatement("transactional", "ANALYZE work_effort", 1))
+        lib.set(WORK, {workEffortId: ids.projectId}, {workEffortName: "Renamed"})
         file("SCW_STRANGER", ids.repositoryId, "Another hole", true)
         const issueTask = taskOf(ids.repositoryId, 3)
         const after = people.map(maps)

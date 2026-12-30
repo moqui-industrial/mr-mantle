@@ -90,16 +90,18 @@ feature("a confidential issue's task stays in its project until the issue is pub
         const at = ["SCM_PLAIN", "SCM_ALONG", secret, "SCM_STEP"].map(id => (projectOf(id) === ids.companion ? "stays" : "moved"))
         const parentOf = workEffortId => lib.row(WORK, {workEffortId}).parentWorkEffortId
         const parents = [parentOf(secret) === null, parentOf("SCM_STEP") === secret]
-        update("SCM_PLAIN", {rootWorkEffortId: ids.companion})
+        // and under it again, elsewhere: it is not left when it comes to the project of the hidden task
+        const again = update(secret, {parentWorkEffortId: "SCM_PLAIN"})
+        const joined = [update("SCM_PLAIN", {rootWorkEffortId: ids.companion}), parentOf(secret)]
         // work of no issue, and a public issue's task, move as before
         const free = [update("SCM_STEP", {parentWorkEffortId: "", rootWorkEffortId: ids.projectId}), projectOf("SCM_STEP") === ids.projectId]
         const made = setConfidential(ids.repositoryId, 1, false)
         const opened = [made.kind || "", projectOf(secret) === ids.projectId]
         const back = setConfidential(ids.repositoryId, 1, true)
         const closed = [back.kind || "", projectOf(secret) === ids.companion]
-        return {stays, under, above, at, parents, free, opened, closed}
+        return {stays, under, above, at, parents, again, joined, free, opened, closed}
     },
-    then({stays, under, above, at, parents, free, opened, closed}) {
+    then({stays, under, above, at, parents, again, joined, free, opened, closed}) {
         stays.elsewhere.join() == "CONFIDENTIAL_ISSUE,true"
         stays.nowhere.join() == "CONFIDENTIAL_ISSUE,true"
         stays.unknown.join() == "true,true"
@@ -108,6 +110,8 @@ feature("a confidential issue's task stays in its project until the issue is pub
         at.join() == "moved,moved,stays,stays"
         // it is under no task of another project, and its own step is still under it
         parents.join() == "true,true"
+        again == ""
+        joined.join() == ",SCM_PLAIN"
         free.join() == ",true"
         opened.join() == ",true"
         closed.join() == ",true"
@@ -180,33 +184,111 @@ feature("a new task with the id of a hidden one is refused as with any id that i
         stays == true
     }
 })
-feature("of a move and a mark at one time the later waits, and the task is in the Owners' project after both, by every way to move it", {
+// How many transactions wait for a row, and whether one of them has locked a row of a task
+const WAITING = `SELECT count(DISTINCT w.pid), count(t.pid) FROM pg_locks w JOIN pg_stat_activity a ON a.pid = w.pid
+    LEFT JOIN pg_locks t ON t.pid = w.pid AND t.relation = 'work_effort'::regclass
+        AND t.mode IN ('RowShareLock', 'RowExclusiveLock')
+    WHERE NOT w.granted AND a.datname = current_database()`
+// a row as no service leaves it, written past the rules
+const unruled = (entity, key, fields) => {
+    const isDisabled = ec.artifactExecution.disableEntityEca()
+    try {
+        lib.set(entity, key, fields)
+    } finally {
+        if (!isDisabled) ec.artifactExecution.enableEntityEca()
+    }
+}
+const isPostgres = () => ec.entity.getDatabaseConfName(WORK) === "postgres"
+const marks = issueNumber => ({
+    repositoryId: ids.repositoryId,
+    issueNumber,
+    confidential: true,
+    expectedRevision: Number(lib.row(M + "SmithyIssue", {repositoryId: ids.repositoryId, issueNumber}).revision)
+})
+feature("who marks an issue whose task another has, who waits for the issue, is told that it was not marked and to try again", {
     when() {
-        const postgres = ec.entity.getDatabaseConfName(WORK) === "postgres"
-        // who waits for a row, and whether they have locked one of a task: then the two could wait for each other
-        const waiting = `SELECT count(DISTINCT w.pid), count(t.pid) FROM pg_locks w JOIN pg_stat_activity a ON a.pid = w.pid
-            LEFT JOIN pg_locks t ON t.pid = w.pid AND t.relation = 'work_effort'::regclass AND t.mode IN ('RowShareLock', 'RowExclusiveLock')
-            WHERE NOT w.granted AND a.datname = current_database()`
-        // first, in a transaction that is over when the second waits for it, which is asked for by another user on another thread
-        const atOnce = (first, [username, name, parameters]) => {
-            let answer, second, waits
+        // the database ends one of two that wait for each other, the one who waited first, after its deadlock_timeout (a second)
+        if (!isPostgres()) skip("Another database waits another way")
+        const {issueNumber} = file("SCM_AUTHOR", ids.repositoryId, "Held", false)
+        const workEffortId = taskOf(ids.repositoryId, issueNumber)
+        const lose = (confidential, rootWorkEffortId) => {
+            const [held, marked] = parallel(
+                2,
+                (thread, {site, mark, workEffortId, rootWorkEffortId, waiting, work}) => {
+                    const lib = ec.resource.script("component://mr-mantle/test/smithy/SmithySpecLib.js")
+                    login(lib.OPERATOR)
+                    const until = sql =>
+                        lib.privileged(() => {
+                            for (let i = 0; i < 1000; i++, sleep(10))
+                                if (Number(ec.entity.runSqlStatement("transactional", sql, 1).records[0][0])) return
+                            throw new Error("Nothing was waited for")
+                        })
+                    if (thread === 1) {
+                        until(`SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+                            WHERE l.relation = 'work_effort'::regclass AND l.mode = 'RowShareLock'
+                                AND a.datname = current_database()`)
+                        return lib.op("SCM_STAFF", site, "setIssueConfidential", mark)
+                    }
+                    return lib.privileged(() =>
+                        ec.transaction.runRequireNew(60, "The task was not written", () => {
+                            ec.entity.find(work).condition({workEffortId}).forNoKeyUpdate(true).one()
+                            until(waiting)
+                            ec.service.sync().name("update#" + work).parameters({workEffortId, rootWorkEffortId}).call()
+                            return ec.message.getErrorsString() || "written"
+                        })
+                    )
+                },
+                {
+                    site: SITE,
+                    mark: {...marks(issueNumber), confidential},
+                    workEffortId,
+                    rootWorkEffortId,
+                    waiting: WAITING,
+                    work: WORK
+                },
+                {transaction: false}
+            )
+            const row = lib.row(M + "SmithyIssue", {repositoryId: ids.repositoryId, issueNumber})
+            return [held, marked.kind, marked.message, row.confidential, projectOf(workEffortId) === rootWorkEffortId]
+        }
+        const kept = lose(true, ids.projectId)
+        const done = setConfidential(ids.repositoryId, issueNumber, true)
+        return {kept, done, hidden: lose(false, ids.companion)}
+    },
+    then({kept, done, hidden}) {
+        const words = made => `The issue was not ${made}: its task was changed at the same moment. Try again.`
+        kept.join() == ["written", "Conflict", words("marked confidential"), "N", true].join()
+        done.confidential == true
+        hidden.join() == ["written", "Conflict", words("made public"), "Y", true].join()
+    }
+})
+feature("of a write and a mark at one time the later waits, and the task is in the Owners' project after both", {
+    when() {
+        const postgres = isPostgres()
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        const call = (name, parameters) => ec.service.sync().name(name).parameters(parameters).call()
+        // first, in a transaction that is over when the second waits for it, which another user asks for on another thread. Both
+        // have authorization on, and one who writes a task finds and writes what an employee does
+        const atOnce = (first, second) => {
+            let answer, later, waits
             ec.transaction.runRequireNew(60, "The first was not done", () => {
-                answer = first()
-                second = lib.as(username, () => ec.service.async().name(name).parameters(parameters).disableAuthz().callFuture())
+                try {
+                    grants.granted(first[0], () => call(first[1], first[2]))
+                    answer = ec.message.getErrorsString()
+                } finally {
+                    ec.message.clearErrors()
+                    login(lib.OPERATOR)
+                }
+                later = lib.as(second[0], () => ec.service.async().name(second[1]).parameters(second[2]).callFuture())
                 for (let i = 0; i < (postgres ? 500 : 40) && !waits; i++, sleep(10)) {
-                    const [count, locked] = postgres ? ec.entity.runSqlStatement("transactional", waiting, 1).records[0] : [0, 0]
+                    // to wait with the row of a task is to wait for each other: a mark has the issue's and goes on to the task's
+                    const [count, locked] = postgres ? ec.entity.runSqlStatement("transactional", WAITING, 1).records[0] : [0, 0]
                     if (Number(count)) waits = Number(locked) ? "waits with a task" : "waits"
                 }
             })
-            // a worker's refusal is in the log alone; a mark answers with its own
-            return [answer, second.get()?.result?.error?.message || "", postgres ? waits : "waits"]
+            later.get()
+            return [answer || "", postgres ? waits : "waits"]
         }
-        const marks = issueNumber => ({
-            repositoryId: ids.repositoryId,
-            issueNumber,
-            confidential: true,
-            expectedRevision: Number(lib.row(M + "SmithyIssue", {repositoryId: ids.repositoryId, issueNumber}).revision)
-        })
         // a project with an organization, which the task takes: the rule of organizations locks its row
         for (const [workEffortId, organizationPartyId] of [["SCM_OTHER", null], ["SCM_ORG", "ORG_ZIZI_SERVICES"]]) {
             make(WORK, {
@@ -237,39 +319,58 @@ feature("of a move and a mark at one time the later waits, and the task is in th
             store: "store#" + WORK
         }
         const marking = "mantle.smithy.SmithyIssueServices.set#IssueConfidential"
-        // a worker asks again whether its user may call the service
-        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
-        lib.privileged(() => grants.services("ALL_USERS", [...new Set(Object.values(ways)), marking], []))
+        // to the group that each has of their own (lib.account)
+        lib.privileged(() => {
+            grants.services("SCM_MANAGER", [...new Set(Object.values(ways))], ["MANTLE_USER_ORG"])
+            grants.services("SCM_STAFF", [marking], [])
+        })
         const out = {}
-        for (const [way, name] of Object.entries(ways))
-            for (const markFirst of [true, false]) {
-                const {issueNumber} = file("SCM_AUTHOR", ids.repositoryId, `Open ${way} ${markFirst}`, false)
-                const workEffortId = taskOf(ids.repositoryId, issueNumber)
-                const above = `SCM_ABOVE_${markFirst}`
-                if (way === "above") {
-                    task(above, ids.projectId)
-                    lib.set(WORK, {workEffortId}, {parentWorkEffortId: above})
-                }
-                const move = {workEffortId: way === "above" ? above : workEffortId, rootWorkEffortId: markFirst ? "SCM_ORG" : "SCM_OTHER"}
-                const mark = marks(issueNumber)
-                const told = markFirst
-                    ? atOnce(() => lib.op("SCM_STAFF", SITE, "setIssueConfidential", mark).message || "", ["SCM_MANAGER", name, move])
-                    : atOnce(
-                          () => moved("SCM_MANAGER", name, move),
-                          ["SCM_STAFF", marking, {input: {siteId: SITE, ...mark}}]
-                      )
-                const {confidential} = lib.row(M + "SmithyIssue", {repositoryId: ids.repositoryId, issueNumber})
-                out[way + (markFirst ? ", marked first" : ", moved first")] = [
-                    ...told,
-                    confidential,
-                    projectOf(workEffortId) === ids.companion,
-                    way !== "above" || projectOf(above) === move.rootWorkEffortId
-                ].join()
+        const meet = (title, name, {markFirst = true, isAbove = false, fields = {}, hasOrganization = true} = {}) => {
+            const {issueNumber} = file("SCM_AUTHOR", ids.repositoryId, title, false)
+            const workEffortId = taskOf(ids.repositoryId, issueNumber)
+            if (!hasOrganization) unruled(WORK, {workEffortId}, {organizationPartyId: null})
+            const above = "SCM_ABOVE_" + issueNumber
+            if (isAbove) {
+                task(above, ids.projectId)
+                lib.set(WORK, {workEffortId}, {parentWorkEffortId: above})
             }
+            const project = markFirst ? "SCM_ORG" : "SCM_OTHER"
+            const write = {workEffortId: isAbove ? above : workEffortId, rootWorkEffortId: project, ...fields}
+            const calls = [
+                ["SCM_STAFF", marking, {input: {siteId: SITE, ...marks(issueNumber)}}],
+                ["SCM_MANAGER", name, write]
+            ]
+            const told = markFirst ? atOnce(calls[0], calls[1]) : atOnce(calls[1], calls[0])
+            const {confidential} = lib.row(M + "SmithyIssue", {repositoryId: ids.repositoryId, issueNumber})
+            const {workEffortTypeEnumId, workEffortName, parentWorkEffortId} = lib.row(WORK, {workEffortId})
+            out[title] = [
+                ...told,
+                confidential,
+                projectOf(workEffortId) === ids.companion,
+                // nothing else of a refused write is there
+                workEffortTypeEnumId === "WetTask" && workEffortName === title && !parentWorkEffortId,
+                !isAbove || projectOf(above) === write.rootWorkEffortId
+            ].join()
+        }
+        for (const [way, name] of Object.entries(ways))
+            for (const markFirst of [true, false])
+                meet(way + (markFirst ? ", marked first" : ", moved first"), name, {markFirst, isAbove: way === "above"})
+        // no task any more by the same write, and shown to more people
+        meet("update as an event", ways.update, {fields: {workEffortTypeEnumId: "WetEvent", visibilityEnumId: "WevWorkGroup"}})
+        // with the project that it has, as a form gives it back
+        for (const way of ["task", "update"])
+            meet(way + " in its project", ways[way], {fields: {rootWorkEffortId: ids.projectId, workEffortName: "Renamed"}})
+        // and under a task there, whose organization it takes: a project that had none when the task was made
+        unruled(WORK, {workEffortId: ids.projectId}, {organizationPartyId: "ORG_ZIZI_SERVICES"})
+        task("SCM_PARENT", ids.projectId)
+        meet("update under another", ways.update, {
+            fields: {rootWorkEffortId: ids.projectId, parentWorkEffortId: "SCM_PARENT"},
+            hasOrganization: false
+        })
         return {out}
     },
     then({out}) {
-        Object.keys(out).length == 10
-        Object.entries(out).filter(([, found]) => found !== ",,waits,Y,true,true").join(" | ") == ""
+        Object.keys(out).length == 14
+        Object.entries(out).filter(([, found]) => found !== ",waits,Y,true,true,true").join(" | ") == ""
     }
 })

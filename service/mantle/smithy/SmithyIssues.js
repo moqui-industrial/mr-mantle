@@ -970,6 +970,7 @@ kit => {
     methods.setIssueConfidential = p => {
         const r = tracker(p)
         const {partyId} = writer(p.siteId)
+        const confidentialTask = ec.resource.script("component://mr-mantle/service/mantle/smithy/ConfidentialTask.js")
         const change = () => {
             const held = issueFor(r, p.issueNumber, true)
             const issue = held.issue
@@ -997,6 +998,7 @@ kit => {
             }
             if ((issue.confidential === "Y") !== confidential) {
                 const {repositoryId} = r.repo
+                confidentialTask.taskRow(issue.workEffortId)
                 const mark = () => {
                     // as it is: the task's visibility follows, the approved posts become public and a staff post stays staff
                     update(issue, {confidential: confidential ? "Y" : "N"})
@@ -1005,10 +1007,7 @@ kit => {
                     // the project and the audience of the task follow the issue's, whatever its field rules say
                     fieldRules().settled(null, () => moveTask(repo, issue, confidential))
                 }
-                if (confidential)
-                    ec.resource
-                        .script("component://mr-mantle/service/mantle/smithy/ConfidentialTask.js")
-                        .marking(repositoryId, issue.workEffortId, mark)
+                if (confidential) confidentialTask.marking(repositoryId, issue.workEffortId, mark)
                 else mark()
                 forum.audit(
                     p.siteId,
@@ -1023,7 +1022,13 @@ kit => {
             }
             return {confidential, newIssueNumber: null, revision: bump(issue)}
         }
-        return flag(p.asNewIssue) ? receipt(p, "setIssueConfidential", change) : change()
+        // one who has the task's row and waits for the issue: the database ends one of the two
+        const notMarked = flag(p.confidential)
+            ? ec.l10n.localize("The issue was not marked confidential: its task was changed at the same moment. Try again.")
+            : ec.l10n.localize("The issue was not made public: its task was changed at the same moment. Try again.")
+        return ec.resource
+            .script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+            .refuseConflict(() => (flag(p.asNewIssue) ? receipt(p, "setIssueConfidential", change) : change()), notMarked)
     }
     /* Whether a tracker's caller may read its labels and milestones: any viewer of a repository with issues on. */
     methods.findLabels = p => {

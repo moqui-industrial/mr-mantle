@@ -61,14 +61,16 @@ function subtree(workEffortId) {
         for (const issue of lock(more)) if (isConfidential(issue)) hidden.add(issue.workEffortId)
     }
 }
-/* Before a service locks or writes the row of a task that it may move: the issues of the task and of what is under it come first. */
+/* Before a service locks or writes the row of a task that it writes with a project: the issue of the task comes first, also with
+   the project it has, as the rule asks for it then too, and with another one the issues of what is under it. */
 function beforeMove(workEffortId, rootWorkEffortId) {
     const row = one(WORK, {workEffortId})
     if (row && (row.rootWorkEffortId || null) !== (rootWorkEffortId || null)) subtree(workEffortId)
+    else lock([workEffortId])
 }
 /* The same for the row of one task, however it is written. */
-function beforeWrite(row, original) {
-    if ((original.rootWorkEffortId || null) !== (row.rootWorkEffortId || null)) lock([row.workEffortId])
+function beforeWrite(row) {
+    if (row.isFieldGiven("rootWorkEffortId")) lock([row.workEffortId])
 }
 
 /* One whom the task is hidden from, who moves it while it is marked, is told what is said of any task that is not theirs to see. */
@@ -82,12 +84,24 @@ function refused(workEffortId) {
         ec.l10n.localize("The task of a confidential issue stays in the project of its repository's Owners; make the issue public to move it")
     )
 }
-/* Before a task is made (isNew) in a project (null: in none), or goes to it. */
+/* A row as it is now: the wait for the lock is over, and nothing this transaction read before answers. Past the filters of who
+   writes it (the find alone, EntityLib find), from whom it may be hidden by now. */
+const now = (entity, key) => find(entity, key).useCache(false).forNoKeyUpdate(true).one()
+/* The row of the task of an issue that is locked already, before one who marks the issue writes anything: a transaction that has
+   the row and waits for the issue is met here, where there are words for it (setIssueConfidential), and not at the commit. */
+const taskRow = workEffortId => now(WORK, {workEffortId})
+/* Those of the hidden tasks under one that goes to a project (null: to none) that are in another one: they leave it. */
+const apart = (workEffortIds, rootWorkEffortId) =>
+    workEffortIds.filter(id => (taskRow(id)?.rootWorkEffortId || null) !== (rootWorkEffortId || null))
+/* Before a task is made (isNew) in a project (null: in none), or is written with a project, the same or another. The lock of its
+   issue comes first: who waited here for one who marks it finds the task where the mark has left it. */
 function task(workEffortId, rootWorkEffortId, isNew) {
     const [issue] = lock([workEffortId])
     if (!isConfidential(issue) || (rootWorkEffortId && projectFor(issue.repositoryId) === rootWorkEffortId)) return
-    // an id that is taken is refused as every other is, by its key: the answer does not say whose it is
-    if (isNew && one(WORK, {workEffortId})) return
+    const row = taskRow(workEffortId)
+    // an id that is taken is refused as every other is, by its key: the answer does not say whose it is. A write that does not
+    // move the task is no matter of this rule, wherever the task is.
+    if (row && (isNew || (row.rootWorkEffortId || null) === (rootWorkEffortId || null))) return
     refused(workEffortId)
 }
 /* Before an issue is confidential: its task is there already, or is not made yet. */
@@ -95,11 +109,22 @@ function issue(repositoryId, workEffortId) {
     if (ec.context.sharedMap[MARKING] === workEffortId) return
     if (workEffortId) lock([workEffortId])
     const projectId = projectFor(repositoryId)
-    const row = workEffortId ? one(WORK, {workEffortId}) : null
+    const row = workEffortId ? taskRow(workEffortId) : null
     if (!projectId || (row && row.rootWorkEffortId !== projectId)) refused()
 }
+/* Before a row of an issue is written: as it will be, by what is given and what the row has */
+function issueWritten(value) {
+    const {repositoryId, issueNumber} = value
+    const row = now(ISSUE, {repositoryId, issueNumber})
+    const will = name => (value.isFieldGiven(name) || !row ? value[name] : row[name]) || null
+    if (will("confidential") !== "Y") return
+    const taskId = will("workEffortId")
+    if (row?.confidential !== "Y" || (row.workEffortId || null) !== taskId) issue(repositoryId, taskId)
+}
 /* Before a repository has another project for its confidential issues, or none. */
-function repository(repositoryId) {
+function repository(repositoryId, projectId) {
+    const before = projectFor(repositoryId)
+    if (!before || before === (projectId || null)) return
     if (find(ISSUE, {repositoryId, confidential: "Y"}).count() > 0) refused()
 }
 /* Runs body, which marks an issue and then moves its task: in that order, so that what follows the move (a notice, an entry of a
@@ -113,4 +138,4 @@ function marking(repositoryId, workEffortId, body) {
     }
     issue(repositoryId, workEffortId)
 }
-;({subtree, beforeMove, beforeWrite, task, issue, repository, marking})
+;({subtree, apart, beforeMove, beforeWrite, taskRow, task, issue, issueWritten, repository, marking})

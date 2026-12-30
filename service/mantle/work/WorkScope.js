@@ -99,7 +99,8 @@ function otherProjects(info, orgIds) {
     const found = seen ? ids(other ? seen.condition(other) : seen) : []
     if (!info.isClient && (access.holds("PROJECT_MANAGE") || access.areaAdmin("PROJECTS")))
         found.push(...ids(find(WORK).condition({...project, isTemplate: "Y"}).condition("organizationPartyId", "is-null", null)))
-    return Array.from(new Set(found))
+    // in one order, whatever the database gives them in: a page is read again when a filter of its user changes
+    return Array.from(new Set(found)).sort()
 }
 // The projects for the confidential issues of repositories, {hidden, owned, isUsed} (get#IssueProjects): null for a system
 // administrator, from whom nothing is hidden. A failure hides those of every repository.

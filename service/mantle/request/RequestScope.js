@@ -45,7 +45,8 @@ function ownersOnlyProjects(projects) {
     const given = Array.from(projects.restrictedItemIds || [])
     const repositoryIds = given.length ? ids(find(ISSUE, {confidential: "Y"}).condition("workEffortId", "in", given), "repositoryId") : []
     if (!repositoryIds.length) return []
-    return ids(find(REPOSITORY).condition("repositoryId", "in", repositoryIds), "confidentialWorkEffortId").filter(id => hidden.includes(id))
+    const theirs = ids(find(REPOSITORY).condition("repositoryId", "in", repositoryIds), "confidentialWorkEffortId")
+    return hidden.filter(id => theirs.includes(id))
 }
 // Those of the projects that have an issue, for one request and for a script's own find
 function withIssue(projectIds) {

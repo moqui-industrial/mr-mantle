@@ -602,7 +602,10 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     visibleProjectIds = Array.from(visible).sort()
                     managedProjectIds = Array.from(managed).sort()
+                    restrictedItemIds.sort()
                 }
+                // the lists are in a filter's map, which is to be the same as long as they are (WorkScope.js otherProjects)
+                memberProjectIds.sort()
                 // a confidential issue's task is its Smithy Owners' and the operators': strict, so a failure hides them all
                 if (!forFilter && !access.systemAdmin() && ec.entity.find('mantle.smithy.SmithyIssue').condition('confidential', 'Y').count() > 0) {
                     ec.message.pushErrors()
