@@ -165,15 +165,20 @@ function moved(driveId, change) {
             return
         }
         const sources = sourcesOf(driveId)
-        for (const part of catalog.slices(some, 200)) apart(() => movedFiles(driveId, sources, part, renamed))
+        // of a source that moved with its folder every name says what it did
+        const isWhole = source => !!source.path && covers(toPath, source.path)
+        for (const part of catalog.slices(some, 200)) apart(() => movedFiles(driveId, sources, part, renamed, isWhole))
         if (some.length <= MOST_FILES) return
         last = some.at(-1).mediaFileId
     }
 }
-function movedFiles(driveId, sources, files, renamed) {
+function movedFiles(driveId, sources, files, renamed, isWhole) {
     const byId = new Map(sources.map(row => [row.mediaSourceId, row]))
     if (!sources.length) return
     const {root} = catalog.placeOf(sources[0])
+    const libraryOf = file => byId.get(file.mediaSourceId)?.mediaLibraryId
+    for (const mediaLibraryId of unique(files.map(libraryOf).filter(Boolean)).sort())
+        moves.holdingLibrary(mediaLibraryId, () => null, true)
     const itemsMoved = new Map()
     for (const old of files) {
         const file = one(FILE, {mediaFileId: old.mediaFileId})
@@ -193,6 +198,7 @@ function movedFiles(driveId, sources, files, renamed) {
         for (const other of rowsIn(FILE, "pathHash", [values.pathHash], {driveId}))
             if (other.mediaFileId !== file.mediaFileId) moves.isBare(other) ? other.delete() : catalog.replaced(other)
         file.setAll({...values, contentTag: tagAt(join(root, path), file), mediaSourceId: target.mediaSourceId}).update()
+        if (file.mediaEditionId && !isWhole(target)) grouping.nameAgain(file, old)
         if (target === source || file.fileRoleEnumId !== "MfrContent") continue
         const ids = itemsMoved.get(target.mediaSourceId) || []
         itemsMoved.set(target.mediaSourceId, ids.concat(file.mediaEditionId))

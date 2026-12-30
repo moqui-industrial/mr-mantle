@@ -237,6 +237,11 @@ function keep({mediaItemId}) {
     const [copy] = videos.playable(parts).flatMap(part => bytes.filmsMade(part.file).map(made => ({...made, part})))
     if (!copy) denied("NO_COPY", L("There is no converted version now. Watch it in this browser first, and keep it then"))
     const {file} = copy.part
+    const copied = sizeAndTag(copy.videoLocation)
+    const refuseKnown = () => {
+        if (hasContent(row.mediaItemId, copied)) denied("KEPT_ALREADY", L("This version is kept already"))
+    }
+    refuseKnown()
     const place = writable(catalog.placeOf(one(SOURCE, {mediaSourceId: file.mediaSourceId})))
     const extension = copy.contentType === "video/webm" ? "webm" : "mp4"
     const path = freePath(place, names.folderOf(file.path), names.stemOf(names.nameOf(file.path)), extension)
@@ -246,6 +251,8 @@ function keep({mediaItemId}) {
         apart(() => {
             find(SOURCE, {mediaSourceId: file.mediaSourceId}).forUpdate(true).one()
             moves.holdingLibrary(row.mediaLibraryId, () => null, true)
+            // somebody kept it while this one was written
+            if (hasContent(row.mediaItemId, copied, path)) return null
             const values = catalog.placed(path)
             // the catalog may have seen it already, as anything that is written to the drive
             const known = find(FILE, {driveId: file.driveId, pathHash: values.pathHash}).one()
@@ -277,8 +284,26 @@ function keep({mediaItemId}) {
             return known.mediaFileId
         })
     )
+    if (!mediaFileId) {
+        unwritten(place, path)
+        refuseKnown()
+    }
     ec.logger.info(`Media item ${row.mediaItemId} has a converted version that ${userId} keeps, file ${mediaFileId}`)
     return {mediaFileId, fileName: names.nameOf(path)}
+}
+function sizeAndTag(location) {
+    const size = Number(ec.resource.getLastChange(location)?.size) || 0
+    return {size, quickTag: catalog.quickTagOf(location, size)}
+}
+// Whether a version of a film that is there has a content; but: a path that is not asked for
+function hasContent(mediaItemId, {size, quickTag}, but = null) {
+    const editions = readIn(EDITION, "mediaItemId", [mediaItemId]).map(edition => edition.mediaEditionId)
+    const files = readIn(FILE, "mediaEditionId", editions, {fileRoleEnumId: "MfrContent", statusId: "MfilPresent"})
+    const tagOf = file => {
+        const {root} = catalog.placeOf(one(SOURCE, {mediaSourceId: file.mediaSourceId}))
+        return file.quickTag || catalog.quickTagOf(join(root, file.path), size)
+    }
+    return !!quickTag && files.some(file => file.path !== but && Number(file.fileSize) === size && tagOf(file) === quickTag)
 }
 function freePath(place, folder, stem, extension) {
     for (let count = 1; count < 100; count++) {
@@ -294,16 +319,19 @@ function written(place, from, path) {
         const changes = ec.resource.makeChangeSet(place.root)
         changes.write(path, stream, {isNew: true})
         if (changes.commit(L("Keep a converted version of a film")).failures.length)
-            denied("NOT_COPIED", L("It could not be copied"))
+            denied("NOT_COPIED", L("It could not be written beside the film. The folder may be read-only, or its disk full"))
     } finally {
         stream.close()
     }
     const there = catalog.fileAt(join(place.root, path))
     if (ec.resource.digest(from) === ec.resource.digest(join(place.root, path))) return there
+    unwritten(place, path)
+    return denied("NOT_COPIED", L("It could not be copied"))
+}
+function unwritten(place, path) {
     const undo = ec.resource.makeChangeSet(place.root)
     undo.delete(path)
     undo.commit(null)
-    return denied("NOT_COPIED", L("It could not be copied"))
 }
 
 ;({update, keep})
