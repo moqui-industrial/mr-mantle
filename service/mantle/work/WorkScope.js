@@ -60,8 +60,8 @@ function allUsers() {
     }
 }
 
-// Work with a current part of the user in it; or, by on, work that names such work.
-function mine(partyId, on = {workEffortId: "workEffortId"}) {
+// Work with a current part of the user in it that reaches them (WorkGiven.js); or, by on, work that names such work.
+function mine(partyId, on = {workEffortId: "workEffortId"}, reached = ec.resource.script(base + "work/WorkGiven.js").without(partyId)) {
     const now = ec.user.nowTimestamp
     return {
         _exists: PARTY,
@@ -69,7 +69,8 @@ function mine(partyId, on = {workEffortId: "workEffortId"}) {
         _where: all(
             {partyId},
             any({fromDate: null}, {fromDate: now, _comp: "less-equals"}),
-            any({thruDate: null}, {thruDate: now, _comp: "greater"})
+            any({thruDate: null}, {thruDate: now, _comp: "greater"}),
+            ...reached
         )
     }
 }
@@ -148,13 +149,14 @@ function filterMap(organizationIds) {
         if (others.length) found.push({workEffortId: others}, all({rootWorkEffortId: others}, itemsMap(info)))
     }
     if (partyId) {
+        const isMine = mine(partyId)
         const own = all(households.here(), any(
             {ownerPartyId: partyId},
-            mine(partyId),
+            isMine,
             {
                 _exists: WORK,
                 _on: {rootWorkEffortId: "workEffortId"},
-                _where: all(except("workEffortTypeEnumId", ["WetProject"]), mine(partyId))
+                _where: all(except("workEffortTypeEnumId", ["WetProject"]), isMine)
             }
         ))
         // one who administers the projects of a selected organization is limited to it (ProjectScope.js)
@@ -200,7 +202,14 @@ const ownServicePurposes = () =>
 // As a condition of the find of tasks: those of the organizations the request may know and of none, and no task of such a purpose
 function onToday() {
     const purposes = ownServicePurposes()
-    const parts = [households.here(), ofHome(), purposes.length ? except("purposeEnumId", purposes) : {}]
+    // what does not reach them by their part in it (WorkGiven.js), for the badge too
+    const apart = ec.resource.script(base + "work/WorkGiven.js").partsApart(ec.user.userAccount?.partyId)
+    const parts = [
+        households.here(),
+        ofHome(),
+        purposes.length ? except("purposeEnumId", purposes) : {},
+        apart.length ? {workEffortId: apart.map(part => part.workEffortId), _comp: "not-in"} : {}
+    ]
     return all(...parts.filter(part => Object.keys(part).length))
 }
 // In a home a task that names no organization is there by who owns it: the person, somebody who lives in the household in use, or nobody. One

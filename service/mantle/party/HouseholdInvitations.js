@@ -13,6 +13,8 @@
 // The sign-in of a child is kept by one household. Its organizer agrees before the child is in another one: until then the
 // invitation is HinvConfirming.
 //
+// One that a child made by sharing something with a person of a household that is trusted (trustedPartyId, TrustedGuests.js) has no link: that person answers it.
+//
 // A guest is invited to things of who invites (HouseholdInvited.js), which are theirs once they are in, and until a day where one is given.
 //
 // Who runs the server invites the first organizer of a household that nobody was ever in, and after that nobody.
@@ -27,6 +29,7 @@ const tokens = ec.resource.script("component://mr-mantle/service/mantle/party/In
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {isAddress} = ec.resource.script("component://framework/service/org/moqui/impl/AccountMail.js")
 const {text, yes: truthy, refusal} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const trustedGuests = () => ec.resource.script("component://mr-mantle/service/mantle/party/TrustedGuests.js")
 const {find, one, rows, ms, active, uncheckedCall, denied} = lib
 const {make, change, missing} = household
 
@@ -66,7 +69,7 @@ const states = {HinvWaiting: "waiting", HinvConfirming: "confirming", HinvAccept
 const OPEN = ["HinvWaiting", "HinvConfirming"]
 // The place of who is there without a sign-in, or null: they left, or have an account since
 function placeOf(row) {
-    if (!row.partyId) return null
+    if (!row.partyId || row.trustedPartyId) return null
     const member = households.membershipOf(row.organizationPartyId, row.partyId)
     return member && !household.accountsOf(member.partyId).length ? member : null
 }
@@ -84,7 +87,7 @@ function stands(row, place = placeOf(row)) {
     const bundle = one("mantle.party.HouseholdBundle", {householdBundleId: row.householdBundleId})
     if (!bundle || bundle.isExtra === "Y" || bundle.memberKindEnumId !== row.memberKindEnumId) return false
     if (row.untilDate && ms(row.untilDate) <= nowMs()) return false
-    if (!row.partyId) return true
+    if (!row.partyId || row.trustedPartyId) return true
     return place?.memberKindEnumId === row.memberKindEnumId && place.householdBundleId === row.householdBundleId
 }
 const ranOut = row => (ms(row.expireDate) ?? 0) <= nowMs()
@@ -100,6 +103,7 @@ function stillGiven(row) {
     const place = placeOf(row)
     if (!householdInUse(row.organizationPartyId) || !stands(row, place) || !household.mayAct(inviter)) return false
     const giver = {userId: inviter.userId, partyId: inviter.partyId}
+    if (row.trustedPartyId) return trustedGuests().stillAsked(row, giver)
     return household.mayPlace(row.organizationPartyId, row.memberKindEnumId, permissionIds(givesNow(row, place)), giver)
 }
 const isOpen = row => !!row && stateOf(row) === "waiting" && stillGiven(row)
@@ -120,7 +124,7 @@ const mine = row => row.inviterUserId === ec.user.userId
 const mayManage = row =>
     first(row.organizationPartyId) ||
     access.hasIn(MEMBERS, row.organizationPartyId) ||
-    (row.memberKindEnumId === GUEST && mine(row) && access.hasIn(INVITE, row.organizationPartyId))
+    (row.memberKindEnumId === GUEST && mine(row) && (!!row.trustedPartyId || access.hasIn(INVITE, row.organizationPartyId)))
 // An invitation for a change by who may: its household's profile locked, then the row
 function forChange(householdInvitationId) {
     const id = text(householdInvitationId)
@@ -293,6 +297,7 @@ function newInvitation(p) {
 function forLink(p) {
     const row = forChange(p.householdInvitationId)
     const place = placeOf(row)
+    if (row.trustedPartyId) denied("INVITATION_OVER", "This invitation has no link: who is asked answers it on their own page")
     if (row.statusId !== "HinvWaiting" || !stands(row, place))
         denied("INVITATION_OVER", "This invitation is over: invite them again")
     requireGiving(row, place)
@@ -372,6 +377,8 @@ function findInvitations(p) {
                 ...lib.pick(row, ["householdInvitationId", "partyId", "memberKindEnumId", "householdBundleId", "emailAddress"]),
                 name: invitedName(row),
                 state,
+                // a child asked them, and it has no link
+                isByTrust: !!row.trustedPartyId,
                 // who made its link may not give it any more: another organizer makes a new one
                 works: state === "waiting" ? stillGiven(row) : state === "confirming",
                 inviterName: userName(row.inviterUserId),
@@ -386,14 +393,15 @@ function findInvitations(p) {
                 acceptedDate: ms(row.acceptedDate)
             }
         })
-    const trust = households.trust()
+    // by this household's own word: that another home of the child trusts that one is not told here
+    const trustedHere = households.trust().trustedBy(id)
     const confirmationList = access.hasIn(ACCESS, id)
         ? confirming(id).map(row => ({
               householdInvitationId: row.householdInvitationId,
               partyId: partyOf(row),
               name: nameOf(partyOf(row)),
               householdName: nameOf(row.organizationPartyId),
-              isTrusted: trust.forChild(partyOf(row), row.organizationPartyId),
+              isTrusted: trustedHere.has(row.organizationPartyId),
               inviterName: userName(row.inviterUserId),
               memberKindEnumId: row.memberKindEnumId,
               expireDate: ms(row.expireDate)
@@ -513,12 +521,14 @@ function takeIn(row, place, {userId, partyId}, created) {
         const {householdMemberId} = households.membershipOf(organizationPartyId, partyId)
         change(MEMBER, {householdMemberId, untilDate: row.untilDate})
     }
+    if (row.trustedPartyId) {
+        const {householdMemberId} = households.membershipOf(organizationPartyId, partyId)
+        change(MEMBER, {householdMemberId, trustedPartyId: row.trustedPartyId})
+    }
     household.givenBy(organizationPartyId, userId, row.inviterUserId)
     household.startThings(organizationPartyId, userId)
     household.tellJoined(households.membershipOf(organizationPartyId, partyId), row.inviterUserId)
     invited.giveOnCommit(row.householdInvitationId)
-    if (memberKindEnumId === GUEST)
-        ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdThings.js").endPlacesApart([partyId])
 }
 function lockHouseholds(...ids) {
     for (const organizationPartyId of Array.from(new Set(ids)).sort()) find(PROFILE, {organizationPartyId}).forUpdate(true).one()
@@ -544,7 +554,10 @@ function acceptInvitation(p) {
     const incomplete = created ? accountRefusal(row, p) : null
     if (incomplete) return incomplete
     const account = created ? newAccount(row, place, p) : {userId: ec.user.userId, partyId: signedIn.partyId}
-    const keeper = signedIn?.keeper || null
+    return {applied: true, step: settle(row, account, {place, created, keeper: signedIn?.keeper || null}), retried: false}
+}
+// The end of an acceptance: the person is in, or the household that keeps their sign-in is asked. Answers the step
+function settle(row, account, {place, created, keeper}) {
     if (!keeper) takeIn(row, place, account, created)
     change(INVITATION, {
         householdInvitationId: row.householdInvitationId,
@@ -564,7 +577,18 @@ function acceptInvitation(p) {
     ec.logger.info(
         "Household invitation " + row.householdInvitationId + " accepted by user " + account.userId + (created ? ", a new account" : "")
     )
-    return {applied: true, step: keeper ? "confirming" : "done", retried: false}
+    return keeper ? "confirming" : "done"
+}
+// The user's own answer to an open one that has no link (TrustedGuests.js). Who is a guest here since has what it names
+function acceptAs(row) {
+    const {userId} = ec.user
+    const {mode, partyId, keeper = null} = signedInAs(row.organizationPartyId)
+    if (["accept", "keeper"].includes(mode)) return settle(row, {userId, partyId}, {place: null, created: false, keeper})
+    if (mode !== "member" || households.membershipOf(row.organizationPartyId, me())?.memberKindEnumId !== GUEST)
+        denied("INVITATION_SPENT", NOT_VALID)
+    change(INVITATION, {householdInvitationId: row.householdInvitationId, statusId: "HinvAccepted", acceptedUserId: userId, acceptedDate: now()})
+    invited.giveOnCommit(row.householdInvitationId)
+    return "done"
 }
 
 // ===== the household that keeps the child's sign-in =====
@@ -640,6 +664,9 @@ function endOfAccount({userId, emailAddress, invitations, endedByUserId}) {
     checkToken,
     getSummary,
     acceptInvitation,
+    acceptAs,
+    stateOf,
+    stillGiven,
     endOfAccount,
     openFor,
     confirming

@@ -2,8 +2,8 @@
 // personal one, a shared drive that has nobody but people of the household on it, and what one of them shared with the user. A drive of the user's
 // own stays theirs there when somebody on it left the household, so that they can take them off it. Not there, whatever right the user has to
 // it at work, an administrator's too: the drive of the records, a mirror, a drive kept in git, a business's and another household's. A new drive there is a plain folder. A business's request is as the framework answers it. FileHousehold.secas.xml asks here for every
-// service of the files, which all ask get#DriveAccess. In every request what somebody of another household gives a child who is a guest there, by the
-// child's name, opens only where the child's household trusts that one (HouseholdReach.js apartFrom). A file that Media shares is opened by the same rule, in a business's request too. CC0 plus patent grant.
+// service of the files, which all ask get#DriveAccess. In every request what somebody of another household gives a child who is a guest there by the
+// child's name, and what a child gives a guest by the guest's, opens only where the child's household trusts the other (HouseholdReach.js apartFrom). A file that Media shares is opened by the same rule, in a business's request too. CC0 plus patent grant.
 const {find, one} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const shares = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
@@ -68,7 +68,7 @@ function sharedIn(drive, isOurs) {
 }
 
 // What does not reach an account by its name: isKept(row, giver) of a share or a member's row of a drive, and the user who gave it; isFrom: whether one, or
-// the household of a drive, is somebody whose things do not. isAll: everything does, as for all but a child who is a guest of a household that is not trusted
+// the household of a drive, is somebody whose things do not. isAll: everything does
 function given(userId) {
     const partyId = partyOf(userId)
     const apart = apartFrom(partyId)
@@ -96,8 +96,14 @@ function keepApart(results, {driveId, path, userId, internal}) {
     const {clean} = ec.resource.script("component://framework/service/org/moqui/resource/DrivePaths.js")
     const who = person(whose)
     const isTheirs = isFrom(drive.ownerUserId, householdOf(driveId))
-    // on such a drive as one of a group alone, with an id that is nobody's
-    let level = memberLevel(drive, isTheirs ? {userId: "", groups: who.groups} : who)
+    // as one of a group, with an id that is nobody's, and as a member whom somebody added who is not kept from them
+    const adds = {RdpEdit: 2, RdpManage: 3}
+    const named = Array.from(
+        find("moqui.resource.ResourceDriveMember", {driveId, userId: whose}).conditionDate("fromDate", "thruDate", null).list()
+    )
+        .filter(row => (row.addedByUserId ? !isFrom(row.addedByUserId) : !isTheirs))
+        .map(row => adds[row.permissionEnumId] || 1)
+    let level = Math.max(memberLevel(drive, {userId: "", groups: who.groups}), ...named)
     let [viaShareId, uploads] = [null, false]
     const {mine, counts} = sharesOf(drive)
     for (const share of level < 2 && path != null ? mine(who) : []) {
@@ -154,6 +160,13 @@ function limitAccess(results, {userId, internal}) {
         drive: sharedIn(results.drive, isOurs) ? results.drive : null
     })
 }
+const once = read => {
+    const kept = new Map()
+    return key => {
+        if (!kept.has(key)) kept.set(key, read(key))
+        return kept.get(key)
+    }
+}
 // The answer of get#Shares: what people of the household shared with the user, and what the user shared of the drives that the request knows. In
 // every request a share with a household has its name, as its group says none.
 function limitShares(results) {
@@ -186,11 +199,17 @@ function limitShares(results) {
         if (!isAll)
             results.incomingList = Array.from(results.incomingList).filter(row => !isKept(shareOf(row), row.createdByUserId))
     }
-    results.outgoingList = Array.from(results.outgoingList || []).map(row =>
-        row.sharedWithUserGroupId
-            ? {...row, sharedWithName: shares.groupName(row.sharedWithUserGroupId) || row.sharedWithName}
-            : row
-    )
+    // and one of a child's own says where it does not reach the person
+    const {mayGive, isHeldBack} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdReach.js")
+    const reachesThem = once(mayGive)
+    const isHeld = isHeldBack()
+    const isShut = row =>
+        isHeld && row.createdByUserId === ec.user.userId && !reachesThem(row.sharedWithPartyId || partyOf(row.sharedWithUserId))
+    results.outgoingList = Array.from(results.outgoingList || []).map(row => {
+        if (row.sharedWithUserGroupId)
+            return {...row, sharedWithName: shares.groupName(row.sharedWithUserGroupId) || row.sharedWithName}
+        return row.state === "works" && isShut(row) ? {...row, state: "notReached"} : row
+    })
 }
 
 // ----- before a service does it, with an error that stops it -----

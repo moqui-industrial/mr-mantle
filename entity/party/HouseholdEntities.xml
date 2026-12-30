@@ -80,6 +80,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="untilDate" type="date-time" enable-audit-log="true"><description>When a guest's place is to end by itself, of
             the invitation; empty for one with no end. The job end_PastHouseholdGuests ends it as an organizer would, and thruDate
             says when it did.</description></field>
+        <field name="trustedPartyId" type="id" enable-audit-log="true"><description>Of a guest whom a child of the household asked in
+            (party/TrustedGuests.js), the household they live in, which this one trusts: the place ends with that trust. Empty for every other, and once
+            an organizer keeps the guest.</description></field>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="endReason" type="text-medium"><description>Why it ended, which the person is shown.</description></field>
@@ -224,6 +227,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="acceptedDate" type="date-time" enable-audit-log="true"/>
         <field name="acceptVisitId" type="id"><description>The session it was accepted in (ec.user.sessionKey), which is told what comes
             next, as the account is.</description></field>
+        <field name="trustedPartyId" type="id" create-only="true"><description>Of one that a child made by sharing something of their own
+            (party/TrustedGuests.js), the household that the person asked (partyId) lives in, which this one trusts. It has no link: that person
+            answers it.</description></field>
         <field name="confirmingOrganizationId" type="id"><description>The household that keeps the sign-in of the child who accepted, and
             has to agree or has agreed.</description></field>
         <field name="confirmedByUserId" type="id" enable-audit-log="true"/>
@@ -283,6 +289,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="path" type="text-long" create-only="true"><description>Of a folder or file, its path in the drive that recordId names;
             empty for the whole drive.</description></field>
         <field name="permissionEnumId" type="id"/>
+        <field name="thruDate" type="date-time"><description>When what is given of a file, a library or an album is to end, as a child who asked
+            them in chose; empty for no end.</description></field>
         <field name="givenDate" type="date-time"><description>When the guest got it; empty before they accept, and for one that could not be
             given then.</description></field>
         <relationship type="one" related="mantle.party.HouseholdInvitation" short-alias="invitation" filter-through="all"/>

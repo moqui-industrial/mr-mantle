@@ -11,6 +11,9 @@ const Reach = () => ec.resource.script("component://mr-mantle/service/mantle/par
 const [HOME, GRANS, JIMS, SMITHS] = ["HOME", "GRANS", "JIMS", "SMITHS"].map(id)
 const [CALENDARS, BOOKS] = ["mantle.work.CalendarServices.", "mantle.party.ContactBookServices."]
 const MAPS = "org.moqui.maps.LocationServices."
+const EVENTS = "mantle.work.EventServices."
+const WORK = "component://mr-mantle/service/mantle/work/"
+const FILES = "org.moqui.resource.FileServices."
 const by = (name, home, service, parameters, minutes = 0) =>
     as(name, home, () => {
         try {
@@ -113,6 +116,7 @@ const shares = () => {
             driveId: other.driveId,
             userId: id("SAM"),
             permissionEnumId: "RdpView",
+            addedByUserId: userId,
             fromDate: 0
         })
         make("mantle.party.contact.ContactBook", {contactBookId, contactBookName: name, visibilityEnumId: "CbvShared"})
@@ -121,6 +125,7 @@ const shares = () => {
             contactBookId,
             userId: id("SAM"),
             permissionEnumId: "CbpView",
+            sharedByUserId: userId,
             fromDate: 1
         })
         make("mantle.work.calendar.Calendar", {
@@ -130,9 +135,25 @@ const shares = () => {
             calendarKindEnumId: "CalkShared",
             isDefault: "N"
         })
-        make("mantle.work.calendar.CalendarShare", {calendarId, userId: id("SAM"), permissionEnumId: "CalpView", fromDate: 0})
+        make("mantle.work.calendar.CalendarShare", {
+            calendarId,
+            userId: id("SAM"),
+            permissionEnumId: "CalpView",
+            sharedByUserId: userId,
+            fromDate: 0
+        })
+        const workEffortId = id(name) + "_EVENT"
+        make("mantle.work.effort.WorkEffort", {
+            workEffortId,
+            workEffortName: name,
+            workEffortTypeEnumId: "WetEvent",
+            ownerPartyId: userId,
+            estimatedStartDate: 86400000
+        })
+        make(PART, {workEffortId, partyId: id("SAM"), roleTypeId: "Assignee", fromDate: 0, addedByUserId: userId})
     }
 }
+const PART = "mantle.work.effort.WorkEffortParty"
 // a share says of itself who made it, which is who is signed in
 const sharesFile = (name, home) =>
     as(name, home, () =>
@@ -160,7 +181,13 @@ const has = () => {
         ),
         calendar: of(name => sam(CALENDARS + "check#CalendarAccess", {calendarId: id(name) + "_CAL"}).userPermissionEnumId),
         book: of(name => sam(BOOKS + "check#ContactBookAccess", {contactBookId: id(name) + "_BOOK"}).userPermissionEnumId),
-        books: of(name => books.includes(id(name) + "_BOOK"))
+        books: of(name => books.includes(id(name) + "_BOOK")),
+        event: of(
+            name => sam(EVENTS + "check#EventAccess", {workEffortId: id(name) + "_EVENT", permission: "none"}).canView === true
+        ),
+        told: of(name =>
+            system(() => ec.resource.script(WORK + "WorkGiven.js").toldOf(id(name) + "_EVENT", [id("SAM")]).length > 0)
+        )
     }
 }
 // one answer where it is the same for each kind of thing
@@ -178,7 +205,12 @@ const places = () =>
         if (shareId) shared[owner + whom] = shareId
         return error || "shared"
     })
-const runs = key => system(() => !rows("moqui.maps.LocationShare", {locationShareId: shared[key]})[0].endedDate)
+// the live shares of these that their viewers find
+const seen = keys =>
+    keys.map(key => {
+        const found = by(key.slice(3), undefined, MAPS + "find#SharedWithMe", {}).shareList || []
+        return Array.from(found).some(share => share.shareId === shared[key])
+    })
 
 feature("of what is shared with Sam by name, what is from the people where they are a guest does not arrive, and is not there", {
     when() {
@@ -189,7 +221,8 @@ feature("of what is shared with Sam by name, what is from the people where they 
     },
     then(it) {
         kinds(it.has) == ["BOB"]
-        it.places[0].includes("A person to share with was not found") && it.places[1] == it.places[0]
+        it.places[0].includes("A person to share with was not found")
+        it.places[1].includes("An organizer of the household says who may share with a guest")
         it.places[2] == "shared"
     }
 })
@@ -209,14 +242,17 @@ feature("once the child's household trusts that one, its people and Sam write to
 
 feature("what was shared closes as the trust ends, and what is from home stays", {
     when() {
+        const keys = ["JIMSAM", "SAMJIM", "SAMBOB"]
+        const open = seen(keys)
         const error = trust(HOME, JIMS, "end")
-        return {error, reached: reached("JIM"), has: has(), runs: ["JIMSAM", "SAMJIM", "SAMBOB"].map(runs)}
+        return {error, reached: reached("JIM"), has: has(), open, seen: seen(keys)}
     },
     then(it) {
         it.error == ""
         it.reached == "JO"
         kinds(it.has) == ["BOB"]
-        it.runs == [false, false, true]
+        it.open == [true, true, true]
+        it.seen == [false, false, true]
     }
 })
 
@@ -259,3 +295,97 @@ feature(
         }
     }
 )
+
+// ----- what a child gives a guest (T10) -----
+// Sam's file, which Sam and Bob, who may change it, share with a guest; and what of it opens for them
+const gives = (giver, whom) =>
+    by(giver, HOME, FILES + "share#Resource", {
+        driveId: id("SAM") + "_DRIVE",
+        path: "poem.txt",
+        sharedWithUserId: id(whom),
+        permissionEnumId: "RspView"
+    }).error || ""
+const opens = name => by(name, undefined, FILES + "get#DriveAccess", {driveId: id("SAM") + "_DRIVE", path: "poem.txt"}).level > 0
+const listed = () =>
+    Array.from(by("SAM", HOME, FILES + "get#Shares", {}).outgoingList || [], row => row.sharedWithUserId + " " + row.state)
+        .map(text => text.replace(prefix + "_", ""))
+        .sort()
+        .join()
+
+feature(
+    "a child shares with a guest from a household that theirs trusts, and with who lives with them, and it closes for the guest with the trust",
+    {
+        when() {
+            trust(HOME, GRANS, "end")
+            system(() => {
+                const driveId = id("SAM") + "_DRIVE"
+                const rootLocation = "dbresource://" + driveId
+                make("moqui.resource.ResourceDrive", {
+                    driveId,
+                    driveName: "Sam",
+                    ownerUserId: id("SAM"),
+                    driveKindEnumId: "RdkShared",
+                    rootLocation
+                })
+                ec.resource.getLocationReference(rootLocation + "/poem.txt").putText("The oak and I")
+            })
+            const words = ["GRAN", "BOB"].map(name => gives("SAM", name))
+            trust(HOME, GRANS)
+            const trusted = [gives("SAM", "GRAN"), opens("GRAN")]
+            const before = listed()
+            trust(HOME, GRANS, "end")
+            return {words, trusted, before, after: listed(), opens: ["GRAN", "BOB"].map(opens)}
+        },
+        then(it) {
+            it.words[0].includes("An organizer of the household says who may share with a guest") && it.words[1] == ""
+            it.trusted == ["", true]
+            it.before == "BOB works,GRAN works"
+            it.after == "BOB works,GRAN notReached"
+            it.opens == [false, true]
+        }
+    }
+)
+
+feature("what an adult shares of the same with that guest stands, and a child who may invite guests shares with any of them", {
+    when() {
+        system(() =>
+            make("moqui.resource.ResourceDriveMember", {
+                driveId: id("SAM") + "_DRIVE",
+                userId: id("BOB"),
+                permissionEnumId: "RdpManage",
+                addedByUserId: id("SAM"),
+                fromDate: 0
+            })
+        )
+        const adult = [gives("BOB", "GRAN"), opens("GRAN")]
+        const tutor = [gives("SAM", "TESS"), opens("TESS")]
+        system(() => allow("SAM", HOME, "HOUSEHOLD_GUEST_INVITE"))
+        return {adult, tutor, invites: [gives("SAM", "TESS"), opens("TESS")]}
+    },
+    then(it) {
+        it.adult == ["", true]
+        it.tutor[0] != "" && it.tutor[1] == false
+        it.invites == ["", true]
+    }
+})
+
+feature("a guest with a child's account who has no home here is reached by nobody first, and has nothing by name from there", {
+    when() {
+        system(() => {
+            make("moqui.security.UserGroup", {userGroupId: prefix + "_KIDS", description: "Household reach children"})
+            make("moqui.security.UserGroupPermission", {
+                userGroupId: prefix + "_KIDS",
+                userPermissionId: "GUARDED_ACCOUNT",
+                fromDate: 0
+            })
+            person("RAY", null, [], [prefix + "_KIDS"])
+            member("RAY", HOME, "HmkGuest")
+        })
+        const gives = system(() => ["BOB", "TESS"].map(name => Reach().reaches(id("RAY"), id(name))))
+        return {reached: reached("BOB"), gives}
+    },
+    then(it) {
+        it.reached.includes("RAY") == false && it.reached.includes("TESS")
+        it.gives == [false, true]
+    }
+})

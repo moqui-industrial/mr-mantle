@@ -90,6 +90,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="permissionEnumId" type="id"/>
         <field name="publishToken" type="text-medium" encrypt="true" index="blind"><description>The secret of a publish link (anyone with the link)</description></field>
         <field name="passwordHash" type="text-medium"><description>The publish link's optional password, hashed</description></field>
+        <field name="sharedByUserId" type="id" default="ec.user.userId"><description>Who shared it (service/mantle/party/HouseholdReach.js);
+            empty of the system, and of a row from before this was kept, which counts as the calendar's owner's</description></field>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
         <relationship type="one" related="mantle.work.calendar.Calendar" short-alias="calendar"/>

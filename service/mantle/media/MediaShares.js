@@ -522,6 +522,7 @@ function choices(parameters) {
     return {
         organizationPartyId: home,
         householdName: partyName(home, {stored: true}),
+        isOwn,
         personList: isResident || withGuests ? people.filter(isOffered).map(withContent) : [],
         // that there are guests is for who may share with them to know
         mayShareOutside: withGuests,
@@ -795,5 +796,6 @@ function fileSharesOf(places) {
     kindOf,
     currentShares,
     endRow,
-    managersOf
+    managersOf,
+    isTheirOwn
 })

@@ -98,6 +98,20 @@ function checkTransfer({targetType, targetId}) {
         refuse("Queue not found")
 }
 
+// ----- a conversation of two -----
+// The answer of get#RoomAccess, changed in place: a conversation of a child who is a guest of a household that theirs does not trust and somebody there stays
+// to be read, and goes on only as long as they are not kept apart (HouseholdReach.js). A room with others in it goes on
+function settleRoom(results, {userId}) {
+    const {room, canPost} = results
+    if (!canPost || room?.roomTypeEnumId !== "CrtDirect" || !households.ids().length) return
+    const whose = userId || ec.user.userId
+    const others = rows("moqui.chat.ChatRoomMember", {chatRoomId: room.chatRoomId}).filter(row => row.userId !== whose)
+    if (others.length !== 1 || !others[0].userId) return
+    const partyOf = id => one("moqui.security.UserAccount", {userId: id})?.partyId
+    const {keptApart} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdReach.js")
+    if (keptApart(partyOf(whose)).has(partyOf(others[0].userId))) results.canPost = false
+}
+
 // ----- mail -----
 // Before create#EmailAccount and update#EmailAccount in a household's request: no account of several people is made there, and none that puts the mail of
 // everybody known here on their records, which a business reads
@@ -136,6 +150,7 @@ function checkMailMember() {
 
 ;({
     householdOfRoom,
+    settleRoom,
     limitPublicRooms,
     mailboxesHere,
     limitCallHandling,

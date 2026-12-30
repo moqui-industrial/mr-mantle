@@ -8,26 +8,31 @@ const either = _list => ({_join: "or", _list})
 const own = () => ({ownerUserId: ec.user.userId || []})
 const organized = organizationPartyIds => either([{organizationPartyId: ["_NA_"].concat(organizationPartyIds || [])}, {organizationPartyId: null}])
 
-// The shares of books with somebody by their name that do not reach them: isApart(share), a row or a map. As calendars and files, a book from a household
-// where a child is a guest and which the child's does not trust (HouseholdReach.js apartFrom); it is from its organization, else from who made it, who has
-// the first share that manages it. Whose do not is read once, and only where there is a share by name
+// The shares of books with somebody by their name that do not reach them: isApart(share), a row or a map. As calendars and files, of a child and
+// another household (HouseholdReach.js apartFrom). A share is from who made it; one of before that was kept is from the book's organization, else from who made the
+// book, who has the first share that manages it. Whose do not is read once, and only where there is a share by name
+const reach = () => ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdReach.js")
+const partyOfUser = userId => find("moqui.security.UserAccount", {userId: userId || []}).list()[0]?.partyId
+const makerOf = contactBookId =>
+    find(SHARE, {contactBookId, permissionEnumId: "CbpManage"}).orderBy("fromDate").limit(1).list()[0]?.userId
+const ownerOf = contactBookId =>
+    find("mantle.party.contact.ContactBook", {contactBookId}).one()?.organizationPartyId || partyOfUser(makerOf(contactBookId))
 function apart(userId) {
     let givers = null
     const read = () => {
-        const partyId = find("moqui.security.UserAccount", {userId}).one()?.partyId
-        return partyId ? ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdReach.js").apartFrom(partyId) : new Set()
+        const partyId = partyOfUser(userId)
+        return partyId ? reach().apartFrom(partyId) : new Set()
     }
-    const makerOf = contactBookId =>
-        find(SHARE, {contactBookId, permissionEnumId: "CbpManage"}).orderBy("fromDate").limit(1).list()[0]?.userId
-    const partyOf = ({contactBookId}) =>
-        find("mantle.party.contact.ContactBook", {contactBookId}).one()?.organizationPartyId ||
-        find("moqui.security.UserAccount", {userId: makerOf(contactBookId) || []}).list()[0]?.partyId
+    const partyOf = share => (share.sharedByUserId ? partyOfUser(share.sharedByUserId) : ownerOf(share.contactBookId))
     return share => {
         if (share.userId !== userId) return false
         givers = givers || read()
         return givers.size > 0 && givers.has(partyOf(share))
     }
 }
+// Who gives a share (row) with a person from now on, as the user changes it
+const giverAfter = ({contactBookId, userId, sharedByUserId}) =>
+    reach().giverAfter(partyOfUser(userId), {userId: sharedByUserId, ownerPartyId: sharedByUserId ? null : ownerOf(contactBookId)})
 // The books that a share by their name does not bring to the user
 function apartIds() {
     const {userId} = ec.user
@@ -57,4 +62,4 @@ function filterMap(organizationPartyIds) {
 // a new shared book has no share yet
 const writeMap = organizationPartyIds => either([own(), {visibilityEnumId: "CbvShared", _list: [organized(organizationPartyIds)]}])
 
-;({filterMap, writeMap, apart})
+;({filterMap, writeMap, apart, giverAfter})

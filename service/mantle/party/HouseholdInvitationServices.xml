@@ -148,6 +148,23 @@
         </in-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').confirmInvitation(context))</script></actions>
     </service>
+    <service verb="find" noun="OwnInvitations" allow-remote="false" read-only="true">
+        <description>The invitations as a guest that wait for the caller's own answer: a child of a household shared something with them, as that household and one
+            the caller lives in trust each other (TrustedGuests.js). [{householdInvitationId, state (waiting, or confirming: the household that helps a child
+            sign in is asked), householdName, inviterName, thingList [{name, typeText, mayEdit}], expireDate}].</description>
+        <out-parameters><parameter name="invitationList" type="List"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/TrustedGuests.js').findOwn())</script></actions>
+    </service>
+    <service verb="answer" noun="OwnInvitation" allow-remote="false">
+        <description>The caller agrees to one of find#OwnInvitations, and is a guest there who has what it names, or not, which ends it. step is done, confirming or
+            ended. One that is not theirs is refused as one that is not there, and one that may not be given now as INVITATION_SPENT.</description>
+        <in-parameters>
+            <parameter name="householdInvitationId" required="true"/>
+            <parameter name="agree" type="Boolean" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="step"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/TrustedGuests.js').answer(context))</script></actions>
+    </service>
     <service verb="build" noun="InvitationMessage" allow-remote="false">
         <description>The outbound ledger's build of an invitation's mail (MdsrcHouseholdInvitation), at each attempt: nothing goes out for one
             that is not open or has a later link; else a new token, and the message with the link, which no stored message
