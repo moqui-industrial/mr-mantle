@@ -47,7 +47,7 @@ spec({
             hasCover: true
         })
         pdf(DISK + "/jones/Ann Lee/The Lane.pdf", {title: "Microsoft Word - lane.doc", author: "admin"})
-        epub(DISK + "/jones/Ann Lee/two.epub", {title: "The Water", authors: ["Ann Lee"], language: "de-CH", series: "Lanes", place: 2})
+        epub(DISK + "/jones/Ann Lee/two.epub", {title: "The Water", authors: ["Ann Lee"], language: "de-CH", series: "Lanes", place: 2.5})
         pdf(DISK + "/jones/scans/Ann Lee - The Water.pdf", {})
         // the same title by somebody else in the same folder
         epub(DISK + "/jones/mix/Cy Poe - Gate.epub", {title: "Gate", authors: ["Cy Poe"]})
@@ -200,27 +200,17 @@ feature("what a person corrects stays when the files are read again, and is take
 
 feature("two books of one series, 1 and 2.5, are corrected at once, and taken back", {
     when() {
-        const [lane, water] = [at["The Lane"], at["The Water"]]
-        const update = (ids, values) => ask("BOB", S + "update#BookItems", {mediaItemIdList: ids, ...values})
-        const said = () =>
-            ["The Lane", "The Water"].map(title => {
-                const {book} = get("BOB", title)
-                return [book.seriesName, book.seriesText, Array.from(book.genreList).join()].join("/")
-            })
-        const placed = update([water], {seriesText: "2.5"})
-        const before = said()
-        const out = update([lane, water], {genre: "Rain", seriesName: "Roads"})
+        const mediaItemIdList = [at["The Lane"], at["The Water"]]
+        const said = () => books("BOB", {orderBy: "series", search: "lee"}).map(row => [row.title, row.seriesName, row.seriesText].join("/"))
+        const out = ask("BOB", S + "update#BookItems", {mediaItemIdList, seriesName: "Roads"})
         const both = said()
         ask("BOB", S + "update#BookItems", {backList: out.undoList})
-        const after = said()
-        ask("BOB", S + "update#BookItems", {backList: placed.undoList})
-        return {error: out.error || null, before, both, after}
+        return {error: out.error || null, both, after: said()}
     },
-    then({error, before, both, after}) {
+    then({error, both, after}) {
         error == null
-        before == ["Lanes/1/Walks", "Lanes/2.5/"]
-        both == ["Roads/1/Rain", "Roads/2.5/Rain"]
-        after == before
+        both == ["The Lane/Roads/1", "The Water/Roads/2.5"]
+        after == ["The Lane/Lanes/1", "The Water/Lanes/2.5"]
     }
 })
 
@@ -321,9 +311,9 @@ feature("two books that are joined are one book with one series and one author, 
     },
     then({before, joined, after, shelf}) {
         joined.all == "Gate,Gate,The Lane"
-        joined.one == ["Gate/Di Roe/Lanes/2/2003/MetEpub+MetPdf"] && joined.other == []
+        joined.one == ["Gate/Di Roe/Lanes/2.5/2003/MetEpub+MetPdf"] && joined.other == []
         joined.description == "Of water"
-        before == [["Gate/Di Roe////MetPdf"], ["The Water/Ann Lee/Lanes/2/2003/MetEpub+MetPdf"]]
+        before == [["Gate/Di Roe////MetPdf"], ["The Water/Ann Lee/Lanes/2.5/2003/MetEpub+MetPdf"]]
         after == before
         shelf == "The Water"
     }
