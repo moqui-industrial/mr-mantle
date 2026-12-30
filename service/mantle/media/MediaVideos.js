@@ -46,7 +46,7 @@ const ORDERS = {
     added: "-addedDate,mediaItemId"
 }
 // Videos of a library, with a mark of the user, and by words: {ask, narrow(query)}, or null for nobody
-function listOf({mediaLibraryId, isFavorite, search}, wordFields = ["title", "sortTitle"]) {
+function listOf({mediaLibraryId, isFavorite, search, mediaItemIdList}, wordFields = ["title", "sortTitle"]) {
     const ask = media.reader()
     if (!ask) return null
     const closed = Array.from(ask.libraries().values())
@@ -55,6 +55,7 @@ function listOf({mediaLibraryId, isFavorite, search}, wordFields = ["title", "so
     const wheres = [{itemTypeEnumId: "MitVideo", removedDate: null}]
     if (closed.length) wheres.push({mediaLibraryId: closed, _comp: "not-in"})
     if (text(mediaLibraryId)) wheres.push({mediaLibraryId: text(mediaLibraryId)})
+    if (mediaItemIdList) wheres.push({mediaItemId: Array.from(mediaItemIdList, text)})
     if (yes(isFavorite))
         wheres.push({_exists: MARK, _on: {mediaItemId: "mediaItemId"}, _where: {userId: ec.user.userId, isFavorite: "Y"}})
     const conditions = [scope.condition("MediaItem", ask), conditionOf({_list: wheres})]
@@ -354,10 +355,13 @@ function subtitlesOf(parts, playing) {
             const {isForced, isHearing} = names.subtitleOf(file.path)
             return {...addressed(file), track: null, languageTag: file.languageTag ?? null, title: null, isForced, isHearing}
         })
-    const inside = playing && isShown(playing) ? formats.textsIn(formats.of(playing.file)) : []
+    // those inside every version, as they are of one length: of another than the first only what is not there yet
+    const inside = playable(parts)
+        .filter(isShown)
+        .flatMap(({file}) => formats.textsIn(formats.of(file)).map(stream => ({file, stream})))
     const all = beside.concat(
-        inside.map(stream => ({
-            ...addressed(playing.file),
+        inside.map(({file, stream}) => ({
+            ...addressed(file),
             track: Number(stream.index),
             languageTag: languages.tagOf(stream.language),
             title: stream.title ?? null,
@@ -366,28 +370,38 @@ function subtitlesOf(parts, playing) {
         }))
     )
     const count = new Map()
-    return all.map(one => {
+    return all.flatMap(one => {
         const kind = [one.languageTag || "und", one.isForced ? "forced" : "", one.isHearing ? "sdh" : ""]
             .filter(Boolean)
             .join("-")
+        if (one.track != null && one.mediaFileId !== playing.file.mediaFileId && count.has(kind)) return []
         count.set(kind, (count.get(kind) || 0) + 1)
         const number = count.get(kind)
         return {...one, key: number > 1 ? kind + "-" + number : kind, languageName: languages.nameOf(one.languageTag)}
     })
 }
-const chaptersOf = file =>
+const chaptersIn = file =>
     Array.from(
         find(M + "MediaChapter", {mediaFileId: file.mediaFileId})
             .orderBy("startMs,chapterSeqId")
             .limit(500)
             .list(),
         (row, index) => ({
+            ...addressed(file),
             number: index + 1,
             title: row.title ?? null,
             startMs: Number(row.startMs) || 0,
             endMs: number(row.endMs)
         })
     )
+// Of the first version that has them
+function chaptersOf(files) {
+    for (const {file} of files) {
+        const found = chaptersIn(file)
+        if (found.length) return found
+    }
+    return []
+}
 // Those beside an episode: {previous, next}, each as the page needs it to go there
 function besideOf(row, ask) {
     if (!row.mediaSeriesId) return {previousVideo: null, nextVideo: null}
@@ -424,7 +438,7 @@ function video({mediaItemId}) {
             ...(adds ? {path: part.file.path, workMessage: part.file.workMessage ?? null} : {})
         })),
         subtitleList: subtitlesOf(its, first),
-        chapterList: first ? chaptersOf(first.file) : [],
+        chapterList: chaptersOf(playable(its)),
         collectionList: links
             .map(link => ask.collections().get(link.mediaCollectionId)?.row)
             .filter(Boolean)
@@ -449,7 +463,7 @@ function source({mediaItemId}) {
         placeFile: mainFile ? {mediaFileId: mainFile.file.mediaFileId, mediaEditionId: its.main.mediaEditionId} : null,
         versionList: all.map(versionOf),
         subtitleList: subtitlesOf(its, all[0]),
-        chapterList: chaptersOf(all[0].file),
+        chapterList: chaptersOf(all),
         ...besideOf(row, ask)
     }
 }

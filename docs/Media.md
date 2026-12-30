@@ -229,9 +229,9 @@ film's id and `track`. A film's chapters come from the file, and `chapter` is th
 - `find#Videos`, `find#VideoSeries`, `get#VideoChoices`, `get#VideoSeries`, `get#Video`: lists, a series by its seasons with the episode that the person goes on with, and one video with all of its parts. A series is made of the
   episodes that the asker sees, and says nothing of others.
 - `get#VideoSource`: what a player is told before each play. It names every version with its picture, sound and size, as only the browser knows which it plays.
-- `open#MediaFile` with `playable` makes a **copy that plays** of one, H.264 and AAC in MP4, and `keeps` (`video`, `audio`) says what the browser plays as it is, which then is not made anew. The copy is made once for all who ask. Until it is
+- `open#MediaFile` with `playable` makes a **copy that plays** of one, a WebM or an MP4, and `keeps` (`video`, `audio`) says what the browser plays as it is, which then is not made anew. The copy is made once for all who ask. Until it is
   there the answer is `isBusy`, with `fraction`, or `isWaiting` while others are made before it. It is broken off when nobody asks any more ([Media helper](https://github.com/moqui/mr-moqui/blob/master/docs/interfaces/Media-Helper.md)), and thrown away 30 days after its last use.
-- `keep#VideoVersion`, for who manages the library, writes that copy beside the original as `<name> web.mp4`, a version of the film. It takes a source that Media may write to.
+- `keep#VideoVersion`, for who manages the library, writes that copy beside the original as `<name> web.mp4` or `web.webm`, a version of the film. It takes a source that Media may write to.
 - `update#Videos` corrects title, year, series, season and number, with `undoList`, as `update#MusicItems` does songs.
 
 ## A person's place

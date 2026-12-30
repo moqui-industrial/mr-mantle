@@ -248,6 +248,12 @@ function shown(rows, ask) {
         ).map(source => [source.mediaSourceId, source])
     )
     const levels = ask.libraries()
+    const ofVideos = rows.filter(row => row.itemTypeEnumId === "MitVideo").map(row => row.mediaLibraryId)
+    const filmLibraries = new Set(
+        readIn(LIBRARY, "mediaLibraryId", Array.from(new Set(ofVideos)), {mediaKindEnumId: "MlkVideos"}).map(
+            row => row.mediaLibraryId
+        )
+    )
     const marks = new Map(
         rows.length
             ? readIn(MARK, "mediaItemId", ids, {userId: ec.user.userId}).map(row => [row.mediaItemId, row.isFavorite === "Y"])
@@ -276,6 +282,7 @@ function shown(rows, ask) {
             mediaItemId: row.mediaItemId,
             mediaLibraryId: library ? row.mediaLibraryId : null,
             isVideo,
+            isFilm: isVideo && filmLibraries.has(row.mediaLibraryId),
             title: row.title,
             description: row.description ?? null,
             takenDay: row.takenDay == null ? null : calendarDateText(row.takenDay),

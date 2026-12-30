@@ -21,6 +21,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="kind"><description>film, episode or home (what somebody recorded); without it all</description></parameter>
             <parameter name="mediaLibraryId"/>
             <parameter name="isFavorite" type="Boolean"/>
+            <parameter name="mediaItemIdList" type="List"><description>Of these alone</description></parameter>
             <parameter name="search"><description>Words of the title</description></parameter>
             <parameter name="orderBy"><description>title (the default), year (the newest first), taken or added (the last first)</description></parameter>
             <parameter name="from" type="Integer"/>
@@ -76,7 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="video" type="Map"><description>As find#Videos, with description, libraryName, heldFieldList, mediaEditionId (whose place is that of the video), mayShare, manages and isOfFilms</description></parameter>
             <parameter name="versionList" type="List"><description>{mediaFileId, revision, mediaEditionId, editionName, contentType, fileSize, durationMs, bitRate, pictureCodec, video ({codec, width, height, frameRate, bitRate}), sound ({codec, channels, sampleRate, bitRate}), the codecs as browsers name them, soundList ({name, languageTag, codec, channels}), mayDownload}, with isMain, isThere and, for who adds to the library, path and workMessage</description></parameter>
             <parameter name="subtitleList" type="List"><description>{key, mediaFileId, revision, track (the stream of that film, null for a file of its own), languageTag, languageName, title, isForced (what is said in another language alone), isHearing (for who does not hear)}, for /apps/mediaFile with subtitles, or with track</description></parameter>
-            <parameter name="chapterList" type="List"><description>{number, title, startMs, endMs}</description></parameter>
+            <parameter name="chapterList" type="List"><description>{mediaFileId, revision (of the version that has them), number, title, startMs, endMs}</description></parameter>
             <parameter name="collectionList" type="List"><description>{mediaCollectionId, collectionName} that the user sees</description></parameter>
             <parameter name="previousVideo" type="Map"><description>Of an episode the one before, as find#Videos</description></parameter>
             <parameter name="nextVideo" type="Map"><description>Of an episode the one after</description></parameter>
@@ -93,7 +94,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="placeFile" type="Map"><description>{mediaFileId, mediaEditionId} for save#MediaProgress, whichever version plays</description></parameter>
             <parameter name="versionList" type="List"><description>{mediaFileId, revision, mediaEditionId, editionName, contentType, fileSize, durationMs, bitRate, pictureCodec, video ({codec, width, height, frameRate, bitRate}), sound ({codec, channels, sampleRate, bitRate}), the codecs as browsers name them, soundList ({name, languageTag, codec, channels}), mayDownload}</description></parameter>
             <parameter name="subtitleList" type="List"><description>{key, mediaFileId, revision, track (the stream of that film, null for a file of its own), languageTag, languageName, title, isForced (what is said in another language alone), isHearing (for who does not hear)}, for /apps/mediaFile with subtitles, or with track</description></parameter>
-            <parameter name="chapterList" type="List"><description>{number, title, startMs, endMs}</description></parameter>
+            <parameter name="chapterList" type="List"><description>{mediaFileId, revision (of the version that has them), number, title, startMs, endMs}</description></parameter>
             <parameter name="previousVideo" type="Map"><description>Of an episode the one before, as find#Videos</description></parameter>
             <parameter name="nextVideo" type="Map"><description>Of an episode the one after</description></parameter>
             <parameter name="reasonCode"><description>notFound for one that is not there and one that is not the user's alike, missing for one with no file there that can be read</description></parameter>

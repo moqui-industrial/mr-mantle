@@ -12,8 +12,6 @@ You should have received a copy of the CC0 Public Domain Dedication
 along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
-<!-- What the pages of music are found by: songs with their album and their artist, and artists and genres with their songs. For the services of mantle.media
-    alone (service/mantle/media/MediaMusic.js), which find each with what the user sees of its items (MediaScope.js). -->
 <!-- What the pages of videos are found by: films, videos and episodes with the kind of their library and their place in a series, and series with their episodes. For the
     services of mantle.media alone (service/mantle/media/MediaVideos.js), which find each with what the user sees of its items (MediaScope.js). -->
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
