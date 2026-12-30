@@ -24,17 +24,24 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="mediaEditionId" type="id" is-pk="true"/>
         <field name="stateEnumId" type="id"/>
         <field name="locatorTypeEnumId" type="id"/>
-        <field name="locator" type="text-long"><description>The place in the edition: an EPUB CFI with its spine member, or a page and the
-            place on it; empty where offsetMs says it.</description></field>
+        <field name="locator" type="text-long"><description>The place in the edition, JSON: {cfi, memberPath} of an EPUB, or {page, top}, top being 0 to 1
+            of the page; empty where offsetMs says it.</description></field>
         <field name="mediaFileId" type="id"><description>The part of an audiobook that offsetMs is in.</description></field>
         <field name="offsetMs" type="number-integer"/>
         <field name="fraction" type="number-float"><description>How far through, 0 to 1, to show and to sort by alone.</description></field>
         <field name="quoteText" type="text-medium"><description>Up to 80 characters of the text there, to find the place again.</description></field>
+        <field name="chapterTitle" type="text-medium"><description>What the reader calls the chapter there; of a time it is MediaChapter that says it.</description></field>
         <field name="structureTag" type="text-medium"><description>That of the edition when the place was kept.</description></field>
         <field name="playbackRate" type="number-float"/>
         <field name="subtitleChoice" type="text-short"/>
         <field name="progressRevision" type="number-integer"><description>Goes up by one with each save; a device sends the one it read.</description></field>
-        <field name="savedByDevice" type="text-medium"/>
+        <field name="savedByDevice" type="id-long"><description>A key that the browser or the app made for itself, for this account, until a sign-out.</description></field>
+        <field name="deviceName" type="text-medium"><description>The name of that device where it signs in by itself; empty for a browser.</description></field>
+        <field name="savedAt" type="number-integer"><description>When it was by that device's own clock, in milliseconds: of two posts of one device the later counts, and the
+            same one twice is one.</description></field>
+        <field name="priorDevice" type="id-long"><description>The device that saved before this one, with its last savedAt, for a post of it that comes again.</description></field>
+        <field name="priorAt" type="number-integer"/>
+        <field name="hasDevicePlace" type="text-indicator"><description>Y: a MediaProgressDevice waits to be offered.</description></field>
         <field name="savedDate" type="date-time"/>
         <field name="startedDate" type="date-time"/>
         <field name="finishedDate" type="date-time"/>
@@ -65,12 +72,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="deviceKey" type="id-long" is-pk="true"/>
         <field name="deviceName" type="text-medium"/>
         <field name="locatorTypeEnumId" type="id"/>
-        <field name="locator" type="text-long"><description>The place in the edition: an EPUB CFI with its spine member, or a page and the
-            place on it; empty where offsetMs says it.</description></field>
+        <field name="locator" type="text-long"><description>The place in the edition, JSON: {cfi, memberPath} of an EPUB, or {page, top}, top being 0 to 1
+            of the page; empty where offsetMs says it.</description></field>
         <field name="mediaFileId" type="id"><description>The part of an audiobook that offsetMs is in.</description></field>
         <field name="offsetMs" type="number-integer"/>
         <field name="fraction" type="number-float"><description>How far through, 0 to 1, to show and to sort by alone.</description></field>
         <field name="quoteText" type="text-medium"><description>Up to 80 characters of the text there, to find the place again.</description></field>
+        <field name="chapterTitle" type="text-medium"><description>What the reader calls the chapter there; of a time it is MediaChapter that says it.</description></field>
         <field name="structureTag" type="text-medium"><description>That of the edition when the place was kept.</description></field>
         <field name="savedDate" type="date-time"/>
         <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
@@ -80,17 +88,19 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.media.MediaFile" short-alias="file"/>
     </entity>
     <entity entity-name="MediaBookmark" package="mantle.media" cache="never" generic-access="none">
-        <description>A bookmark, a highlight or a short note of a person at a place in an edition.</description>
+        <description>A bookmark, a highlight (with a color) or a note of a person at a place in a book or an audiobook.</description>
         <field name="mediaBookmarkId" type="id" is-pk="true"/>
         <field name="userId" type="id" not-null="true" create-only="true"/>
         <field name="mediaEditionId" type="id" not-null="true"/>
         <field name="locatorTypeEnumId" type="id"/>
-        <field name="locator" type="text-long"><description>The place in the edition: an EPUB CFI with its spine member, or a page and the
-            place on it; empty where offsetMs says it.</description></field>
+        <field name="locator" type="text-long"><description>The place in the edition, JSON: {cfi, memberPath} of an EPUB, or {page, top}, top being 0 to 1
+            of the page; empty where offsetMs says it.</description></field>
         <field name="mediaFileId" type="id"><description>The part of an audiobook that offsetMs is in.</description></field>
         <field name="offsetMs" type="number-integer"/>
         <field name="fraction" type="number-float"><description>How far through, 0 to 1, to show and to sort by alone.</description></field>
-        <field name="quoteText" type="text-medium"><description>Up to 80 characters of the text there, to find the place again.</description></field>
+        <field name="quoteText" type="text-long"><description>The text there: of a bookmark up to 80 characters, by which the place is found
+            again, and of a highlight all of it.</description></field>
+        <field name="chapterTitle" type="text-medium"><description>What the reader calls the chapter there; of a time it is MediaChapter that says it.</description></field>
         <field name="structureTag" type="text-medium"><description>That of the edition when the place was kept.</description></field>
         <field name="noteText" type="text-long"/>
         <field name="color" type="text-short"/>

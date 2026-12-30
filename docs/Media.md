@@ -207,6 +207,34 @@ Its count is of the songs that the asker sees. `MediaPlaylists.js` (`MediaPlayli
   library, and so for a line whose words find nothing, when its length or the title before the artist agrees. One that has less in common, as the name of its file and its length, is not added and answered as `perhapsList`, for the person to say. What was not found is answered as the
   file has it, whatever the reason.
 
+## A person's place
+
+`MediaProgressServices.xml` (`MediaProgress.js`, `MediaBookmarks.js`) keeps where somebody is in a video, a book or an audiobook, and what they marked there. Photos, songs and
+albums have no place. Each service is for the current user's rows alone, whoever manages the library or the household, and an agent that works for them is
+told nothing. No change of these rows is in the audit log.
+
+- `save#MediaProgress` keeps a place: `{cfi, memberPath}` in an EPUB, `{page, top}` in a PDF, `offsetMs` in a file of a video or an audiobook. A device sends a key that it made for
+  itself, the `baseRevision` that it last read or wrote, and `savedAt` by its own clock.
+
+  | The place that is there | Answer |
+  | --- | --- |
+  | has the `baseRevision`, or there is none | `isTaken`, with the next `revision` |
+  | was written by the same device | `isTaken`; but a post that is no later by `savedAt`, as one sent twice, changes nothing |
+  | was written by another device since | Not taken. It is kept as this device's place, and `place` is the one that is there. `isAsked` when the person moved there just now (`isMoved`, and not `isLate`): to stay they save again with the `revision` that was answered |
+
+  Which one is further on, or later by a clock, is never asked. A post that waited (`isLate`) brings back no place that the person forgot meanwhile.
+- `get#MediaProgress` and `get#MediaProgressList` answer places. `offer#DevicePlace` answers the last place of another device that was not taken, once.
+- `find#MediaToContinue`: what was begun and not finished, the last first, with the rule of who sees what in the find.
+- A video is finished in its last 5 percent, an audiobook at the end of its last part, and a book with `isEnd` or by hand (`finish#MediaProgress`). It stays so until
+  `restart#MediaProgress`. `forget#MediaProgress` removes one place.
+- `find#MediaBookmarks`, `save#MediaBookmark`, `remove#MediaBookmark`: bookmarks, highlights (`color`) and notes. A new one has the device's own `clientRef` and is one however
+  often it is sent. One that was taken away can come back for a day.
+- `clear#MediaHistory` forgets every place, what was finished, and how often and when something was opened. Favorites, ratings, bookmarks and notes stay.
+  `export#MediaRecord` answers all of it as data for its person.
+
+Who sees an item no more keeps these rows, and is told no title, place or text of it by any of the services. With access again all is as it was. Files that are deleted for
+good, or whose folder is disconnected for a month, take them along.
+
 ## Albums and other collections
 
 `MediaCollections.js` (`MediaCollectionServices.xml`) keeps albums (`MctAlbum`, photos and videos), playlists (`MctPlaylist`, songs, one

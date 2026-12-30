@@ -1,0 +1,151 @@
+// What a person marked and noted in books and audiobooks, and all that Media keeps of what they read, heard and watched, to forget it or to take it along (mr-home
+// plan/design-media.md §3, §7; MediaProgressServices.xml). A highlight is a bookmark with a color. The rows are the current user's alone, by the rules of MediaProgress.js, and are
+// told while they see the book. CC0 plus patent grant.
+const {find, text, rowsIn, unique, yes, uncheckedCall} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
+const {denied, given} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {clip} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
+const {mine, mineOnly, missing, editionFor, editionsFor, placeFrom, shownPlace, shownProgress, PROGRESS, DEVICE} =
+    ec.resource.script("component://mr-mantle/service/mantle/media/MediaProgress.js")
+const [BOOKMARK, MARK] = ["mantle.media.MediaBookmark", "mantle.media.MediaItemUser"]
+const [MOST_QUOTE, MOST_NOTE, MOST_SHOWN] = [4000, 20000, 5000]
+const KEPT_DAYS = 1
+const L = words => ec.l10n.localize(words)
+
+const shown = (row, found) => ({
+    mediaBookmarkId: row.mediaBookmarkId,
+    ...shownPlace(row, found),
+    noteText: row.noteText ?? null,
+    color: row.color ?? null,
+    createdDate: row.createdDate ?? null,
+    changedDate: row.changedDate ?? null
+})
+// A note as it was written, with its lines
+function noteFrom(value) {
+    const note = text(value)
+    if (note.length > MOST_NOTE) denied("NOTE_LONG", L("That note is too long"))
+    return note || null
+}
+const quoteFrom = value => clip(value, MOST_QUOTE)
+
+// find#MediaBookmarks
+function list(parameters) {
+    if (!mine()) return {bookmarkList: []}
+    const found = editionFor(parameters)
+    const {mediaEditionId} = found.edition
+    const rows = find(BOOKMARK, {userId: ec.user.userId, mediaEditionId, removedDate: null})
+        .orderBy("fraction,createdDate,mediaBookmarkId")
+        .limit(MOST_SHOWN)
+        .list()
+    return {bookmarkList: Array.from(rows, row => shown(row, found))}
+}
+// The user's own, by its id or by the device's own key of it
+function own({mediaBookmarkId, clientRef}) {
+    const by = text(mediaBookmarkId) ? {mediaBookmarkId: text(mediaBookmarkId)} : {clientRef: text(clientRef)}
+    const row = Object.values(by)[0]
+        ? find(BOOKMARK, {...by, userId: ec.user.userId})
+              .forUpdate(true)
+              .one()
+        : null
+    // of a find by its key what else is in the map is left out
+    return row?.userId === ec.user.userId ? row : null
+}
+// save#MediaBookmark: a new one by the device's clientRef, which sent again is the same one, or a change of its note, color or words
+function save(parameters) {
+    mineOnly()
+    const row = own(parameters)
+    if (!row && text(parameters.mediaBookmarkId)) missing()
+    const changedDate = ec.user.nowTimestamp
+    if (row) {
+        const {edition} = editionFor({mediaEditionId: row.mediaEditionId})
+        const said = {noteText: noteFrom, color: value => clip(value, 40), quoteText: quoteFrom}
+        const values = Object.fromEntries(
+            Object.entries(said)
+                .filter(([name]) => given(parameters, name))
+                .map(([name, from]) => [name, from(parameters[name])])
+        )
+        const isChanged = Object.entries(values).some(([name, value]) => (row[name] ?? null) !== value)
+        if (isChanged && !row.removedDate)
+            uncheckedCall("update#" + BOOKMARK, {mediaBookmarkId: row.mediaBookmarkId, ...values, changedDate})
+        return {mediaBookmarkId: row.mediaBookmarkId, mediaEditionId: edition.mediaEditionId, isRemoved: !!row.removedDate}
+    }
+    const clientRef = text(parameters.clientRef).slice(0, 100) || denied("REF_REQUIRED", L("Say which bookmark this is"))
+    const found = editionFor(parameters)
+    if (found.item.itemTypeEnumId !== "MitBook") missing()
+    const {mediaBookmarkId} = uncheckedCall("create#" + BOOKMARK, {
+        ...placeFrom(parameters, found),
+        quoteText: quoteFrom(parameters.quoteText),
+        userId: ec.user.userId,
+        mediaEditionId: found.edition.mediaEditionId,
+        noteText: noteFrom(parameters.noteText),
+        color: clip(parameters.color, 40),
+        clientRef,
+        createdDate: changedDate,
+        changedDate
+    })
+    return {mediaBookmarkId, mediaEditionId: found.edition.mediaEditionId, isRemoved: false}
+}
+// remove#MediaBookmark: gone for the person, and for a day there to have back (isBack), so that a send that comes late does not make it anew
+function remove(parameters) {
+    mineOnly()
+    const row = own(parameters)
+    // one that was never sent, or is long gone
+    if (!row) return
+    const removedDate = yes(parameters.isBack) ? null : row.removedDate || ec.user.nowTimestamp
+    uncheckedCall("update#" + BOOKMARK, {mediaBookmarkId: row.mediaBookmarkId, removedDate})
+}
+// Nightly (clean#MediaCatalog)
+function clean() {
+    const before = new Date(Date.now() - KEPT_DAYS * 86400000)
+    find(BOOKMARK).condition("removedDate", "less", before).deleteAll()
+}
+
+// ----- all of it -----
+// clear#MediaHistory: where the person is and was, what they finished, and how often and when they opened something. What they marked themselves stays, but
+// for bookmarks and notes withBookmarks
+function clear({withBookmarks}) {
+    const userId = mineOnly()
+    for (const entityName of [DEVICE, PROGRESS, ...(yes(withBookmarks) ? [BOOKMARK] : [])]) find(entityName, {userId}).deleteAll()
+    find(MARK, {userId}).updateAll({playCount: null, lastOpenedDate: null})
+}
+// export#MediaRecord: all of it as data, for its person. What they see no more has no title, and no words of the book
+function record() {
+    const userId = mineOnly()
+    const all = (entityName, where = {}) =>
+        Array.from(
+            find(entityName, {userId, ...where})
+                .orderByKey()
+                .list()
+        )
+    const [places, marked, kept] = [all(PROGRESS), all(BOOKMARK, {removedDate: null}), all(MARK)]
+    const found = editionsFor(unique([...places, ...marked].map(row => row.mediaEditionId)))
+    const titleOf = ({mediaEditionId}) => found.get(mediaEditionId)?.item.title ?? null
+    const bare = row => ({edition: {mediaEditionId: row.mediaEditionId}})
+    const told = (row, show) => {
+        const values = show(row, found.get(row.mediaEditionId) || bare(row))
+        return {title: titleOf(row), ...values, ...(found.has(row.mediaEditionId) ? {} : {quoteText: null, chapterTitle: null})}
+    }
+    const ask = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js").reader()
+    const items = rowsIn(
+        "mantle.media.MediaItem",
+        "mediaItemId",
+        kept.map(row => row.mediaItemId)
+    )
+    const grants = ask.items(items)
+    const names = new Map(items.filter(row => grants.get(row.mediaItemId).level).map(row => [row.mediaItemId, row.title]))
+    return {
+        progressList: places.map(row => told(row, shownProgress)),
+        bookmarkList: marked.map(row => told(row, shown)),
+        markList: kept.map(({mediaItemId, isFavorite, rating, playCount, lastOpenedDate}) => ({
+            title: names.get(mediaItemId) ?? null,
+            mediaItemId,
+            isFavorite: isFavorite === "Y",
+            rating: rating ?? null,
+            playCount: playCount ?? null,
+            lastOpenedDate: lastOpenedDate ?? null
+        }))
+    }
+}
+
+;({list, save, remove, clean, clear, record})

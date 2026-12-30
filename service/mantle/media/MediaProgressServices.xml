@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Where a person is in a video, a book or an audiobook, their bookmarks, and all of it cleared (mr-home plan/design-media.md §7; docs/Media.md, "A person's place").
+    Each service is for the rows of the current user alone and asks that itself, whatever the authorization. An agent that works for them is told nothing. An edition
+    that the user does not see is answered as one that is not there. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="save" noun="MediaProgress" allow-remote="false">
+        <description>Keep where the user is. It is taken when the device had read or written the revision that is there, or wrote it itself. When another device wrote since it is not: it is kept as this device's place, which offer#DevicePlace answers once.</description>
+        <in-parameters>
+            <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaFileId"><description>Of a video or an audiobook the file that is played, which may be one part of the book</description></parameter>
+            <parameter name="offsetMs" type="Integer"><description>With mediaFileId, where in it</description></parameter>
+            <parameter name="locator" type="Map"><description>Of a book {cfi, memberPath}, or {page, top} with top from 0 to 1 of the page</description></parameter>
+            <parameter name="fraction" type="Double"><description>How far through, 0 to 1, to show alone. Of a video its length says it</description></parameter>
+            <parameter name="quoteText" allow-html="any"><description>The text there, as plain text</description></parameter>
+            <parameter name="chapterTitle" allow-html="any"><description>As the reader calls it, plain text</description></parameter>
+            <parameter name="structureTag"><description>That of the content which the device has open; else the edition's</description></parameter>
+            <parameter name="deviceKey" required="true"><description>A key that the browser or app made for itself</description></parameter>
+            <parameter name="deviceName"><description>What an app calls the device; the name of a device that signs in by itself goes first. Empty for a browser</description></parameter>
+            <parameter name="savedAt" type="Long"><description>When it was by the device's clock, in milliseconds, each higher than the one before; else now</description></parameter>
+            <parameter name="baseRevision" type="Integer"><description>The revision that this device last read or wrote; 0 where there was no place</description></parameter>
+            <parameter name="isMoved" type="Boolean"><description>The person went there on purpose just now</description></parameter>
+            <parameter name="isLate" type="Boolean"><description>It waited, as there was no connection</description></parameter>
+            <parameter name="isEnd" type="Boolean"><description>The file or the book is at its end. A video is finished in its last 5 percent, and an audiobook with its last part</description></parameter>
+            <parameter name="playbackRate" type="Double"/>
+            <parameter name="subtitleChoice"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="isTaken" type="Boolean"/>
+            <parameter name="revision" type="Integer"><description>The current one; none for a post that is out of date and changes nothing</description></parameter>
+            <parameter name="isAsked" type="Boolean"><description>Not taken, and the person is to say whether they go to the other place or stay. To stay, save again with this revision</description></parameter>
+            <parameter name="place" type="Map"><description>Not taken: the place that is there, {mediaEditionId, locatorTypeEnumId, locator, mediaFileId, offsetMs, fraction, quoteText, chapterNum, chapterTitle, structureTag, isChanged (the content is another since), deviceName, savedDate}</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').save(context))</script></actions>
+    </service>
+    <service verb="get" noun="MediaProgress" allow-remote="false" read-only="true">
+        <description>Where the user is in one edition.</description>
+        <in-parameters>
+            <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaFileId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="progress" type="Map"><description>Null for none. A place as save#MediaProgress has it, with hasPlace, stateEnumId, playbackRate, subtitleChoice, revision, startedDate, finishedDate and finishedCount</description></parameter>
+            <parameter name="revision" type="Integer"><description>0 for none</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').get(context))</script></actions>
+    </service>
+    <service verb="get" noun="MediaProgressList" allow-remote="false" read-only="true">
+        <description>The same of many editions, without those that the user has no place in or does not see. No chapter of a time is looked up.</description>
+        <in-parameters>
+            <parameter name="mediaEditionIdList" type="List" required="true"><description>1000 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="progressList" type="List"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').list(context))</script></actions>
+    </service>
+    <service verb="find" noun="MediaToContinue" allow-remote="false" read-only="true">
+        <description>What the user began and did not finish, the last first.</description>
+        <in-parameters>
+            <parameter name="itemTypeEnumIdList" type="List"><description>Those alone; else all</description></parameter>
+            <parameter name="editionTypeEnumIdList" type="List"/>
+            <parameter name="count" type="Integer" default="12"><description>100 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="goingList" type="List"><description>As get#MediaProgress has each, with mediaItemId, title, itemTypeEnumId, editionTypeEnumId, durationMs, placeholder and coverFile {mediaFileId, revision}</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').going(context))</script></actions>
+    </service>
+    <service verb="offer" noun="DevicePlace" allow-remote="false">
+        <description>The place of another device that was not taken, for a page that opens the edition: answered once, and forgotten with this answer.</description>
+        <in-parameters>
+            <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaFileId"/>
+            <parameter name="deviceKey"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="place" type="Map"><description>Null for none. As in save#MediaProgress, with isThisDevice</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').offer(context))</script></actions>
+    </service>
+    <service verb="finish" noun="MediaProgress" allow-remote="false">
+        <description>Mark an edition as finished by hand.</description>
+        <in-parameters>
+            <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaFileId"/>
+            <parameter name="deviceKey"><description>A key that the browser or app made for itself</description></parameter>
+            <parameter name="deviceName"><description>What an app calls the device; the name of a device that signs in by itself goes first. Empty for a browser</description></parameter>
+            <parameter name="savedAt" type="Long"><description>When it was by the device's clock, in milliseconds, each higher than the one before; else now</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="revision" type="Integer"><description>For the device's next save</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').finish(context))</script></actions>
+    </service>
+    <service verb="restart" noun="MediaProgress" allow-remote="false">
+        <description>Read, hear or watch again, from the start. How often it was finished stays, and so do the bookmarks.</description>
+        <in-parameters>
+            <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaFileId"/>
+            <parameter name="deviceKey"><description>A key that the browser or app made for itself</description></parameter>
+            <parameter name="deviceName"><description>What an app calls the device; the name of a device that signs in by itself goes first. Empty for a browser</description></parameter>
+            <parameter name="savedAt" type="Long"><description>When it was by the device's clock, in milliseconds, each higher than the one before; else now</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="revision" type="Integer"><description>For the device's next save</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').restart(context))</script></actions>
+    </service>
+    <service verb="forget" noun="MediaProgress" allow-remote="false">
+        <description>Forget the user's place in one edition, and that they were ever in it.</description>
+        <in-parameters>
+            <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaFileId"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').forget(context)</script></actions>
+    </service>
+    <service verb="find" noun="MediaBookmarks" allow-remote="false" read-only="true">
+        <description>The user's bookmarks, highlights and notes in one edition, in their order in it.</description>
+        <in-parameters>
+            <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaFileId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="bookmarkList" type="List"><description>{mediaBookmarkId, noteText, color (of a highlight), createdDate, changedDate} with the place, as save#MediaProgress</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookmarks.js').list(context))</script></actions>
+    </service>
+    <service verb="save" noun="MediaBookmark" allow-remote="false">
+        <description>Keep a bookmark, a highlight or a note in a book or an audiobook, or change its note, color or text.</description>
+        <in-parameters>
+            <parameter name="mediaBookmarkId"><description>One that is there, to change it</description></parameter>
+            <parameter name="clientRef"><description>The device's own key of a new one: sent again it is the same bookmark</description></parameter>
+            <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaFileId"><description>Of a video or an audiobook the file that is played, which may be one part of the book</description></parameter>
+            <parameter name="offsetMs" type="Integer"><description>With mediaFileId, where in it</description></parameter>
+            <parameter name="locator" type="Map"><description>Of a book {cfi, memberPath}, or {page, top} with top from 0 to 1 of the page</description></parameter>
+            <parameter name="fraction" type="Double"><description>How far through, 0 to 1, to show alone. Of a video its length says it</description></parameter>
+            <parameter name="quoteText" allow-html="any"><description>The text there, as plain text</description></parameter>
+            <parameter name="chapterTitle" allow-html="any"><description>As the reader calls it, plain text</description></parameter>
+            <parameter name="structureTag"><description>That of the content which the device has open; else the edition's</description></parameter>
+            <parameter name="noteText" allow-html="any"><description>Plain text; empty for none</description></parameter>
+            <parameter name="color"><description>Of a highlight</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="mediaBookmarkId"/>
+            <parameter name="mediaEditionId"/>
+            <parameter name="isRemoved" type="Boolean"><description>It was taken away since, and stays so</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookmarks.js').save(context))</script></actions>
+    </service>
+    <service verb="remove" noun="MediaBookmark" allow-remote="false">
+        <description>Take a bookmark of the user's away. For a day it can come back.</description>
+        <in-parameters>
+            <parameter name="mediaBookmarkId"/>
+            <parameter name="clientRef"><description>Instead, the device's own key of it</description></parameter>
+            <parameter name="isBack" type="Boolean"><description>Have it back</description></parameter>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookmarks.js').remove(context)</script></actions>
+    </service>
+    <service verb="clear" noun="MediaHistory" allow-remote="false">
+        <description>Forget all that the user read, heard and watched: every place, what they finished, and how often and when they opened something. Favorites, ratings, bookmarks and notes stay.</description>
+        <in-parameters>
+            <parameter name="withBookmarks" type="Boolean"><description>Bookmarks, highlights and notes go too</description></parameter>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookmarks.js').clear(context)</script></actions>
+    </service>
+    <service verb="export" noun="MediaRecord" allow-remote="false" read-only="true">
+        <description>All that Media keeps of the user's own reading, hearing and watching, as data for them. What they do not see any more has no title and no words of the content.</description>
+        <out-parameters>
+            <parameter name="progressList" type="List"><description>As get#MediaProgress, with title</description></parameter>
+            <parameter name="bookmarkList" type="List"><description>As find#MediaBookmarks, with title</description></parameter>
+            <parameter name="markList" type="List"><description>{mediaItemId, title, isFavorite, rating, playCount, lastOpenedDate}</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookmarks.js').record(context))</script></actions>
+    </service>
+</services>
