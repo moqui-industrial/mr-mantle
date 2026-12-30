@@ -214,6 +214,9 @@ function choices({mediaLibraryId}) {
 }
 
 // ----- get#MusicAlbum -----
+// The library of an item for who manages it, and may say that it is another kind of thing (settle#PossibleAudiobooks)
+const managedOf = (ask, {mediaLibraryId}) =>
+    ask.libraries().get(mediaLibraryId)?.grant.level >= media.MANAGE ? mediaLibraryId : null
 function album({mediaItemId}) {
     const list = listOf(ALBUM, {})
     const row = list && text(mediaItemId) ? list.narrow(find(ITEM, {mediaItemId: text(mediaItemId)})).one() : null
@@ -226,6 +229,7 @@ function album({mediaItemId}) {
             ...shown,
             genreList: unique(Array.from(genres.values()).flat()).slice(0, 20),
             libraryName: list.ask.libraries().get(row.mediaLibraryId)?.row.libraryName ?? null,
+            managedLibraryId: managedOf(list.ask, row),
             heldFieldList: shown.mayChange ? Array.from(heldOf(row)) : []
         },
         trackList: shownTracks(rows, list.ask).map(track => ({...track, genreList: genres.get(track.mediaItemId) || []}))

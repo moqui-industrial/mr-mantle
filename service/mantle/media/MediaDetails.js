@@ -453,7 +453,7 @@ function ofSound(work) {
     }
     if (item.itemTypeEnumId !== "MitBook") return null
     const book = grouping.placePart(place, file, edition, item, {
-        title: tags.album || (names.extensionOf(file.path) === "m4b" ? tags.title : null),
+        title: album.title || (names.extensionOf(file.path) === "m4b" ? tags.title : null),
         author: tags.albumartist || tags.artist
     })
     const [kept] = rowsIn(FILE, "mediaFileId", [file.mediaFileId])

@@ -580,7 +580,9 @@ function bookFor(place, books, key, type, author) {
 // The main files of a book are its EPUB, else its PDF, else its sound files, which have a name by their folder or the title that they said
 function isBookNamed({top}, {mediaItemId, title}, key) {
     const editions = rows(EDITION, {mediaItemId})
-    const main = ["MetEpub", "MetPdf", "MetAudiobook"].map(type => editions.filter(row => row.editionTypeEnumId === type)).find(some => some.length)
+    const main = ["MetEpub", "MetPdf", "MetAudiobook"]
+        .map(type => editions.filter(row => row.editionTypeEnumId === type))
+        .find(some => some.length)
     const files = readIn(
         FILE,
         "mediaEditionId",
@@ -614,7 +616,10 @@ function isByOther({mediaItemId}, author) {
         "mediaCreatorId",
         links.map(link => link.mediaCreatorId)
     )
-    const wordsOf = name => plain(name).split(" ").filter(word => word.length > 1)
+    const wordsOf = name =>
+        plain(name)
+            .split(" ")
+            .filter(word => word.length > 1)
     const all = new Set(known.flatMap(row => wordsOf(row.creatorName)))
     return !!author && all.size > 0 && !wordsOf(author).some(word => all.has(word))
 }
@@ -735,8 +740,10 @@ function placeInOrder(book, fileRow, said) {
 }
 // A new song whose album is an audiobook by now is a part of it: {book, edition}, or null. Not one that somebody has in a list of theirs
 function bookOfSong(place, fileRow, song, title) {
-    const book = title && !song.parentItemId && !isHeld(song) ? bookBy(place, bookKey(fileRow.path, title)) : null
-    const [edition] = book ? rows(EDITION, {mediaItemId: book.mediaItemId, editionTypeEnumId: "MetAudiobook"}) : []
+    const books = title && !song.parentItemId && !isHeld(song) ? booksBy(place, bookKey(fileRow.path, title)) : []
+    const spokenOf = ({mediaItemId}) => rows(EDITION, {mediaItemId, editionTypeEnumId: "MetAudiobook"})[0]
+    const book = books.find(spokenOf)
+    const edition = book && spokenOf(book)
     const {mediaItemId} = song
     const isTheirs = () =>
         ["MediaCollectionItem", "MediaItemUser", "MediaShare"].some(name => rows(M + name, {mediaItemId}).length > 0)

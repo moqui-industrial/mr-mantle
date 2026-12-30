@@ -15,7 +15,7 @@ const media = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const scope = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScope.js")
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
-const {revisionOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBytes.js")
+const {revisionOf, isPlayed} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBytes.js")
 const {conditionOf} = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const {M, ITEM, EDITION, FILE, LIBRARY, SOURCE, readIn, heldOf} = catalog
 const [CHAPTER, CREATOR, LINK] = [M + "MediaChapter", M + "MediaCreator", M + "MediaItemCreator"]
@@ -259,6 +259,8 @@ function open(parameters) {
             durationMs: part.durationMs,
             isMeasured: part.isMeasured,
             isUncounted: part.isUncounted,
+            isCopy: part.isUncounted || !isPlayed(part.file),
+            mayDownload: isTheirs(part) && !!grants.get(part.file.mediaFileId).mayDownload,
             contentType: part.file.contentType ?? null,
             revision: revisionOf(part.file),
             isThere: isTheirs(part) && part.file.statusId === "MfilPresent" && part.file.workStepEnumId !== "MwsUnreadable"
@@ -267,6 +269,18 @@ function open(parameters) {
         progress: progress ?? null,
         revision,
         place: progress?.hasPlace ? placeIn(progress, parts) : null
+    }
+}
+// Where the marks of an audiobook are in all of it, as a function of one: {wholeMs, chapterNum, chapterTitle}, or {} where its part is gone
+function timesIn(mediaEditionId) {
+    const parts = partsOf({mediaEditionId})
+    const {chapterList} = chaptersOf(parts)
+    return ({mediaFileId, offsetMs, chapterTitle}) => {
+        const part = parts.find(({file}) => file.mediaFileId === mediaFileId)
+        if (!part || offsetMs == null) return {}
+        const wholeMs = part.offsetMs + Number(offsetMs)
+        const chapter = chapterList.findLast(row => row.wholeMs <= wholeMs)
+        return {wholeMs, chapterNum: chapter?.chapterNum ?? null, chapterTitle: chapter?.title ?? chapterTitle ?? null}
     }
 }
 // Where a place is in the book as it is now. In one that changed since the same part is looked for; of one that is gone only how far the person was is known (isFound: false). A place
@@ -372,4 +386,4 @@ function possible({mediaLibraryId, limit}) {
         return {albumList, itemCount: reasons.size}
     })
 }
-;({list, open, possible, doubted, partsOf, structureOf, contentsOf, libraryOf})
+;({list, open, possible, doubted, timesIn, partsOf, structureOf, contentsOf, libraryOf})

@@ -40,6 +40,14 @@ function noteFrom(value) {
     if (note.length > MOST_NOTE) denied("NOTE_LONG", L("That note is too long"))
     return note || null
 }
+// Those in an audiobook with their time in all of it, and the chapter there
+function inWhole(marks) {
+    const timed = marks.filter(row => row.offsetMs != null)
+    if (!timed.length) return marks
+    const {timesIn} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAudiobooks.js")
+    const timeOf = new Map(unique(timed.map(row => row.mediaEditionId)).map(id => [id, timesIn(id)]))
+    return marks.map(row => (row.offsetMs == null ? row : {...row, ...timeOf.get(row.mediaEditionId)(row)}))
+}
 const quoteFrom = value => clip(value, MOST_QUOTE)
 
 // find#MediaBookmarks
@@ -51,7 +59,7 @@ function list(parameters) {
         .orderBy("fraction,createdDate,mediaBookmarkId")
         .limit(MOST_SHOWN)
         .list()
-    return {bookmarkList: Array.from(rows, row => shown(row, found))}
+    return {bookmarkList: inWhole(Array.from(rows, row => shown(row, found)))}
 }
 // The user's own, by its id or by the device's own key of it
 function own({mediaBookmarkId, clientRef}) {
@@ -180,7 +188,7 @@ function record() {
     const names = new Map(items.filter(row => grants.get(row.mediaItemId).level).map(row => [row.mediaItemId, row.title]))
     return {
         progressList: places.map(row => told(row, shownProgress)),
-        bookmarkList: marked.map(row => told(row, shown)),
+        bookmarkList: inWhole(marked.map(row => told(row, shown))),
         // of what is gone, which nothing here names
         keptList: all(keptPlaces.KEPT).map(row => {
             const {hasPlace, stateEnumId, startedDate, finishedDate, finishedCount, offsetMs, fraction, savedDate} =

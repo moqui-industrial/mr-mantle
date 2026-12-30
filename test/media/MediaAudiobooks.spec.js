@@ -6,12 +6,13 @@ const prefix = "MAB"
 const made = ec.resource.script("component://mr-mantle/test/media/MediaFixture.js").fixture({prefix, call, login})
 const {HOME, GROUP, id, system, people, library, share, source, libraryOf, M} = made
 const {musicOf} = ec.resource.script("component://mr-mantle/test/media/MadeMusic.js")
+const {epub} = ec.resource.script("component://mr-mantle/test/media/MadeBooks.js")
 const DISK = "runtime://tmp/spec-media-audiobooks"
 const music = musicOf({...made, DISK, call})
 const {ask, code, write, read, scan, albums, albumCalled, songCalled, itemCalled, inPlaylist} = music
 const [A, P, C] = ["MediaAudiobookServices.", "MediaProgressServices.", "MediaCollectionServices."]
-const scanBooks = () => {
-    system(() => call("mantle.media.MediaWorkServices.run#MediaScan", {mediaSourceId: id("BOOKS")}))
+const scanBooks = (name = "BOOKS") => {
+    system(() => call("mantle.media.MediaWorkServices.run#MediaScan", {mediaSourceId: id(name)}))
     read()
 }
 const books = (who, parameters = {}) =>
@@ -50,14 +51,18 @@ spec({
         write("house/Sand/CD2/1.flac", {TITLE: "Two", ALBUM: "Sand (Disc 2)", ARTIST: "Cy", GENRE: "Hörbuch"})
         for (const name of ["1", "2"])
             write(`house/Long/${name}.flac`, {TITLE: name, ALBUM: "Long", ARTIST: "Di"}, {seconds: 1500})
+        write("all/Tide/1.flac", {TITLE: "One", ALBUM: "Tide", ALBUMARTIST: "Fay Moe"})
+        epub(DISK + "/all/Read/Tide.epub", {title: "Tide", authors: ["Fay Moe"]})
         write("house/Blue/1.flac", {TITLE: "Rain", ALBUM: "Blue", ARTIST: "Ann Lee", GENRE: "Folk"})
         system(() => {
             people()
             library("BOOKS", {organizationPartyId: HOME, mediaKindEnumId: "MlkBooks"})
             library("HOUSE", {organizationPartyId: HOME, mediaKindEnumId: "MlkMusic"})
+            library("ALL", {organizationPartyId: HOME, mediaKindEnumId: "MlkMixed"})
             for (const [name, folder] of [
                 ["BOOKS", "/books"],
-                ["HOUSE", "/house"]
+                ["HOUSE", "/house"],
+                ["ALL", "/all"]
             ]) {
                 share(libraryOf(name), "BOB", "Manage")
                 share(libraryOf(name), GROUP)
@@ -351,6 +356,66 @@ feature(
             inList == "Opening"
             more == "Opening,One,Before Three,Two,Three,After"
             albums == "Another tale/Eve/1"
+        }
+    }
+)
+
+feature(
+    "an audiobook and a book to read of one folder and title are one book, as are discs that their tags name, and a mark in it has its time in all of it",
+    {
+        when() {
+            epub(DISK + "/books/Ann Lee/The sea/The sea.epub", {title: "The sea", authors: ["Ann Lee"]})
+            for (const disc of ["1", "2"])
+                write(`books/Cy/Dune/CD${disc}/1.flac`, {TITLE: "Part " + disc, ALBUM: "Dune - CD" + disc, ARTIST: "Cy"})
+            scanBooks()
+            const found = ask("CAROL", "MediaBookServices.find#Books", {kind: "listen", ...libraryOf("BOOKS")})
+            const book = open("CAROL", "Dune")
+            const {mediaEditionId} = book.audiobook
+            const mark = {mediaFileId: book.partList[1].mediaFileId, offsetMs: 5000, clientRef: "one", noteText: "Here"}
+            ask("CAROL", P + "save#MediaBookmark", mark)
+            return {
+                books: Array.from(found.bookList, row => [row.title, ...row.editionTypeList].join("/")),
+                marks: Array.from(ask("CAROL", P + "find#MediaBookmarks", {mediaEditionId}).bookmarkList, row =>
+                    [row.wholeMs, row.chapterNum, row.chapterTitle, row.noteText].join("/")
+                ),
+                others: Array.from(ask("BOB", P + "find#MediaBookmarks", {mediaEditionId}).bookmarkList).length
+            }
+        },
+        then({books, marks, others}) {
+            books == ["A day/MetAudiobook", "Dune/MetAudiobook", "The sea/MetEpub/MetAudiobook"]
+            marks == ["65000/2/Part 2/Here"]
+            others == 0
+        }
+    }
+)
+
+feature(
+    "an album that is a book by now is asked about with the book of its title, and as one of two editions it is music only once it is separate",
+    {
+        when() {
+            scanBooks("ALL")
+            const all = libraryOf("ALL")
+            const {mediaItemId} = albumCalled("Tide")
+            const turn = (name, more) => ask("BOB", A + name, {...all, mediaItemIdList: [mediaItemId], ...more})
+            turn("settle#PossibleAudiobooks", {isBook: true})
+            const [pair] = Array.from(ask("BOB", "MediaItemServices.get#MediaProblems", all).bookList)
+            const pairList = [{mediaItemId: pair.book.mediaItemId, otherItemId: pair.other.mediaItemId}]
+            ask("BOB", "MediaBookServices.settle#MediaBooks", {...all, pairList, isSame: true})
+            const [book] = Array.from(ask("CAROL", "MediaBookServices.find#Books", all).bookList)
+            const music = turn("settle#PossibleAudiobooks", {isBook: false, mediaItemIdList: [book.mediaItemId]})
+            const {partList} = ask("CAROL", A + "open#MediaAudiobook", {mediaItemId: book.mediaItemId})
+            return {
+                asked: [pair.book.title, pair.other.title],
+                book: Array.from(book.editionTypeList),
+                music: code(music),
+                partCount: partList.length
+            }
+        },
+        then({asked, book, music, partCount}) {
+            asked == ["Tide", "Tide"]
+            book == ["MetEpub", "MetAudiobook"]
+            music == "OTHER_EDITIONS"
+            partCount == 1
         }
     }
 )

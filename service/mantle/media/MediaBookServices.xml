@@ -89,7 +89,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="mediaItemId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="book" type="Map"><description>As find#Books, with description, genreList, narratorList ({author, authorName}), libraryName (for who has the library), mayShare, heldFieldList (what somebody corrected, for who may change it) and nextBook ({mediaItemId, title, seriesText}, the next of its series that the user sees)</description></parameter>
+            <parameter name="book" type="Map"><description>As find#Books, with description, genreList, narratorList ({author, authorName}), libraryName (for who has the library), mayShare, musicLibraryId (its library, where the book may be an album of music and the user manages that), heldFieldList (what somebody corrected, for who may change it) and nextBook ({mediaItemId, title, seriesText}, the next of its series that the user sees)</description></parameter>
             <parameter name="editionList" type="List"><description>{mediaEditionId, editionTypeEnumId (MetEpub, MetPdf, MetAudiobook), editionName (when it has one of its own), fileName (for who may see where it is), languageTag, publisher, publishedYear, identifier (its ISBN), pageCount, durationMs, isFixed, structureTag, isMissing, isUnreadable, problemText, file ({mediaFileId, revision, fileSize}, not of an audiobook), mayDownload, progress (as get#MediaProgress, for the user alone)}</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBooks.js').book(context))</script></actions>
