@@ -46,8 +46,8 @@ along with this software (see the LICENSE.md file). If not, see
             from now on at the earliest (endedProspectively), so the payments they started keep their gateway for
             reconciliation, no later renewal of a subscription is charged through it (nor through one that is not enabled),
             and the reason says who still names it. Enabling a binding that had ended starts a new period now. A gateway that
-            the organization may use from now answers how many renewals of the organization's subscriptions wait for the customer's
-            card or a new try (waitingRenewalCount): none is charged by itself, staff retry each in Commerce. Refused, with
+            the organization may use from now answers how many renewals of the organization's subscriptions whose card is kept at it
+            wait for the customer or a new try (waitingRenewalCount): none is charged by itself, staff retry each in Commerce. Refused, with
             the reason: a stale revision (STALE_REVISION), an end before the start (DATES_INVALID), a later start for a
             binding in use (IN_USE), removing what is not bound (NOT_BOUND), and permitting a gateway that another
             organization the caller does not administer uses (RECORD_UNAVAILABLE; an instance administrator permits a shared
