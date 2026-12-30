@@ -931,26 +931,21 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/BankFiles.js').requireNotWithBank(paymentMethodFile)</script>
 
             <set field="fileTypeEnum" from="paymentMethodFile.fileTypeEnum"/>
-            <set field="paymentMethodFileType" from="paymentMethodFile.paymentMethodFileType"/>
-            <if condition="paymentMethodFileType?.systemMessageTypeId &amp;&amp; paymentMethodFileType?.systemMessageRemoteId">
-                <!-- check SystemMessage, if sending or sent fail, if not cancel -->
-                <entity-find entity-name="moqui.service.message.SystemMessage" list="systemMessageList">
-                    <econdition field-name="paymentMethodFileId"/>
-                    <econdition field-name="systemMessageTypeId" from="paymentMethodFileType.systemMessageTypeId"/>
-                    <econdition field-name="systemMessageRemoteId" from="paymentMethodFileType.systemMessageRemoteId"/>
-                    <econdition field-name="statusId" operator="not-in" value="SmsgRejected,SmsgCancelled"/>
-                    <select-field field-name="systemMessageId,statusId"/>
-                    <order-by field-name="systemMessageId"/>
-                </entity-find>
-                <set field="sysMesStatusIdList" from="Array.from(systemMessageList, (message) =&gt; message.statusId)"/>
-                <if condition="sysMesStatusIdList.includes('SmsgSending') || sysMesStatusIdList.includes('SmsgSent') || sysMesStatusIdList.includes('SmsgConfirmed')">
-                    <return type="danger" message="File ${paymentMethodFileId} already sent in SystemMessage [${Array.from(systemMessageList, (message) =&gt; message.systemMessageId).join(', ')}]"/>
-                </if>
-                <iterate list="systemMessageList" entry="systemMessage">
-                    <service-call name="org.moqui.impl.SystemMessageServices.cancel#SystemMessage"
-                            in-map="{systemMessageId:systemMessage.systemMessageId}"/>
-                </iterate>
+            <!-- a message of any type and remote that has the file: if one is sending or sent fail, if not cancel them -->
+            <entity-find entity-name="moqui.service.message.SystemMessage" list="systemMessageList">
+                <econdition field-name="paymentMethodFileId"/>
+                <econdition field-name="statusId" operator="not-in" value="SmsgRejected,SmsgCancelled"/>
+                <select-field field-name="systemMessageId,statusId"/>
+                <order-by field-name="systemMessageId"/>
+            </entity-find>
+            <set field="sysMesStatusIdList" from="Array.from(systemMessageList, (message) =&gt; message.statusId)"/>
+            <if condition="sysMesStatusIdList.includes('SmsgSending') || sysMesStatusIdList.includes('SmsgSent') || sysMesStatusIdList.includes('SmsgConfirmed')">
+                <return type="danger" message="File ${paymentMethodFileId} already sent in SystemMessage [${Array.from(systemMessageList, (message) =&gt; message.systemMessageId).join(', ')}]"/>
             </if>
+            <iterate list="systemMessageList" entry="systemMessage">
+                <service-call name="org.moqui.impl.SystemMessageServices.cancel#SystemMessage"
+                        in-map="{systemMessageId:systemMessage.systemMessageId}"/>
+            </iterate>
 
             <!-- a file that pays payroll stays payroll's once its payments are out of it -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').markFile(paymentMethodFile)</script>

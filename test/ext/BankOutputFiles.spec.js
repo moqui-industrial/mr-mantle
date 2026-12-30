@@ -554,6 +554,30 @@ feature("an approver sends a file to the bank; a cancelled one is not sent", {
     },
 })
 
+feature("cancelling a file goes by its messages of any type and remote: a waiting one is cancelled with it, a sent one keeps it", {
+    when() {
+        const cancel = (statusId) => {
+            const { paymentMethodFileId } = call("create#mantle.account.method.PaymentMethodFile", { paymentMethodId: companyBankId,
+                    fileTypeEnumId: "PmftNacha", fileDate: effectiveTime, fileText: "FILE" })
+            // not the type that the file's own type names
+            const { systemMessageId } = call("create#moqui.service.message.SystemMessage", { systemMessageTypeId: "TestBankOut",
+                    systemMessageRemoteId: "TEST_BANK", isOutgoing: "Y", statusId, paymentMethodFileId, initDate: effectiveTime })
+            ec.message.clearAll()
+            call("mantle.account.PaymentMethodServices.cancel#PaymentMethodFile", { paymentMethodFileId })
+            const text = String(ec.message.getMessagesString() || "")
+            ec.message.clearAll()
+            return { text, message: ec.entity.find("moqui.service.message.SystemMessage").condition({ systemMessageId }).one().statusId,
+                    isCancelled: ec.entity.find("mantle.account.method.PaymentMethodFile").condition({ paymentMethodFileId }).one().isCancelled }
+        }
+        return { waiting: cancel("SmsgError"), sent: cancel("SmsgSent") }
+    },
+    then({ waiting, sent }) {
+        waiting.message == "SmsgCancelled" && waiting.isCancelled == "Y"
+        sent.message == "SmsgSent" && sent.isCancelled != "Y"
+        sent.text.includes("already sent in SystemMessage")
+    },
+})
+
 feature("the positive pay job generates the file and queues it, and does nothing when there are no checks", {
     when() {
         const bankId = call("mantle.account.PaymentMethodServices.create#BankAccount", { ownerPartyId: organizationPartyId, description: "PosPay Job",

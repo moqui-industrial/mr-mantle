@@ -118,7 +118,10 @@ along with this software (see the LICENSE.md file). If not, see
 
     <extend-entity entity-name="SystemMessage" package="moqui.service.message">
         <field name="paymentMethodFileId" type="id"/>
-        <relationship type="one" related="mantle.account.method.PaymentMethodFile"/>
+        <!-- no foreign key: the message is queued in a transaction of its own while the sender holds the file
+            (produce#PaymentMethodFileSystemMessage) -->
+        <relationship type="one-nofk" related="mantle.account.method.PaymentMethodFile"/>
+        <index name="SYSMSG_PMT_FILE"><index-field name="paymentMethodFileId"/></index>
     </extend-entity>
 
     <extend-entity entity-name="SystemMessage" package="moqui.service.message">
