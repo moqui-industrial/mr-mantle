@@ -73,8 +73,19 @@ function editionsFor(mediaEditionIds) {
         .filter(row => row.locators.length)
     return new Map(found.map(row => [row.edition.mediaEditionId, row]))
 }
-// One of them, by its id or by one of its files
-function editionFor({mediaEditionId, mediaFileId}) {
+// Of a video the main version, whichever plays: they are as long as each other, and have one place
+function placedIn(mediaItemId) {
+    const editions = readIn(EDITION, "mediaItemId", [mediaItemId])
+    const bySequence = (left, right) => (number(left.sequenceNum) || 0) - (number(right.sequenceNum) || 0)
+    const isMain = edition => edition.editionTypeEnumId === "MetOriginal"
+    const edition = editions.find(isMain) || editions.sort(bySequence)[0] || missing()
+    const {mediaEditionId} = edition
+    const [file] = readIn(FILE, "mediaEditionId", [mediaEditionId], {fileRoleEnumId: "MfrContent"})
+    return {mediaEditionId, mediaFileId: file?.mediaFileId ?? null}
+}
+// One of them, by its id or by one of its files, and of a video by its item
+function editionFor({mediaItemId, ...ids}) {
+    const {mediaEditionId, mediaFileId} = text(mediaItemId) ? placedIn(text(mediaItemId)) : ids
     const [file] = text(mediaFileId) ? readIn(FILE, "mediaFileId", [text(mediaFileId)], {fileRoleEnumId: "MfrContent"}) : []
     const id = text(mediaEditionId) || file?.mediaEditionId
     const found = id ? editionsFor([id]).get(id) : null
@@ -85,7 +96,7 @@ function editionFor({mediaEditionId, mediaFileId}) {
 // ----- a place -----
 const unknown = () => denied("PLACE_UNKNOWN", L("That is no place in it"))
 // The fields of a place as they are kept, from what a device says of it
-function placeFrom(parameters, {edition, locators, file}) {
+function placeFrom(parameters, {edition, item, locators, file}) {
     const offsetMs = number(parameters.offsetMs)
     const locator = parameters.locator || {}
     const page = number(locator.page)
@@ -103,7 +114,7 @@ function placeFrom(parameters, {edition, locators, file}) {
         const top = Math.min(1, Math.max(0, number(locator.top) || 0))
         Object.assign(values, {locatorTypeEnumId: PAGE, locator: JSON.stringify({page, top})})
     }
-    const length = number(edition.durationMs)
+    const length = number(edition.durationMs ?? (edition.editionTypeEnumId === "MetAudiobook" ? null : item?.durationMs))
     // of a video the server knows itself, and of an audiobook in parts the device
     const isWhole = values.offsetMs != null && length > 0 && edition.editionTypeEnumId !== "MetAudiobook"
     const share = isWhole ? values.offsetMs / length : number(parameters.fraction)

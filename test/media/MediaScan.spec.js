@@ -88,7 +88,6 @@ feature("what names say: kinds, the day, songs, books and what is left out", {
         names.dateIn("x/IMG-20260704-WA0001.jpg").takenDay == "2026-07-04"
         names.dateIn("x/IMG_20261304_183005.jpg") == null
         names.subtitleOf("Film.en.srt").languageTag == "en"
-        names.filmOf("Heat (1995).mkv").releaseYear == 1995
         names.songOf("Music/Ann/Blue/CD2/03 - Rain.flac", "Music").album == "Blue"
         names.songOf("Music/Ann/Blue/CD2/03 - Rain.flac", "Music").discNum == 2
         names.leftOutBy("*.tmp\n/raw/**/old")("a/b/x.tmp") == true

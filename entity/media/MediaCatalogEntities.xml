@@ -49,7 +49,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="coverFileId" type="id"/>
         <field name="placeholder" type="text-short"><description>A few colors to paint until its picture is there, as
             MediaServices.make#DerivedPictures answers them.</description></field>
-        <field name="groupKey" type="text-medium"><description>The SHA-256 of what its files agree on, by which a scan finds the album or the book that
+        <field name="groupKey" type="text-medium"><description>The SHA-256 of what its files agree on, by which a scan finds the album, the book or the film that
             a further file is of (MediaGrouping.js).</description></field>
         <field name="fromItemId" type="id"><description>Of a book or an album that the tags of sound files made: the one that all of its files were of. Empty
             once another file is of it.</description></field>
@@ -181,6 +181,8 @@ along with this software (see the LICENSE.md file). If not, see
             where the storage has no hash of its own. Of a disk's file from the start, of another once its details were read.</description></field>
         <field name="contentHash" type="text-medium"><description>The SHA-256 of the whole, once it is known.</description></field>
         <field name="languageTag" type="text-short"/>
+        <field name="streamsSaid" type="text-long"><description>Of a film, JSON of what is in the file as it was read last (MediaFormats.js): the container, and of
+            each picture, sound and subtitle its codec, language and size, by which a page finds the version that its browser plays.</description></field>
         <field name="statusId" type="id" not-null="true"/>
         <field name="missingDate" type="date-time"/>
         <field name="trashId" type="id"><description>The moqui.resource.ResourceTrash that it went to the trash with, itself or its folder.</description></field>

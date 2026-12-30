@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Films, series and home videos (mr-home plan/design-media.md §6, Video player) of the libraries that the current user sees in this request. A picture's address is /apps/mediaFile
+    with its mediaFileId, revision and a size, and that of a version its mediaFileId and revision, with playable for the copy that browsers play. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="find" noun="Videos" allow-remote="false" read-only="true">
+        <description>A page of the videos that the current user sees.</description>
+        <in-parameters>
+            <parameter name="kind"><description>film, episode or home (what somebody recorded); without it all</description></parameter>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="isFavorite" type="Boolean"/>
+            <parameter name="mediaItemIdList" type="List"><description>Of these alone</description></parameter>
+            <parameter name="search"><description>Words of the title</description></parameter>
+            <parameter name="orderBy"><description>title (the default), year (the newest first), taken or added (the last first)</description></parameter>
+            <parameter name="from" type="Integer"/>
+            <parameter name="count" type="Integer" default="100"><description>500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="videoList" type="List"><description>{mediaItemId, kind (film, episode or home), title, releaseYear, takenDay, durationMs, height, mediaSeriesId, seriesName, season (0 for the specials), episodeText, pictureFile ({mediaFileId, revision}: its poster, with isPoster, or a picture of it), placeholder, isFavorite, isMissing, isUnreadable, addedDate, mayChange, and of the user fraction (how much they saw, null for no place), isFinished and savedTime}</description></parameter>
+            <parameter name="itemCount" type="Integer"><description>Of all pages, with the first one</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaVideos.js').videos(context))</script></actions>
+    </service>
+    <service verb="find" noun="VideoSeries" allow-remote="false" read-only="true">
+        <description>A page of the series of which the current user sees an episode.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="isFavorite" type="Boolean"/>
+            <parameter name="search"><description>Words of the name</description></parameter>
+            <parameter name="orderBy"><description>name (the default), or added (the last first)</description></parameter>
+            <parameter name="from" type="Integer"/>
+            <parameter name="count" type="Integer" default="100"><description>500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="seriesList" type="List"><description>{mediaSeriesId, seriesName, libraryName, episodeCount, seasonCount (without the specials), pictureFile, isPoster, placeholder}</description></parameter>
+            <parameter name="itemCount" type="Integer"><description>Of all pages, with the first one</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaVideos.js').series(context))</script></actions>
+    </service>
+    <service verb="get" noun="VideoChoices" allow-remote="false" read-only="true">
+        <description>By what videos may be narrowed: the libraries that have some, and their kinds.</description>
+        <out-parameters>
+            <parameter name="libraryList" type="List"><description>{mediaLibraryId, libraryName}</description></parameter>
+            <parameter name="kindList" type="List"><description>Of film, home and episode those that there are</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaVideos.js').choices(context))</script></actions>
+    </service>
+    <service verb="get" noun="VideoSeries" allow-remote="false" read-only="true">
+        <description>A series with the episodes that the current user sees, by season, the specials last.</description>
+        <in-parameters>
+            <parameter name="mediaSeriesId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="series" type="Map"><description>{mediaSeriesId, seriesName, libraryName, nextItemId: the episode that the user goes on with}</description></parameter>
+            <parameter name="seasonList" type="List"><description>{season, episodeList}, the episodes as find#Videos</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaVideos.js').oneSeries(context))</script></actions>
+    </service>
+    <service verb="get" noun="Video" allow-remote="false" read-only="true">
+        <description>One video that the current user sees, with its versions, subtitles and chapters.</description>
+        <in-parameters>
+            <parameter name="mediaItemId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="video" type="Map"><description>As find#Videos, with description, libraryName, heldFieldList, mediaEditionId (whose place is that of the video), mayShare, manages and isOfFilms</description></parameter>
+            <parameter name="versionList" type="List"><description>{mediaFileId, revision, mediaEditionId, editionName, contentType, fileSize, durationMs, bitRate, pictureCodec, video ({codec, width, height, frameRate, bitRate}), sound ({codec, channels, sampleRate, bitRate}), the codecs as browsers name them, soundList ({name, languageTag, codec, channels}), mayDownload}, with isMain, isThere and, for who adds to the library, path and workMessage</description></parameter>
+            <parameter name="subtitleList" type="List"><description>{key, mediaFileId, revision, track (the stream of that film, null for a file of its own), languageTag, languageName, title, isForced (what is said in another language alone), isHearing (for who does not hear)}, for /apps/mediaFile with subtitles, or with track</description></parameter>
+            <parameter name="chapterList" type="List"><description>{mediaFileId, revision (of the version that has them), number, title, startMs, endMs}</description></parameter>
+            <parameter name="collectionList" type="List"><description>{mediaCollectionId, collectionName} that the user sees</description></parameter>
+            <parameter name="previousVideo" type="Map"><description>Of an episode the one before, as find#Videos</description></parameter>
+            <parameter name="nextVideo" type="Map"><description>Of an episode the one after</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaVideos.js').video(context))</script></actions>
+    </service>
+    <service verb="get" noun="VideoSource" allow-remote="false" read-only="true">
+        <description>What a player needs of a video, asked each time before it plays, by who may play it. Which version plays the page asks its browser: the first is the main one.</description>
+        <in-parameters>
+            <parameter name="mediaItemId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="video" type="Map"><description>As find#Videos</description></parameter>
+            <parameter name="placeFile" type="Map"><description>{mediaFileId, mediaEditionId} for save#MediaProgress, whichever version plays</description></parameter>
+            <parameter name="versionList" type="List"><description>{mediaFileId, revision, mediaEditionId, editionName, contentType, fileSize, durationMs, bitRate, pictureCodec, video ({codec, width, height, frameRate, bitRate}), sound ({codec, channels, sampleRate, bitRate}), the codecs as browsers name them, soundList ({name, languageTag, codec, channels}), mayDownload}</description></parameter>
+            <parameter name="subtitleList" type="List"><description>{key, mediaFileId, revision, track (the stream of that film, null for a file of its own), languageTag, languageName, title, isForced (what is said in another language alone), isHearing (for who does not hear)}, for /apps/mediaFile with subtitles, or with track</description></parameter>
+            <parameter name="chapterList" type="List"><description>{mediaFileId, revision (of the version that has them), number, title, startMs, endMs}</description></parameter>
+            <parameter name="previousVideo" type="Map"><description>Of an episode the one before, as find#Videos</description></parameter>
+            <parameter name="nextVideo" type="Map"><description>Of an episode the one after</description></parameter>
+            <parameter name="reasonCode"><description>notFound for one that is not there and one that is not the user's alike, missing for one with no file there that can be read</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaVideos.js').source(context))</script></actions>
+    </service>
+    <service verb="update" noun="Videos" allow-remote="false">
+        <description>Correct what is said of videos, for who manages their library, or who added them and may add to it still. The files are not touched, and what they say later does not count, until fileFieldList takes their word again. What is not given stays; empty is none.</description>
+        <in-parameters>
+            <parameter name="mediaItemIdList" type="List"><description>1000 at the most; not with backList</description></parameter>
+            <parameter name="title"><description>Of one video</description></parameter>
+            <parameter name="releaseYear"/>
+            <parameter name="seriesName"><description>Empty takes it out of its series, with the season and the number</description></parameter>
+            <parameter name="season"><description>0 for the specials</description></parameter>
+            <parameter name="episodeText"><description>Of one video: 2, or 2-3 for a file with both</description></parameter>
+            <parameter name="fileFieldList" type="List"><description>title, releaseYear and series (with the season and the number), those to be as the file says again</description></parameter>
+            <parameter name="backList" type="List"><description>An undoList, alone: a field that somebody changed since stays, as does a video that is not there any more or not the user's to change</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="changedCount" type="Integer"/>
+            <parameter name="leftCount" type="Integer"><description>With backList, the videos of which something stays as it is now</description></parameter>
+            <parameter name="undoList" type="List"><description>What was changed of each: {mediaItemId, was, now}, both a map by field</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaVideoEditing.js').update(context))</script></actions>
+    </service>
+    <service verb="keep" noun="VideoVersion" allow-remote="false" transaction-timeout="3600">
+        <description>Keep the converted copy of a film, which was made for a browser that does not play the film, as another version of it: a file beside the original, for who manages the library. Refused where there is no such copy now, and in a folder that is only read.</description>
+        <in-parameters>
+            <parameter name="mediaItemId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="mediaFileId"/>
+            <parameter name="fileName"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaVideoEditing.js').keep(context))</script></actions>
+    </service>
+</services>

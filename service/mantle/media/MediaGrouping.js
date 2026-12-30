@@ -1,11 +1,12 @@
 // The items that the files of a source are (mr-home plan/design-media.md §4, Grouping). A scan has a first answer by their names (group): a photo with its motion
 // video and its raw file, a film with its subtitles, a song, a book's file, and a folder of sound files as one book. What is read in the files corrects it
-// (MediaDetails.js): the album of a song (MediaAlbums.js), the book of a sound file (placePart), and a video that is no motion video (partVideo) or is one that
-// came before its photo or after it (joinFilm). An item whose
+// (MediaDetails.js): the album of a song (MediaAlbums.js), the book of a sound file (placePart), a video that is no motion video (partVideo) or is one that
+// came before its photo or after it (joinFilm), and a film whose length says that it is no version of another one (partVersions). An item whose
 // editions somebody joined or separated (editions in MediaItem.heldFields) is left as it is: nothing joins or leaves it by itself. Runs as the system.
 // CC0 plus patent grant.
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
+const films = ec.resource.script("component://mr-mantle/service/mantle/media/MediaFilmNames.js")
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
 const {dayOf, zoneAt} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
 const {find, rows, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -74,6 +75,7 @@ function group(place, {ids = null, addedByUserId = null, beat = () => {}, isInsi
         }
         last = Array.from(byName.keys()).at(-1)
     }
+    placeSubtitles(work)
     placeCovers(work)
     return {itemCount: work.itemCount}
 }
@@ -152,7 +154,7 @@ function settleName(work, files, known) {
         row.setAll({
             mediaEditionId: main?.mediaEditionId || null,
             fileRoleEnumId: isSubtitle ? "MfrSubtitle" : "MfrSidecar",
-            languageTag: isSubtitle ? names.subtitleOf(nameOf(row.path)).languageTag : null
+            languageTag: isSubtitle ? names.subtitleOf(row.path).languageTag : null
         }).update()
 }
 
@@ -269,18 +271,169 @@ function joinFilm(place, row, edition, item) {
     if (!photo || ofKind("video").length !== 1 || hasFilm(photo.item.mediaItemId)) return false
     return asFilm(photo.item, {row, edition, item})
 }
-function added(work, item, editionType = "MetOriginal") {
+function added(work, item, editionType = "MetOriginal", values = {}) {
     work.itemCount++
-    return {mediaItemId: item.mediaItemId, mediaEditionId: addEdition(item.mediaItemId, editionType), item}
+    return {mediaItemId: item.mediaItemId, mediaEditionId: addEdition(item.mediaItemId, editionType, values), item}
 }
 const dayAt = (place, row) => dayOf(row, {zone: zoneAt(place)})
 const addPhoto = (work, row) =>
     added(work, addItem(work, row, "MitPhoto", names.stemOf(nameOf(row.path)), dayAt(work.place, row)))
 function addVideo(work, row) {
-    const day = dayAt(work.place, row)
-    const isFilm = work.place.library.mediaKindEnumId === "MlkVideos" && day.takenSourceEnumId !== "MtsName"
-    const {title, releaseYear} = isFilm ? names.filmOf(row.path) : {title: names.stemOf(nameOf(row.path)), releaseYear: null}
-    return added(work, addItem(work, row, "MitVideo", title, {...day, releaseYear}))
+    const {place} = work
+    const day = dayAt(place, row)
+    const said = filmNamed(place, row.path, day)
+    if (!said) return added(work, addItem(work, row, "MitVideo", names.stemOf(nameOf(row.path)), day))
+    const {title, releaseYear, versionName, groupKey} = said
+    const film = said.isVersion ? filmBy(place, groupKey) : null
+    if (film) {
+        const count = rows(EDITION, {mediaItemId: film.mediaItemId}).length
+        const editionName = versionName || extensionOf(row.path).toUpperCase()
+        const mediaEditionId = addEdition(film.mediaItemId, "MetAlternate", {editionName, sequenceNum: count + 1})
+        return {mediaItemId: film.mediaItemId, mediaEditionId, item: film}
+    }
+    const item = addItem(work, row, "MitVideo", title, {...day, releaseYear, groupKey: said.isVersion ? groupKey : null})
+    if (said.seriesName) setSeries(item, said)
+    return added(work, item, "MetOriginal", {editionName: versionName})
+}
+
+// ----- films, their versions, and episodes -----
+const plainTitle = title => plain(title.replace(/[()[\]{}]/g, " ")) || title
+// What names say of a film or an episode, with what all versions of it agree on (groupKey): the title and the year, or without a year the title and the folder. Null for a video that
+// somebody made, in a library of photos too or with a name that is a day. In a library of everything only a name with a season and a number is an episode
+function filmNamed({library, top}, path, day) {
+    const isFilms = library.mediaKindEnumId === "MlkVideos"
+    if (!isFilms && library.mediaKindEnumId !== "MlkMixed") return null
+    const keyed = parts => digest(parts.join("\n"))
+    const episode = films.episodeOf(path, top, {isSure: !isFilms})
+    if (episode) {
+        const {seriesName, season, episode: number, lastEpisode} = episode
+        const groupKey = keyed(["episode", plainTitle(seriesName), season, films.numberText(number, lastEpisode)])
+        return {...episode, title: episode.title || films.calledAs(episode), releaseYear: null, groupKey}
+    }
+    if (!isFilms || day.takenSourceEnumId === "MtsName") return null
+    const film = films.filmOf(path)
+    return {...film, groupKey: keyed(["film", plainTitle(film.title), film.releaseYear || folderOf(path)])}
+}
+// The film that another version joins: none that others are shown, who would see more by it
+function filmBy({library: {mediaLibraryId}}, groupKey) {
+    const found = rowsIn(ITEM, "groupKey", [groupKey], {mediaLibraryId, itemTypeEnumId: "MitVideo"}).filter(
+        item => !isHeld(item) && !item.removedDate
+    )
+    const shown = catalog.shownBeside(found.map(item => item.mediaItemId))
+    return found.find(item => !shown.has(item.mediaItemId)) || null
+}
+// A film that is longer or shorter than the main one of its item is another film, or another cut of it: a place in one is none in the other
+const SAME_LENGTH = 0.02
+// The versions of a film whose lengths are known by now are each an item of its own, where they differ from the main one. Answers the item that the edition is of then
+function partVersions(place, item, edition) {
+    if (isHeld(item) || item.itemTypeEnumId !== "MitVideo") return item
+    const editions = rows(EDITION, {mediaItemId: item.mediaItemId})
+    const length = Number(editions.find(row => row.editionTypeEnumId === "MetOriginal")?.durationMs) || 0
+    const isOther = row =>
+        row.editionTypeEnumId === "MetAlternate" &&
+        Number(row.durationMs) > 0 &&
+        Math.abs(Number(row.durationMs) - length) > length * SAME_LENGTH
+    let its = item
+    for (const other of length ? editions.filter(isOther) : []) {
+        const [file] = rows(FILE, {mediaEditionId: other.mediaEditionId, fileRoleEnumId: "MfrContent"})
+        if (!file) continue
+        const work = {place, addedByUserId: item.addedByUserId}
+        const title = clip(`${item.title} (${other.editionName || nameOf(file.path)})`)
+        const own = addItem(work, file, "MitVideo", title, {
+            ...dayAt(place, file),
+            releaseYear: item.releaseYear ?? null,
+            durationMs: other.durationMs
+        })
+        for (const link of rows(M + "MediaItemSeries", {mediaItemId: item.mediaItemId}))
+            ec.entity
+                .makeValue(M + "MediaItemSeries")
+                .setAll({...link.getMap(), mediaItemId: own.mediaItemId})
+                .create()
+        other.setAll({mediaItemId: own.mediaItemId, editionTypeEnumId: "MetOriginal", sequenceNum: 1}).update()
+        if (other.mediaEditionId === edition.mediaEditionId) its = own
+    }
+    return its
+}
+// The series of an episode, in place of the one that it had: {seriesName, season, episode, lastEpisode}. No seriesName: none
+function setSeries(item, {seriesName, season, episode, lastEpisode}) {
+    if (heldOf(item).has("series")) return
+    const {mediaItemId, mediaLibraryId} = item
+    const name = clip(seriesName)
+    const link = M + "MediaItemSeries"
+    const known = name
+        ? rows(M + "MediaSeries", {mediaLibraryId}).find(row => plainTitle(row.seriesName) === plainTitle(name))
+        : null
+    const old = rows(link, {mediaItemId})
+    const values = {
+        groupText: season == null ? null : String(season),
+        sequenceText: films.numberText(episode, lastEpisode) || null,
+        sequenceNum: episode ?? null
+    }
+    const isSame = row =>
+        row.mediaSeriesId === known?.mediaSeriesId &&
+        row.groupText === values.groupText &&
+        row.sequenceText === values.sequenceText
+    if (name ? old.length === 1 && isSame(old[0]) : !old.length) return
+    catalog.withoutUnused([mediaItemId], () => {
+        for (const row of old) row.delete()
+        if (!name) return
+        const {mediaSeriesId} = known || make(M + "MediaSeries", {mediaLibraryId, seriesName: name})
+        ec.entity
+            .makeValue(link)
+            .setAll({mediaItemId, mediaSeriesId, ...values})
+            .create()
+    })
+}
+// Subtitles that wait for their film: with names that are not the film's, as "Film.en.srt" beside "Film 1080p.mkv", or in a folder Subs beside it. Of several films there the one that
+// they name; one that names none goes to the only film of the folder
+function placeSubtitles(work) {
+    const {place} = work
+    const {mediaSourceId, driveId} = place.source
+    const waiting = Array.from(
+        find(FILE, {mediaSourceId, fileRoleEnumId: "MfrSubtitle", mediaEditionId: null, statusId: "MfilPresent"})
+            .orderByKey()
+            .limit(5000)
+            .list()
+    )
+    if (!waiting.length) return
+    // Subs/2_English.srt is as a file of the folder above
+    const placeOf = row => {
+        const key = names.partsKey(row.path)
+        return {row, folder: folderOf(key), stem: nameOf(key)}
+    }
+    const all = waiting.map(placeOf)
+    const beside = readIn(FILE, "folderHash", unique(all.map(({folder}) => digest(folder))), {
+        driveId,
+        fileRoleEnumId: "MfrContent",
+        statusId: "MfilPresent"
+    }).filter(row => row.mediaEditionId && names.typeOf(row.path)?.kind === "video")
+    const editions = new Map(
+        readIn(
+            EDITION,
+            "mediaEditionId",
+            beside.map(row => row.mediaEditionId)
+        ).map(row => [row.mediaEditionId, row])
+    )
+    const byFolder = Map.groupBy(beside, row => folderOf(row.path))
+    const numbersOf = path => {
+        const said = films.episodeOf(path, place.top)
+        return said && [said.season, said.episode].join("x")
+    }
+    const isOf = ({row, stem}) => {
+        const path = folderOf(row.path) + "/" + stem + ".srt"
+        const numbers = numbersOf(path)
+        const title = plainTitle(films.filmOf(path).title)
+        return film => (numbers ? numbersOf(film.path) === numbers : plainTitle(films.filmOf(film.path).title) === title)
+    }
+    for (const one of all) {
+        const there = byFolder.get(one.folder) || []
+        const isOnly = unique(there.map(film => editions.get(film.mediaEditionId)?.mediaItemId)).length === 1
+        const named = one.stem ? there.filter(isOf(one)) : []
+        const [film] = named.length ? named : isOnly && !numbersOf(one.row.path) ? there : []
+        if (!film) continue
+        const {languageTag} = names.subtitleOf(one.row.path)
+        one.row.setAll({mediaEditionId: film.mediaEditionId, languageTag}).update()
+    }
 }
 // Whether the details of a video say that it is no motion video: longer than one, or of another time than its photo
 function isNoFilm({durationMs, takenLocal}, item) {
@@ -541,7 +694,10 @@ function placeCovers(work) {
     coverIn,
     placePart,
     partVideo,
+    partVersions,
+    filmNamed,
     joinFilm,
+    setSeries,
     orderParts,
     dropEmpty,
     setCreators,

@@ -163,9 +163,10 @@ function search({text: asked, limit, from}) {
             isMine: ownerUserId === ec.user.userId,
             ownerName: ownerUserId === ec.user.userId ? null : (owners.get(ownerUserId) ?? null)
         })),
-        libraryList: firstOf(known.libraries, "libraryName").map(({mediaLibraryId, libraryName}) => ({
+        libraryList: firstOf(known.libraries, "libraryName").map(({mediaLibraryId, libraryName, mediaKindEnumId}) => ({
             mediaLibraryId,
-            libraryName
+            libraryName,
+            mediaKindEnumId
         }))
     }
 }
