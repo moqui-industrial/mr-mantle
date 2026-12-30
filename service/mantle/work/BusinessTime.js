@@ -457,6 +457,9 @@ function workCenterCalendarWriter(calendar) {
         return !!facility && facility.ownerPartyId === calendar.ownerPartyId && facilityScope.ownsFacility(userScope, facility)
     })
 }
+// Whether the user may set the holidays of a calendar, for a page that offers it: store#CalendarHolidays asks the same
+const changesHolidays = calendar =>
+    !!calendar && (workCenterCalendarWriter(calendar) || changesHours(calendar.ownerPartyId, calendar.calendarId))
 function storeCalendarHolidays(p) {
     const partyId = p.calendarId ? null : p.partyId || null
     const calendarId = p.calendarId || (partyId ? scheduleCalendarId(partyId) : null)
@@ -563,6 +566,7 @@ function workingHours(p) {
     storeWorkingHours,
     mergeWorkingHours,
     storeCalendarHolidays,
+    changesHolidays,
     workingHours,
     blank
 })
