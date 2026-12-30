@@ -126,6 +126,12 @@
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").taskIssue(workEffortId, ec.user.userId))</script></actions>
     </service>
+    <service verb="get" noun="HiddenProjectIds" authenticate="anonymous-all" allow-remote="false">
+        <description>The projects of the confidential issues that a user does not see (design-smithy §8.3): of each repository that has one (SmithyRepository.confidentialWorkEffortId) and that the user is no Owner of by its Smithy rows. The task of a confidential issue is in its repository's and nowhere else, so an entity filter hides them by these and reads no issue. All of them for no user.</description>
+        <in-parameters><parameter name="userId"/></in-parameters>
+        <out-parameters><parameter name="workEffortIdList" type="List"/></out-parameters>
+        <actions><script>workEffortIdList = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").hiddenProjectIds(userId)</script></actions>
+    </service>
     <service verb="get" noun="HiddenTaskIds" authenticate="anonymous-all" allow-remote="false">
         <description>The tasks a user does not see in Projects whatever its project roles (design-smithy §8.3): each confidential issue's task, of the projects in projectIdList and among the tasks in workEffortIdList, whose repository the user is no Owner of by its Smithy rows. Every such task is answered (read a page at a time, no cap). All of them for no user.</description>
         <in-parameters>

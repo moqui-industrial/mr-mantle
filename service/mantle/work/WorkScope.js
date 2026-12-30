@@ -11,6 +11,7 @@ const households = ec.resource.script(base + "party/Households.js")
 const WORK = "mantle.work.effort.WorkEffort"
 const PARTY = "mantle.work.effort.WorkEffortParty"
 const ISSUE = "mantle.smithy.SmithyIssue"
+const REPOSITORY = "mantle.smithy.SmithyRepository"
 const any = (...parts) => ({_join: "or", _list: parts})
 const all = (...parts) => ({_join: "and", _list: parts})
 const except = (field, values) => any({[field]: null}, {[field]: values, _comp: "not-in"})
@@ -18,7 +19,9 @@ const ids = query => Array.from(query.useCache(false).selectField("workEffortId"
 const project = {workEffortTypeEnumId: "WetProject"}
 const nothing = {workEffortId: []}
 const visibleProjects = () =>
-    ec.user.userId ? ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").disableAuthz().call() : null
+    ec.user.userId
+        ? ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").parameters({forFilter: true}).disableAuthz().call()
+        : null
 
 // Who sees work marked for all users (WevAllUsers): the people of its organization, and everyone only when it has none, as the
 // holidays and a person's own event. The filter, the calendar, check#EventAccess and the look-ups all ask here. A project so
@@ -98,21 +101,31 @@ function otherProjects(info, orgIds) {
         found.push(...ids(find(WORK).condition({...project, isTemplate: "Y"}).condition("organizationPartyId", "is-null", null)))
     return Array.from(new Set(found))
 }
-// The tasks of confidential public issues the user is no owner of, in whatever project: get#VisibleProjectInfo asks it for the
-// projects it lists alone. A failure hides them all.
-function hiddenItems() {
+// The projects that hold the tasks of the confidential public issues of repositories the user is no Owner of: none for a system
+// administrator. A failure hides those of every repository.
+function hiddenProjects() {
     if (access.systemAdmin()) return []
-    const issues = ids(find(ISSUE).condition("confidential", "Y")).filter(Boolean)
-    if (!issues.length) return []
+    // an error the caller has already is no reason to answer nothing
+    ec.message.pushErrors()
     try {
-        const out = ec.service.sync().name("mantle.smithy.SmithyIssueServices.get#HiddenTaskIds")
-            .parameters({userId: ec.user.userId, workEffortIdList: issues}).disableAuthz().throwOnError(true).call()
-        return Array.from(out?.workEffortIdList || [])
+        const out = ec.service.sync().name("mantle.smithy.SmithyIssueServices.get#HiddenProjectIds").parameters({userId: ec.user.userId})
+            .disableAuthz().call()
+        if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+        return Array.from(out.workEffortIdList)
     } catch (err) {
         ec.logger.error(`Confidential issues hidden from user ${ec.user.userId} not read, all are hidden: ${err}`)
-        return issues
+        return Array.from(find(REPOSITORY).condition("confidentialWorkEffortId", "is-not-null", null).useCache(false)
+            .selectField("confidentialWorkEffortId").list(), row => row.confidentialWorkEffortId)
+    } finally {
+        ec.message.clearErrors()
+        ec.message.popErrors()
     }
 }
+// Work but for those tasks, whoever owns them or is on them. Such a task is in no other project (smithy/ConfidentialTask.js), so
+// the map names the projects and no task, and a new issue changes no map: a page is read again when a filter of its user changes
+// (docs/logic/Entity-Watch.md), and everybody could tell by it when one was made. The database is asked for other work in these projects alone.
+const notHidden = projectIds =>
+    any(except("rootWorkEffortId", projectIds), {_exists: ISSUE, _on: {workEffortId: "workEffortId"}, _not: true, _where: {confidential: "Y"}})
 
 // An event in the household's calendar is everybody's there, on it or not, and is found by them with its files and comments: most name no
 // organization, so the calendar says it. An occurrence changed on its own is in the calendar of its series. Null for a guest and in a business's request.
@@ -165,8 +178,8 @@ function filterMap(organizationIds) {
     }
     const events = householdEvents()
     if (events) found.push(events)
-    const hidden = hiddenItems()
-    return hidden.length ? all(any(...found), except("workEffortId", hidden)) : any(...found)
+    const hidden = Array.from(info.hiddenProjectIds || hiddenProjects())
+    return hidden.length ? all(any(...found), notHidden(hidden)) : any(...found)
 }
 // What a user may create besides: one who manages projects makes a project before its people and its owner are on it.
 function writeMap() {
@@ -274,4 +287,4 @@ function eventsHere(events, partyId) {
     const apart = new Set(eventsElsewhere(list, partyId))
     return list.filter(({workEffortId, organizationPartyId}) => !apart.has(workEffortId) && !households.elsewhere(organizationPartyId))
 }
-;({filterMap, writeMap, timesheetMap, timeEntryMap, itemsMap, allUsers, onToday, ownServicePurposes, calendarsOf, eventsElsewhere, eventsHere})
+;({filterMap, writeMap, timesheetMap, timeEntryMap, itemsMap, hiddenProjects, notHidden, allUsers, onToday, ownServicePurposes, calendarsOf, eventsElsewhere, eventsHere})

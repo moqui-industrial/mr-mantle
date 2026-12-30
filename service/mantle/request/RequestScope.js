@@ -29,13 +29,29 @@ function triageTypes(orgIds) {
     return Array.from(types)
 }
 
-// The projects of the confidential issues of repositories the user is no Owner of. A request in one is its Owners' as those issues'
-// tasks are (get#VisibleProjectInfo hiddenItemIds, which this goes by), whatever else would show it.
-function ownersOnlyProjects(hiddenItemIds) {
-    const hidden = Array.from(hiddenItemIds || [])
-    if (!hidden.length) return []
-    const repositoryIds = ids(find("mantle.smithy.SmithyIssue").condition("workEffortId", "in", hidden), "repositoryId")
-    return ids(find("mantle.smithy.SmithyRepository").condition("repositoryId", "in", repositoryIds), "confidentialWorkEffortId").filter(Boolean)
+// A request in the project of a repository's confidential issues is its Owners', as those issues' tasks are, while there is such an issue
+// (get#VisibleProjectInfo hiddenProjectIds), whatever else would show it. One who sees no project at all still finds what they filed or
+// have a part in there, but where such a task is given to them. A map asks the database whether there is an issue, of a request in such
+// a project alone, and does not go by it itself: it would change as an issue is made (work/WorkScope.js notHidden).
+const REPOSITORY = "mantle.smithy.SmithyRepository"
+const ISSUE = "mantle.smithy.SmithyIssue"
+const withoutIssue = {_exists: REPOSITORY, _on: {rootWorkEffortId: "confidentialWorkEffortId"}, _not: true,
+    _where: {_exists: ISSUE, _on: {repositoryId: "repositoryId"}, _where: {confidential: "Y"}}}
+function ownersOnlyProjects(projects) {
+    const hidden = Array.from(projects?.hiddenProjectIds || [])
+    if (!hidden.length || projects.allProjects || projects.visibleProjectIds?.length) return hidden
+    const given = Array.from(projects.restrictedItemIds || [])
+    const repositoryIds = given.length ? ids(find(ISSUE, {confidential: "Y"}).condition("workEffortId", "in", given), "repositoryId") : []
+    if (!repositoryIds.length) return []
+    return ids(find(REPOSITORY).condition("repositoryId", "in", repositoryIds), "confidentialWorkEffortId").filter(id => hidden.includes(id))
+}
+// Those of the projects that have an issue, for one request and for a script's own find
+function withIssue(projectIds) {
+    if (!projectIds.length) return []
+    const repos = Array.from(find(REPOSITORY).useCache(false).condition("confidentialWorkEffortId", "in", projectIds)
+        .selectField("repositoryId,confidentialWorkEffortId").list())
+    const having = ids(find(ISSUE, {confidential: "Y"}).condition("repositoryId", "in", repos.map(repo => repo.repositoryId)), "repositoryId")
+    return repos.filter(repo => having.includes(repo.repositoryId)).map(repo => repo.confidentialWorkEffortId)
 }
 
 // A person's requests grow for as long as they work: which of them have a part of a party is asked of the database with the
@@ -99,7 +115,8 @@ function rules(orgIds, row = null, anyProjectType = null) {
             service.push(requestCategoryId)
             teamOnly.push(requestCategoryId)
         }
-    const projects = ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").disableAuthz().call()
+    const projects = ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").parameters({forFilter: true})
+        .disableAuthz().call()
     const visible = projects?.allProjects ? (row ? !!row.rootWorkEffortId : {_comp: "is-not-null", rootWorkEffortId: null})
         : project(Array.from(projects?.visibleProjectIds || []))
     const related = any(visible, involved)
@@ -120,8 +137,10 @@ function rules(orgIds, row = null, anyProjectType = null) {
         part(me ? [me] : [])))
     const ordinary = [except("requestTypeEnumId", ["RqtHrCase", "RqtQuote"]),
         any(anyProjectType ? assigned : all(assigned, any(project(null), related)), member, reports, unassigned)]
-    const ownersOnly = ownersOnlyProjects(projects?.hiddenItemIds)
-    if (ownersOnly.length) ordinary.push(except("rootWorkEffortId", ownersOnly))
+    const ownersOnly = ownersOnlyProjects(projects).filter(id => !row || id === row.rootWorkEffortId)
+    if (ownersOnly.length)
+        ordinary.push(row || anyProjectType ? except("rootWorkEffortId", withIssue(ownersOnly))
+            : any(except("rootWorkEffortId", ownersOnly), withoutIssue))
     if (blocked.length) ordinary.push(except("requestCategoryId", blocked))
     if (teamOnly.length)
         ordinary.push(any(except("requestCategoryId", teamOnly), part(me ? [me] : [], {roleTypeId: "Assignee"})))

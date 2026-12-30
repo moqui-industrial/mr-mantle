@@ -996,12 +996,20 @@ kit => {
                 return {confidential: true, newIssueNumber: filed.issueNumber, revision: bump(issue)}
             }
             if ((issue.confidential === "Y") !== confidential) {
-                // as it is: the task's visibility follows, the approved posts become public and a staff post stays staff
-                update(issue, {confidential: confidential ? "Y" : "N"})
-                // the task moves to the companion project, or back to the tracker's
-                const repo = one(M + "SmithyRepository", {repositoryId: r.repo.repositoryId}, true)
-                // the project and the audience of the task follow the issue's, whatever its field rules say
-                fieldRules().settled(null, () => moveTask(repo, issue, confidential))
+                const {repositoryId} = r.repo
+                const mark = () => {
+                    // as it is: the task's visibility follows, the approved posts become public and a staff post stays staff
+                    update(issue, {confidential: confidential ? "Y" : "N"})
+                    // the task moves to the companion project, or back to the tracker's
+                    const repo = one(M + "SmithyRepository", {repositoryId}, true)
+                    // the project and the audience of the task follow the issue's, whatever its field rules say
+                    fieldRules().settled(null, () => moveTask(repo, issue, confidential))
+                }
+                if (confidential)
+                    ec.resource
+                        .script("component://mr-mantle/service/mantle/smithy/ConfidentialTask.js")
+                        .marking(repositoryId, issue.workEffortId, mark)
+                else mark()
                 forum.audit(
                     p.siteId,
                     held.topic?.contactListId || null,
@@ -1349,8 +1357,6 @@ kit => {
             return {}
         }
     }
-    /* The tasks a user does not see in Projects (§8.3, N-BOSS-ISSUE): each confidential issue's task whose repository the
-       user is no Owner of, by its own rows (a project role gives Maintainer at most). An operator sees them. */
     /* Whether a task is hidden from a user in Projects: a confidential issue's, when the user is no Owner of its
        repository by its Smithy rows and no operator. */
     function taskHidden(workEffortId, userId) {
@@ -1360,59 +1366,66 @@ kit => {
         if (repo && userId && userId === ec.user.userId && forum.isOperator(repo.siteId)) return false
         return !(userId && repo && core.repositoryRights(repo, core.actor(userId)).rank >= RANK.SmrOwner)
     }
+    /* Whether a user is no Owner of a repository by its own rows, for the id of one of these (rows of SmithyRepository) or of one that
+       is not there. */
+    function notOwned(repos, userId) {
+        const owned = new Set(core.ownedAmong(repos, core.actor(userId || null)).map(repo => repo.repositoryId))
+        return repositoryId => !owned.has(repositoryId)
+    }
+    /* The projects a user does not see the confidential issues of (§8.3): the companion project of each repository whose Owner the
+       user is not, by its own rows (a project role gives Maintainer at most); all of them for no user. A confidential issue's task is
+       always in its repository's (moveTask; ConfidentialTask.js keeps it there), so the filters of work go by
+       these projects and read no issue: a new one changes nobody's filter, and nobody can tell from theirs when it was made. */
+    function hiddenProjectIds(userId) {
+        const repos = Array.from(
+            find(M + "SmithyRepository")
+                .condition("confidentialWorkEffortId", "not-equals", null)
+                .selectField("repositoryId,siteId,smithyGroupId,ownerPartyId,confidentialWorkEffortId")
+                .list()
+        )
+        const hidden = notOwned(repos, userId)
+        return Array.from(new Set(repos.filter(repo => hidden(repo.repositoryId)).map(repo => repo.confidentialWorkEffortId))).sort()
+    }
+    /* The tasks a user does not see in Projects (§8.3, N-BOSS-ISSUE): each confidential issue's task whose repository the
+       user is no Owner of. */
     function hiddenTaskIds(userId, projectIds, workEffortIds) {
-        const owns = new Map()
-        const hidden = new Set()
-        const a = core.actor(userId || null)
-        const decide = issue => {
-            if (!owns.has(issue.repositoryId)) {
-                const repo = one(M + "SmithyRepository", {repositoryId: issue.repositoryId})
-                owns.set(issue.repositoryId, !!userId && !!repo && core.repositoryRights(repo, a).rank >= RANK.SmrOwner)
-            }
-            if (!owns.get(issue.repositoryId)) hidden.add(issue.workEffortId)
-        }
+        const issues = []
         // the confidential issues of the projects asked for, all of them, a page at a time in the task's order
-        // with every companion project, where the confidential issues' tasks are, whatever the user sees; only when projects
-        // are asked for: a caller that names its tasks alone is answered among those tasks, never every confidential task
-        // (one asking of a single task read any answer as that task hidden, so a confidential issue anywhere hid every
+        // with every companion project hidden from the user, where the confidential issues' tasks are, whatever the user sees; only
+        // when projects are asked for: a caller that names its tasks alone is answered among those tasks, never every confidential
+        // task (one asking of a single task read any answer as that task hidden, so a confidential issue anywhere hid every
         // assignment notice and reminder)
         const asked = Array.from(projectIds || [])
-        const projects = !asked.length
-            ? []
-            : Array.from(
-                  new Set(
-                      asked.concat(
-                          Array.from(
-                              find(M + "SmithyRepository")
-                                  .condition("confidentialWorkEffortId", "not-equals", null)
-                                  .limit(5000)
-                                  .list()
-                          ).map(repo => repo.confidentialWorkEffortId)
-                      )
-                  )
-              )
+        const projects = asked.length ? Array.from(new Set(asked.concat(hiddenProjectIds(userId)))) : []
         let after = ""
         while (projects.length) {
             const batch = Array.from(
                 find(M + "SmithyIssueTask", {confidential: "Y"})
                     .condition("rootWorkEffortId", "in", projects)
                     .condition("workEffortId", "greater", after)
+                    .selectField("workEffortId,repositoryId")
                     .orderBy("workEffortId")
                     .limit(500)
                     .list()
             )
-            batch.forEach(decide)
+            issues.push(...batch)
             if (batch.length < 500) break
             after = batch[batch.length - 1].workEffortId
         }
         // and of the tasks named (those the user holds a role on, in any project)
         const named = Array.from(workEffortIds || [])
         for (let start = 0; start < named.length; start += 500)
-            for (const issue of find(M + "SmithyIssue", {confidential: "Y"})
-                .condition("workEffortId", "in", named.slice(start, start + 500))
-                .list())
-                decide(issue)
-        return Array.from(hidden).sort()
+            issues.push(
+                ...find(M + "SmithyIssue", {confidential: "Y"})
+                    .condition("workEffortId", "in", named.slice(start, start + 500))
+                    .selectField("workEffortId,repositoryId")
+                    .list()
+            )
+        if (!issues.length) return []
+        const repositoryIds = Array.from(new Set(issues.map(issue => issue.repositoryId)))
+        const repos = Array.from(find(M + "SmithyRepository").condition("repositoryId", "in", repositoryIds).list())
+        const hidden = notOwned(repos, userId)
+        return Array.from(new Set(issues.filter(issue => hidden(issue.repositoryId)).map(issue => issue.workEffortId))).sort()
     }
     /* Whether a commit pushed to a repository Smithy keeps may name a task by its key or a Task trailer (§8.4): a task
        that is an issue, only this repository's; any other task only of a project linked to the repository, and only when
@@ -1617,6 +1630,7 @@ kit => {
         issueProject,
         ensureIssue,
         noteTaskStatus,
+        hiddenProjectIds,
         hiddenTaskIds,
         issueReferences,
         commitIssues,

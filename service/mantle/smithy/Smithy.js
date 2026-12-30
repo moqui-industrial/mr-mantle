@@ -1453,6 +1453,7 @@ function privileged(work) {
     ensureIssue: p => privileged(() => core.withMemo(() => issues.ensureIssue(p || {}))),
     noteTaskStatus: p => privileged(() => core.withMemo(() => issues.noteTaskStatus(p || {}))),
     taskIssue: (workEffortId, userId) => privileged(() => core.withMemo(() => issues.taskIssue(workEffortId, userId))),
+    hiddenProjectIds: userId => privileged(() => core.withMemo(() => issues.hiddenProjectIds(userId))),
     hiddenTaskIds: (userId, projectIds, workEffortIds) =>
         privileged(() => core.withMemo(() => issues.hiddenTaskIds(userId, projectIds, workEffortIds))),
     taskHidden: (workEffortId, userId) => privileged(() => core.withMemo(() => issues.taskHidden(workEffortId, userId))),

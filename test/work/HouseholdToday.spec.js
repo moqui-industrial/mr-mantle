@@ -191,9 +191,10 @@ spec({
                 statusId: "ReqSubmitted"
             })
             make("mantle.request.RequestWorkEffort", {requestId: id("CASE"), workEffortId: id("CASED")})
-            task("ISSUE", eve, ["EVE"], due(20))
+            make(WORK, {workEffortId: id("HOLES"), workEffortTypeEnumId: "WetProject", workEffortName: "HOLES", statusId: "WeInProgress"})
+            task("ISSUE", eve, ["EVE"], {...due(20), rootWorkEffortId: id("HOLES")})
             make("moqui.resource.GitRepository", {repositoryId: id("REPO"), repositoryName: "htd-repo"})
-            make("mantle.smithy.SmithyRepository", {repositoryId: id("REPO")})
+            make("mantle.smithy.SmithyRepository", {repositoryId: id("REPO"), confidentialWorkEffortId: id("HOLES")})
             make("mantle.smithy.SmithyIssue", {
                 repositoryId: id("REPO"),
                 issueNumber: 1,

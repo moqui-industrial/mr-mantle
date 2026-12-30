@@ -10,6 +10,27 @@
         <actions><service-call name="mantle.smithy.SmithyReviewServices.sync#MergeRequestHidden"
                 in-map="{communicationEventId:communicationEventId}" disable-authz="true"/></actions>
     </eeca>
+    <!-- The task of a confidential issue is in its repository's project for them (§8.3), as what the filters of work hide goes by that
+        project: refused are the task's move to another project or out of any, on its own or under another task, an issue marked
+        with its task elsewhere, and another project of the repository, whatever writes them (ConfidentialTask.js). -->
+    <eeca id="SmithyConfidentialTask" entity="mantle.work.effort.WorkEffort" on-create="true" on-update="true" run-before="true"
+            run-on-error="false" get-entire-entity="true" get-original-value="true">
+        <condition><expression>originalValue ? (originalValue.rootWorkEffortId || null) !== (rootWorkEffortId || null)
+            : workEffortTypeEnumId === 'WetTask'</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/smithy/ConfidentialTask.js').task(workEffortId, rootWorkEffortId)</script></actions>
+    </eeca>
+    <eeca id="SmithyConfidentialIssue" entity="mantle.smithy.SmithyIssue" on-create="true" on-update="true" run-before="true"
+            run-on-error="false" get-entire-entity="true" get-original-value="true">
+        <condition><expression>confidential === 'Y' &amp;&amp; (originalValue?.confidential !== 'Y'
+            || originalValue.workEffortId !== workEffortId)</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/smithy/ConfidentialTask.js').issue(repositoryId, workEffortId)</script></actions>
+    </eeca>
+    <eeca id="SmithyConfidentialProject" entity="mantle.smithy.SmithyRepository" on-update="true" run-before="true"
+            run-on-error="false" get-entire-entity="true" get-original-value="true">
+        <condition><expression>!!originalValue?.confidentialWorkEffortId
+            &amp;&amp; originalValue.confidentialWorkEffortId !== confidentialWorkEffortId</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/smithy/ConfidentialTask.js').repository(repositoryId)</script></actions>
+    </eeca>
     <!-- DG8 (F6): the framework tells only the account that stored a push mirror of its failure (topic GitMirrorFailure,
         no record); a repository Smithy keeps tells its other Maintainers and Owners too (handle#MirrorFailure's notice has the repository as its record, so this rule leaves it alone) -->
     <eeca id="SmithyMirrorFailure" entity="moqui.security.user.NotificationMessage" on-create="true" run-on-error="false">

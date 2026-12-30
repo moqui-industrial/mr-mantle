@@ -348,7 +348,7 @@ function groupChain(groupId) {
         while (id) {
             const group =
                 chain.length < MAX_GROUP_DEPTH && !chain.some(g => g.smithyGroupId === id)
-                    ? one(M + "SmithyGroup", {smithyGroupId: id})
+                    ? memo?.get("read|" + id) || one(M + "SmithyGroup", {smithyGroupId: id})
                     : null
             if (!group) return null
             chain.push(group)
@@ -356,6 +356,22 @@ function groupChain(groupId) {
         }
         return chain
     })
+}
+/* Reads many groups and those above them for groupChain, with one find for each level; kept inside withMemo. */
+function readGroups(groupIds) {
+    let level = groupIds
+    for (let depth = 0; memo && depth < MAX_GROUP_DEPTH; depth++) {
+        level = Array.from(new Set(level)).filter(id => id && !memo.has("read|" + id))
+        if (!level.length) return
+        const found = Array.from(find(M + "SmithyGroup").condition("smithyGroupId", "in", level).list())
+        for (const group of found) memo.set("read|" + group.smithyGroupId, group)
+        level = found.map(group => group.parentGroupId)
+    }
+}
+/* The groups above a repository, none for one in a personal namespace; null when they are not whole and of its site. */
+function repositoryChain(repo) {
+    const chain = repo.smithyGroupId ? groupChain(repo.smithyGroupId) : repo.ownerPartyId ? [] : null
+    return chain && chain.every(g => g.siteId === repo.siteId) ? chain : null
 }
 const rowRank = row => (row && active(row) ? RANK[row.roleEnumId] || 0 : 0)
 /* The highest rank a party's active rows give on a chain of groups: [rank, the group the row is on]. */
@@ -449,8 +465,7 @@ function groupAvatarVisible(siteId, attachmentId) {
    groups' rows, its personal namespace and its projects' roles, and whether it may be viewed. */
 function repositoryRights(repo, a, depth = 0) {
     const access = siteAccess(repo.siteId, a)
-    const chain = repo.smithyGroupId ? groupChain(repo.smithyGroupId) : repo.ownerPartyId ? [] : null
-    const whole = chain && chain.every(g => g.siteId === repo.siteId) ? chain : null
+    const whole = repositoryChain(repo)
     let rank = 0
     let given = 0
     if (whole && a.partyId && !access.suspended) {
@@ -483,6 +498,29 @@ function repositoryRights(repo, a, depth = 0) {
         hidden,
         canView: viewable(access, a, whole, rank, visibility, hidden, given) && parentViewable(repo.repositoryId, a, depth)
     }
+}
+/* Of repositories (SmithyRepository rows) those an actor of actor(userId) is an Owner of, as repositoryRights has it: its own
+   namespace's, or by a current Owner row on it or on a group above it. A project's role never makes an Owner. The party's
+   rows are read once and the groups a level at a time, so the finds do not grow with the repositories. */
+function ownedAmong(repos, a) {
+    if (!repos.length || !a.partyId) return []
+    const ownerRows = entity =>
+        remember("owner|" + entity + "|" + a.partyId, () =>
+            Array.from(find(M + entity, {partyId: a.partyId, roleEnumId: "SmrOwner"}).list()).filter(active)
+        )
+    const onRepositories = new Set(ownerRows("SmithyRepositoryParty").map(row => row.repositoryId))
+    const onGroups = new Set(ownerRows("SmithyGroupParty").map(row => row.smithyGroupId))
+    const isTheirs = repo => repo.ownerPartyId === a.partyId || onRepositories.has(repo.repositoryId)
+    const near = repos.filter(repo => isTheirs(repo) || (onGroups.size && repo.smithyGroupId))
+    readGroups(near.map(repo => repo.smithyGroupId))
+    return near.filter(repo => {
+        const chain = repositoryChain(repo)
+        return (
+            !!chain &&
+            (isTheirs(repo) || chain.some(group => onGroups.has(group.smithyGroupId))) &&
+            !remember("suspended|" + repo.siteId + "|" + a.partyId, () => suspendedOn(repo.siteId, a.partyId))
+        )
+    })
 }
 /* While a fork names a parent that is not public, viewing the fork also needs view of the parent (§9.2): the fork shares
    the parent's code, so a role on the fork gives nothing the parent does not, and a forker who loses the parent loses the
@@ -1116,6 +1154,7 @@ function seesPipelines(r) {
     groupRights,
     groupAvatarVisible,
     repositoryRights,
+    ownedAmong,
     repositoryViewable,
     rights,
     maintainerUserIds,
