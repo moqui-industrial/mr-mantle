@@ -111,6 +111,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="alreadyCount" type="Integer"><description>Those that were in it, where each is in it once</description></parameter>
             <parameter name="nowSharedCount" type="Integer"><description>Of those that were in it, how many were there by somebody who may not show them, and are by the user now</description></parameter>
             <parameter name="unsharedCount" type="Integer"/>
+            <parameter name="hiddenCount" type="Integer"><description>Of those that are in it now, how many a guest who has the collection does not see, as who put them there, or
+                whose library they are of, may not share outside the household</description></parameter>
             <parameter name="undoList" type="List"><description>{itemSeqId, mediaItemId}, the entryList of remove#CollectionItems</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').add(context))</script></actions>
@@ -123,7 +125,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="removedCount" type="Integer"/>
-            <parameter name="leftCount" type="Integer"><description>Those that are not there as the list says</description></parameter>
+            <parameter name="leftCount" type="Integer"><description>Those that are not there as the list says, or are there by somebody else, for who does not manage it</description></parameter>
             <parameter name="removalId"><description>For restore#CollectionItems, within a day</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaCollections.js').takeOut(context))</script></actions>

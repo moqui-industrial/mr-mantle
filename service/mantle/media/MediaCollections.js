@@ -1,7 +1,7 @@
 // Albums, playlists and bookshelves (mr-home plan/design-media.md §3, §8, §9; MediaCollectionServices.xml): what a person makes of items that they see, in an order of
 // their own, and shares as one. A collection is its owner's; who it was shared with sees it, adds to it or manages it as the share says. An item that somebody puts
 // there is seen by all who have the collection while who put it there may add to the item's library, and is else there for who sees it anyway. So where a guest has the
-// collection it takes MEDIA_SHARE_OUTSIDE to put one's own there, as it does to share it with them.
+// collection it takes MEDIA_SHARE_OUTSIDE to put one's own there, as it does to share it with them, and they see nothing there of somebody without it.
 //
 // What is taken out is kept for a day (MediaCollectionRemoval) and a deleted collection for 30, so that each is put back in the name of who had put it there and no page
 // sends such a name. What a user may know of who has a collection is MediaShares.js's to say. CC0 plus patent grant.
@@ -205,8 +205,28 @@ function add({mediaCollectionId, mediaItemIdList}) {
         link => !ask.contributes(link.addedByUserId, libraries.get(items.get(link.mediaItemId).mediaLibraryId))
     )
     if (unshared.length < ids.length || taken.length) maySend(row, ask)
+    const isTaken = new Set(taken.map(link => link.itemSeqId))
     const next = counters(links)
     const addedByUserId = ec.user.userId
+    // Of what was asked for, how many a guest who has the collection does not see, as somebody whose they are may not share outside
+    function hiddenFromGuests(now) {
+        if (!readersOfAll([row], ask).get(row.mediaCollectionId).hasGuest) return 0
+        const among = ask.homesOf(row)
+        const libraryOf = new Map(
+            readIn(
+                M + "MediaLibrary",
+                "mediaLibraryId",
+                Array.from(items.values(), item => item.mediaLibraryId)
+            ).map(library => [library.mediaLibraryId, library])
+        )
+        return now.filter(link => {
+            const library = libraryOf.get(items.get(link.mediaItemId).mediaLibraryId)
+            return (
+                ask.contributes(link.addedByUserId, library) &&
+                !!ask.hiddenBy(among.length ? among : null, ask.giverOf(link), library)
+            )
+        }).length
+    }
     const undoList = asSystem(() => {
         const made = ids.map(mediaItemId => {
             const values = {mediaCollectionId: row.mediaCollectionId, mediaItemId, ...next()}
@@ -234,11 +254,21 @@ function add({mediaCollectionId, mediaItemIdList}) {
         alreadyCount: asked.length - ids.length,
         nowSharedCount: taken.length,
         unsharedCount: unshared.length,
+        hiddenCount: hiddenFromGuests(
+            ids
+                .filter(isMineToShow)
+                .map(mediaItemId => ({mediaItemId, addedByUserId}))
+                .concat(
+                    links
+                        .filter(link => there.has(link.mediaItemId) && asked.includes(link.mediaItemId))
+                        .map(link => (isTaken.has(link.itemSeqId) ? {mediaItemId: link.mediaItemId, addedByUserId} : link))
+                )
+        ),
         undoList
     }
 }
 // remove#CollectionItems: by who manages the collection, and by who adds to it what they put there. entryList: {itemSeqId, mediaItemId} as a page shows them or as an undoList of
-// add has them; one that is not there as it says stays as it is, and is counted (leftCount)
+// add has them; one that is not there as it says, or is there by somebody else now, stays as it is, and is counted (leftCount)
 function takeOut({mediaCollectionId, entryList}) {
     const list = entriesOf(entryList)
     idsOf(list.map(entry => entry.itemSeqId))
@@ -247,10 +277,9 @@ function takeOut({mediaCollectionId, entryList}) {
     const found = unique(list.map(entry => text(entry.itemSeqId))).flatMap(itemSeqId => {
         const link = links.get(itemSeqId)
         const entry = list.find(one => text(one.itemSeqId) === itemSeqId)
-        return link && link.mediaItemId === text(entry.mediaItemId) ? [link] : []
+        const isTheirs = grant.level >= MANAGE || link?.addedByUserId === ec.user.userId
+        return link && isTheirs && link.mediaItemId === text(entry.mediaItemId) ? [link] : []
     })
-    if (grant.level < MANAGE && found.some(link => link.addedByUserId !== ec.user.userId))
-        denied("PERMISSION_DENIED", L("Who put it there takes it out, or who manages it"))
     if (!found.length) return {removedCount: 0, leftCount: list.length, removalId: null}
     const removedByUserId = ec.user.userId
     return asSystem(() => {
@@ -260,7 +289,7 @@ function takeOut({mediaCollectionId, entryList}) {
             Array.from(links.values()).some(link => link.mediaItemId === mediaItemId && !gone.has(link.itemSeqId))
         const isCoverGone = !!row.coverItemId && !isLeft(row.coverItemId)
         for (const link of found) {
-            const {itemSeqId, mediaItemId, sequenceNum, addedByUserId, addedDate} = link
+            const {itemSeqId, mediaItemId, sequenceNum, addedByUserId, givenByUserId, addedDate} = link
             ec.entity
                 .makeValue(REMOVAL)
                 .setAll({
@@ -270,6 +299,7 @@ function takeOut({mediaCollectionId, entryList}) {
                     mediaItemId,
                     sequenceNum,
                     addedByUserId,
+                    givenByUserId,
                     addedDate,
                     isCover: isCoverGone && mediaItemId === row.coverItemId ? "Y" : "N",
                     removedByUserId,
@@ -319,7 +349,7 @@ function putBack({mediaCollectionId, removalId}) {
     if (back.length) maySend(row, ask)
     const next = counters(links.concat(kept))
     asSystem(() => {
-        for (const {itemSeqId, mediaItemId, sequenceNum, addedByUserId, addedDate} of back)
+        for (const {itemSeqId, mediaItemId, sequenceNum, addedByUserId, givenByUserId, addedDate} of back)
             ec.entity
                 .makeValue(LINK)
                 .setAll({
@@ -328,6 +358,7 @@ function putBack({mediaCollectionId, removalId}) {
                     mediaItemId,
                     sequenceNum,
                     addedByUserId,
+                    givenByUserId,
                     addedDate
                 })
                 .create()
@@ -441,7 +472,12 @@ function described(rows, ask) {
     const chosen = rows.map(({row}) => row.coverItemId).filter(Boolean)
     const covers = new Map(readIn(ITEM, "mediaItemId", chosen).map(item => [item.mediaItemId, item]))
     const grants = ask.items(Array.from(covers.values()))
-    const isSeen = item => !!item && !item.removedDate && (grants.get(item.mediaItemId)?.level || 0) >= VIEW
+    // one of a library that was closed is in no list, for who manages the library neither
+    const isSeen = item =>
+        !!item &&
+        !item.removedDate &&
+        (grants.get(item.mediaItemId)?.level || 0) >= VIEW &&
+        !ask.libraries().get(item.mediaLibraryId)?.row.closedDate
     const coverOf = new Map(
         rows
             .filter(({row}) => isSeen(covers.get(row.coverItemId)))

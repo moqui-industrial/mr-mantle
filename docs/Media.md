@@ -175,7 +175,8 @@ guest makes none.
   it, and `readers` for who adds to it, `{withHousehold, personList, hasOthers, hasGuest}`, so that a page says who will see what is added.
 - `add#CollectionItems`, `remove#`, `restore#` and `move#`: 1000 at once. An add where a guest has the collection asks for
   `MEDIA_SHARE_OUTSIDE`, and so does a guest's where others have it; `unsharedCount` tells of items that are not the person's to show
-  others. One that is there already by somebody who may not show it is from then on by who adds it again and may (`nowSharedCount`). A removal is undone by its `removalId`: the
+  others. One that is there already by somebody who may not show it is from then on by who adds it again and may (`nowSharedCount`). Who does
+  not manage the collection takes out what is theirs, and the rest is counted (`leftCount`). A removal is undone by its `removalId`: the
   server keeps for a day in whose name each item was there, as that name decides who sees it, and no page sends one. `move#CollectionItems`
   answers an `undoList` that leaves what was moved since.
 - `delete#MediaCollection` closes it to everybody for 30 days, in which `get#DeletedCollections` names it to its owner and
@@ -185,9 +186,23 @@ guest makes none.
 
 `get#MediaShareChoices` answers with whom a library, a collection or an item may be shared here, `get#MediaAudience` who sees it and by
 what, and `share#Media` and `end#MediaShare` do it. A share of a collection gives files and places only of items whose library the sharer may
-add to: the `content` of the choices and `makerCount` of each share say of how many. What others put into a collection goes to a guest with
-it by the word of who shares it, a child's too, and `content.giverList` names them; that rule is in one place, `maySend` and what is beside
-it in `MediaShares.js`. A new share tells each person that it gives something to, but who shares, by the topic
+add to: the `content` of the choices and `makerCount` of each share say of how many.
+
+Two rules of a guest are in `MediaAccess.js`, asked by the grant of an item and by the find (`MediaScope.js`) alike, as something is read, so
+that a permission given or taken, or an app turned on, counts at once:
+
+- **What others put into a collection** (`hiddenBy`). Who does not live in the household of the collection sees by it only what is there of
+  somebody who may share outside that household (`MEDIA_SHARE_OUTSIDE`), and nothing of the personal library of somebody who may not. So a
+  child's photos stay hidden from the guests of others. What an adult puts there from the household's library is the adult's to show, whoever
+  uploaded it. A collection of no household is held to the households that its owner lives in, and shows others nothing where there is none.
+  Who left and whose items stayed in the owner's name is kept in `givenByUserId`, and has the say still. The `content` of a guest in the
+  choices has a `giverList` of whose items they see and a `hiddenList` of whose they do not; `hiddenCount` of `add#CollectionItems` counts these.
+- **A child with Media off at home** (`isHeldOff`): a child for whom the app is on in no household that they live in has nothing that another
+  household shares with them as its guest, nor what somebody shares of their own who lives in no household with them. What is shared where
+  they live is there either way. Who shares is not told: the choices say of each guest who is a child in a household of their own only that
+  (`isChildElsewhere`), and no notice goes to one for whom it does not open.
+
+A new share tells each person that it gives something to, but who shares, by the topic
 `MediaShared`, whose message has ids and no name. While one of the same person's of the last hour is unread there is no other in that household. What is
 added to an album later is told to nobody.
 

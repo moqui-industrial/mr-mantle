@@ -2,9 +2,8 @@
 // who adds to it and Sam who sees it; BOBS is Bob's own and CAROLS is Carol's. Dan is a guest of the household, with whom Bob may share.
 // Run: ./moq test mr-mantle --spec MediaCollections
 const prefix = "MPCL"
-const {HOME, OTHER, GROUP, id, system, people, member, library, share, item, source, file, libraryOf, by, M, make} = ec.resource
-    .script("component://mr-mantle/test/media/MediaFixture.js")
-    .fixture({prefix, call, login})
+const {HOME, OTHER, GROUP, id, system, people, member, allow, library, share, item, source, file, libraryOf, by, M, make} =
+    ec.resource.script("component://mr-mantle/test/media/MediaFixture.js").fixture({prefix, call, login})
 const {rows} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const C = "MediaCollectionServices."
 const A = "MediaAccessServices."
@@ -184,9 +183,8 @@ feature("who puts something there takes it out, and it is put back in the name o
         const ended = sees("DAN", "LAKE")
         const added = add("CAROL", "TRIP", ["TREE"])
         const bobSees = [sees("BOB", "TREE")]
-        const notHers = code(
-            ask("CAROL", "remove#CollectionItems", {...at("TRIP"), entryList: [entryOf("CAROL", "TRIP", "LAKE")]})
-        )
+        const hers = ask("CAROL", "remove#CollectionItems", {...at("TRIP"), entryList: [entryOf("CAROL", "TRIP", "LAKE")]})
+        const notHers = hers.removedCount + " " + hers.leftCount
         const out = ask("BOB", "remove#CollectionItems", {...at("TRIP"), entryList: [entryOf("BOB", "TRIP", "TREE")]})
         bobSees.push(sees("BOB", "TREE"))
         const notTheirs = code(ask("CAROL", "restore#CollectionItems", {...at("TRIP"), removalId: out.removalId}))
@@ -208,7 +206,7 @@ feature("who puts something there takes it out, and it is put back in the name o
     then({ended, bobSees, notHers, notTheirs, back, giver, undone}) {
         ended == 0
         bobSees == [1, 0, 1]
-        notHers == "PERMISSION_DENIED"
+        notHers == "0 1"
         notTheirs == "RECORD_UNAVAILABLE"
         back.restoredCount == 1
         giver == "CAROL"
@@ -310,6 +308,87 @@ feature("a photo that somebody added who may not show it is there by the next wh
         content == "3 1"
         givers == ["SAM 1", "CAROL 1"]
         shares == ["1 3", "1 3"]
+    }
+})
+
+feature("a guest sees by an album what is there of who may share outside, and a child's photos stay hidden", {
+    when() {
+        system(() => item("SWIM", "FAMILY", {addedByUserId: id("SAM")}))
+        add("BOB", "KIDS", ["SWIM"])
+        by("BOB", HOME, A + "share#Media", {...at("KIDS"), userId: id("DAN")})
+        const danHas = () => [
+            inside("DAN", "KIDS"),
+            ["LAKE", "TREE", "KITE", "SWIM"].filter(name => sees("DAN", name) === 1).join()
+        ]
+        const before = danHas()
+        const {personList} = by("BOB", HOME, A + "get#MediaShareChoices", at("KIDS"))
+        const {content} = personList.find(person => person.userId === id("DAN"))
+        const {alreadyCount, hiddenCount} = add("BOB", "KIDS", ["KITE", "LAKE"])
+        system(() => allow("SAM", HOME, "MEDIA_SHARE_OUTSIDE"))
+        return {
+            before,
+            allowed: danHas(),
+            hidden: Array.from(content.hiddenList, person => short(person.userId) + " " + person.itemCount),
+            told: [content.itemCount, alreadyCount, hiddenCount].join(" ")
+        }
+    },
+    then({before, allowed, hidden, told}) {
+        // of the household's library Bob shows what Sam had uploaded too
+        before == ["LAKE,SWIM", "LAKE,SWIM"]
+        allowed == ["LAKE,KITE,SWIM", "LAKE,KITE,SWIM"]
+        hidden == ["SAM 1", "CAROL 1"]
+        told == "2 2 1"
+    }
+})
+
+feature("what another household shares with a child as its guest opens for them once Media is on for them at home", {
+    when() {
+        system(() => {
+            library("ERINS", {ownerUserId: id("ERIN")})
+            library("SMITHS", {organizationPartyId: OTHER})
+            share(libraryOf("SMITHS"), "ERIN", "Manage")
+            item("BARN", "ERINS")
+            item("GOAT", "SMITHS")
+            member("SAM", OTHER, "HmkGuest")
+            allow("ERIN", OTHER, "MEDIA_SHARE_OUTSIDE")
+        })
+        const {mediaCollectionId} = ask(
+            "ERIN",
+            "create#MediaCollection",
+            {collectionName: "Farm", mediaItemIdList: [id("BARN"), id("GOAT")]},
+            OTHER
+        )
+        const before = told("SAM").length
+        const gives = target => by("ERIN", OTHER, A + "share#Media", {...target, userId: id("SAM")}).error
+        const errors = [{mediaCollectionId}, libraryOf("ERINS"), {mediaItemId: id("GOAT")}].map(gives)
+        const has = () => {
+            const {incomingList} = by("SAM", OTHER, A + "get#MediaShares")
+            const album = ask("SAM", "get#MediaCollectionItems", {mediaCollectionId}, OTHER)
+            const found = by("SAM", OTHER, "MediaItemServices.get#MediaTimeline").itemCount
+            return [
+                ["BARN", "GOAT", "LAKE"].map(name => sees("SAM", name, name === "LAKE" ? HOME : OTHER)).join(""),
+                album.itemList?.length ?? code(album),
+                incomingList.length,
+                found
+            ].join(" ")
+        }
+        const off = has()
+        const isTold = told("SAM").length > before
+        const [{isChildElsewhere}] = by("ERIN", OTHER, A + "get#MediaShareChoices", {mediaCollectionId}).personList.filter(
+            person => person.userId === id("SAM")
+        )
+        system(() =>
+            make("mantle.party.HouseholdMemberApp", {householdMemberId: id("SAM") + "_" + HOME, appKey: "Media", fromDate: 0})
+        )
+        return {errors, off, isTold, isChildElsewhere, on: has()}
+    },
+    then({errors, off, isTold, isChildElsewhere, on}) {
+        errors == [undefined, undefined, undefined]
+        // what is shared where Sam lives is there either way, as the photo from Carol, and so is a photo of their own
+        off == "001 RECORD_UNAVAILABLE 1 2"
+        !isTold
+        isChildElsewhere
+        on == "111 2 4 4"
     }
 })
 

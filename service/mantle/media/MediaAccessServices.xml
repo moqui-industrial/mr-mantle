@@ -92,12 +92,15 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="householdName"/>
-            <parameter name="personList" type="List"><description>{userId, name, memberKindEnumId}</description></parameter>
+            <parameter name="personList" type="List"><description>{userId, partyId, name, memberKindEnumId, isChildElsewhere: a guest
+                who is a child in a household of their own, which says whether they can open it}, and of a collection for who does not live in its
+                household content, as that person has it</description></parameter>
             <parameter name="mayShareOutside" type="Boolean"><description>Whether guests are among them</description></parameter>
             <parameter name="withHousehold" type="Boolean"><description>Whether it may be shared with the household as a whole</description></parameter>
+            <parameter name="endsOthers" type="Boolean"><description>Whether a share by the user takes the place of one that somebody else made with the same person or household</description></parameter>
             <parameter name="content" type="Map"><description>Of a collection, what others see in it now by who put it there: {itemCount, sharerCount: of how many a share of the
                 user's gives files and places too, as they may add to their libraries, giverList: {userId, name, memberKindEnumId, itemCount}, the others whose
-                items these are, a child first, hasOtherGivers}</description></parameter>
+                items these are, a child first, hasOtherGivers, hiddenList and hasOtherHidden: as these, whose items stay hidden from a guest}</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaShares.js').choices(context))</script></actions>
     </service>
@@ -141,8 +144,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="audienceText"/>
             <parameter name="ownerUserId"/>
             <parameter name="ownerName"/>
-            <parameter name="shareList" type="List"><description>As get#MediaShares, with via (library, album, collection, item). Of a collection also itemCount,
-                what others see in it, and makerCount, of how many of these the share gives files and places too</description></parameter>
+            <parameter name="shareList" type="List"><description>As get#MediaShares, with via (library, album, collection, item) and showsPlace, showLocation with what the library says where the share does not. Of a collection also itemCount,
+                what the person sees by it, and makerCount, of how many of these the share gives files and places too</description></parameter>
             <parameter name="driveList" type="List"><description>{driveId, driveName, text, nameList}</description></parameter>
             <parameter name="fileShareList" type="List"><description>{resourceShareId, path, isLink, withName}</description></parameter>
             <parameter name="hasOthers" type="Boolean"/>
