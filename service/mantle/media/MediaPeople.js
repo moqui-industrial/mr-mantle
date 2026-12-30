@@ -502,7 +502,12 @@ function given(organizationPartyId, userIds, organizes) {
 function opens(guest, {kind, row, library}, share) {
     if (kind === "library") return guest.library(row).level > 0
     if (kind === "collection") return guest.collection(row).level > 0
-    return !row.removedDate && !library.closedDate && guest.contributes(share.createdByUserId, library)
+    return (
+        !row.removedDate &&
+        !library.closedDate &&
+        guest.contributes(share.createdByUserId, library) &&
+        !guest.keptBy(share, library)
+    )
 }
 
 ;({

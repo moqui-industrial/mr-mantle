@@ -165,7 +165,8 @@ function reader({userId = null, everywhere = false, asShared = false} = {}) {
     const livesHere = organizationPartyId => (!isWide && mode?.memberKind !== "HmkGuest") || homes().includes(organizationPartyId)
     const reaches = organizationPartyId =>
         isOfPlace(organizationPartyId) && (!organizationPartyId || livesHere(organizationPartyId) || !isHeldOff())
-    // Whether a share gives the person something of what it is of: that of no household is shared where who shares it and they live both
+    // Whether a share gives the person something of what it is of: that of no household is shared where who shares it and they live both. So what a guest of the
+    // household that a child lives in shares with them there of their own stays closed while Media is off for the child: that is decided here alone
     const takes = ({createdByUserId}, {organizationPartyId}) => {
         if (organizationPartyId || !isHeldOff()) return true
         const theirs = createdByUserId ? maker(createdByUserId).homes() : []
@@ -225,11 +226,12 @@ function reader({userId = null, everywhere = false, asShared = false} = {}) {
     // The households whose word a collection's guests are held to: its own, or of one that is of none those that its owner lives in
     const homesOf = ({ownerUserId, organizationPartyId}) =>
         organizationPartyId ? [organizationPartyId] : ownerUserId ? maker(ownerUserId).homes() : []
-    // Those of them that the person does not live in: none for who is no guest there. Null where a collection of no household is somebody's who lives in none
-    function apart(row) {
+    // The same for the person: none for who is no guest, as they live in one of them (or in one of lived). Null where it is of no household and its owner lives in none
+    function apart(row, lived = homes()) {
         if (!row.organizationPartyId && row.ownerUserId === who.userId) return []
         const asked = homesOf(row)
-        return asked.length ? asked.filter(home => !homes().includes(home)) : null
+        if (!asked.length) return null
+        return asked.some(home => lived.includes(home)) ? [] : asked
     }
     const senders = new Map()
     function mayShareOutside(home, userId) {
@@ -244,6 +246,14 @@ function reader({userId = null, everywhere = false, asShared = false} = {}) {
         const asked = organizationPartyId || !ownerUserId ? [giverId] : [giverId, ownerUserId]
         return asked.find(userId => !among.every(home => mayShareOutside(home, userId))) || null
     }
+    // The same of one item that somebody shares by itself from the personal library of another: who may not share it outside, or null. What is of the household's
+    // library is for who shares it to show
+    const keptBy = ({createdByUserId}, libraryRow, lived = homes()) =>
+        libraryRow.organizationPartyId || createdByUserId === libraryRow.ownerUserId
+            ? null
+            : hiddenBy(apart(libraryRow, lived), libraryRow.ownerUserId, libraryRow)
+    // Whether a share of an item gives it to the person, by who may add to its library (contributes)
+    const passes = (share, libraryRow) => takes(share, libraryRow) && !keptBy(share, libraryRow)
     const giverOf = link => link.givenByUserId || link.addedByUserId
     // Whether an item in a collection is there for the person by it
     const opens = (collectionRow, link, libraryRow) =>
@@ -352,7 +362,7 @@ function reader({userId = null, everywhere = false, asShared = false} = {}) {
     // who made it, who has no say of an item whose library they do not contribute to.
     function grantsBeside(mediaItemId, links, libraryRow) {
         const own = (shares().ofItem.get(mediaItemId) || [])
-            .filter(share => contributes(share.createdByUserId, libraryRow) && takes(share, libraryRow))
+            .filter(share => contributes(share.createdByUserId, libraryRow) && passes(share, libraryRow))
             .map(share => grant(VIEW, share.mayDownload === "Y", share.showLocation === "Y"))
         const held = (links.get(mediaItemId) || [])
             .filter(link => opens(collections().get(link.mediaCollectionId).row, link, libraryRow))
@@ -426,6 +436,8 @@ function reader({userId = null, everywhere = false, asShared = false} = {}) {
         homesOf,
         apart,
         hiddenBy,
+        keptBy,
+        passes,
         giverOf,
         opens,
         connected,

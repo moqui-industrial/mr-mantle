@@ -406,6 +406,21 @@ feature("a notice of one household holds back none of another", {
     }
 })
 
+feature("who lives in one of the homes of an album's owner is no guest of it", {
+    when() {
+        const parameters = {collectionName: "Both homes", mediaItemIdList: [id("TREE")]}
+        ids.BOTH = ask("CAROL", "create#MediaCollection", parameters).mediaCollectionId
+        const {error} = by("CAROL", HOME, A + "share#Media", {...at("BOTH"), withHousehold: true})
+        return {error, seen: ["BOB", "SAM"].map(who => inside(who, "BOTH") + sees(who, "TREE")), dan: sees("DAN", "TREE")}
+    },
+    then({error, seen, dan}) {
+        error == undefined
+        // Sam lives in one of Carol's two homes, and Carol may not share outside either
+        seen == ["TREE1", "TREE1"]
+        dan == 0
+    }
+})
+
 feature("who became a guest adds to an album of their own what others see with the permission of a guest", {
     when() {
         ids.CAROLS = ask("CAROL", "create#MediaCollection", {collectionName: "Garden"}).mediaCollectionId
@@ -430,5 +445,32 @@ feature("who became a guest adds to an album of their own what others see with t
         alone == 1
         out == 1
         seen == "PERMISSION_DENIED"
+    }
+})
+
+feature("a photo of somebody's own library goes to a guest by another only while its owner may share outside", {
+    when() {
+        const gives = (item, whom) => code(by("BOB", HOME, A + "share#Media", {mediaItemId: id(item), ...whom}))
+        const dan = {userId: id("DAN")}
+        const found = () => by("DAN", HOME, "MediaItemServices.get#MediaTimeline").itemCount
+        system(() => share(libraryOf("CAROLS"), "BOB", "Contribute"))
+        const refused = [gives("TREE", dan), gives("TREE", {withHousehold: true}), gives("SHORE", dan)]
+        const {personList, withHousehold} = by("BOB", HOME, A + "get#MediaShareChoices", {mediaItemId: id("TREE")})
+        const words = personList.find(person => person.userId === id("DAN")).keptText
+        // a share that is there is asked as it is read
+        system(() => share({mediaItemId: id("TREE")}, "DAN"))
+        const before = [sees("DAN", "TREE"), found()]
+        system(() => allow("CAROL", OTHER, "MEDIA_SHARE_OUTSIDE"))
+        const after = [sees("DAN", "TREE"), found()]
+        return {refused, withHousehold, words, before, after, given: gives("TREE", dan)}
+    },
+    then({refused, withHousehold, words, before, after, given}) {
+        // of the household's library it is Bob's to show
+        refused == ["OWNER_KEEPS", "OWNER_KEEPS", null]
+        withHousehold == false
+        words.includes("may not share with guests")
+        before[0] == 0
+        after == [1, before[1] + 1]
+        given == null
     }
 })

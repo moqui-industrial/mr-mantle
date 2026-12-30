@@ -47,7 +47,7 @@ function besides(ask, withPlace = false) {
                     field,
                     shared.filter(share => share.createdByUserId === makerId).map(share => share.mediaItemId)
                 ),
-            libraryRow => ask.takes({createdByUserId: makerId}, libraryRow)
+            libraryRow => ask.passes({createdByUserId: makerId}, libraryRow)
         )
     const named = (field, _exists, _where) => ({_exists, _on: {[field]: "mediaItemId"}, _where})
     const giversOf = (mediaCollectionId, isGuest) => {

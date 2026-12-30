@@ -64,7 +64,7 @@ along with this software (see the LICENSE.md file). If not, see
             stays, but for who manages the library. mayDownload and showLocation are for who only sees: without the first they have
             no original, and without the second they are not shown where a photo was taken, nor told by the file; a library's share that says nothing
             of the place is as the library says. Who gets something that they had no share of is told by a notice of the topic MediaShared, one for many. Refuses with RECORD_UNAVAILABLE, PERMISSION_DENIED, NO_HOUSEHOLD, PERSON_UNAVAILABLE, OWN_SHARE,
-            ITEM_IS_SEEN, GUEST_SEES or DATE_PAST.</description>
+            ITEM_IS_SEEN, GUEST_SEES, OWNER_KEEPS (an item of the personal library of another, who may not share with a guest) or DATE_PAST.</description>
         <in-parameters>
             <parameter name="mediaLibraryId"/>
             <parameter name="mediaCollectionId"/>
@@ -92,8 +92,9 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="householdName"/>
-            <parameter name="personList" type="List"><description>{userId, partyId, name, memberKindEnumId, isChildElsewhere: a guest
-                who is a child in a household of their own, which says whether they can open it}, and of a collection for who does not live in its
+            <parameter name="personList" type="List"><description>{userId, partyId, name, memberKindEnumId, isChildElsewhere: a child
+                who is a guest here, or whose household the user does not live in, and whose own household says whether they can open it, keptText: why this
+                item cannot be shared with them, as its owner may not share with guests}, and of a collection for who does not live in its
                 household content, as that person has it</description></parameter>
             <parameter name="mayShareOutside" type="Boolean"><description>Whether guests are among them</description></parameter>
             <parameter name="withHousehold" type="Boolean"><description>Whether it may be shared with the household as a whole</description></parameter>

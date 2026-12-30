@@ -158,6 +158,16 @@ function contentOf(row, ask) {
 }
 
 // ----- sharing -----
+// Why one item of somebody else's own library does not go to a person or the household, in a sentence, or null (MediaAccess.js keptBy)
+function keptText({kind, row}, {userId}, home, ask) {
+    if (kind !== "item") return null
+    const library = one(KINDS.library.entity, {mediaLibraryId: row.mediaLibraryId})
+    const mine = {createdByUserId: ec.user.userId}
+    const ownerUserId = userId ? ask.maker(userId).keptBy(mine, library) : ask.keptBy(mine, library, [home])
+    if (!ownerUserId) return null
+    const name = namesOf([ownerUserId]).get(ownerUserId) || ownerUserId
+    return says("It is of a library of ${name}, who may not share with guests. Only who lives with ${name} can have it", {name})
+}
 // Whether the user manages the thing, or the library of an item, and so ends any share of it and is told all
 const managesAll = ({kind, row}, ask) =>
     kind !== "item" || ask.library(one(KINDS.library.entity, {mediaLibraryId: row.mediaLibraryId})).level >= MANAGE
@@ -183,6 +193,8 @@ function share(parameters) {
     if (isGuest && level > VIEW) denied("GUEST_SEES", L("A guest sees what is shared with them, and changes nothing"))
     if ((isGuest || !livesIn(home, ec.user.userId)) && !mayShareOutside(home))
         denied("PERMISSION_DENIED", L("An organizer of the household says who may share with a guest"))
+    const kept = keptText(target, whom, home, ask)
+    if (kept) denied("OWNER_KEEPS", kept)
 
     // two that share it at once wait for each other, so that one share is left
     find(KINDS[kind].entity, {[field]: id})
@@ -419,14 +431,16 @@ function choices(parameters) {
     const home = KINDS[kind].organizationOf(row) || households.mode()?.householdPartyId || null
     if (!home) denied("NO_HOUSEHOLD", L("Share it in a household"))
     const withGuests = mayShareOutside(home)
+    const isResident = livesIn(home, ec.user.userId)
     const kindOfPerson = partyId => households.membershipOf(home, partyId)?.memberKindEnumId
     const people = households.peopleOf(home, true).flatMap(partyId => {
         const [account] = rows(ACCOUNT, {partyId}).filter(row => !closed(row))
         if (!account || account.userId === ec.user.userId || account.userId === row.ownerUserId) return []
         const memberKindEnumId = kindOfPerson(partyId)
-        // whether a guest is a child where they live, whose household has a say in what they open: whatever it says, which is not told
+        // whether it is a child in whose household the user does not live, or who is a guest here: their own household has a say in what they open, and what it
+        // says is not told
         const isChildElsewhere =
-            memberKindEnumId === "HmkGuest" &&
+            (memberKindEnumId === "HmkGuest" || !isResident) &&
             households.membershipsOf(partyId).some(place => place.memberKindEnumId === "HmkChild")
         return [
             {
@@ -434,12 +448,12 @@ function choices(parameters) {
                 userId: account.userId,
                 partyId,
                 name: namesOf([account.userId]).get(account.userId),
-                memberKindEnumId
+                memberKindEnumId,
+                keptText: keptText({kind, row}, {userId: account.userId}, home, ask)
             }
         ]
     })
     const isGuest = person => !LIVES_THERE.includes(person.memberKindEnumId)
-    const isResident = livesIn(home, ec.user.userId)
     const content = kind === "collection" ? contentOf(row, ask) : null
     // for a guest what they would have of it is another
     const withContent = person =>
@@ -454,7 +468,7 @@ function choices(parameters) {
         mayShareOutside: withGuests,
         // whether a share takes the place of those that others made (share)
         endsOthers: managesAll({kind, row}, ask),
-        withHousehold: isResident && !!audienceGroupOf(home),
+        withHousehold: isResident && !!audienceGroupOf(home) && !keptText({kind, row}, {}, home, ask),
         content: content ? content.viewOf(null) : null
     }
 }

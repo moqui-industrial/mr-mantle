@@ -188,19 +188,25 @@ guest makes none.
 what, and `share#Media` and `end#MediaShare` do it. A share of a collection gives files and places only of items whose library the sharer may
 add to: the `content` of the choices and `makerCount` of each share say of how many.
 
-Two rules of a guest are in `MediaAccess.js`, asked by the grant of an item and by the find (`MediaScope.js`) alike, as something is read, so
+Three rules of a guest are in `MediaAccess.js`, asked by the grant of an item and by the find (`MediaScope.js`) alike, as something is read, so
 that a permission given or taken, or an app turned on, counts at once:
 
 - **What others put into a collection** (`hiddenBy`). Who does not live in the household of the collection sees by it only what is there of
   somebody who may share outside that household (`MEDIA_SHARE_OUTSIDE`), and nothing of the personal library of somebody who may not. So a
-  child's photos stay hidden from the guests of others. What an adult puts there from the household's library is the adult's to show, whoever
-  uploaded it. A collection of no household is held to the households that its owner lives in, and shows others nothing where there is none.
-  Who left and whose items stayed in the owner's name is kept in `givenByUserId`, and has the say still. The `content` of a guest in the
-  choices has a `giverList` of whose items they see and a `hiddenList` of whose they do not; `hiddenCount` of `add#CollectionItems` counts these.
-- **A child with Media off at home** (`isHeldOff`): a child for whom the app is on in no household that they live in has nothing that another
-  household shares with them as its guest, nor what somebody shares of their own who lives in no household with them. What is shared where
-  they live is there either way. Who shares is not told: the choices say of each guest who is a child in a household of their own only that
-  (`isChildElsewhere`), and no notice goes to one for whom it does not open.
+  child's photos stay hidden from the guests of others. What an adult puts there from the household's library is the adult's to show,
+  whoever uploaded it. A collection of no household is held to the households that its owner lives in: who lives in one of them is no guest
+  of it, and others see nothing where there is none. Who left and whose items stayed in the owner's name is kept in `givenByUserId`, and has
+  the say still. The `content` of a guest in the choices has a `giverList` of whose items they see and a `hiddenList` of whose they do not;
+  `hiddenCount` of `add#CollectionItems` counts these.
+- **One item of the personal library of another** (`keptBy`). Who may add to that library may share an item of it, and to somebody who lives
+  in no household with its owner it opens only while the owner may share outside, as in a collection. `share#Media` refuses it (`OWNER_KEEPS`),
+  the choices say why (`keptText`), and it is asked again as it is read. An item of the household's library is for who shares it to show, and
+  what the owner shares themself is theirs.
+- **A child with Media off at home** (`isHeldOff`): a child for whom the app is on in no household that they live in has nothing that
+  another household shares with them as its guest, nor what somebody shares of their own who lives in no household with them, a guest of the
+  child's household too (`takes`, the one place that decides it). What is shared where they live is there either way. Who shares is not
+  told: the choices say only that it is a child whose own household decides (`isChildElsewhere`: a guest here, or anywhere the user does not
+  live), and no notice goes to one for whom it does not open.
 
 A new share tells each person that it gives something to, but who shares, by the topic
 `MediaShared`, whose message has ids and no name. While one of the same person's of the last hour is unread there is no other in that household. What is
