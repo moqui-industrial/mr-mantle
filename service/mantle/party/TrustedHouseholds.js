@@ -156,6 +156,9 @@ function end(p) {
     })
     for (const {partyRelationshipId} of pair.filter(each => !each.thruDate || lib.ms(each.thruDate) > lib.ms(thruDate)))
         household.change(RELATIONSHIP, {partyRelationshipId, thruDate})
+    // what a rule asks of the trust as it is read is closed by this; where somebody is, is not
+    const children = household.current(MEMBER, {organizationPartyId, memberKindEnumId: "HmkChild"}).map(each => each.partyId)
+    ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdThings.js").endPlacesApart(children)
     household.tellTrust(organizationPartyId)
 }
 // store#ChildWriting: whether a child of the household writes first only to guests from a household it trusts (HouseholdReach.js). To let them write to every

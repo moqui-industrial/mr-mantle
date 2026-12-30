@@ -11,6 +11,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const {find, one, rows, uncheckedCall} = lib
+const {rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const shares = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
 const household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 const media = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaPeople.js")
@@ -387,6 +388,19 @@ function endSharedWith(organizationPartyId, partyId, userIds, isGuest) {
 const endPlaces = (userId, ownerUserIdList) =>
     ownerUserIdList.length &&
     ec.service.special().name("org.moqui.maps.LocationServices.end#SharesWithUser").parameters({userId, ownerUserIdList}).registerOnCommit()
+// Of children who are guests of a household that theirs does not trust, or not any more: they and the people there see no more where the others are
+function endPlacesApart(childPartyIds) {
+    const {apartFrom} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdReach.js")
+    const accountsOf = partyIds => rowsIn("moqui.security.UserAccount", "partyId", partyIds).map(row => row.userId)
+    for (const partyId of childPartyIds) {
+        const others = accountsOf(Array.from(apartFrom(partyId)))
+        if (!others.length) continue
+        for (const userId of accountsOf([partyId])) {
+            endPlaces(userId, others)
+            for (const other of others) endPlaces(other, [userId])
+        }
+    }
+}
 // The rooms that somebody who is or was of the household took the guest into, while anybody of it is there and nobody from outside. A
 // conversation of two stays, and so does a room that somebody took them into whom they also work with or are in another household with.
 function leaveRooms(organizationPartyId, partyId, userIds, wasHere) {
@@ -478,6 +492,7 @@ const concerns = organizationPartyId => hasAny(one(PROFILE, {organizationPartyId
     start,
     makeThings,
     follow,
+    endPlacesApart,
     joinRoom: ({organizationPartyId}) => asSystem(() => joinRoom({organizationPartyId})),
     // for Household.js
     settle: organizationPartyId => void (concerns(organizationPartyId) && uncheckedCall(FOLLOW, {organizationPartyId})),

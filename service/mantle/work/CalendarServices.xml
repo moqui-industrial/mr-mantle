@@ -39,7 +39,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             The current user's permission on calendars: CalpManage for a calendar whose owner is the user's party, else the
             highest current CalendarShare for the user, one of the user's groups, the user's party or an organization the
-            user's party belongs to (a PrtAgent, PrtEmployee or PrtMember relationship); a publish link does not count. With
+            user's party belongs to (a PrtAgent, PrtEmployee or PrtMember relationship); a publish link does not count, nor
+            does one for a child by name, from a household where the child is a guest and which the child's does not trust. With
             calendarId and permissionEnumId, an error when the user has less; a calendar the user has no permission on is
             "not found". permissionMap has the permission (or null) of each calendar of calendarIdList and calendarId.
         </description>
@@ -85,11 +86,16 @@ along with this software (see the LICENSE.md file). If not, see
                             .condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtAgent', 'PrtEmployee', 'PrtMember']))
                             .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).selectField('toPartyId').list())
                             .map((row) => row.toPartyId) : []
+                    let apart = null
+                    const reaches = (share) => {
+                        apart = apart || ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdReach.js').apartFrom(partyId)
+                        return !apart.has(calendars.get(share.calendarId).ownerPartyId)
+                    }
                     for (const share of ec.entity.find('mantle.work.calendar.CalendarShare').condition(cf.makeCondition('calendarId', 'in', shareIds))
                             .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list()) {
-                        const applies = share.userId ? share.userId === userId
+                        const applies = share.userId ? share.userId === userId && reaches(share)
                                 : share.userGroupId ? groups.includes(share.userGroupId)
-                                : share.partyId ? (share.partyId === partyId || orgIds.includes(share.partyId)) : false
+                                : share.partyId ? (share.partyId === partyId ? reaches(share) : orgIds.includes(share.partyId)) : false
                         if (applies) level.set(share.calendarId, Math.max(level.get(share.calendarId) || 0, levels[share.permissionEnumId] || 0))
                     }
                 }

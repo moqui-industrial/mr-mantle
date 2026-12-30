@@ -26,7 +26,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="check" noun="ContactBookAccess">
         <description>
             The current user's permission on a contact book: CbpManage for the owner of a personal book (a personal book
-            has no shares), else the highest current ContactBookShare for the user or one of the user's groups. With
+            has no shares), else the highest current ContactBookShare for the user or one of the user's groups; one for a child by
+            name, from a household where the child is a guest and which the child's does not trust, counts for nothing. With
             permissionEnumId, an error when the user has less; a book the user has no permission on is "not found".
         </description>
         <in-parameters>
@@ -57,8 +58,9 @@ along with this software (see the LICENSE.md file). If not, see
                     const groups = Array.from(ec.user.getUserGroupIdSet() || [])
                     const shares = ec.entity.find('mantle.party.contact.ContactBookShare').condition('contactBookId', contactBookId)
                             .condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', null)).list()
+                    const isApart = ec.resource.script('component://mr-mantle/service/mantle/party/ContactBookAccess.js').apart(userId)
                     for (const share of shares) {
-                        const applies = share.userId ? share.userId === userId : (share.userGroupId && groups.includes(share.userGroupId))
+                        const applies = share.userId ? share.userId === userId && !isApart(share) : (share.userGroupId && groups.includes(share.userGroupId))
                         if (applies) level = Math.max(level, levels[share.permissionEnumId] || 0)
                     }
                 }
@@ -852,8 +854,10 @@ along with this software (see the LICENSE.md file). If not, see
             const shareCondition = groups.length ? cf.makeCondition([cf.makeCondition('userId', 'equals', userId),
                 cf.makeCondition('userGroupId', 'in', groups)], 'or') : cf.makeCondition('userId', 'equals', userId)
             const sharedLevels = new Map()
+            const isApart = ec.resource.script('component://mr-mantle/service/mantle/party/ContactBookAccess.js').apart(userId)
             for (const share of ec.entity.find('mantle.party.contact.ContactBookShare').condition(shareCondition)
                     .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list()) {
+                if (isApart(share)) continue
                 sharedLevels.set(share.contactBookId, Math.max(sharedLevels.get(share.contactBookId) || 0, levels[share.permissionEnumId] || 0))
             }
             if (sharedLevels.size) for (const book of ec.entity.find('mantle.party.contact.ContactBook')
@@ -1416,9 +1420,10 @@ along with this software (see the LICENSE.md file). If not, see
                     if (shared.length) {
                         const groups = ['ALL_USERS'].concat(ids(ec.entity.find('moqui.security.UserGroupMember').condition('userId', userId)
                                 .condition(cf.makeConditionDate('fromDate', 'thruDate', now)).selectField('userGroupId').list(), 'userGroupId'))
+                        const isApart = ec.resource.script('component://mr-mantle/service/mantle/party/ContactBookAccess.js').apart(userId)
                         for (const share of ec.entity.find('mantle.party.contact.ContactBookShare').condition('contactBookId', 'in', shared)
                                 .condition(cf.makeCondition([cf.makeCondition('userId', 'equals', userId), cf.makeCondition('userGroupId', 'in', groups)], 'or'))
-                                .condition(cf.makeConditionDate('fromDate', 'thruDate', now)).selectField('contactBookId').list()) readable.add(share.contactBookId)
+                                .condition(cf.makeConditionDate('fromDate', 'thruDate', now)).selectField('contactBookId,userId').list()) if (!isApart(share)) readable.add(share.contactBookId)
                     }
                     for (const member of members) if (readable.has(member.contactBookId)) contacts.add(member.partyId)
                 }

@@ -1,4 +1,4 @@
-// Whom somebody writes to first, calls and finds by the households they are in
+// Whom somebody writes to first, calls and finds by the households they are in, and what of another household's does not reach a child who is a guest there
 // (mr-home plan/design-core-apps.md §4.8, where the rules have their numbers). Asked by HOME's Comms at each search and message, so whole households are read
 // at once, in as many finds for a large family as for a small one. Persons and households by their parties. The caller says nothing of a trust that is
 // missing: who is refused reads what they read of somebody who is not here. CC0 plus patent grant.
@@ -79,4 +79,32 @@ function reachOf(partyId, wanted = null) {
     return found
 }
 
-;({reachOf})
+// The givers whose files, drives, calendars, contact books and live locations do not reach a child by the child's name (T7): of the households where the child is
+// a guest those that no household of the child's trusts, and the people who live there, but who lives with the child or in a household that is trusted.
+// Empty for everybody else
+function apartFrom(partyId) {
+    const {mine, known} = placesOf(partyId)
+    const childHomes = mine.filter(isChild).map(placeOf)
+    const homes = mine.filter(lives).map(placeOf)
+    const visits = childHomes.length ? unique(mine.map(placeOf)).filter(id => !homes.includes(id)) : []
+    if (!visits.length) return new Set()
+    const {trusts} = trustAround(childHomes, known)
+    const isTrusted = id => childHomes.some(home => trusts(home, id))
+    const apart = visits.filter(id => !isTrusted(id))
+    const there = unique(
+        membersIn("organizationPartyId", apart)
+            .filter(lives)
+            .map(row => row.partyId)
+    )
+    const isNear = row => lives(row) && (homes.includes(placeOf(row)) || isTrusted(placeOf(row)))
+    const near = new Set(
+        membersIn("partyId", there)
+            .filter(isNear)
+            .map(row => row.partyId)
+    )
+    return new Set([...apart, ...there.filter(id => !near.has(id))])
+}
+// Whether of two people one is a child whom the other's things do not reach
+const areApart = (partyId, otherPartyId) => apartFrom(partyId).has(otherPartyId) || apartFrom(otherPartyId).has(partyId)
+
+;({reachOf, apartFrom, areApart})

@@ -236,6 +236,36 @@ function isLongerLink(shareId, thruDate) {
         row => !row.revokedDate && isGuestLink(row)
     )
 }
+// Whom somebody shares a live location with by their name: a child who is a guest of a household that theirs does not trust shares none with the people
+// there, nor they with the child (HouseholdReach.js areApart); each reads what they read of somebody who is not here. The people of a room are not named, so
+// what goes to a room is asked of a conversation of two alone. It is not asked where a position is read, at each one, so who ends a trust ends these shares
+// (HouseholdThings.js endPlacesApart).
+const LIVE_IN_ROOM = "org.moqui.chat.ChatLocationServices.send#LiveLocation"
+const isApart = userId => {
+    const {areApart} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdReach.js")
+    return !!userId && userId !== ec.user.userId && areApart(ec.user.userAccount?.partyId, partyOf(userId))
+}
+function checkPlacePeople({audienceList, addAudienceList}) {
+    if (!households.ids().length) return
+    if (Array.from(ec.artifactExecution.getStack() || []).some(frame => frame?.name === LIVE_IN_ROOM)) return
+    const {execute} = ec.resource.script("component://framework/service/org/moqui/chat/XmppJids.js")
+    const named = {
+        LsaUser: entry => text(entry.userId),
+        LsaXmpp: ({jid}) => {
+            const username = execute("usernameOf", {localpart: text(jid).split("@")[0].toLowerCase()}).username
+            return username && one("moqui.security.UserAccount", {username})?.userId
+        }
+    }
+    const isKept = entry => isApart(named[text(entry?.audienceTypeEnumId)]?.(entry))
+    if (Array.from(audienceList || addAudienceList || []).some(isKept)) refuse("A person to share with was not found")
+}
+function checkPlaceInRoom({chatRoomId}) {
+    if (!chatRoomId || !households.ids().length || one("moqui.chat.ChatRoom", {chatRoomId})?.roomTypeEnumId !== "CrtDirect")
+        return
+    const members = rows("moqui.chat.ChatRoomMember", {chatRoomId}).filter(row => !row.leftDate)
+    if (members.some(row => row.userId === ec.user.userId) && members.some(row => isApart(row.userId)))
+        refuse("Nobody else in this room can see your live location")
+}
 // The answer of find#InviteLinks, changed in place: who may give out no link is offered none and shown the address of none, of those of others
 // too. Who may is shown it when they have said a moment ago who they are; else pathWaits, and get#InviteQr asks and has it.
 function limitRoomLinks(results, {chatRoomId}) {
@@ -264,6 +294,8 @@ function checkRoomLink({chatInviteLinkId}) {
     linkWaits,
     checkLink,
     checkLocationLink,
+    checkPlacePeople,
+    checkPlaceInRoom,
     businessesOf,
     limitRoomLinks,
     checkRoomLink,

@@ -1977,6 +1977,10 @@ is seed data: load it (`moqui load types=seed`) before anybody names one. Nothin
   the type. A service of your own that reads `PartyRelationship` with authorization disabled, for whatever type, leaves it out.
 - A rule of your own that asks whether a household trusts another asks `trust()` of `party/Households.js`: `trustedBy(householdPartyId)`, a Set of ids; `forChild(childPartyId,
   householdPartyId)`; and `comesTo(childPartyId, partyId)`, whether somebody lives in a household that the child's trusts. Make one for a piece of work, as it keeps what it read.
+- `HouseholdProfile` has a new field, `childWritesTrustedOnly` (`HouseholdServices.store#ChildWriting`), empty for the households there are: their children write first to every guest.
+- **What changes with no trust named.** A child who lives in one household and is a guest in another is reached by the people there only in rooms they share, and what these share with the child by name does not
+  arrive: files, drives, calendars and contact books (asked as they are read) and live locations (as they are shared). The child's household trusts the other one to have it as it was. `party/HouseholdReach.js` has both rules: `reachOf(partyId)`,
+  the parties that somebody may write to first by the households they are in, which an application's `chat-target` asks, and `apartFrom(partyId)`, whose things do not reach a child. A share of your own kind with a person by name asks the second.
 
 ## Suites of apps (December 2026)
 
