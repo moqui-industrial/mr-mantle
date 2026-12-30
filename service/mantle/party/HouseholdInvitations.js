@@ -386,12 +386,14 @@ function findInvitations(p) {
                 acceptedDate: ms(row.acceptedDate)
             }
         })
+    const trust = households.trust()
     const confirmationList = access.hasIn(ACCESS, id)
         ? confirming(id).map(row => ({
               householdInvitationId: row.householdInvitationId,
               partyId: partyOf(row),
               name: nameOf(partyOf(row)),
               householdName: nameOf(row.organizationPartyId),
+              isTrusted: trust.forChild(partyOf(row), row.organizationPartyId),
               inviterName: userName(row.inviterUserId),
               memberKindEnumId: row.memberKindEnumId,
               expireDate: ms(row.expireDate)
@@ -515,6 +517,8 @@ function takeIn(row, place, {userId, partyId}, created) {
     household.startThings(organizationPartyId, userId)
     household.tellJoined(households.membershipOf(organizationPartyId, partyId), row.inviterUserId)
     invited.giveOnCommit(row.householdInvitationId)
+    if (memberKindEnumId === GUEST)
+        ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdThings.js").endPlacesApart([partyId])
 }
 function lockHouseholds(...ids) {
     for (const organizationPartyId of Array.from(new Set(ids)).sort()) find(PROFILE, {organizationPartyId}).forUpdate(true).one()
@@ -565,7 +569,7 @@ function acceptInvitation(p) {
 
 // ===== the household that keeps the child's sign-in =====
 // confirm#Invitation: its organizer agrees, and the child is in the other household too, or says no, which ends the invitation. What
-// the other household gives is its inviter's to give still.
+// the other household gives is its inviter's to give still. With trusts this household trusts that one from then on, which asks who they are before anything changes.
 function confirmInvitation(p) {
     const householdInvitationId = text(p.householdInvitationId)
     const organizationPartyId = text(p.organizationPartyId)
@@ -585,6 +589,10 @@ function confirmInvitation(p) {
     const account = one(ACCOUNT, {userId: row.acceptedUserId})
     if (!household.mayAct(account) || households.membershipOf(row.organizationPartyId, partyId) || !stillGiven(row))
         denied("INVITATION_OVER", "The other household has to invite them again")
+    if (truthy(p.trusts))
+        ec.resource
+            .script("component://mr-mantle/service/mantle/party/TrustedHouseholds.js")
+            .add({organizationPartyId, trustedPartyId: row.organizationPartyId})
     takeIn(row, placeOf(row), {userId: account.userId, partyId}, false)
     change(INVITATION, {householdInvitationId, statusId: "HinvAccepted", partyId, confirmedByUserId: ec.user.userId})
     return {}

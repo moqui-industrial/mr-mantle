@@ -84,7 +84,7 @@
             guest who has one (untilDay), and what they are invited to (thingList: name, typeText, mayEdit, isGiven, and isMissed for
             one that was not given or, while it is open, would not be, as who invited may not give it; one that is not the caller's to
             give has no name). confirmationList: the children whose sign-in this household keeps and whom another
-            household invited, for its organizer (confirm#Invitation). Never a token.</description>
+            household invited, for its organizer (confirm#Invitation); isTrusted says whether a household of the child's trusts that one. Never a token.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="includeEnded" type="Boolean" default="false"/>
@@ -138,11 +138,13 @@
     <service verb="confirm" noun="Invitation" allow-remote="false">
         <description>For an organizer (HOUSEHOLD_ACCESS_MANAGE) of the household that keeps the sign-in of a child who accepted another household's invitation: with
             agree the child is in that one too, if who invited may still give it; else the invitation ends. This household keeps the
-            sign-in.</description>
+            sign-in. trusts, with agree: it trusts that household from now on too (HouseholdServices.add#TrustedHousehold, which asks for a
+            recent sign-in), and where that is refused nothing changes.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="householdInvitationId" required="true"/>
             <parameter name="agree" type="Boolean" required="true"/>
+            <parameter name="trusts" type="Boolean" default="false"/>
         </in-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdInvitations.js').confirmInvitation(context))</script></actions>
     </service>
