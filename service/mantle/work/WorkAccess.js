@@ -227,11 +227,11 @@ function administers(row) {
     return user.all || (!!user.selection && user.selection === row.organizationPartyId)
 }
 /* a production run the user sees and changes: of one of their organizations, in one of their facilities (a line or a room is its
- * building's) or in none, an older one with no owner its facility's; every run for a user of every organization, as Marble's run
- * screens find them (RunScope.js there) */
+ * building's) or in none, an older one with no owner its facility's; every run for an administrator of Manufacturing, as
+ * Marble's run screens find them (RunScope.js there) */
 function runSeen(run) {
     const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     if (userScope.allOrganizations) return true
     const owner = run.organizationPartyId || run.ownerPartyId
     if (owner && !facilityScope.owns(userScope, owner)) return false
@@ -684,7 +684,7 @@ function requireRunCreate(p) {
     if (systemCall()) return true
     if (!entityLib.access.holds("PRODUCTION_PLAN")) entityLib.denied("PERMISSION_DENIED", "PRODUCTION_PLAN is required")
     const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     for (const facilityId of [p.facilityId, p.originFacilityId].filter(Boolean))
         if (!facilityScope.ownsFacility(userScope, facilityId))
             entityLib.denied("RECORD_UNAVAILABLE", "Facility " + facilityId + " is not available")

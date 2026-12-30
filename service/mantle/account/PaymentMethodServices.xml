@@ -924,31 +924,28 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{paymentMethodId:paymentMethodFile.paymentMethodId, need:'runApprove'}"/>
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
+            <!-- held from here, as sending it does: of a cancel and a send at once the second sees what the first did -->
+            <entity-find-one entity-name="mantle.account.method.PaymentMethodFile" value-field="paymentMethodFile" for-no-key-update="true" disable-authz="true"/>
             <if condition="paymentMethodFile.isCancelled === 'Y'">
                 <return type="danger" message="File ${paymentMethodFileId} already cancelled"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/BankFiles.js').requireNotWithBank(paymentMethodFile)</script>
 
             <set field="fileTypeEnum" from="paymentMethodFile.fileTypeEnum"/>
-            <set field="paymentMethodFileType" from="paymentMethodFile.paymentMethodFileType"/>
-            <if condition="paymentMethodFileType?.systemMessageTypeId &amp;&amp; paymentMethodFileType?.systemMessageRemoteId">
-                <!-- check SystemMessage, if sending or sent fail, if not cancel -->
-                <entity-find entity-name="moqui.service.message.SystemMessage" list="systemMessageList">
-                    <econdition field-name="paymentMethodFileId"/>
-                    <econdition field-name="systemMessageTypeId" from="paymentMethodFileType.systemMessageTypeId"/>
-                    <econdition field-name="systemMessageRemoteId" from="paymentMethodFileType.systemMessageRemoteId"/>
-                    <econdition field-name="statusId" operator="not-in" value="SmsgRejected,SmsgCancelled"/>
-                    <select-field field-name="systemMessageId,statusId"/>
-                    <order-by field-name="systemMessageId"/>
-                </entity-find>
-                <set field="sysMesStatusIdList" from="Array.from(systemMessageList, (message) =&gt; message.statusId)"/>
-                <if condition="sysMesStatusIdList.includes('SmsgSending') || sysMesStatusIdList.includes('SmsgSent') || sysMesStatusIdList.includes('SmsgConfirmed')">
-                    <return type="danger" message="File ${paymentMethodFileId} already sent in SystemMessage [${Array.from(systemMessageList, (message) =&gt; message.systemMessageId).join(', ')}]"/>
-                </if>
-                <iterate list="systemMessageList" entry="systemMessage">
-                    <service-call name="org.moqui.impl.SystemMessageServices.cancel#SystemMessage"
-                            in-map="{systemMessageId:systemMessage.systemMessageId}"/>
-                </iterate>
+            <!-- a message of any type and remote that has the file: if one is sending or sent fail, if not cancel them -->
+            <entity-find entity-name="moqui.service.message.SystemMessage" list="systemMessageList">
+                <econdition field-name="paymentMethodFileId"/>
+                <econdition field-name="statusId" operator="not-in" value="SmsgRejected,SmsgCancelled"/>
+                <select-field field-name="systemMessageId,statusId"/>
+                <order-by field-name="systemMessageId"/>
+            </entity-find>
+            <set field="sysMesStatusIdList" from="Array.from(systemMessageList, (message) =&gt; message.statusId)"/>
+            <if condition="sysMesStatusIdList.includes('SmsgSending') || sysMesStatusIdList.includes('SmsgSent') || sysMesStatusIdList.includes('SmsgConfirmed')">
+                <return type="danger" message="File ${paymentMethodFileId} already sent in SystemMessage [${Array.from(systemMessageList, (message) =&gt; message.systemMessageId).join(', ')}]"/>
             </if>
+            <iterate list="systemMessageList" entry="systemMessage">
+                <service-call name="org.moqui.impl.SystemMessageServices.cancel#SystemMessage"
+                        in-map="{systemMessageId:systemMessage.systemMessageId}"/>
+            </iterate>
 
             <!-- a file that pays payroll stays payroll's once its payments are out of it -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').markFile(paymentMethodFile)</script>
@@ -1014,7 +1011,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Send PaymentMethodFile by queueing a SystemMessage. Sending tells the bank to pay, so a direct caller needs
             what making the file needs: payment run approval (PAYMENT_RUN_APPROVE) in the bank account's organization
             (check#BankAccess runApprove), and PAYROLL_VIEW for a file that pays payroll (PayrollOrigin.js requireFile); a
-            caller with authorization off (a job, a payment run's own code) is not checked.</description>
+            caller with authorization off (a job, a payment run's own code) is not checked. A cancelled file is not sent: its
+            payments go in another one.</description>
         <in-parameters>
             <parameter name="paymentMethodFileId" required="true"/>
             <parameter name="systemMessageTypeId"><description>If not specified looked up in PaymentMethodFileType</description></parameter>
@@ -1031,6 +1029,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="ec.message.hasError()"><return/></if>
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireFile(paymentMethodFile)</script>
             </if>
+            <!-- held from here, as cancelling it does (see cancel#PaymentMethodFile) -->
+            <entity-find-one entity-name="mantle.account.method.PaymentMethodFile" value-field="paymentMethodFile" for-no-key-update="true" disable-authz="true"/>
+            <if condition="paymentMethodFile.isCancelled === 'Y'">
+                <return type="danger" message="File ${paymentMethodFileId} is cancelled, so it is not sent"/></if>
 
             <if condition="!systemMessageTypeId || !systemMessageRemoteId">
                 <set field="paymentMethodFileType" from="paymentMethodFile.paymentMethodFileType"/>

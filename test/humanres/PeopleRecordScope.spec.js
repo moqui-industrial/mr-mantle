@@ -53,7 +53,8 @@ spec({
             grants()
             for (const [kind, orgs, permissions] of [["hr", [orgA], ["PEOPLE_HR_VIEW"]], ["other", [orgB], ["PEOPLE_HR_VIEW"]],
                 ["payroll", [orgA, orgB], ["PAYROLL_VIEW"]], ["money", [orgA, orgB], ["TIME_ENTRY_RATE"]], ["billing", [orgB], ["TIME_ENTRY_RATE"]], ["both", [orgA], ["TIME_ENTRY_RATE", "PAYROLL_VIEW"]],
-                ["colleague", [orgA], []], ["handler", [orgA], ["PEOPLE_CASE_HANDLE"]]])
+                ["colleague", [orgA], []], ["handler", [orgA], ["PEOPLE_CASE_HANDLE"]],
+                ["wages", [orgA], ["PEOPLE_DIRECTORY_VIEW", "PAYROLL_VIEW"]]])
                 users[kind] = user(kind, orgs, permissions, prefix + "_USER_GRANT")
             users.admin = user("admin", [orgA, orgB], ["PEOPLE_HR_VIEW", "PAYROLL_VIEW"], prefix + "_ADMIN_GRANT")
             // of each, the work an interview, a session, a goal or a rate names, and an employee, A's of an employment that has ended
@@ -122,6 +123,8 @@ feature("an employment and what is known of a person are found by their employer
         system(() => {
             put("mantle.party.time.TimePeriod", {timePeriodId: prefix, timePeriodTypeId: "FiscalYear", partyId: orgA, fromDate: "2025-01-01", thruDate: "2025-12-31"})
             const {formResponseId} = call("org.moqui.impl.ScreenServices.create#FormResponse", {formId: "UsaIrsW2", responseMap: {}})
+            // and a year of the other employer
+            put("mantle.party.time.TimePeriod", {timePeriodId: prefix + "_B", timePeriodTypeId: "FiscalYear", partyId: orgB, fromDate: "2025-01-01", thruDate: "2025-12-31"})
             put(STATEMENT, {formResponseId, taxStatementId: prefix, timePeriodId: prefix, organizationPartyId: orgA, partyId: person("_A"), partyRelationshipId: prefix + "_A", formId: "UsaIrsW2"})
         })
         const wages = [users.hr, users.payroll].map(username => {
@@ -148,18 +151,30 @@ feature("an employment and what is known of a person are found by their employer
                             return /PERMISSION_DENIED: Reading pay/.test(e.message)
                         }
                     })),
+            // payroll reads the year's wages of the employers it works for, and answers for another's year as for a missing one
+            wageYears: [["_A", prefix], ["_B", prefix + "_B"]]
+                .map(([suffix, timePeriodId]) => as(users.wages, null, () => {
+                    try {
+                        const read = call(H + "PayrollDocumentServices.get#EmploymentInfo", {timePeriodId, partyRelationshipId: prefix + suffix})
+                        return read.employeeLastName
+                    } catch (e) {
+                        ec.message.clearErrors()
+                        return String(e.message).match(/RECORD_UNAVAILABLE/)?.[0] || String(e.message)
+                    }
+                })).join(),
             offers: [users.hr, users.payroll].map(username => as(username, null, () => idsOf(H + "recruitment.EmploymentOffer").join())).join("/"),
             letters: [[users.hr, null], [users.payroll, null], [users.admin, orgB]].map(([username, chosen]) =>
                 as(username, chosen, () => idsOf(H + "employment.EmploymentLetter").join())).join("/")
         }
     },
-    then({wages, employments, people, pay, tax, statement, offers, letters}) {
+    then({wages, employments, people, pay, tax, statement, wageYears, offers, letters}) {
         wages == [1, 0]
         employments.join("\n") == ""
         people.join("\n") == ""
         pay.join("\n") == ""
         tax.join("\n") == ""
         statement
+        wageYears == "Employee_A,RECORD_UNAVAILABLE"
         offers == "HRS_A/HRS_A,HRS_A_PAY,HRS_B,HRS_B_PAY"
         letters == "HRS_A/HRS_A,HRS_A_PAY,HRS_B,HRS_B_PAY/HRS_B,HRS_B_PAY"
     }

@@ -166,8 +166,12 @@ function defaultUnit(sources, product) {
     return product.amountUomId || null
 }
 // The policy at posting: tracking and operation (receipt steps, locations, over-receipt) of the facility and product.
-function policyOf(facilityId, productId) {
-    const resolved = call("mantle.facility.WarehousePolicyServices.resolve#WarehousePolicy", {facilityId, productId})
+function policyOf(facilityId, productId, userScope = null) {
+    const resolved = userScope
+        ? ec.resource
+              .script("component://mr-mantle/service/mantle/facility/WarehousePolicy.js")
+              .resolveIn(userScope, {facilityId, productId})
+        : call("mantle.facility.WarehousePolicyServices.resolve#WarehousePolicy", {facilityId, productId})
     return {tracking: resolved.trackingPolicy || {}, operation: resolved.operationPolicy || {}}
 }
 // The serial numbers given: trimmed, one per unit, unique among themselves and among the product's stock.

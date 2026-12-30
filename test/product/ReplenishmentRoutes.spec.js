@@ -416,7 +416,7 @@ feature(
             const suggestion = suggestionOf(planned, prefix + "_DROP")
             const plain = suggestionOf(planned, prefix + "_HELD")
             const noCustomer = convert(state.buyer, [plain?.planningSuggestionId], {route: "dropShip"})
-            const notDropShippable = convert(state.buyer, [suggestion?.planningSuggestionId], {
+            const noSupplier = convert(state.buyer, [suggestion?.planningSuggestionId], {
                 route: "dropShip",
                 supplierPartyId: customer
             })
@@ -428,12 +428,12 @@ feature(
                 salesOrderItemSeqId: state.dropSale.orderItemSeqId
             })[0]
             const pendingItem = one("mantle.order.OrderItem", state.dropPending)
-            return {suggestion, noCustomer, notDropShippable, converted, result, salesItem, dropLine, pendingItem}
+            return {suggestion, noCustomer, noSupplier, converted, result, salesItem, dropLine, pendingItem}
         },
-        then({suggestion, noCustomer, notDropShippable, converted, result, salesItem, dropLine, pendingItem}) {
+        then({suggestion, noCustomer, noSupplier, converted, result, salesItem, dropLine, pendingItem}) {
             n(suggestion.quantity) == 4
             noCustomer.results[0].reasonCode == "NO_CUSTOMER_LINE"
-            notDropShippable.results[0].reasonCode == "NOT_DROP_SHIPPABLE"
+            noSupplier.results[0].reasonCode == "SUPPLIER_UNAVAILABLE"
             converted.error == ""
             result.ok == true
             result.route == "dropShip"

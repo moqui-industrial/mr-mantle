@@ -142,7 +142,7 @@ function draftOperations(run, lines) {
 }
 function materials(p) {
     requireAny(["PRODUCTION_VIEW", "STOCK_ISSUE"])
-    const userScope = posting.scope()
+    const userScope = posting.stockScope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId)
     const lines = production().linesOf(run.workEffortId)
     const facilityIds = orders().stockFacilityIds(run)
@@ -282,7 +282,7 @@ function storeMaterial(p) {
         "clearEmpty"
     ])
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -486,7 +486,7 @@ function plan(userScope, p) {
 }
 function previewBackflush(p) {
     requireAny(["STOCK_ISSUE"])
-    const planned = plan(posting.scope(), p)
+    const planned = plan(posting.stockScope("MANUFACTURING"), p)
     return {
         workEffortId: planned.run.workEffortId,
         revision: revisionOf(planned.run),
@@ -504,7 +504,7 @@ function previewBackflush(p) {
 function backflush(p) {
     const begun = posting.begin(p, "ProductionBackflush", "STOCK_ISSUE", ["workEffortId", "operationWorkEffortId", "previewKey"])
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.stockScope("MANUFACTURING")
     production().runOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -545,7 +545,7 @@ function backflush(p) {
 // shortagesOf). A draft counts too: it is what planning will release.
 function shortages(p) {
     requireAny(["PRODUCTION_VIEW"])
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     let query = find(RUN_WORK, {purposeEnumId: "WepProductionRun"}).condition("statusId", "in", openStatuses)
     if (userScope.organizationPartyIds) query = query.condition("organizationPartyId", "in", userScope.organizationPartyIds)
     if (!blank(p.facilityId)) {
