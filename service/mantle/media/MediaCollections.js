@@ -605,4 +605,4 @@ function clean() {
         .deleteAll()
 }
 
-;({create, update, remove, restore, deleted, add, takeOut, putBack, move, list, get, items, clean})
+;({create, update, remove, restore, deleted, add, takeOut, putBack, move, list, get, items, counters, clean})

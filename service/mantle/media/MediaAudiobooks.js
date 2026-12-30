@@ -1,7 +1,7 @@
 // Audiobooks (mr-home plan/design-media.md §4, §6, §7; MediaAudiobookServices.xml): one with its parts, chapters and the user's place as a player takes them, all that the user has, and
 // what in a library of music may be one. An audiobook is an edition (MetAudiobook) of a book: a file .m4b, or in a library of books any sound file with those of its folder and
 // title (MediaGrouping.js addPart). In a library of music or of everything a folder of songs stays music, and is asked about where its genre or its length says a book
-// (doubted): who manages the library says which it is.
+// (doubted): who manages the library says which it is (MediaAudiobookTurns.js).
 //
 // The place of a person is in a file, so all depends on the parts, in the order of partNum, and on their lengths. What the header of a file says of its length may be wrong (an MP3
 // without a count of its frames), so the media helper measures the parts as the book is opened, once for each content (measure): MediaFile.streamsSaid has
@@ -38,7 +38,7 @@ function partsOf({mediaEditionId}) {
         const said = json(file.streamsSaid)
         const isMeasured = !!said && said.contentTag === file.contentTag && said.durationMs > 0
         const durationMs = isMeasured ? said.durationMs : Math.max(0, ...chapters.map(row => number(row.endMs) || 0))
-        return {file, durationMs, isMeasured, chapters}
+        return {file, durationMs, isMeasured, isUncounted: isMeasured && !!said.isUncounted, chapters}
     })
     let offsetMs = 0
     return parts.map(part => ({...part, offsetMs: (offsetMs += part.durationMs) - part.durationMs}))
@@ -80,7 +80,7 @@ function measure(parts) {
     const times = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
     const places = new Map()
     let isNew = false
-    for (const {file, isMeasured} of parts) {
+    for (const {file, isMeasured, durationMs} of parts) {
         if (Date.now() > until) break
         if (isMeasured || file.statusId !== "MfilPresent") continue
         const {mediaSourceId, mediaFileId, contentTag} = file
@@ -91,21 +91,27 @@ function measure(parts) {
         if (["notAvailable", ...times.NOT_NOW].includes(out.reasonCode)) break
         const said = out.durationMs ? json(formats.saidOf(out)) : null
         if (!said) continue
+        const length = number(out.durationMs)
+        // the helper counted what the header does not say (an MP3 without a count of its frames), and browsers guess as the header's reader does
+        const isUncounted = durationMs > 0 && Math.abs(durationMs - length) > length * 0.02
         catalog.apart(() => {
             const [held] = Array.from(find(FILE, {mediaFileId}).forUpdate(true).list())
             if (held?.contentTag === contentTag)
-                held.setAll({streamsSaid: JSON.stringify({...said, durationMs: number(out.durationMs), contentTag})}).update()
+                held.setAll({streamsSaid: JSON.stringify({...said, durationMs: length, isUncounted, contentTag})}).update()
         })
         isNew = true
     }
     return isNew
 }
 // What the edition says of its parts, once they are another
-function settleEdition(edition, parts) {
+function lengthsOf(parts) {
     const durationMs = parts.reduce((sum, part) => sum + part.durationMs, 0)
     // to the second: two that measure one file may differ by less
     const lengths = parts.map(part => Math.round(part.durationMs / 1000))
-    const structureTag = catalog.digest(["audiobook", ...lengths].join("\n"))
+    return {durationMs, structureTag: catalog.digest(["audiobook", ...lengths].join("\n"))}
+}
+function settleEdition(edition, parts) {
+    const {durationMs, structureTag} = lengthsOf(parts)
     if (edition.structureTag === structureTag && number(edition.durationMs) === durationMs) return edition
     const {mediaEditionId} = edition
     catalog.apart(() => {
@@ -243,6 +249,7 @@ function open(parameters) {
             offsetMs: part.offsetMs,
             durationMs: part.durationMs,
             isMeasured: part.isMeasured,
+            isUncounted: part.isUncounted,
             contentType: part.file.contentType ?? null,
             revision: revisionOf(part.file),
             isThere: isTheirs(part) && part.file.statusId === "MfilPresent" && part.file.workStepEnumId !== "MwsUnreadable"
@@ -345,93 +352,4 @@ function possible({mediaLibraryId, limit}) {
         return {albumList, itemCount: reasons.size}
     })
 }
-// settle#PossibleAudiobooks: each of these albums of the library is a book, or is music, and nobody is asked of it again
-function settle({mediaLibraryId, mediaItemIdList, isBook}) {
-    const library = libraryOf(mediaLibraryId)
-    if (isBook == null) denied("ANSWER_REQUIRED", L("Say whether they are audiobooks"))
-    const ids = unique(Array.from(mediaItemIdList || [], text).filter(Boolean))
-    if (!ids.length) denied("ITEM_REQUIRED", L("Choose something first"))
-    return catalog.asSystem(() => {
-        find(LIBRARY, {mediaLibraryId: library.mediaLibraryId}).forNoKeyUpdate(true).one()
-        const albums = library.closedDate
-            ? []
-            : readIn(ITEM, "mediaItemId", ids, {mediaLibraryId: library.mediaLibraryId}).filter(isOpen)
-        const settled = albums.filter(album => {
-            if (yes(isBook)) return makeBook(album)
-            catalog.write(album, {heldFields: catalog.holding(album, "kind")})
-            return true
-        })
-        return {settledCount: settled.length, changedCount: ids.length - settled.length}
-    })
-}
-// An album is the book from now on, with its shares, its favorites and its places in collections: who had the songs by it has the parts. The songs are no items any more, and so in no
-// playlist. False for one without a file
-function makeBook(album) {
-    const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
-    const {mediaItemId} = album
-    // one that was removed stays so, and is no part
-    const [songs, removed] = [false, true].map(isGone =>
-        rows(ITEM, {parentItemId: mediaItemId}).filter(row => !!row.removedDate === isGone)
-    )
-    const songIds = songs.map(song => song.mediaItemId)
-    const files = contentsOf(songIds)
-    if (!files.length) return false
-    const nameOfAll = (entityName, key, field, ids) => unique(readIn(M + entityName, key, unique(ids)).map(row => row[field]))
-    const linksIn = (ids, roleEnumId) => readIn(LINK, "mediaItemId", ids, {roleEnumId}).map(link => link.mediaCreatorId)
-    const ofAlbum = linksIn([mediaItemId], "McroAlbumArtist")
-    const authors = nameOfAll(
-        "MediaCreator",
-        "mediaCreatorId",
-        "creatorName",
-        ofAlbum.length ? ofAlbum : linksIn(songIds.slice(0, 1), "McroArtist")
-    )
-    const tagIds = readIn(M + "MediaItemTag", "mediaItemId", songIds).map(link => link.mediaTagId)
-    const genres = nameOfAll("MediaTag", "mediaTagId", "tagName", tagIds)
-    const titles = new Map(
-        readIn(EDITION, "mediaItemId", songIds).map(row => [
-            row.mediaEditionId,
-            songs.find(song => song.mediaItemId === row.mediaItemId)
-        ])
-    )
-
-    const [own] = rows(EDITION, {mediaItemId})
-    const edition = own || catalog.make(EDITION, {mediaItemId, sequenceNum: 1, editionTypeEnumId: SPOKEN})
-    const {mediaEditionId} = edition
-    catalog.write(edition, {editionTypeEnumId: SPOKEN})
-    for (const file of files) {
-        const {title, durationMs} = titles.get(file.mediaEditionId)
-        const {mediaFileId} = file
-        // its file is read again, for the chapters in it; until then the part is one
-        file.setAll({mediaEditionId, ...catalog.withWork("MwsDetails")}).update()
-        ec.entity
-            .makeValue(CHAPTER)
-            .setAll({
-                mediaEditionId,
-                chapterSeqId: mediaFileId + "_0001",
-                title,
-                depth: 1,
-                mediaFileId,
-                startMs: 0,
-                endMs: number(durationMs) || 0
-            })
-            .create()
-    }
-    grouping.orderParts(mediaEditionId)
-    // a scan finds it by the folder and the title. One of several folders is not theirs to say
-    const isOneFolder = unique(files.map(file => grouping.albumFolder(file.path))).length === 1
-    const values = isOneFolder
-        ? {groupKey: grouping.bookKey(files[0].path, album.title)}
-        : {groupKey: null, heldFields: catalog.holding(album, "editions")}
-    catalog.write(album, {itemTypeEnumId: BOOK, ...values})
-    const [book] = rows(ITEM, {mediaItemId})
-    grouping.setCreators(book, "McroAuthor", authors)
-    grouping.setCreators(book, "McroAlbumArtist", [])
-    grouping.setTags(book, "MttGenre", genres)
-    for (const song of removed) song.setAll({parentItemId: null}).update()
-    catalog.dropItems(songIds)
-    catalog.settleItems([mediaItemId])
-    settleEdition(rows(EDITION, {mediaEditionId})[0], partsOf({mediaEditionId}))
-    return true
-}
-
-;({list, open, possible, settle, doubted})
+;({list, open, possible, doubted, partsOf, lengthsOf, contentsOf, libraryOf})

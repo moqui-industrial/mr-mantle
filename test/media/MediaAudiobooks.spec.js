@@ -1,4 +1,5 @@
-// Audiobooks (service/mantle/media/MediaAudiobooks.js) of made files: parts, their lengths and chapters, who has them, a place in a book that changed since, and albums that may be books. Bob
+// Audiobooks (service/mantle/media/MediaAudiobooks.js) of made files: parts, their lengths and chapters, who has them, a place in a book that changed since, and albums that may be books, or books
+// that are music, with the undo of both. Bob
 // manages BOOKS and HOUSE, the household's, which Carol sees; Erin is of another one. What the media helper would say of a file is written here.
 // Run: ./moq test mr-mantle --spec MediaAudiobooks
 const prefix = "MAB"
@@ -7,8 +8,8 @@ const {HOME, GROUP, id, system, people, library, share, source, libraryOf, M} = 
 const {musicOf} = ec.resource.script("component://mr-mantle/test/media/MadeMusic.js")
 const DISK = "runtime://tmp/spec-media-audiobooks"
 const music = musicOf({...made, DISK, call})
-const {ask, code, write, read, scan, albums, albumCalled, itemCalled} = music
-const [A, P] = ["MediaAudiobookServices.", "MediaProgressServices."]
+const {ask, code, write, read, scan, albums, albumCalled, songCalled, itemCalled, inPlaylist} = music
+const [A, P, C] = ["MediaAudiobookServices.", "MediaProgressServices.", "MediaCollectionServices."]
 const scanBooks = () => {
     system(() => call("mantle.media.MediaWorkServices.run#MediaScan", {mediaSourceId: id("BOOKS")}))
     read()
@@ -31,12 +32,8 @@ const possible = who =>
     Array.from(ask(who, A + "find#PossibleAudiobooks", libraryOf("HOUSE")).albumList || [], row =>
         [row.title, row.trackCount, row.reasonCode, row.path].join("/")
     ).join()
-const settle = (title, isBook) =>
-    ask("BOB", A + "settle#PossibleAudiobooks", {
-        ...libraryOf("HOUSE"),
-        mediaItemIdList: [albumCalled(title).mediaItemId],
-        isBook
-    })
+const turns = (name, mediaItemId, more) => ask("BOB", A + name, {...libraryOf("HOUSE"), mediaItemIdList: [mediaItemId], ...more})
+const settle = (title, isBook) => turns("settle#PossibleAudiobooks", albumCalled(title).mediaItemId, {isBook})
 
 spec({
     stepwise: true,
@@ -161,37 +158,140 @@ feature(
     }
 )
 
-feature("an album stays music until who manages the library says that it is a book, and then its songs are the parts", {
+feature(
+    "an album stays music until who manages the library says that it is a book, and then its songs are the parts, until that is taken back",
+    {
+        when() {
+            const asked = possible("BOB")
+            const refused = [
+                "find#PossibleAudiobooks",
+                "count#AudiobookChanges",
+                "settle#PossibleAudiobooks",
+                "restore#PossibleAudiobooks"
+            ]
+                .map(name =>
+                    code(
+                        ask("CAROL", A + name, {
+                            ...libraryOf("HOUSE"),
+                            mediaItemIdList: [albumCalled("Sand").mediaItemId],
+                            isBook: true
+                        })
+                    )
+                )
+                .join()
+            settle("Long", false)
+            const {mediaItemId} = albumCalled("Sand")
+            const [one, two, rain] = ["One", "Two", "Rain"].map(title => songCalled(title).mediaItemId)
+            for (const id of [mediaItemId, one])
+                ask("CAROL", "MediaItemServices.set#MediaItemUser", {mediaItemIdList: [id], isFavorite: true})
+            const playlist = (who, ids) => {
+                const {mediaCollectionId} = ask(who, C + "create#MediaCollection", {
+                    collectionTypeEnumId: "MctPlaylist",
+                    collectionName: "Mine"
+                })
+                ask(who, "MediaPlaylistServices.add#PlaylistItems", {mediaCollectionId, mediaItemIdList: ids})
+                return mediaCollectionId
+            }
+            const [same, other] = [playlist("CAROL", [one, rain, two]), playlist("BOB", [two, rain])]
+            const inBoth = () => [inPlaylist("CAROL", same), inPlaylist("BOB", other)].join("/")
+            const counted = turns("count#AudiobookChanges", mediaItemId, {isBook: true})
+            const out = settle("Sand", true)
+            const during = inBoth()
+            read()
+            const book = open("CAROL", "Sand")
+            // one playlist is another meanwhile
+            ask("BOB", "MediaPlaylistServices.add#PlaylistItems", {mediaCollectionId: other, mediaItemIdList: [rain]})
+            const left = possible("BOB")
+            const lists = [albums("CAROL"), music.songs("CAROL")]
+            const back = turns("restore#PossibleAudiobooks", mediaItemId)
+            read()
+            return {
+                asked,
+                refused,
+                counted: [counted.itemCount, counted.playlistCount],
+                settled: [out.settledCount, Array.from(out.settledIdList).join() === mediaItemId],
+                during,
+                left,
+                lists,
+                book: [
+                    book.audiobook.mediaItemId === mediaItemId,
+                    book.audiobook.isFavorite,
+                    Array.from(book.audiobook.authorList).join(),
+                    partsIn(book),
+                    chaptersIn(book)
+                ],
+                back: [back.restoredCount, back.atEndCount, back.changedPlaylistCount],
+                after: inBoth(),
+                again: [
+                    albums("CAROL"),
+                    possible("BOB"),
+                    albumCalled("Sand").mediaItemId === mediaItemId,
+                    songCalled("One").mediaItemId === one
+                ],
+                favorites: music.songs("CAROL", {isFavorite: true}),
+                twice: turns("restore#PossibleAudiobooks", mediaItemId).leftCount
+            }
+        },
+        then({asked, refused, counted, settled, during, left, lists, book, back, after, again, favorites, twice}) {
+            asked == "Long/2/long/Long,Sand/2/genre/Sand/CD1"
+            refused == "PERMISSION_DENIED,PERMISSION_DENIED,PERMISSION_DENIED,PERMISSION_DENIED"
+            counted == [1, 2]
+            settled == [1, true]
+            during == "Rain/Rain"
+            left == ""
+            lists == ["Blue/Ann Lee/1,Long/Di/2", "1,2,Rain"]
+            book == [true, true, "Cy", "0+60,60+60", "One 0+60,Two 60+60"]
+            back == [1, 1, 1]
+            after == "One,Rain,Two/Rain,Rain,Two"
+            again == ["Blue/Ann Lee/1,Long/Di/2,Sand/Cy/2", "Sand/2/genre/Sand/CD1", true, true]
+            favorites == "One"
+            twice == 1
+        }
+    }
+)
+
+feature("a book that was taken for one is music, and with everybody's places and its shelves a book again", {
     when() {
-        const asked = possible("BOB")
-        const refused = code(ask("CAROL", A + "find#PossibleAudiobooks", libraryOf("HOUSE")))
-        settle("Long", false)
-        const {mediaItemId} = albumCalled("Sand")
-        ask("CAROL", "MediaItemServices.set#MediaItemUser", {mediaItemIdList: [mediaItemId], isFavorite: true})
-        const out = settle("Sand", true)
+        const {mediaItemId} = itemCalled("The sea")
+        const says = (name, more) => ask("BOB", A + name, {...libraryOf("BOOKS"), mediaItemIdList: [mediaItemId], ...more})
+        const {mediaCollectionId} = ask("CAROL", C + "create#MediaCollection", {
+            collectionTypeEnumId: "MctBookshelf",
+            collectionName: "Shelf"
+        })
+        ask("CAROL", C + "add#CollectionItems", {mediaCollectionId, mediaItemIdList: [mediaItemId]})
+        const onShelf = () => ask("CAROL", C + "get#MediaCollection", {mediaCollectionId}).collection.itemCount
+        const toContinue = () => Array.from(ask("CAROL", P + "find#MediaToContinue").goingList, row => row.title).join()
+        const now = () => [toContinue(), onShelf()].join()
+        const [parts, before] = [partsIn(open("CAROL", "The sea")), now()]
+        const counted = says("count#AudiobookChanges", {isBook: false}).bookshelfCount
+        says("settle#PossibleAudiobooks", {isBook: false})
         read()
-        const book = open("CAROL", "Sand")
+        const out = [
+            albums("CAROL", libraryOf("BOOKS")),
+            music.songs("CAROL", libraryOf("BOOKS")),
+            now(),
+            code(open("CAROL", "The sea"))
+        ]
+        says("restore#PossibleAudiobooks")
+        read()
+        const again = open("CAROL", "The sea")
         return {
-            asked,
-            refused,
-            settled: out.settledCount,
-            left: possible("BOB"),
-            music: albums("CAROL"),
-            songs: music.songs("CAROL"),
-            isSame: book.audiobook.mediaItemId === mediaItemId,
-            isFavorite: book.audiobook.isFavorite,
-            book: [Array.from(book.audiobook.authorList).join(), partsIn(book), chaptersIn(book)]
+            before,
+            counted,
+            out,
+            after: now(),
+            isSame: partsIn(again) === parts,
+            authors: Array.from(again.audiobook.authorList).join(),
+            music: music.songs("CAROL", libraryOf("BOOKS"))
         }
     },
-    then({asked, refused, settled, left, music, songs, isSame, isFavorite, book}) {
-        asked == "Long/2/long/Long,Sand/2/genre/Sand/CD1"
-        refused == "PERMISSION_DENIED"
-        settled == 1
-        left == ""
-        music == "Blue/Ann Lee/1,Long/Di/2"
-        songs == "1,2,Rain"
+    then({before, counted, out, after, isSame, authors, music}) {
+        before == "The sea,1"
+        counted == 1
+        out == ["The sea/Ann Lee/3", "The bay,Before,Home", ",0", "RECORD_UNAVAILABLE"]
+        after == before
         isSame == true
-        isFavorite == true
-        book == ["Cy", "0+60,60+60", "One 0+60,Two 60+60"]
+        authors == "Ann Lee"
+        music == ""
     }
 })

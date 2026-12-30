@@ -60,8 +60,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="addedByUserId" type="id"/>
         <field name="removedDate" type="date-time"><description>When it was removed from the library: from then only who contributes to the
             library finds it, to put it back, and a scan does not add it again.</description></field>
-        <field name="emptiedDate" type="date-time"><description>Of an album whose last song somebody's correction gave to another one: it is removed, and kept
-            with its shares for a day, so that an undo has it back. No song comes into it by itself meanwhile.</description></field>
+        <field name="emptiedDate" type="date-time"><description>Of an album whose last song somebody's correction gave to another one, and of a song whose album
+            is a book now: it is removed, and kept with its shares and its places in playlists for a day, so that an undo has it back. No song comes into such an album by itself meanwhile.</description></field>
         <field name="leftAlbumId" type="id"><description>Of a song: the album that the last correction took it from, at leftDate. By it an undo puts the song back there without asking
             who may share with guests, while that album is shared with nobody who had it not then (MediaSongs.js).</description></field>
         <field name="leftDate" type="date-time"/>
@@ -108,6 +108,16 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="longitude" type="number-float" not-null="true"/>
         <relationship type="one" related="mantle.media.MediaItem" short-alias="item"/>
         <index name="MEDIA_PLACE_SPOT"><index-field name="latitude"/><index-field name="longitude"/></index>
+    </entity>
+    <entity entity-name="MediaItemFormer" package="mantle.media" cache="never" generic-access="none">
+        <description>What an album was before somebody said that it is an audiobook, or a book before somebody said that it is music, for a day, so that it can be as it was
+            (MediaAudiobookTurns.js). Nobody sees an item by it.</description>
+        <field name="mediaItemId" type="id" is-pk="true"/>
+        <field name="itemTypeEnumId" type="id" not-null="true"><description>What it was.</description></field>
+        <field name="formerText" type="text-very-long"><description>JSON: heldFields and nowHeld (those that it had right after), groupKey, coverFileId, placeholder, creators and
+            genres; of an album files (the edition of the song that each was of), removedIds and orderTags (the order of its songs' playlists), of a book shelfList.</description></field>
+        <field name="turnedDate" type="date-time" not-null="true"/>
+        <relationship type="one-nofk" related="mantle.media.MediaItem" filter-through="all"/>
     </entity>
     <entity entity-name="MediaEdition" package="mantle.media" generic-access="none">
         <description>One form of an item, which has at least one: the original of a photo, or the EPUB, the PDF and the audiobook of a book. A

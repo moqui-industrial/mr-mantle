@@ -220,11 +220,14 @@ Its count is of the songs that the asker sees. `MediaPlaylists.js` (`MediaPlayli
 
 - `find#MediaAudiobooks`: those that the user has, by library, favorites and words in the title or the name of who wrote or reads it, by the one condition of the find as music.
 - `open#MediaAudiobook`: one with all that a player needs before it loads a file: its parts with where each begins in the whole, its chapters, and the user's place. The chapters are those of the files, else the parts, else none.
-- **Lengths.** What a file says of its length in its header is taken as it is scanned. When the book is opened the media helper measures the parts, once for each content, for three seconds at the most each time. `isMeasured` is false while some lengths are those of the headers, as always without a helper. Of an MP3 that
-  has no count of its frames and another rate in each part of it both are estimates; the player puts the length right as the part plays.
+- **Lengths.** What a file says of its length in its header is taken as it is scanned. When the book is opened the media helper measures the parts, once for each content, for three seconds at the most each time. `isMeasured` is false while some lengths are those of the headers, as always without a helper. An MP3 that
+  has no count of its frames and another bit rate in each part of it has only a guess in the header; the helper counts the frames, and answers `isUncounted`. Browsers guess as the header does: Chrome goes to a place some way off, and Firefox may end the part and go on with the next one. So of such a part
+  the copy plays (`open#MediaFile` with `playable`), which has the count. Without a helper it plays as it is, and its lengths are guesses.
 - **A place** is a time in one file. `structureTag` is of the parts and their lengths. When it is another than that of the place, `place.isChanged` is true: the part is looked for, and where it is gone `isFound` is false and only `fraction` says how far the person was. Their old place stays until they move.
 - **Music stays music.** In a library of music or of everything an album may be a book by its genre (Audiobook, Hörbuch, Spoken Word and the like) or because its songs are 20 minutes and more on the average. `find#PossibleAudiobooks` lists them for who manages the library and `settle#PossibleAudiobooks` answers: music, which is not asked again, or a book.
-  The album is that book then, with its shares and favorites; its songs become the parts and leave the playlists that they are in. There is no undo.
+- **"It is a book" and "It is music"** (`MediaAudiobookTurns.js`). The same service turns an album into a book, or a book that was taken for one into an album. The item stays, with its shares, favorites and cover. The songs of an album become the parts and leave the playlists
+  that they are in, a book that is music leaves its bookshelves, and `count#AudiobookChanges` says before how many, with those of other people, whose they are is not said. For a day `restore#PossibleAudiobooks`, or the other answer, has all as it was: the songs are kept as an
+  album without songs is (`emptiedDate`), and `MediaItemFormer` has the rest. What somebody corrected meanwhile stays, and in a playlist that is another since the songs are at its end (`atEndCount`, `changedPlaylistCount`). After the day songs are made anew from the parts. A book that is there to be read too is refused (`OTHER_EDITIONS`).
 
 ## Films, series and home videos
 

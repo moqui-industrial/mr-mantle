@@ -585,7 +585,8 @@ function dropItems(itemIds) {
             "ItemTag",
             "ItemSeries",
             "ItemUser",
-            "ItemPlace"
+            "ItemPlace",
+            "ItemFormer"
         ])
             deleteIn("Media" + entityName, "mediaItemId", ids)
         const editions = readIn(EDITION, "mediaItemId", ids)
