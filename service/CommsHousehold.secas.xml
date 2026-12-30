@@ -15,6 +15,14 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- Chat, calls and mail where households are: what a home's page hides its services refuse too (service/mantle/party/HouseholdComms.js; of who a
     text block is shared with, HouseholdShares.js). Mantle's own services ask there themselves. -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <seca id="RoomOfTwoAcrossHouseholds" service="org.moqui.chat.ChatServices.get#RoomAccess" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
+            .settleRoom(results)</script></actions>
+    </seca>
+    <seca id="OwnRoomOfHousehold" service="org.moqui.chat.ChatServices.get#RoomsOfTwo" when="post-service">
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
+            .keepOwnRooms(results)</script></actions>
+    </seca>
     <seca id="PublicRoomsAtHome" service="org.moqui.chat.ChatServices.check#PublicRooms" when="post-service">
         <actions><script>ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdComms.js")
             .limitPublicRooms(results, parameters)</script></actions>

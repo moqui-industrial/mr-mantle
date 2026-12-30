@@ -396,13 +396,14 @@ along with this software (see the LICENSE.md file). If not, see
             requirePartyAdd: the projects rule or BOSS Commons', the owner or an assignee), a project's by one who manages it
             (requireParty: a party they reach, who works for no organization or in the group of organizations they work for),
             a project's milestone or event by one who works in the project, an event of no project by its owner or a party on
-            it. On a household's task only somebody of the household is put (HouseholdTasks.js). A watcher follows a task through
+            it. On a household's task only somebody of the household is put (HouseholdTasks.js), and a child puts nobody on work whom
+            what they give by name does not reach. A watcher follows a task through
             CommunicationServices.follow#Record instead.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="partyId" required="true"/>
             <parameter name="roleTypeId" required="true"/>
-            <auto-parameters entity-name="mantle.work.effort.WorkEffortParty" include="nonpk">
+            <auto-parameters entity-name="mantle.work.effort.WorkEffortParty" include="nonpk"><exclude field-name="addedByUserId"/>
                 <exclude field-name="workEffortId"/><exclude field-name="partyId"/><exclude field-name="roleTypeId"/>
             </auto-parameters>
         </in-parameters>
@@ -433,7 +434,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="(wepList?.length > 0)"><then>
                 <set field="workEffortPartyId" from="wepList[0].workEffortPartyId"/>
                 <set field="fromDate" from="wepList[0].fromDate"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkGiven.js').takeOver(workEffortId, partyId)</script>
             </then><else>
+                <!-- a child gives work by name to those whom it reaches (HouseholdShares.js) -->
+                <if condition="!ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdShares.js').givesTo(partyId, workEffortId)"><return/></if>
                 <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
                         .assigneeRefusal(workEffortId, roleTypeId, ids =&gt; ids.concat(partyId))"/>
                 <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
@@ -466,7 +470,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId" required="true"/>
             <parameter name="partyId"/>
             <parameter name="roleTypeId"/>
-            <auto-parameters entity-name="mantle.work.effort.WorkEffortParty" include="nonpk">
+            <auto-parameters entity-name="mantle.work.effort.WorkEffortParty" include="nonpk"><exclude field-name="addedByUserId"/>
                 <exclude field-name="workEffortId"/><exclude field-name="partyId"/><exclude field-name="roleTypeId"/>
                 <exclude field-name="fromDate"/><exclude field-name="invitationSentDate"/><exclude field-name="invitationHash"/>
             </auto-parameters>

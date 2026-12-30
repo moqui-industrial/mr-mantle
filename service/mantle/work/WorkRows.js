@@ -6,7 +6,19 @@
 const lib = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // A client contact (PROJECT_CLIENT) reads work by the filters of its own set always: a calendar's rules are
 // for a company's people.
-const find = ec.user.userId && ec.resource.script("component://mr-mantle/service/mantle/Access.js").projectClient() ? entity => ec.entity.find(entity) : entity => lib.find(entity)
+const isClient = () => !!ec.user.userId && ec.resource.script("component://mr-mantle/service/mantle/Access.js").projectClient()
+// Of the parts in work never one of the user's own that does not reach them (WorkGiven.js)
+const PARTS = ["mantle.work.effort.WorkEffortParty", "mantle.work.effort.WorkEffortAndParty"]
+function find(entity) {
+    const found = isClient() ? ec.entity.find(entity) : lib.find(entity)
+    const partyId = PARTS.includes(entity) && ec.user.userId ? ec.user.userAccount?.partyId : null
+    if (!partyId) return found
+    const {partsApart} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkGiven.js")
+    const apart = partsApart(partyId).map(part => part.workEffortPartyId)
+    const is = ec.entity.conditionFactory
+    const none = is.makeCondition("workEffortPartyId", "is-null", null)
+    return apart.length ? found.condition(is.makeCondition(none, "or", is.makeCondition("workEffortPartyId", "not-in", apart))) : found
+}
 // The kinds of work a calendar shows
 const isEventType = typeId => ["WetEvent", "WetTimeOff", "WetAvailable"].includes(typeId)
 // The smallest block that writes them

@@ -7,7 +7,8 @@
 //
 // Once the guest is in, and that is committed, each thing is given by the service that owns it, in a login of who invited, whose right
 // to it is asked again then. Each has a transaction of its own: one that fails is logged, stays without a givenDate, and undoes neither
-// the others nor the join. What ends with the guest's place is HouseholdThings.js's.
+// the others nor the join. What a child asks somebody in for by trust alone (TrustedGuests.js) is of the child's own: a file or a folder of their drive, a calendar, an
+// event, or a library or an album of Media, for which that right is not asked. What ends with the guest's place is HouseholdThings.js's.
 //
 // A thing is known to a form by its key: room:<id>, drive:<id>, calendar:<id>, event:<id>, task:<id>, library:<id>, collection:<id>, or
 // drive:<id>:<path> for a folder or a file, with the path URI-encoded, so that no key has a comma. CC0 plus patent grant.
@@ -73,6 +74,13 @@ const room = {
             .filter(({roleEnumId}) => ["CmrOwner", "CmrModerator"].includes(roleEnumId))
             .map(({chatRoomId}) => ({recordId: chatRoomId}))
 }
+const CALENDAR_LEVELS = ["CalpFreeBusy", "CalpView", "CalpEdit", "CalpManage"]
+// A permission as the service that owns the thing has it, or null for one of an organizer's two
+const exact = permissionEnumId => ([VIEW, EDIT].includes(permissionEnumId) ? null : permissionEnumId)
+const CHANGES = [EDIT, "RspEdit", "CalpEdit", "CalpManage"]
+// What is given that is less than to look at a thing, in the words of a list of things
+const lessOf = ({permissionEnumId}) =>
+    ({RspUpload: "only to add files to it", CalpFreeBusy: "only when they are busy"})[permissionEnumId] || null
 // What somebody has already is not made less by an invitation
 const hasMore = (held, manage, edit, permissionEnumId) =>
     held.some(row => [manage, edit, permissionEnumId].includes(row.permissionEnumId))
@@ -91,15 +99,20 @@ const drive = {
             ? {name: file.name, type: file.isDirectory ? "Folder" : "File", whereText: found.drive.driveName, canEdit}
             : null
     },
-    give({recordId, path, permissionEnumId}, {userId}) {
+    // what a child chooses of them is kept as it was chosen (TrustedGuests.js)
+    permissionsOf: ({type}) => ["RspView", "RspEdit", ...(type === "Folder" ? ["RspUpload"] : [])],
+    isOwn: ({recordId, path}) =>
+        !!path && one("moqui.resource.ResourceDrive", {driveId: recordId})?.ownerUserId === ec.user.userId,
+    give({recordId, path, permissionEnumId, thruDate}, {userId}) {
         const mayEdit = permissionEnumId === EDIT
         if (path) {
-            const permission = mayEdit ? "RspEdit" : "RspView"
+            const permission = exact(permissionEnumId) || (mayEdit ? "RspEdit" : "RspView")
             return call(FILES + "share#Resource", {
                 driveId: recordId,
                 path,
                 sharedWithUserId: userId,
-                permissionEnumId: permission
+                permissionEnumId: permission,
+                expireDate: thruDate || null
             })
         }
         const permission = mayEdit ? "RdpEdit" : "RdpView"
@@ -139,17 +152,13 @@ const calendar = {
         const canEdit = found.calendar.calendarKindEnumId !== "CalkSubscription"
         return {name: found.calendar.calendarName, type: "Calendar", canEdit}
     },
+    permissionsOf: () => CALENDAR_LEVELS,
+    isOwn: ({recordId}) => one("mantle.work.calendar.Calendar", {calendarId: recordId})?.ownerPartyId === me(),
     give({recordId, permissionEnumId}, {userId}) {
-        const permission = permissionEnumId === EDIT ? "CalpEdit" : "CalpView"
-        if (
-            hasMore(
-                current("mantle.work.calendar.CalendarShare", {calendarId: recordId, userId}),
-                "CalpManage",
-                "CalpEdit",
-                permission
-            )
-        )
-            return
+        const permission = exact(permissionEnumId) || (permissionEnumId === EDIT ? "CalpEdit" : "CalpView")
+        const levelOf = id => CALENDAR_LEVELS.indexOf(id)
+        const held = current("mantle.work.calendar.CalendarShare", {calendarId: recordId, userId})
+        if (held.some(row => levelOf(row.permissionEnumId) >= levelOf(permission))) return
         call(CALENDARS + "share#Calendar", {calendarId: recordId, userId, permissionEnumId: permission})
     },
     list: term =>
@@ -175,6 +184,7 @@ const event = {
         if (script("work/WorkScope.js").eventsElsewhere([row], me()).length) return null
         return {name: row.workEffortName, type: "Event", startDate: lib.ms(row.estimatedStartDate), canEdit: false}
     },
+    isOwn: ({recordId}) => one(WORK, {workEffortId: recordId})?.ownerPartyId === me(),
     // as an attendee whom the organizer invited, who is asked to answer
     give({recordId: workEffortId}, {partyId}) {
         const answer = {statusId: "WeptOffered", expectationEnumId: "WepeInvRequired", mustRsvp: "Y"}
@@ -230,6 +240,7 @@ const task = {
 const mediaKind = ({kind, all, type}) => {
     const reader = () => script("media/MediaAccess.js").reader()
     const {entity, field, name} = script("media/MediaShares.js").KINDS[kind]
+    const isOwn = ({recordId}) => script("media/MediaShares.js").isTheirOwn(kind, one(entity, {[field]: recordId}) || {})
     // that of somebody else, who may not share outside where they live, no guest would have (MediaAccess.js keptBy)
     const isKept = (row, ask) =>
         kind === "library" &&
@@ -242,14 +253,23 @@ const mediaKind = ({kind, all, type}) => {
     const shareService = "mantle.media.MediaAccessServices.share#Media"
     return {
         entity,
-        read({recordId}) {
-            const row = mayShare() ? one(entity, {[field]: recordId}) : null
+        isOwn,
+        read({recordId}, byTrust = false) {
+            const row = byTrust || mayShare() ? one(entity, {[field]: recordId}) : null
             const ask = row && reader()
             return ask && isOpen({row, grant: ask[kind](row)}, ask) ? {name: name(row), type: type(row), canEdit: false} : null
         },
-        give({recordId}, {userId}) {
+        permissionsOf: () => ["MshView"],
+        give({recordId, thruDate, mayDownload, showLocation}, {userId}) {
             if (!script("media/MediaShares.js").currentShares({[field]: recordId, userId}).length)
-                call(shareService, {[field]: recordId, userId, permissionEnumId: "MshView", showLocation: false})
+                call(shareService, {
+                    [field]: recordId,
+                    userId,
+                    permissionEnumId: "MshView",
+                    mayDownload: mayDownload === "Y",
+                    showLocation: showLocation === "Y",
+                    thruDate: thruDate || null
+                })
         },
         list(term) {
             const ask = mayShare() ? reader() : null
@@ -286,7 +306,13 @@ function parsed(thingKey) {
     const row = {recordEntityName: kind.entity, recordId, path}
     return kindOf(row) === kind ? row : null
 }
-const readRow = row => kindOf(row)?.read(row) || null
+// byTrust: for a child who asks somebody in (TrustedGuests.js), only what is their own
+function readRow(row, byTrust = false) {
+    const kind = kindOf(row)
+    if (!kind || (byTrust && !kind.isOwn?.(row))) return null
+    return kind.read(row, byTrust)
+}
+const isByTrust = invitation => !!invitation.trustedPartyId
 // A thing in the words of who reads it, {name, typeText, whereText, canEdit}; an event's name has its day at the household's
 function said({name, type, whereText, startDate, canEdit}, organizationPartyId) {
     const typeText = L(type)
@@ -297,22 +323,63 @@ function said({name, type, whereText, startDate, canEdit}, organizationPartyId) 
 const here = (organizationPartyId, body) => access.inHousehold(organizationPartyId, body)
 
 // ===== who invites =====
+// What a child chose for the one asked in, in the service's own words for it, exactly: what cannot be given to somebody asked in is refused and not made another
+function chosenPermission(kind, thing, {permissionEnumId}) {
+    if (!kind.permissionsOf) return VIEW
+    if (!kind.permissionsOf(thing).includes(permissionEnumId))
+        denied("GUEST_SEES", "A guest sees what is shared with them, and changes nothing")
+    if (CHANGES.includes(permissionEnumId) && !thing.canEdit)
+        denied("NOT_CHANGED", "Nobody can change this: share it to be looked at")
+    return permissionEnumId
+}
 // The rows for the things a user names, [{thingKey, mayEdit}], each once: one that is not theirs to invite to is refused as one that is
 // not there
-function wanted(organizationPartyId, thingList) {
+function wanted(organizationPartyId, thingList, byTrust = false) {
     const list = Array.from(thingList || [])
     if (list.length > MOST) denied("TOO_MANY_THINGS", "Name fewer things: share the others once they are here")
     const found = new Map()
     here(organizationPartyId, () => {
-        for (const {thingKey, mayEdit} of list) {
+        for (const asked of list) {
+            const {thingKey, mayEdit} = asked
             const row = parsed(thingKey)
-            const thing = row && readRow(row)
+            const thing = row && readRow(row, byTrust)
             if (!thing) denied("THING_UNAVAILABLE", "Invite them to something of yours, or that you manage")
+            if (byTrust) {
+                const isYes = value => ([true, "true", "Y"].includes(value) ? "Y" : null)
+                found.set(text(thingKey), {
+                    ...row,
+                    permissionEnumId: chosenPermission(kindOf(row), thing, asked),
+                    thruDate: asked.thruDate || null,
+                    mayDownload: isYes(asked.mayDownload),
+                    showLocation: isYes(asked.showLocation)
+                })
+                continue
+            }
             const isEdit = thing.canEdit && [true, "true", "Y"].includes(mayEdit)
             found.set(text(thingKey), {...row, permissionEnumId: isEdit ? EDIT : VIEW})
         }
     })
     return Array.from(found.values())
+}
+// Whether a thing is one that others are added to later, as a folder is and a file is not
+const grows = (organizationPartyId, row) => here(organizationPartyId, () => !["File", "Event"].includes(readRow(row, true)?.type))
+const IDS = ["recordEntityName", "recordId", "path"]
+const GIVES = ["permissionEnumId", "thruDate", "mayDownload", "showLocation"]
+const isSame = (a, b, names) =>
+    names.every(name => (name === "thruDate" ? lib.ms(a[name]) === lib.ms(b[name]) : (a[name] || null) === (b[name] || null)))
+// Whether an invitation names a thing already, as it would be given now
+const names = (householdInvitationId, thing) => rowsOf(householdInvitationId).some(row => isSame(row, thing, [...IDS, ...GIVES]))
+// One more thing of an invitation that waits, once
+function add(householdInvitationId, thing) {
+    const held = rowsOf(householdInvitationId)
+    const same = held.find(row => isSame(row, thing, IDS))
+    if (!same && held.length >= MOST) denied("TOO_MANY_THINGS", "Name fewer things: share the others once they are here")
+    if (same)
+        lib.uncheckedCall("update#" + SHARE, {
+            ...lib.pick(thing, GIVES),
+            householdInvitationShareId: same.householdInvitationShareId
+        })
+    else lib.uncheckedCall("create#" + SHARE, {householdInvitationId, ...thing})
 }
 // find#InvitationThings: what the user may invite a guest to, by a part of its name, or the first of each kind. A kind that fails is logged
 // and the others are there
@@ -357,7 +424,7 @@ function listFor(invitation, state, ofName) {
     const isOpen = ["waiting", "confirming", "expired"].includes(state)
     const givable = isOpen && !isOwn ? givableOf(invitation).map(thing => thing.householdInvitationShareId) : []
     const answer = row => {
-        const thing = readRow(row)
+        const thing = readRow(row, isByTrust(invitation))
         const isGiven = !!row.givenDate
         const mayBeGiven = isOwn ? !!thing : givable.includes(row.householdInvitationShareId)
         const isMissed = isOpen ? !mayBeGiven : state === "accepted" && !isGiven
@@ -370,10 +437,11 @@ function listFor(invitation, state, ofName) {
                           : ec.resource.expand("Something of ${ownerName}", "", {ownerName: ofName}),
                   typeText: null
               }
-        return {name, typeText, mayEdit: row.permissionEnumId === EDIT, isGiven, isMissed}
+        return {name, typeText, mayEdit: CHANGES.includes(row.permissionEnumId), lessText: lessTextOf(row), isGiven, isMissed}
     }
     return here(organizationPartyId, () => list.map(answer)) || []
 }
+const lessTextOf = row => (lessOf(row) ? L(lessOf(row)) : null)
 const rowsOf = householdInvitationId =>
     rows(SHARE, {householdInvitationId}).sort((a, b) =>
         String(a.householdInvitationShareId).localeCompare(b.householdInvitationShareId)
@@ -389,13 +457,21 @@ function ownInvitation(householdInvitationId) {
 }
 // read#InvitedThings: what the invitation would give now, for its page and its list, whose reader has other words: said is for there
 function invitedThings({householdInvitationId}) {
-    const {organizationPartyId} = ownInvitation(householdInvitationId)
+    const invitation = ownInvitation(householdInvitationId)
+    const {organizationPartyId} = invitation
     const read = row => {
-        const thing = readRow(row)
+        const thing = readRow(row, isByTrust(invitation))
         if (!thing) return null
         const {name, type, startDate, canEdit} = thing
         const {householdInvitationShareId} = row
-        return {householdInvitationShareId, name, type, startDate, mayEdit: canEdit && row.permissionEnumId === EDIT}
+        return {
+            householdInvitationShareId,
+            name,
+            type,
+            startDate,
+            mayEdit: canEdit && CHANGES.includes(row.permissionEnumId),
+            permissionEnumId: row.permissionEnumId
+        }
     }
     return {thingList: (here(organizationPartyId, () => rowsOf(householdInvitationId).map(read)) || []).filter(Boolean)}
 }
@@ -410,7 +486,7 @@ const givableOf = row =>
 const thingsOf = row =>
     givableOf(row).map(thing => {
         const {name, typeText} = said(thing, row.organizationPartyId)
-        return {name, typeText, mayEdit: thing.mayEdit}
+        return {name, typeText, mayEdit: thing.mayEdit, lessText: lessTextOf(thing)}
     })
 const SERVICES = "mantle.party.HouseholdInvitationServices."
 // give#InvitedThing: one thing of an accepted invitation
@@ -425,7 +501,7 @@ function giveOne({householdInvitationShareId}) {
     const isGiven =
         isGuest &&
         here(organizationPartyId, () => {
-            if (!readRow(row)) return false
+            if (!readRow(row, isByTrust(invitation))) return false
             kindOf(row).give(row, {partyId, userId})
             return true
         })
@@ -471,4 +547,20 @@ const giveOnCommit = householdInvitationId => {
             .runOnCommit()
 }
 
-;({wanted, options, chosen, listFor, thingsOf, invitedThings, giveOne, giveAll, giveOnCommit, missedOf, SHARE})
+;({
+    wanted,
+    add,
+    names,
+    grows,
+    countOf: householdInvitationId => rowsOf(householdInvitationId).length,
+    options,
+    chosen,
+    listFor,
+    thingsOf,
+    invitedThings,
+    giveOne,
+    giveAll,
+    giveOnCommit,
+    missedOf,
+    SHARE
+})

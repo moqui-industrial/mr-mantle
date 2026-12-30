@@ -823,6 +823,9 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- hemp: mr-mantle:data-statement/Calendar#dj3m0 -->
         <field name="snoozedThruDate" type="date-time"><description>Hidden from this party's Today until this date (a snooze);
             the work effort's dates and the other parties' Today stay as they are</description></field>
+        <field name="addedByUserId" type="id" default="ec.user.userId"><description>Who put the party on it: what somebody gives by
+            name reaches a child of another household, or from one, by the rules of households alone (service/mantle/work/WorkGiven.js).
+            Empty of the system, and of a row from before this was kept, which counts as its owner's</description></field>
         <field name="invitationSentDate" type="date-time"><description>When the last invitation to the event went to this
             attendee (mantle.work.EventServices.send#EventInvitations)</description></field>
         <field name="invitationHash" type="text-short"><description>A digest of the event's name, time, place and recurrence

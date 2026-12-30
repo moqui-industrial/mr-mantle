@@ -491,6 +491,16 @@ function tellTrust(organizationPartyId) {
         "${changedByName} changed which households ${householdName} trusts"
     )
 }
+// Whom the children write to first was changed: told to its other organizers, as whom it trusts is
+function tellWriting(organizationPartyId) {
+    const changedByName = lib.partyName(me(), {stored: true}) || ec.user.username
+    send(
+        "HouseholdAccessChanged",
+        organizers(organizationPartyId).filter(userId => userId !== ec.user.userId),
+        {...placeOf({organizationPartyId, householdMemberId: null}), changedByName},
+        "${changedByName} changed whom the children of ${householdName} write to first"
+    )
+}
 // Something waits for an answer of a household's organizers: a child it helps to sign in is invited elsewhere, or another household offers
 // it that help (householdMemberId, whose page has the answer)
 function tellWaiting({organizationPartyId, householdMemberId = null, memberName, otherName = null}) {
@@ -499,6 +509,15 @@ function tellWaiting({organizationPartyId, householdMemberId = null, memberName,
         organizers(organizationPartyId),
         {...placeOf({organizationPartyId, householdMemberId}), memberName, otherName},
         householdMemberId && "You are asked to help ${memberName} sign in from now on"
+    )
+}
+// A child asks somebody of a household that theirs trusts to be a guest (TrustedGuests.js): told to that person, whose own page of households has it (isAsked)
+function tellAsked(organizationPartyId, userId, memberName) {
+    send(
+        "HouseholdInvitation",
+        [userId],
+        {...placeOf({organizationPartyId, householdMemberId: null}), memberName, otherName: null, isAsked: true},
+        "${memberName} asks you to be a guest of ${householdName}: say whether you agree"
     )
 }
 
@@ -692,6 +711,17 @@ function endPlace(member, endReason, left = () => {}) {
     ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").endChosen(organizationPartyId, partyId)
     leaving().unassign(organizationPartyId, partyId)
 }
+// The place of a guest that ends by itself, which nobody says of another
+function endGuest(member) {
+    endPlace(member, null)
+    if (ec.message.hasError()) throw lib.errorsError()
+    const place = placeOf(member)
+    const userIds = accountsOf(member.partyId)
+        .filter(mayAct)
+        .map(row => row.userId)
+    const message = {...place, changedByName: place.householdName, endReason: null}
+    send("HouseholdAccessChanged", userIds, message, "Your time as a guest of ${householdName} is over")
+}
 // end#PastGuests, a job: the places of guests whose last day is over (untilDate) end as when an organizer ends them. One that fails is
 // logged and keeps no other. Out: endedCount
 function endPastGuests() {
@@ -707,14 +737,7 @@ function endPastGuests() {
                 find(PROFILE, {organizationPartyId}).forUpdate(true).one()
                 const member = one(MEMBER, {householdMemberId})
                 if (!active(member)) return
-                endPlace(member, null)
-                if (ec.message.hasError()) throw lib.errorsError()
-                const place = placeOf(member)
-                const userIds = accountsOf(member.partyId)
-                    .filter(mayAct)
-                    .map(row => row.userId)
-                const message = {...place, changedByName: place.householdName, endReason: null}
-                send("HouseholdAccessChanged", userIds, message, "Your time as a guest of ${householdName} is over")
+                endGuest(member)
                 endedCount++
             })
         } catch (error) {
@@ -821,6 +844,8 @@ function shown(member, organizing) {
             "fromDate"
         ]),
         untilDay: lastDayOf(member),
+        // a guest whom a child asked in, who stays as long as the household trusts theirs
+        isByTrust: !!member.trustedPartyId,
         name: lib.partyName(member.partyId),
         isOrganizer: !!account && organizing.includes(account.userId),
         hasAccount: !!account,
@@ -933,8 +958,11 @@ function getMember(p) {
     startThings,
     tell,
     tellTrust,
+    tellWriting,
     tellJoined,
     tellWaiting,
+    tellAsked,
+    endGuest,
     // of one account of a person, closed or not (HouseholdSignIn.js)
     accountOf,
     // for the invitations (HouseholdInvitations.js)

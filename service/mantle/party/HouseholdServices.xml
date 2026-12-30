@@ -260,6 +260,7 @@
         <out-parameters>
             <parameter name="trustedList" type="List"/>
             <parameter name="offerList" type="List"/>
+            <parameter name="childWritesTrustedOnly" type="Boolean"><description>As store#ChildWriting has it</description></parameter>
             <parameter name="canChange" type="Boolean"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/TrustedHouseholds.js').list(context))</script></actions>
@@ -282,6 +283,16 @@
             <parameter name="trustedPartyId" required="true"/>
         </in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/TrustedHouseholds.js').end(context)</script></actions>
+    </service>
+    <service verb="store" noun="ChildWriting" allow-remote="false">
+        <description>With trustedOnly the children of the household write first only to those guests who live in a household that it trusts, and to the
+            others in the rooms they share; else to every guest, as a household is made. Needs HOUSEHOLD_ACCESS_MANAGE, and for every guest again a
+            recent sign-in. get#TrustedHouseholds reads it.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="trustedOnly" type="Boolean" required="true"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/TrustedHouseholds.js').storeWriting(context)</script></actions>
     </service>
     <!-- Its shared things (HouseholdThings.js) -->
     <service verb="make" noun="SharedThings" allow-remote="false" transaction="ignore">
