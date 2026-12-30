@@ -76,9 +76,13 @@ function user(id, permissions, services, organizations) {
     call("create#moqui.security.UserGroupMember", {userId: id, userGroupId: id, fromDate: since})
     if (services.length) grants.services(id, services)
 }
+// a user switch without the password check and login history of the testkit's login, which took much of this spec's time
+function signIn(username) {
+    if (!ec.user.internalLoginUser(username)) throw new Error("sign-in of " + username + " failed")
+}
 // what the fixture itself does, as john.doe or a user given; a service by `as` leaves its user signed in
 function fixture(username = "john.doe") {
-    login(username)
+    signIn(username)
     ec.artifactExecution.disableAuthz()
 }
 // a service as a user whose own permissions decide, for the fixture
@@ -283,7 +287,7 @@ spec({
     },
     cleanup() {
         ec.message.clearErrors()
-        login("john.doe")
+        signIn("john.doe")
         ec.artifactExecution.enableAuthz()
     }
 })
