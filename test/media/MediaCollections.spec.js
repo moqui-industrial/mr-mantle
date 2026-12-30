@@ -2,7 +2,7 @@
 // who adds to it and Sam who sees it; BOBS is Bob's own and CAROLS is Carol's. Dan is a guest of the household, with whom Bob may share.
 // Run: ./moq test mr-mantle --spec MediaCollections
 const prefix = "MPCL"
-const {HOME, OTHER, GROUP, id, system, people, library, share, item, source, file, libraryOf, by, M, make} = ec.resource
+const {HOME, OTHER, GROUP, id, system, people, member, library, share, item, source, file, libraryOf, by, M, make} = ec.resource
     .script("component://mr-mantle/test/media/MediaFixture.js")
     .fixture({prefix, call, login})
 const {rows} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -60,6 +60,8 @@ spec({
             photo("ICE", "BOBS", "2025-12-30")
             photo("TREE", "CAROLS", "2026-05-01")
             item("SONG", "FAMILY", {itemTypeEnumId: "MitTrack"})
+            library("SAMS", {ownerUserId: id("SAM")})
+            item("KITE", "SAMS", {addedByUserId: id("SAM")})
         })
     },
     cleanup() {
@@ -125,13 +127,20 @@ feature("the order is that of who manages it, and a move is taken back but for w
         orders.push(inside("BOB", "TRIP"))
         ask("BOB", "move#CollectionItems", {...at("TRIP"), backList: second.undoList, sortEnumId: second.sortEnumId})
         orders.push(inside("BOB", "TRIP"))
-        return {orders, left: back.leftCount, was: second.sortEnumId}
+        const odd = [[null], [{itemSeqId: seqOf("DAWN"), was: "1e40", now: 1000}]]
+        return {
+            orders,
+            left: back.leftCount,
+            was: second.sortEnumId,
+            odd: odd.map(backList => code(ask("BOB", "move#CollectionItems", {...at("TRIP"), backList})))
+        }
     },
-    then({orders, left, was}) {
+    then({orders, left, was, odd}) {
         orders ==
             ["LAKE,SHORE,DAWN", "DAWN,LAKE,SHORE", "LAKE,SHORE,DAWN", "SHORE,DAWN,LAKE", "DAWN,LAKE,SHORE", "SHORE,DAWN,LAKE"]
         left == 0
         was == "MctsTaken"
+        odd == ["LIST_UNKNOWN", "LIST_UNKNOWN"]
     }
 })
 
@@ -264,5 +273,83 @@ feature("who something is shared with is told once for many, with no name in it,
         after == [1, 1, 1, 0]
         choices == "BOB,CAROL"
         outside == "PERMISSION_DENIED"
+    }
+})
+
+feature("a photo that somebody added who may not show it is there by the next who may, and who shares is told whose are in it", {
+    when() {
+        by("CAROL", HOME, A + "share#Media", {mediaItemId: id("TREE"), userId: id("SAM")})
+        ids.KIDS = ask("BOB", "create#MediaCollection", {collectionName: "Kids", mediaItemIdList: [id("LAKE")]}).mediaCollectionId
+        for (const who of ["SAM", "CAROL"])
+            by("BOB", HOME, A + "share#Media", {
+                ...at("KIDS"),
+                userId: id(who),
+                permissionEnumId: "MshContribute",
+                mayDownload: true
+            })
+        const first = add("SAM", "KIDS", ["TREE", "KITE"])
+        const bobSees = [sees("BOB", "TREE")]
+        const again = add("CAROL", "KIDS", ["TREE"])
+        bobSees.push(sees("BOB", "TREE"))
+        const {content} = by("BOB", HOME, A + "get#MediaShareChoices", at("KIDS"))
+        const {shareList} = by("BOB", HOME, A + "get#MediaAudience", at("KIDS"))
+        return {
+            first: first.addedCount + " " + first.unsharedCount,
+            bobSees,
+            again: [again.addedCount, again.alreadyCount, again.nowSharedCount].join(" "),
+            content: content.itemCount + " " + content.sharerCount,
+            givers: Array.from(content.giverList, person => short(person.userId) + " " + person.itemCount),
+            shares: Array.from(shareList, row => row.makerCount + " " + row.itemCount)
+        }
+    },
+    then({first, bobSees, again, content, givers, shares}) {
+        first == "2 1"
+        bobSees == [0, 1]
+        again == "0 1 1"
+        // a child first; what Bob's share says of files is so for the one of his
+        content == "3 1"
+        givers == ["SAM 1", "CAROL 1"]
+        shares == ["1 3", "1 3"]
+    }
+})
+
+feature("a notice of one household holds back none of another", {
+    when() {
+        system(() => ["BOB", "CAROL"].forEach(name => member(name, OTHER, "HmkMember")))
+        const before = told("CAROL").length
+        const {mediaCollectionId} = ask("BOB", "create#MediaCollection", {collectionName: "Cabin"}, OTHER)
+        const {error} = by("BOB", OTHER, A + "share#Media", {mediaCollectionId, userId: id("CAROL")})
+        return {error, more: told("CAROL").length - before}
+    },
+    then({error, more}) {
+        error == undefined
+        more == 1
+    }
+})
+
+feature("who became a guest adds to an album of their own what others see with the permission of a guest", {
+    when() {
+        ids.CAROLS = ask("CAROL", "create#MediaCollection", {collectionName: "Garden"}).mediaCollectionId
+        system(() => {
+            const [row] = rows("mantle.party.HouseholdMember", {partyId: id("CAROL"), organizationPartyId: HOME})
+            row.setAll({thruDate: new Date(Date.now() - 1000)}).update()
+            const {organizationPartyId, partyId} = row
+            make("mantle.party.HouseholdMember", {
+                householdMemberId: id("CAROL_GUEST"),
+                organizationPartyId,
+                partyId,
+                memberKindEnumId: "HmkGuest",
+                fromDate: 0
+            })
+        })
+        const alone = add("CAROL", "CAROLS", ["TREE"])
+        system(() => share(at("CAROLS"), "BOB"))
+        const out = ask("CAROL", "remove#CollectionItems", {...at("CAROLS"), entryList: alone.undoList})
+        return {alone: alone.addedCount, out: out.removedCount, seen: code(add("CAROL", "CAROLS", ["TREE"]))}
+    },
+    then({alone, out, seen}) {
+        alone == 1
+        out == 1
+        seen == "PERMISSION_DENIED"
     }
 })

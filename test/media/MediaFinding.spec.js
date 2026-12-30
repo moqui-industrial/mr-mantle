@@ -37,6 +37,10 @@ spec({
             make(M + "MediaCollectionItem", {...collectionOf("TRIP"), itemSeqId: "01", ...itemOf("SHORE"), addedByUserId: id("BOB")})
             share(collectionOf("TRIP"), "DAN", "View", {showLocation: "Y"})
             share(itemOf("LAKE"), "DAN")
+            library("FRANKS", {ownerUserId: id("FRANK")})
+            photo("TENTH", "FRANKS", "Edge", "2026-01-01", [0.3, 0.3])
+            photo("HALF", "FRANKS", "Edge", "2026-01-02", [1.1, 2.3])
+            photo("SOUTH", "FRANKS", "Edge", "2026-01-03", [-0.7, 0.29])
         })
     },
     cleanup() {
@@ -103,5 +107,22 @@ feature("a map has the places that the person may see, many in one square as one
         hidden == "SHORE"
         places == ["7.5 61.5", "7.5001 61.5001", "RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE"]
         granted == [4, 0, 1]
+    }
+})
+
+feature("a point of the map has the photos that it counts, at the edge of a square too", {
+    when() {
+        const frank = (service, values) => by("FRANK", OTHER, "MediaMapServices." + service, values)
+        const inside = [3, 0.35].flatMap(east => {
+            const extent = {west: 0, south: -1, east, north: east}
+            return Array.from(frank("find#PhotoPlaces", {extent, limit: 100}).features, ({featureId, itemCount}) => {
+                const {itemList, itemCount: count} = frank("get#PhotosInArea", {featureId})
+                return [itemCount, count, itemList.length].join(" ")
+            })
+        })
+        return {inside}
+    },
+    then({inside}) {
+        inside == ["1 1 1", "1 1 1", "1 1 1", "1 1 1", "1 1 1"]
     }
 })

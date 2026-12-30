@@ -134,7 +134,7 @@ a month of 100,000 photos costs what one of 1,000 does.
 - `get#MediaTimelineItems`: some items of a month by their place in it, in one order, by `takenDay`, `takenLocal` and `mediaItemId`, newest
   first. Each file is `{mediaFileId, revision}` for `/apps/mediaFile`, the `revision` from `revisionOf` of `MediaBytes.js`; `originalFile`
   only where the user may have the original.
-- `get#MediaTimelineChoices`: by what the list may be narrowed. Who added an item is told, and asked for by `addedByUserId`, of the
+- `get#MediaTimelineChoices`: by what the list may be narrowed. By a library or an album that is not the user's nothing is found. Who added an item is told, and asked for by `addedByUserId`, of the
   libraries that the user has alone: who sees one shared photo does not learn whose it is by it.
 - `get#MediaTimelinePlace`: where one item is in that list, for a page that opens at it.
 
@@ -174,7 +174,8 @@ guest makes none.
 - `create#`, `update#`, `get#MediaCollection` and `get#MediaCollections`: with the count, the days and the cover of what the asker sees of
   it, and `readers` for who adds to it, `{withHousehold, personList, hasOthers, hasGuest}`, so that a page says who will see what is added.
 - `add#CollectionItems`, `remove#`, `restore#` and `move#`: 1000 at once. An add where a guest has the collection asks for
-  `MEDIA_SHARE_OUTSIDE`; `unsharedCount` tells of items that are not the person's to show others. A removal is undone by its `removalId`: the
+  `MEDIA_SHARE_OUTSIDE`, and so does a guest's where others have it; `unsharedCount` tells of items that are not the person's to show
+  others. One that is there already by somebody who may not show it is from then on by who adds it again and may (`nowSharedCount`). A removal is undone by its `removalId`: the
   server keeps for a day in whose name each item was there, as that name decides who sees it, and no page sends one. `move#CollectionItems`
   answers an `undoList` that leaves what was moved since.
 - `delete#MediaCollection` closes it to everybody for 30 days, in which `get#DeletedCollections` names it to its owner and
@@ -183,8 +184,11 @@ guest makes none.
 ## Sharing, and its notice
 
 `get#MediaShareChoices` answers with whom a library, a collection or an item may be shared here, `get#MediaAudience` who sees it and by
-what, and `share#Media` and `end#MediaShare` do it. A new share tells each person that it gives something to, but who shares, by the topic
-`MediaShared`, whose message has ids and no name. While one of the same person's of the last hour is unread there is no other. What is
+what, and `share#Media` and `end#MediaShare` do it. A share of a collection gives files and places only of items whose library the sharer may
+add to: the `content` of the choices and `makerCount` of each share say of how many. What others put into a collection goes to a guest with
+it by the word of who shares it, a child's too, and `content.giverList` names them; that rule is in one place, `maySend` and what is beside
+it in `MediaShares.js`. A new share tells each person that it gives something to, but who shares, by the topic
+`MediaShared`, whose message has ids and no name. While one of the same person's of the last hour is unread there is no other in that household. What is
 added to an album later is told to nobody.
 
 ## Search
@@ -197,7 +201,8 @@ copy of that rule. The answer has no total, only `hasMore`.
 ## On a map
 
 `MediaMap.js` has the services of the map adapter `homePhotos` ([Map adapters](MapAdapters.md)). `find#PhotoPlaces` counts many photos in
-one square of 10 to 0.001 degrees, by the size of the area, as one point, and `get#PhotosInArea` lists those of a point or an area. Both
+one square of 10 to 0.001 degrees, by the size of the area, as one point, and `get#PhotosInArea` lists those of a point, by the same
+expression in the database, or of an area. Both
 have in the find itself that the asker sees the item and may see its place.
 
 ## Work on files

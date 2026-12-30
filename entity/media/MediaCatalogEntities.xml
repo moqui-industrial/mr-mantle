@@ -258,6 +258,17 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ITM"/>
         <alias name="latitude" entity-alias="PLC"/>
         <alias name="longitude" entity-alias="PLC"/>
+        <!-- those of MediaItemCell, by the same expressions, so that a square has here what is counted there -->
+        <alias name="latCell0" type="number-integer"><complex-alias expression="FLOOR(PLC.LATITUDE / 10)"/></alias>
+        <alias name="lonCell0" type="number-integer"><complex-alias expression="FLOOR(PLC.LONGITUDE / 10)"/></alias>
+        <alias name="latCell1" type="number-integer"><complex-alias expression="FLOOR(PLC.LATITUDE / 1)"/></alias>
+        <alias name="lonCell1" type="number-integer"><complex-alias expression="FLOOR(PLC.LONGITUDE / 1)"/></alias>
+        <alias name="latCell2" type="number-integer"><complex-alias expression="FLOOR(PLC.LATITUDE / 0.1)"/></alias>
+        <alias name="lonCell2" type="number-integer"><complex-alias expression="FLOOR(PLC.LONGITUDE / 0.1)"/></alias>
+        <alias name="latCell3" type="number-integer"><complex-alias expression="FLOOR(PLC.LATITUDE / 0.01)"/></alias>
+        <alias name="lonCell3" type="number-integer"><complex-alias expression="FLOOR(PLC.LONGITUDE / 0.01)"/></alias>
+        <alias name="latCell4" type="number-integer"><complex-alias expression="FLOOR(PLC.LATITUDE / 0.001)"/></alias>
+        <alias name="lonCell4" type="number-integer"><complex-alias expression="FLOOR(PLC.LONGITUDE / 0.001)"/></alias>
     </view-entity>
     <view-entity entity-name="MediaItemCell" package="mantle.media" generic-access="none">
         <description>The same by the squares of a map, of 10, 1, 0.1, 0.01 or 0.001 degrees, by which many are counted at once.</description>

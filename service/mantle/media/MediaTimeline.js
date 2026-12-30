@@ -43,8 +43,11 @@ function listOf({mediaLibraryId, mediaCollectionId, isFavorite, kind, year, adde
     if (ofFilms.length) conditions.push(where("mediaLibraryId", "not-in", ofFilms))
     const types = {photo: ["MitPhoto"], video: ["MitVideo"]}[text(kind)] || ["MitPhoto", "MitVideo"]
     conditions.push(where("itemTypeEnumId", "in", types))
-    if (text(mediaLibraryId)) conditions.push(where("mediaLibraryId", "equals", text(mediaLibraryId)))
-    // of an album that the user has; any other holds nothing for them
+    // of a library or an album that the user has; any other holds nothing for them, not even what they see of it by another way
+    if (text(mediaLibraryId)) {
+        const id = text(mediaLibraryId)
+        conditions.push(conditionOf({mediaLibraryId: ask.libraries().has(id) ? id : []}))
+    }
     if (text(mediaCollectionId)) {
         const its = {mediaCollectionId: ask.collections().has(text(mediaCollectionId)) ? text(mediaCollectionId) : []}
         conditions.push(inCollections(its))

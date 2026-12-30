@@ -32,13 +32,11 @@ function boxOf(extent) {
         denied("AREA_UNKNOWN", L("That is no area of a map"))
     return {west, south, east, north}
 }
-// isSquare: without its northern and eastern edge, which are of the next squares
-function inBox({west, south, east, north}, isSquare = false) {
-    const until = isSquare ? "less" : "less-equals"
-    const across = [where("longitude", "greater-equals", west), where("longitude", until, east)]
+function inBox({west, south, east, north}) {
+    const across = [where("longitude", "greater-equals", west), where("longitude", "less-equals", east)]
     return factory().makeCondition([
         where("latitude", "greater-equals", south),
-        where("latitude", until, north),
+        where("latitude", "less-equals", north),
         factory().makeCondition(across, west > east ? "or" : "and")
     ])
 }
@@ -93,7 +91,7 @@ function features({extent, limit}) {
     }
 }
 const linksOf = item => [{label: labelOf(item), route: "page.mediaPhoto", parameters: {mediaItemId: item.mediaItemId}}]
-// The square that a featureId names
+// The square that a featureId names. What is in it is asked by its numbers, as the database made them: at an edge its division and one here differ
 function squareOf(featureId) {
     const found = /^([0-4])_(-?\d{1,6})_(-?\d{1,6})$/.exec(text(featureId))
     if (!found) denied("AREA_UNKNOWN", L("That is no area of a map"))
@@ -101,7 +99,8 @@ function squareOf(featureId) {
     // by its number, as the sum of many tenths is no whole one
     const parts = Math.round(1 / Math.min(1, CELLS[cell]))
     const edge = number => (CELLS[cell] >= 1 ? number * CELLS[cell] : number / parts)
-    return {extent: {west: edge(west), south: edge(south), east: edge(west + 1), north: edge(south + 1)}}
+    const condition = factory().makeCondition([where("latCell" + cell, "equals", south), where("lonCell" + cell, "equals", west)])
+    return {condition, extent: {west: edge(west), south: edge(south), east: edge(west + 1), north: edge(south + 1)}}
 }
 
 // get#PhotosInArea
@@ -111,7 +110,7 @@ function inArea({extent, featureId, from, count}) {
     const ask = readerHere()
     const query = spots(ask)
     if (!query) return {itemList: [], itemCount: 0, extent: box}
-    const condition = inBox(box, !!square)
+    const condition = square ? square.condition : inBox(box)
     const offset = Math.max(0, Math.floor(Number(from) || 0))
     const most = Math.min(MOST_ITEMS, Math.max(1, Math.floor(Number(count) || 100)))
     const found = query(SPOT).condition(condition).selectField(FIELDS).orderBy(ORDER).offset(offset).limit(most).list()

@@ -9,12 +9,11 @@ const {find, text, toMillis, nowMillis, unique, yes} = ec.resource.script("compo
 const {calendarDateText, denied, given, one, partyName, uncheckedCall} = ec.resource.script(
     "component://mr-mantle/service/mantle/ledger/EntityLib.js"
 )
-const Access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const scope = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScope.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
-const {readersOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
+const {readersOfAll, maySend} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
 const {shown, FIELDS} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimeline.js")
 const {M, ITEM, asSystem, make, readIn, slices} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const {VIEW, CONTRIBUTE, MANAGE} = media
@@ -24,6 +23,7 @@ const [COLLECTION, LINK, ENTRY, COUNT, REMOVAL] = ["", "Item", "Entry", "Count",
 const MOST_ITEMS = 1000
 const KEPT_DAYS = 30
 const STEP = 1000
+const MOST_PLACE = 1e15
 const L = words => ec.l10n.localize(words)
 const says = (words, values) => ec.resource.expand(L(words), "", values)
 const now = () => ec.user.nowTimestamp
@@ -164,16 +164,15 @@ function counters(links) {
         return {itemSeqId: String(seq).padStart(5, "0"), sequenceNum: place}
     }
 }
-// With a guest who has the collection, what somebody may show others is shown to who is from outside
-function maySend(row, ask, isShowing) {
-    if (!isShowing || !readersOf(row, ask).hasGuest) return
-    if (!Access.hasIn("MEDIA_SHARE_OUTSIDE", row.organizationPartyId || ask.mode?.householdPartyId || null))
-        denied(
-            "PERMISSION_DENIED",
-            L("A guest sees what is in it. An organizer of the household says who may share with a guest")
-        )
+// Entries as a page sends them back
+function entriesOf(list) {
+    const entries = Array.from(list || [])
+    if (entries.some(entry => entry === null || typeof entry !== "object"))
+        denied("LIST_UNKNOWN", L("That is no list of what is in it"))
+    return entries
 }
-// add#CollectionItems. unsharedCount: those that are not the user's to show others, which who has the collection sees only where they see them anyway
+// add#CollectionItems. unsharedCount: those that are not the user's to show others, which who has the collection sees only where they see them anyway. nowSharedCount: those that
+// were there already, by somebody who may not show them others, and are there from now on by the user, who may
 function add({mediaCollectionId, mediaItemIdList}) {
     const asked = unique(idsOf(mediaItemIdList))
     const ask = media.reader()
@@ -190,8 +189,22 @@ function add({mediaCollectionId, mediaItemIdList}) {
     const links = linksOf(row.mediaCollectionId)
     const there = new Set(kind.repeats ? [] : links.map(link => link.mediaItemId))
     const ids = asked.filter(id => !there.has(id))
-    const unshared = ids.filter(id => grants.get(id).level < CONTRIBUTE)
-    maySend(row, ask, unshared.length < ids.length)
+    const isMineToShow = id => grants.get(id)?.level >= CONTRIBUTE
+    const unshared = ids.filter(id => !isMineToShow(id))
+    const again = links.filter(
+        link => there.has(link.mediaItemId) && asked.includes(link.mediaItemId) && isMineToShow(link.mediaItemId)
+    )
+    const libraries = new Map(
+        readIn(
+            M + "MediaLibrary",
+            "mediaLibraryId",
+            again.map(link => items.get(link.mediaItemId).mediaLibraryId)
+        ).map(library => [library.mediaLibraryId, library])
+    )
+    const taken = again.filter(
+        link => !ask.contributes(link.addedByUserId, libraries.get(items.get(link.mediaItemId).mediaLibraryId))
+    )
+    if (unshared.length < ids.length || taken.length) maySend(row, ask)
     const next = counters(links)
     const addedByUserId = ec.user.userId
     const undoList = asSystem(() => {
@@ -203,15 +216,31 @@ function add({mediaCollectionId, mediaItemIdList}) {
                 .create()
             return {itemSeqId: values.itemSeqId, mediaItemId}
         })
+        // in whose name something is there is written once, so the row is another, at the same place
+        for (const link of taken) {
+            const {mediaCollectionId, itemSeqId, mediaItemId, sequenceNum, addedDate} = link
+            link.delete()
+            ec.entity
+                .makeValue(LINK)
+                .setAll({mediaCollectionId, itemSeqId, mediaItemId, sequenceNum, addedDate, addedByUserId})
+                .create()
+        }
         if (made.length) touch(row, row.coverItemId ? {} : {coverItemId: made[0].mediaItemId})
+        else if (taken.length) touch(row, {})
         return made
     })
-    return {addedCount: ids.length, alreadyCount: asked.length - ids.length, unsharedCount: unshared.length, undoList}
+    return {
+        addedCount: ids.length,
+        alreadyCount: asked.length - ids.length,
+        nowSharedCount: taken.length,
+        unsharedCount: unshared.length,
+        undoList
+    }
 }
 // remove#CollectionItems: by who manages the collection, and by who adds to it what they put there. entryList: {itemSeqId, mediaItemId} as a page shows them or as an undoList of
 // add has them; one that is not there as it says stays as it is, and is counted (leftCount)
 function takeOut({mediaCollectionId, entryList}) {
-    const list = Array.from(entryList || [])
+    const list = entriesOf(entryList)
     idsOf(list.map(entry => entry.itemSeqId))
     const {row, grant} = held(mediaCollectionId, CONTRIBUTE, media.reader(), {isHeld: true})
     const links = new Map(linksOf(row.mediaCollectionId).map(link => [link.itemSeqId, link]))
@@ -287,7 +316,7 @@ function putBack({mediaCollectionId, removalId}) {
     const back = kept.filter(
         ({mediaItemId, addedByUserId}) => items.has(mediaItemId) && !(isOnce && there.has(mediaItemId)) && mayAdd(addedByUserId)
     )
-    maySend(row, ask, back.length > 0)
+    if (back.length) maySend(row, ask)
     const next = counters(links.concat(kept))
     asSystem(() => {
         for (const {itemSeqId, mediaItemId, sequenceNum, addedByUserId, addedDate} of back)
@@ -316,7 +345,7 @@ function move(parameters) {
     const {row} = held(parameters.mediaCollectionId, MANAGE, media.reader(), {isHeld: true})
     const {mediaCollectionId} = row
     // a move that changed no number has its order to go back to
-    if (parameters.backList) return moveBack(row, Array.from(parameters.backList), text(parameters.sortEnumId))
+    if (parameters.backList) return moveBack(row, entriesOf(parameters.backList), text(parameters.sortEnumId))
     const moved = unique(idsOf(parameters.itemSeqIdList))
     const order = Array.from(
         find(ENTRY, {mediaCollectionId}).selectField("itemSeqId,sequenceNum").orderBy(orderOf(row)).list(),
@@ -359,18 +388,28 @@ function writeOrder(mediaCollectionId, pairs) {
         for (const link of Array.from(find(LINK, {mediaCollectionId}).condition("itemSeqId", "in", part).list()))
             link.setAll({sequenceNum: numbers.get(link.itemSeqId)}).update()
 }
-function moveBack(row, backList, sortEnumId) {
+// A number of the order as an undoList has it: whole, or null for none
+function placeFrom(value) {
+    if (value == null || value === "") return null
+    const place = Number(value)
+    if (!Number.isInteger(place) || Math.abs(place) > MOST_PLACE) denied("LIST_UNKNOWN", L("That is no list of what is in it"))
+    return place
+}
+function moveBack(row, list, sortEnumId) {
     const {mediaCollectionId} = row
-    const isSame = (one, other) =>
-        (one == null || one === "" ? null : Number(one)) === (other == null || other === "" ? null : Number(other))
+    const backList = list.map(entry => ({
+        itemSeqId: text(entry.itemSeqId),
+        was: placeFrom(entry.was),
+        left: placeFrom(entry.now)
+    }))
     const links = new Map(linksOf(mediaCollectionId).map(link => [link.itemSeqId, link]))
     const due = backList.filter(
-        ({itemSeqId, now: left}) => links.has(itemSeqId) && isSame(links.get(itemSeqId).sequenceNum, left)
+        ({itemSeqId, left}) => links.has(itemSeqId) && placeFrom(links.get(itemSeqId).sequenceNum) === left
     )
     asSystem(() => {
         writeOrder(
             mediaCollectionId,
-            due.map(({itemSeqId, was}) => [itemSeqId, was == null || was === "" ? null : Math.round(numberOf(was))])
+            due.map(({itemSeqId, was}) => [itemSeqId, was])
         )
         const isAsLeft = (row.sortEnumId || "MctsOrder") === "MctsOrder"
         touch(row, sortEnumId && isAsLeft ? {sortEnumId: sortFrom(sortEnumId)} : {})
@@ -396,34 +435,41 @@ function described(rows, ask) {
     const counts = new Map()
     for (const part of slices(ids)) {
         const query = entries(ask, null, COUNT).condition("mediaCollectionId", "in", part)
-        const fields = "mediaCollectionId,itemCount,lastStamp,stampParts,firstDay,lastDay"
+        const fields = "mediaCollectionId,itemCount,lastStamp,stampParts,firstDay,lastDay,firstSeqId"
         for (const count of Array.from(query.selectField(fields).list())) counts.set(count.mediaCollectionId, count)
     }
     const chosen = rows.map(({row}) => row.coverItemId).filter(Boolean)
     const covers = new Map(readIn(ITEM, "mediaItemId", chosen).map(item => [item.mediaItemId, item]))
     const grants = ask.items(Array.from(covers.values()))
     const isSeen = item => !!item && !item.removedDate && (grants.get(item.mediaItemId)?.level || 0) >= VIEW
-    // else the first that they see
-    const first = row =>
-        counts.has(row.mediaCollectionId)
-            ? entries(ask, {mediaCollectionId: row.mediaCollectionId})
-                  .selectField(FIELDS)
-                  .orderBy(orderOf(row))
-                  .limit(1)
-                  .list()[0]
-            : null
     const coverOf = new Map(
-        rows.map(({row}) => [
-            row.mediaCollectionId,
-            isSeen(covers.get(row.coverItemId)) ? covers.get(row.coverItemId) : first(row)
-        ])
+        rows
+            .filter(({row}) => isSeen(covers.get(row.coverItemId)))
+            .map(({row}) => [row.mediaCollectionId, covers.get(row.coverItemId)])
+    )
+    // else, of what they see, what was put there first
+    const bare = ids.filter(id => !coverOf.has(id) && counts.has(id))
+    for (const part of slices(bare)) {
+        const bySeq = Map.groupBy(part, id => counts.get(id).firstSeqId)
+        const isFirst = Array.from(bySeq, ([itemSeqId, some]) =>
+            ec.entity.conditionFactory.makeCondition([
+                where("itemSeqId", "equals", itemSeqId),
+                where("mediaCollectionId", "in", some)
+            ])
+        )
+        const firsts = entries(ask, null).condition(ec.entity.conditionFactory.makeCondition(isFirst, "or"))
+        for (const entry of Array.from(firsts.selectField(FIELDS + ",mediaCollectionId").list()))
+            coverOf.set(entry.mediaCollectionId, entry)
+    }
+    const readers = readersOfAll(
+        rows.filter(({grant}) => grant.level >= CONTRIBUTE).map(({row}) => row),
+        ask
     )
     const items = Array.from(coverOf.values()).filter(Boolean)
     const pictures = new Map(shown(uniqueItems(items), ask).map(item => [item.mediaItemId, item]))
     return rows.map(({row, grant}) => {
         const count = counts.get(row.mediaCollectionId)
         const cover = pictures.get(coverOf.get(row.mediaCollectionId)?.mediaItemId)
-        const adds = grant.level >= CONTRIBUTE
         return {
             mediaCollectionId: row.mediaCollectionId,
             collectionTypeEnumId: row.collectionTypeEnumId,
@@ -438,9 +484,9 @@ function described(rows, ask) {
             lastDay: dayOf(count?.lastDay),
             isMine: isMine(row),
             ownerName: isMine(row) ? null : nameOf(row.ownerUserId),
-            mayAdd: adds,
+            mayAdd: grant.level >= CONTRIBUTE,
             manages: grant.level >= MANAGE,
-            readers: adds ? readersOf(row, ask) : null,
+            readers: readers.get(row.mediaCollectionId) || null,
             changedDate: row.changedDate ?? row.createdDate ?? null,
             version: ec.resource
                 .digestText(
