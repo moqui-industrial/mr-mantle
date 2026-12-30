@@ -440,16 +440,28 @@ const {listed} = grouping
 const firstNumber = value => (/^\s*(\d{1,4})/.exec(String(value ?? "")) ? Number(/^\s*(\d{1,4})/.exec(String(value))[1]) : null)
 const yearOf = value => (/(?:^|\D)((?:1[5-9]|20)\d\d)(?:\D|$)/.exec(String(value ?? "")) || [])[1] || null
 function ofSound(work) {
-    const {place, file, edition, item, out} = work
+    const {place, file, out} = work
+    let {edition, item} = work
     const tags = times.tagsOf(out)
-    if (item.itemTypeEnumId === "MitTrack") return ofSong(work, tags)
+    const byName = names.songOf(file.path, place.top)
+    const album = names.albumOf(tags.album)
+    if (item.itemTypeEnumId === "MitTrack") {
+        const its = grouping.bookOfSong(place, file, item, album.title || byName.album)
+        if (!its) return ofSong(work, tags)
+        item = its.book
+        edition = its.edition
+    }
     if (item.itemTypeEnumId !== "MitBook") return null
     const book = grouping.placePart(place, file, edition, item, {
-        title: tags.album || (names.extensionOf(file.path) === "m4b" ? tags.title : null),
+        title: album.title || (names.extensionOf(file.path) === "m4b" ? tags.title : null),
         author: tags.albumartist || tags.artist
     })
     const [kept] = rowsIn(FILE, "mediaFileId", [file.mediaFileId])
     const {mediaEditionId} = kept
+    grouping.placeInOrder(book, kept, {
+        trackNum: firstNumber(tags.track),
+        discNum: firstNumber(tags.disc) ?? album.discNum ?? byName.discNum
+    })
     const author = tags.albumartist || tags.artist
     if (author) grouping.setCreators(book, "McroAuthor", listed(author))
     // Audible and others name the reader as the composer

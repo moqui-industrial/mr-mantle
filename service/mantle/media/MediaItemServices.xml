@@ -331,7 +331,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="join" noun="MediaEditions" allow-remote="false">
         <description>Make two books, two videos or two photos of one library one item, for who manages their library, or who added them and may add to it still: the editions of the second, with everybody's places in them, its collections
-            and its tags go to the first. A book has one series and its own authors then: those of the first, and what the second says of itself only where the first says nothing. The shares of the second end, since they would open more than they did. Scans leave it so.</description>
+            and its tags go to the first. A book has one series and its own authors then: those of the first, and what the second says of itself only where the first says nothing. The shares of the second end, since they would open more than they did. Scans leave it so.
+            Where the second was music until today (settle#PossibleAudiobooks), it is the one that stays, unless the first alone is shared.</description>
         <in-parameters>
             <parameter name="mediaItemId" required="true"/>
             <parameter name="fromMediaItemId" required="true"/>
@@ -340,6 +341,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="endedShareCount" type="Integer"/>
             <parameter name="joinedEditionId"><description>Of two books one of the editions that came, for an Undo by separate#MediaEdition with isUndo</description></parameter>
+            <parameter name="mediaItemId"><description>The one that stayed</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').joinEditions(context))</script></actions>
     </service>

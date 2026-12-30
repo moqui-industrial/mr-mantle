@@ -310,6 +310,7 @@ function shown(rows, ask) {
             rating: number(mark?.rating),
             stateEnumId: place?.stateEnumId ?? null,
             fraction: number(place?.fraction),
+            placeTypeEnumId: place ? editions.find(row => row.mediaEditionId === place.mediaEditionId).editionTypeEnumId : null,
             isMissing: !!row.missingDate,
             isUnreadable: Number(row.unreadableCount) > 0,
             addedDate: row.addedDate ?? null,
@@ -353,6 +354,14 @@ function book({mediaItemId}) {
             // the library is told of to who has it, not to who has the book alone
             libraryName: library?.row.libraryName ?? null,
             mayShare: (library?.grant.level || 0) >= media.CONTRIBUTE,
+            // an audiobook alone in a library that has music: who manages it may say that it is an album (settle#PossibleAudiobooks)
+            musicLibraryId:
+                library?.grant.level >= media.MANAGE &&
+                ["MlkMusic", "MlkMixed"].includes(library.row.mediaKindEnumId) &&
+                editions.length === 1 &&
+                KINDS.listen.includes(editions[0].editionTypeEnumId)
+                    ? row.mediaLibraryId
+                    : null,
             heldFieldList: its.mayChange ? Array.from(heldOf(row)) : [],
             nextBook: nextOf(row)
         },

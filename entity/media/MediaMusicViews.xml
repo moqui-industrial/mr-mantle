@@ -68,6 +68,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ITM"/>
         <alias name="trackCount" entity-alias="ITM" field="mediaItemId" function="count" type="number-integer"/>
         <alias name="lengthMs" entity-alias="ITM" field="durationMs" function="sum" type="number-integer"/>
+        <alias name="averageMs" entity-alias="ITM" field="durationMs" function="avg" type="number-decimal"/>
     </view-entity>
     <view-entity entity-name="MediaCreatorCount" package="mantle.media" generic-access="none">
         <description>Creators with their items, how many of each kind, by the name that they are in order by.</description>

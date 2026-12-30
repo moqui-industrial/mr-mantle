@@ -2153,6 +2153,8 @@ For code of your own:
 The package `mantle.media` is new: libraries, their sources, items, editions and files, collections, shares, and what a person did with an item. The table check makes the tables. Their
 enumerations, statuses and the permissions `MEDIA_LIBRARY_ADD`, `MEDIA_SOURCE_USE` and `MEDIA_SHARE_OUTSIDE` are seed data, and so are the row filters (`data/10-seed/MediaFilters.xml`): load them
 (`moqui load types=seed`) before anybody makes a library, or a grant with an organization filter set finds everybody's. Nothing changes on a server with no library.
+A server that has Media from an earlier build of this release loads them again too: the filters of a kept place (`MediaProgressKept`), the notices, the jobs and the map adapter `homePhotos` came later. The services of that adapter are allowed by
+`data/15-seed-initial/Access.xml`, which a seed load leaves out: load it once by its location, or no photo is on a map for who has no wider grant.
 
 - **Who has what** is one rule, `media/MediaAccess.js`: a person's own library, and what a `MediaShare` gives them or a group of theirs; of a household's, in its own request alone. Ask
   `MediaAccessServices.get#MediaAccess` for one thing or a list of items, and in a service's own find take `condition` of `media/MediaScope.js`. Where a photo was taken is `MediaItemPlace`,

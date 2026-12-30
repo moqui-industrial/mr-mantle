@@ -90,11 +90,16 @@ function clean() {
         ec.logger.error(`Drives of media libraries have the names they had: ${catalog.told(error)}`)
     }
     try {
+        ec.resource.script("component://mr-mantle/service/mantle/media/MediaAudiobookTurns.js").clean()
+    } catch (error) {
+        ec.logger.error(`What albums and books were before is still in the catalog: ${catalog.told(error)}`)
+    }
+    try {
         const emptied = find(ITEM).condition("emptiedDate", "less", new Date(Date.now() - DAY))
         const ids = Array.from(emptied.selectField("mediaItemId").list(), row => row.mediaItemId)
         for (const part of catalog.slices(ids)) apart(() => dropEmptied(part))
     } catch (error) {
-        ec.logger.error(`Albums that nothing is of any more are still in the catalog: ${catalog.told(error)}`)
+        ec.logger.error(`Albums and songs that nothing is of any more are still in the catalog: ${catalog.told(error)}`)
     }
     try {
         apart(() => ec.resource.script("component://mr-mantle/service/mantle/media/MediaBookmarks.js").clean())
@@ -103,7 +108,7 @@ function clean() {
     }
     return {droppedCount, queuedCount: details.requeueWaiting()}
 }
-// Albums that a correction left without songs, and that no undo had back
+// Albums that a correction left without songs, and songs that are the parts of a book, which no undo had back
 function dropEmptied(ids) {
     const items = Array.from(find(ITEM).condition("mediaItemId", "in", ids).orderByKey().forUpdate(true).list())
     const empty = items.filter(({mediaItemId, emptiedDate}) => emptiedDate && !rows(ITEM, {parentItemId: mediaItemId}).length)

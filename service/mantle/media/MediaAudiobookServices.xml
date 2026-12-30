@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Audiobooks (mr-home plan/design-media.md §6): those that the current user sees in this request, one as a player takes it, and what in a library of music may be one. Where the person
+    is in it is saved by MediaProgressServices.xml. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="find" noun="MediaAudiobooks" allow-remote="false" read-only="true">
+        <description>A page of the audiobooks that the current user sees.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="isFavorite" type="Boolean"/>
+            <parameter name="search"><description>Words in the title, or in the name of who wrote or reads it</description></parameter>
+            <parameter name="orderBy"><description>title (the default) or added (the last first)</description></parameter>
+            <parameter name="from" type="Integer"/>
+            <parameter name="count" type="Integer" default="100"><description>500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="audiobookList" type="List"><description>{mediaItemId, mediaEditionId, title, authorList, narratorList (names), releaseYear, durationMs, coverFile ({mediaFileId, revision}), placeholder, isFavorite, isMissing, addedDate}</description></parameter>
+            <parameter name="itemCount" type="Integer"><description>Of all pages, with the first one</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaAudiobooks.js').list(context))</script></actions>
+    </service>
+    <service verb="open" noun="MediaAudiobook" allow-remote="false" transaction="ignore">
+        <description>One audiobook with its parts, their lengths, its chapters and where the user is, before any of its files is loaded. The media helper measures parts that it did not measure yet, for three seconds at the most.</description>
+        <in-parameters>
+            <parameter name="mediaItemId"><description>The book; or the next, or the last</description></parameter>
+            <parameter name="mediaEditionId"/>
+            <parameter name="mediaFileId"><description>One of its parts</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="audiobook" type="Map"><description>As find#MediaAudiobooks, with structureTag, chapterSourceCode (file, parts for the parts as chapters, or none) and isMeasured (the helper measured every part; else some lengths are those that the files say of themselves)</description></parameter>
+            <parameter name="partList" type="List"><description>{mediaFileId, partNum, title (none for one with several chapters), offsetMs (where it begins in the whole), durationMs, isMeasured, isUncounted, isCopy, contentType, revision, isThere, mayDownload}, in their order. With isUncounted the file does not say how long it is and has another bit rate in each part, so that a browser guesses, goes to the wrong place in it or ends it: what plays is its copy (open#MediaFile with playable), as for a kind that browsers do not play: isCopy. One that is missing keeps its room</description></parameter>
+            <parameter name="chapterList" type="List"><description>{chapterNum, title, mediaFileId, startMs (in that file), wholeMs (in the whole), durationMs}. One may go on in the next part</description></parameter>
+            <parameter name="progress" type="Map"><description>As open#MediaProgress</description></parameter>
+            <parameter name="revision" type="Long"><description>As open#MediaProgress</description></parameter>
+            <parameter name="place" type="Map"><description>The user's place in the parts as they are now, or null: {isChanged (the book is another since), isFound, mediaFileId, offsetMs, wholeMs, fraction, chapterNum, chapterTitle}. Where its part is gone isFound is false, and fraction says how far they were. The old place stays until the person moves</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaAudiobooks.js').open(context))</script></actions>
+    </service>
+    <service verb="find" noun="PossibleAudiobooks" allow-remote="false" read-only="true">
+        <description>Albums of a library of music, or of everything, that may be audiobooks by their genre or the length of their songs, for who manages the library. They are music until somebody says else.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId" required="true"/>
+            <parameter name="limit" type="Integer" default="100"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="albumList" type="List"><description>{mediaItemId, title, trackCount, durationMs, path (its folder), reasonCode (genre or long)}</description></parameter>
+            <parameter name="itemCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaAudiobooks.js').possible(context))</script></actions>
+    </service>
+    <service verb="count" noun="AudiobookChanges" allow-remote="false" read-only="true">
+        <description>What settle#PossibleAudiobooks would change, for who manages the library, to say before it is done.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId" required="true"/>
+            <parameter name="mediaItemIdList" type="List" required="true"/>
+            <parameter name="isBook" type="Boolean"/>
+            <parameter name="isUndo" type="Boolean"><description>What restore#PossibleAudiobooks would change: isBook is then what they would be again</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="itemCount" type="Integer"><description>Those that would be of the other kind</description></parameter>
+            <parameter name="playlistCount" type="Integer"><description>The playlists that songs of theirs would leave, those of other people too, of which nothing else is said</description></parameter>
+            <parameter name="bookshelfCount" type="Integer"><description>With isBook false, the bookshelves that they would leave, in the same way</description></parameter>
+            <parameter name="songShareCount" type="Integer"><description>With isBook, the shares of single songs of theirs, which show nothing then: who has one has not the book by it</description></parameter>
+            <parameter name="markedPeopleCount" type="Integer"><description>With isBook false, how many other people have bookmarks or notes in them, which go for good after the day</description></parameter>
+            <parameter name="hasOwnMarks" type="Boolean"><description>Whether the user has some. Never said to an agent</description></parameter>
+            <parameter name="backCount" type="Integer"><description>Those that restore#PossibleAudiobooks can still give back</description></parameter>
+            <parameter name="nowIdList" type="List"><description>The items; with isUndo those that the audiobooks are in by now, after a join or a parting</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaAudiobookTurns.js').counts(context))</script></actions>
+    </service>
+    <service verb="settle" noun="PossibleAudiobooks" allow-remote="false">
+        <description>Say that albums are audiobooks, or that albums or audiobooks are music, which is not asked again. The item stays, with its shares and favorites. The songs of an album that is a book become the parts, and leave the playlists that they are in; a book that is music leaves its bookshelves. Said the other way within a day, or taken back, all is as it was.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId" required="true"/>
+            <parameter name="mediaItemIdList" type="List" required="true"/>
+            <parameter name="isBook" type="Boolean"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="settledCount" type="Integer"/>
+            <parameter name="changedCount" type="Integer"><description>Those that are not what they were, as somebody else said it or took them away</description></parameter>
+            <parameter name="settledIdList" type="List"><description>For restore#PossibleAudiobooks</description></parameter>
+            <parameter name="atEndCount" type="Integer"><description>Songs that are at the end of their playlists now, as those were changed since</description></parameter>
+            <parameter name="changedPlaylistCount" type="Integer"><description>The playlists of these</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaAudiobookTurns.js').settle(context))</script></actions>
+    </service>
+    <service verb="restore" noun="PossibleAudiobooks" allow-remote="false">
+        <description>Take back what settle#PossibleAudiobooks did, within a day: the albums with their songs, and these in their playlists, with their favorites and shares; or the books, on their bookshelves and with everybody's places. What somebody changed since stays. A join of the book since is taken back with it.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId" required="true"/>
+            <parameter name="mediaItemIdList" type="List" required="true"/>
+            <parameter name="isBook" type="Boolean"><description>What they are to be again. Without it an album that is only not asked about any more is asked about again</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="restoredCount" type="Integer"/>
+            <parameter name="leftCount" type="Integer"><description>Those that stay as they are</description></parameter>
+            <parameter name="partedCount" type="Integer"><description>Those that were joined with a book since, which is one of its own again</description></parameter>
+            <parameter name="atEndCount" type="Integer"><description>Songs that are at the end of their playlists now, as those were changed since</description></parameter>
+            <parameter name="changedPlaylistCount" type="Integer"><description>The playlists of these</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaAudiobookTurns.js').restore(context))</script></actions>
+    </service>
+</services>

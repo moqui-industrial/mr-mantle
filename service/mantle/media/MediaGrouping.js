@@ -580,7 +580,9 @@ function bookFor(place, books, key, type, author) {
 // The main files of a book are its EPUB, else its PDF, else its sound files, which have a name by their folder or the title that they said
 function isBookNamed({top}, {mediaItemId, title}, key) {
     const editions = rows(EDITION, {mediaItemId})
-    const main = ["MetEpub", "MetPdf", "MetAudiobook"].map(type => editions.filter(row => row.editionTypeEnumId === type)).find(some => some.length)
+    const main = ["MetEpub", "MetPdf", "MetAudiobook"]
+        .map(type => editions.filter(row => row.editionTypeEnumId === type))
+        .find(some => some.length)
     const files = readIn(
         FILE,
         "mediaEditionId",
@@ -614,7 +616,10 @@ function isByOther({mediaItemId}, author) {
         "mediaCreatorId",
         links.map(link => link.mediaCreatorId)
     )
-    const wordsOf = name => plain(name).split(" ").filter(word => word.length > 1)
+    const wordsOf = name =>
+        plain(name)
+            .split(" ")
+            .filter(word => word.length > 1)
     const all = new Set(known.flatMap(row => wordsOf(row.creatorName)))
     return !!author && all.size > 0 && !wordsOf(author).some(word => all.has(word))
 }
@@ -702,10 +707,52 @@ function dropEmpty({mediaEditionId, mediaItemId}) {
 }
 // The parts of an audiobook in the order of their names, 2 before 10
 const natural = path => path.toLowerCase().replace(/\d+/g, digits => digits.padStart(8, "0"))
+// The place that a track number and a disc say, or null (MediaFile.trackOrder)
+const trackOrder = ({trackNum, discNum}) => (trackNum == null ? null : (Number(discNum) || 1) * 100000 + Number(trackNum))
+// The parts of an audiobook in the order of their tracks where all have one, else in that of their names, as a person counts. A part that is new in a book which is in the order of its tracks
+// has the place that its name says, or is the last one, until its file is read; the others stay in their order
 function orderParts(mediaEditionId) {
     const parts = rows(FILE, {mediaEditionId, fileRoleEnumId: "MfrContent"}).map(row => ({row, key: natural(row.path)}))
-    parts.sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0))
+    const placeOf = ({row}) => (row.trackOrder == null ? null : Number(row.trackOrder))
+    const old = parts.filter(({row}) => row.partNum != null)
+    const known = old.length ? old : parts
+    if (known.length && known.every(part => placeOf(part) != null)) {
+        let last = Math.max(...known.map(placeOf))
+        for (const part of parts.filter(part => placeOf(part) == null).sort(byKey)) {
+            const said = trackOrder(names.songOf(part.row.path, null))
+            const isFree = said != null && !parts.some(other => placeOf(other) === said)
+            part.row.setAll({trackOrder: isFree ? said : ++last}).update()
+        }
+    }
+    const places = parts.map(placeOf)
+    // numbers that many have, as those of discs that do not say which they are, say no order
+    const isOrder = !places.includes(null) && parts.length - new Set(places).size <= Math.max(1, parts.length / 10)
+    parts.sort((left, right) => (isOrder ? placeOf(left) - placeOf(right) : 0) || byKey(left, right))
     for (const [index, {row}] of parts.entries()) if (Number(row.partNum) !== index + 1) row.setAll({partNum: index + 1}).update()
+}
+const byKey = (left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0)
+// What the tags of a part say of its place, unless a person said it. The others move with it
+function placeInOrder(book, fileRow, said) {
+    const order = trackOrder(said)
+    if (order == null || order === Number(fileRow.trackOrder) || heldOf(book).has("partOrder")) return
+    fileRow.setAll({trackOrder: order}).update()
+    orderParts(fileRow.mediaEditionId)
+}
+// A new song whose album is an audiobook by now is a part of it: {book, edition}, or null. Not one that somebody has in a list of theirs
+function bookOfSong(place, fileRow, song, title) {
+    const books = title && !song.parentItemId && !isHeld(song) ? booksBy(place, bookKey(fileRow.path, title)) : []
+    const spokenOf = ({mediaItemId}) => rows(EDITION, {mediaItemId, editionTypeEnumId: "MetAudiobook"})[0]
+    const book = books.find(spokenOf)
+    const edition = book && spokenOf(book)
+    const {mediaItemId} = song
+    const isTheirs = () =>
+        ["MediaCollectionItem", "MediaItemUser", "MediaShare"].some(name => rows(M + name, {mediaItemId}).length > 0)
+    if (!edition || isTheirs()) return null
+    fileRow.setAll({mediaEditionId: edition.mediaEditionId}).update()
+    catalog.dropItems([mediaItemId])
+    notAllOf(book, null)
+    orderParts(edition.mediaEditionId)
+    return {book, edition}
 }
 
 // ----- covers -----
@@ -788,6 +835,9 @@ function placeCovers(work) {
     joinFilm,
     setSeries,
     orderParts,
+    trackOrder,
+    placeInOrder,
+    bookOfSong,
     dropEmpty,
     setCreators,
     setTags,
@@ -795,6 +845,7 @@ function placeCovers(work) {
     notAllOf,
     isShared,
     albumFolder,
+    bookKey,
     coverOf,
     dayAt,
     addItem,
