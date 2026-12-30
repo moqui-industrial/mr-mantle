@@ -374,3 +374,67 @@ feature("of a write and a mark at one time the later waits, and the task is in t
         Object.entries(out).filter(([, found]) => found !== ",waits,Y,true,true,true").join(" | ") == ""
     }
 })
+feature("a move that a field rule of a sub-task refuses says nothing of a hidden sub-task that the rule holds too", {
+    when() {
+        // a milestone that is read only: a sub-task in it does not go to another project, and the refusal names it
+        const flow = {statusFlowId: "SCM_KEEPS"}
+        make("moqui.basic.StatusFlow", {...flow, statusTypeId: "WorkEffort", description: "Keeps its milestone"})
+        make(WORK.replace("WorkEffort", "WorkFlow"), flow)
+        make(WORK.replace("WorkEffort", "WorkFieldRule"), {
+            ...flow,
+            workFieldRuleId: "SCM_KEPT",
+            fieldName: "milestone",
+            ruleEnumId: "WfrReadOnly"
+        })
+        for (const project of ["SCM_FROM", "SCM_AWAY"]) {
+            task(project, null, {workEffortTypeEnumId: "WetProject", purposeEnumId: null})
+            on(project, "SCM_MANAGER", "Manager")
+        }
+        task("SCM_MILESTONE", "SCM_FROM", {workEffortTypeEnumId: "WetMilestone", purposeEnumId: null})
+        // one of an organization, with an app that opens work items, is told of an item by its name
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        lib.privileged(() => grants.workItemScreen("SCM_SCREEN"))
+        make("moqui.security.UserGroupMember", {userGroupId: "SCM_SCREEN", userId: "SCM_MANAGER", fromDate: 1000})
+        make("mantle.party.PartyRelationship", {
+            fromPartyId: "SCM_MANAGER",
+            fromRoleTypeId: "Employee",
+            toPartyId: "ORG_ZIZI_SERVICES",
+            toRoleTypeId: "OrgInternal",
+            relationshipTypeEnumId: "PrtEmployee",
+            fromDate: 1000
+        })
+        task("SCM_OVER", "SCM_FROM")
+        const hold = workEffortId => {
+            lib.set(WORK, {workEffortId}, {...flow, parentWorkEffortId: "SCM_OVER"})
+            make(WORK + "Assoc", {
+                workEffortId: "SCM_MILESTONE",
+                toWorkEffortId: workEffortId,
+                workEffortAssocTypeEnumId: "WeatMilestone",
+                fromDate: 1000
+            })
+        }
+        const move = () =>
+            lib.service("SCM_MANAGER", "mantle.work.TaskServices.update#Task", {
+                workEffortId: "SCM_OVER",
+                rootWorkEffortId: "SCM_AWAY"
+            }).message || ""
+        task("SCM_SEEN", "SCM_FROM")
+        hold("SCM_SEEN")
+        const alone = move()
+        const {issueNumber} = file("SCM_AUTHOR", ids.repositoryId, "Held hole", true)
+        const hidden = taskOf(ids.repositoryId, issueNumber)
+        hold(hidden)
+        const beside = move()
+        // with nothing else to refuse it the move is done, and the hidden one is where it was
+        lib.set(WORK, {workEffortId: "SCM_SEEN"}, {parentWorkEffortId: null})
+        const free = move()
+        return {alone, beside, free, over: projectOf("SCM_OVER"), stays: projectOf(hidden) === ids.companion}
+    },
+    then({alone, beside, free, over, stays}) {
+        alone.includes("SCM_SEEN") == true
+        beside == alone
+        free == ""
+        over == "SCM_AWAY"
+        stays == true
+    }
+})
