@@ -221,15 +221,17 @@ feature("a correction asked by the person and approved by their manager is the d
             thruTime: "16:00",
             reason: "Another"
         })
-        const own = run(state.uBob, A + "decide#Correction", {attendanceCorrectionId: asked.attendanceCorrectionId})
+        // what a decision of the correction names
+        const {recordRevision} = run(state.uMgr, A + "get#Day", {attendanceDayId: day.attendanceDayId})
+        const own = run(state.uBob, A + "decide#Correction", {attendanceCorrectionId: asked.attendanceCorrectionId, recordRevision})
         const outsider = run(state.hrB, A + "get#Day", {attendanceDayId: day.attendanceDayId})
-        const outsiderDecides = run(state.hrB, A + "decide#Correction", {attendanceCorrectionId: asked.attendanceCorrectionId})
+        const outsiderDecides = run(state.hrB, A + "decide#Correction", {attendanceCorrectionId: asked.attendanceCorrectionId, recordRevision})
         const toDecide = run(state.uMgr, A + "find#Attendance", {toDecide: true}).days
         const refusedNoReason = run(state.uMgr, A + "decide#Correction", {
-            attendanceCorrectionId: asked.attendanceCorrectionId,
+            attendanceCorrectionId: asked.attendanceCorrectionId, recordRevision,
             decision: "refuse"
         })
-        const approved = run(state.uMgr, A + "decide#Correction", {attendanceCorrectionId: asked.attendanceCorrectionId})
+        const approved = run(state.uMgr, A + "decide#Correction", {attendanceCorrectionId: asked.attendanceCorrectionId, recordRevision})
         const read = run(state.uBob, A + "get#Day", {attendanceDayId: day.attendanceDayId})
         return {day, noReason, asked, retried, second, own, outsider, outsiderDecides, toDecide, refusedNoReason, approved, read}
     },

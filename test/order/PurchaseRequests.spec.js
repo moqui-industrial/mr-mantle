@@ -182,7 +182,7 @@ spec({
         call(B + "store#BudgetItem", {budgetId: state.budgetId, glAccountId: state.account, amount: 100000})
         login(state.budgetApprover)
         ec.artifactExecution.disableAuthz()
-        call(B + "change#BudgetState", {budgetId: state.budgetId, action: "approve"})
+        call(B + "change#BudgetState", {budgetId: state.budgetId, action: "approve", recordRevision: call(B + "get#BudgetAmounts", {budgetId: state.budgetId}).recordRevision})
         login("john.doe")
         ec.artifactExecution.disableAuthz()
     },
