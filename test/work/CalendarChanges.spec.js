@@ -425,6 +425,160 @@ feature("a move checks the bookings again: a clash refuses it unless allowed, an
     },
 })
 
+// SEC-MAR-222: update#WorkEffort (REST's PATCH of a work effort) checks an event's new time as update#EventOccurrence does
+feature("an event changed field by field moves with its room to a free time, is refused a time when the room is taken, and is completed late; a task's dates are its own", {
+    when() {
+        setTime(11.2)
+        const UPDATE = "mantle.work.WorkEffortServices.update#WorkEffort"
+        call("create#moqui.security.UserGroup", { userGroupId: "CC_CHANGERS", description: "Calendar changes by field" })
+        call("create#moqui.security.UserGroupMember", { userGroupId: "CC_CHANGERS", userId: user.Tara, fromDate: past })
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services("CC_CHANGERS", [UPDATE])
+        const span = (from) => ({ estimatedStartDate: at(48 + from), estimatedCompletionDate: at(48 + from + 1) })
+        const [taken, late, mine] = as("Tara", () => [["Taken", 19], ["Late", 22], ["Mine", 17]].map(([name, from]) => {
+            const id = event(name, { ...span(from), assignToPartyId: party.Tara })
+            call(`${EV}.book#Resource`, { workEffortId: id, facilityId: "CC_ROOM" })
+            return id
+        }))
+        const change = (fields, workEffortId = mine) => asAuthorized("Tara", () => errorOf(UPDATE, { workEffortId, ...fields }))
+        const now = () => { const row = workEffort(mine); return [row.workEffortName, (millis(row.estimatedStartDate) - at(48).getTime()) / hour] }
+        const refused = change({ workEffortName: "Moved", ...span(19.5) }), kept = now()
+        const moved = change({ workEffortName: "Moved", ...span(20.5) }), there = now()
+        // over its own old time, and by one on it who may not book for it: the app that calls for them has checked them
+        const own = change(span(21)), nearer = now()
+        const assignee = as("Umar", () => errorOf(UPDATE, { workEffortId: mine, ...span(19.5) }))
+        const inRoom = as("Tara", () => call(`${EV}.get#FullCalendarData`, { facilityId: "CC_ROOM", start: "2027-06-09", end: "2027-06-09" }).eventList)
+                .filter((one) => one.workEffortId === mine).map((one) => (millis(one.startMillis) - at(48).getTime()) / hour)
+        // it ended when the next one had begun
+        const done = change({ statusId: "WeComplete", actualCompletionDate: at(48 + 22.5) })
+        const { workEffortId: taskId } = call(`create#${WORK}`, { workEffortTypeEnumId: "WetTask", workEffortName: "Task of Tara", statusId: "WeInPlanning",
+            ownerPartyId: party.Tara, ...span(9) })
+        const task = change(span(19), taskId)
+        return { refused, kept, moved, there, own, nearer, assignee, inRoom, done, status: workEffort(mine).statusId, task, taskStart: millis(workEffort(taskId).estimatedStartDate) }
+    },
+    then({ refused, kept, moved, there, own, nearer, assignee, inRoom, done, status, task, taskStart }) {
+        // told once
+        refused.split("Changes Room is booked then: Taken").length == 2
+        kept == ["Mine", 17]
+        moved == null && there == ["Moved", 20.5]
+        own == null && nearer == ["Moved", 21]
+        assignee.includes("Changes Room is booked then: Busy")
+        inRoom == [21]
+        done == null && status == "WeComplete"
+        task == null && taskStart == at(48 + 19).getTime()
+    },
+})
+
+feature("a meeting is begun early, completed, resumed and corrected with its approved room, and holds it by the times it had", {
+    when() {
+        const UPDATE = "mantle.work.WorkEffortServices.update#WorkEffort"
+        const plan = { estimatedStartDate: at(48 + 14), estimatedCompletionDate: at(48 + 15) }
+        const [before, id] = as("Tara", () => [event("Room B before", { estimatedStartDate: at(48 + 13), estimatedCompletionDate: at(48 + 14), assignToPartyId: party.Tara }),
+            event("Room B approved", { ...plan, assignToPartyId: party.Tara })])
+        for (const workEffortId of [before, id])
+            call("create#mantle.work.effort.WorkEffortFacility", { workEffortId, facilityId: "CC_ROOM_B", statusId: "WefAssigned" })
+        // each change with the status of the booking after it and the event's actual times
+        const change = (hours, fields) => {
+            setTime(hours)
+            const error = asAuthorized("Tara", () => errorOf(UPDATE, { workEffortId: id, ...fields }))
+            const { actualStartDate, actualCompletionDate } = workEffort(id)
+            return [error, ec.entity.find("mantle.work.effort.WorkEffortFacility").condition({ workEffortId: id, facilityId: "CC_ROOM_B" }).one().statusId,
+                ...[actualStartDate, actualCompletionDate].map((value) => value == null ? null : (millis(value) - at(48).getTime()) / hour)]
+        }
+        return { begun: change(48 + 13.75, { statusId: "WeInProgress", description: "All are here", ...plan }), done: change(48 + 14.75, { statusId: "WeComplete" }),
+            resumed: change(48 + 14.8, { statusId: "WeInProgress" }), again: change(48 + 15, { statusId: "WeComplete" }),
+            corrected: change(48 + 16, { estimatedCompletionDate: at(48 + 15.5) }), planned: millis(workEffort(id).estimatedCompletionDate) }
+    },
+    then({ begun, done, resumed, again, corrected, planned }) {
+        begun == [null, "WefAssigned", 13.75, null]
+        done == [null, "WefAssigned", 13.75, 14.75]
+        resumed == [null, "WefAssigned", 13.75, 14.75]
+        again == [null, "WefAssigned", 13.75, 14.75]
+        corrected == [null, "WefAssigned", 13.75, 14.75] && planned == at(48 + 15.5).getTime()
+    },
+})
+
+feature("a cancelled event moves freely, and it or an instance comes back only where its room is not taken", {
+    when() {
+        setTime(11.3)
+        const UPDATE = "mantle.work.WorkEffortServices.update#WorkEffort"
+        const span = (from) => ({ estimatedStartDate: at(72 + from), estimatedCompletionDate: at(72 + from + 1) })
+        const booked = (name, from, fields) => as("Tara", () => {
+            const id = event(name, { ...span(from), assignToPartyId: party.Tara, ...fields })
+            call(`${EV}.book#Resource`, { workEffortId: id, facilityId: "CC_ROOM" })
+            return id
+        })
+        const id = booked("Called off", 17)
+        const change = (fields) => asAuthorized("Tara", () => errorOf(UPDATE, { workEffortId: id, ...fields }))
+        const occurrence = (verb, fields, workEffortId = id) => as("Tara", () => errorOf(`${EV}.${verb}#EventOccurrence`, { workEffortId, ...fields }))
+        const now = () => { const row = workEffort(id); return [row.statusId, (millis(row.estimatedStartDate) - at(72).getTime()) / hour] }
+        const cancelled = change({ statusId: "WeCancelled" })
+        booked("Room taken", 19)
+        booked("Room taken too", 21)
+        const byField = change(span(19)), there = now()
+        const byMove = occurrence("update", { start: "2027-06-10 21:00", end: "2027-06-10 22:00" })
+        const setBack = change({ statusId: "WeInPlanning" }), restored = occurrence("restore"), kept = now()
+        const toFree = change(span(23)), back = occurrence("restore"), live = now()
+        // one instance of a series left out, and its hour given to another
+        const series = booked("Thursdays", 7, { rrule: "FREQ=WEEKLY;COUNT=3", recurrenceTimeZone: "America/Chicago" })
+        const second = { instanceStart: "2027-06-17 07:00" }
+        const left = occurrence("cancel", { ...second, scope: "this" }, series)
+        const other = booked("Instead", 7 * 24 + 7)
+        const instance = occurrence("restore", second, series), exdates = recurrenceOf(series).exdates
+        as("Tara", () => call(`${EV}.cancel#EventOccurrence`, { workEffortId: other }))
+        const instanceBack = occurrence("restore", second, series)
+        return { cancelled, byField, there, byMove, setBack, restored, kept, toFree, back, live, left, instance, exdates, instanceBack, after: recurrenceOf(series).exdates }
+    },
+    then({ cancelled, byField, there, byMove, setBack, restored, kept, toFree, back, live, left, instance, exdates, instanceBack, after }) {
+        cancelled == null && byField == null && there == ["WeCancelled", 19]
+        byMove == null
+        setBack.includes("Changes Room is booked then: Room taken too")
+        restored.includes("Changes Room is booked then: Room taken too")
+        kept == ["WeCancelled", 21]
+        toFree == null && back == null && live == ["WeInPlanning", 23]
+        left == null && instance.includes("Changes Room is booked then: Instead") && exdates == "20270617T120000Z"
+        instanceBack == null && after == null
+    },
+})
+
+// SEC-BOS-270: a move keeps the booking of equipment its mover could no longer book, and says so once
+feature("moving an event whose equipment can no longer be booked goes through with one warning, by its name to who sees the equipment; a save at the same time has none", {
+    when() {
+        setTime(11.5)
+        for (const [assetId, assetName, ownerPartyId] of [["CC_BEAMER", "Changes Beamer", "ORG_ZIZI_RETAIL"], ["CC_ACME", "Acme Beamer", "ORG_ACME"]])
+            call("create#mantle.product.asset.Asset", { assetId, assetTypeEnumId: "AstTpEquipment", assetName, ownerPartyId, bookable: "Y" })
+        call("create#moqui.security.UserGroup", { userGroupId: "CC_MOVERS", description: "Calendar changes movers" })
+        call("create#moqui.security.UserGroupMember", { userGroupId: "CC_MOVERS", userId: user.Tara, fromDate: past })
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services("CC_MOVERS",
+                [`${EV}.book#Resource`, `${EV}.check#ResourceBookings`, `${EV}.update#EventOccurrence`])
+        const id = as("Tara", () => event("Beamer show", { estimatedStartDate: at(96 + 9), estimatedCompletionDate: at(96 + 10), assignToPartyId: party.Tara }))
+        const tara = (name, params) => asAuthorized("Tara", () => call(`${EV}.${name}`, Object.assign({ workEffortId: id }, params)))
+        const move = (from, to) => tara("update#EventOccurrence", { start: `2027-06-11 ${from}:00`, end: `2027-06-11 ${to}:00` }).warningList
+        tara("book#Resource", { assetId: "CC_BEAMER" })
+        const bookable = move("10", "11")
+        call("update#mantle.product.asset.Asset", { assetId: "CC_BEAMER", bookable: "N" })
+        const same = move("10", "11")
+        const named = move("12", "13")
+        // another organization's, which was put on the event for them
+        call("create#mantle.work.effort.WorkEffortAssetAssign", { workEffortId: id, assetId: "CC_ACME", fromDate: past, statusId: "WeaaAssigned" })
+        call("update#mantle.product.asset.Asset", { assetId: "CC_BEAMER", bookable: "Y" })
+        const unseen = move("14", "15")
+        const checked = tara("check#ResourceBookings", { startDate: at(96 + 16), endDate: at(96 + 17), checkOnly: true })
+        return { bookable, same, named, unseen, checked, start: millis(workEffort(id).estimatedStartDate),
+            booked: Array.from(ec.entity.find("mantle.work.effort.WorkEffortAssetAssign").condition("workEffortId", id).condition("thruDate", null)
+                    .orderBy("assetId").list()).map((row) => [row.assetId, row.statusId]) }
+    },
+    then({ bookable, same, named, unseen, checked, start, booked }) {
+        bookable == []
+        same == []
+        named == ["No longer available to book: Changes Beamer. The event keeps the booking."]
+        unseen == ["Equipment of this event is no longer available to book. The event keeps the booking."]
+        // a calendar program's move asks for clashes alone, and there are none
+        checked.conflictList == []
+        start == at(96 + 14).getTime()
+        booked == [["CC_ACME", "WeaaAssigned"], ["CC_BEAMER", "WeaaAssigned"]]
+    },
+})
+
 feature("get#RecordLinkInfo under the organization filter: an event in a calendar shared for viewing is visible, free/busy is not", {
     when() {
         setTime(12)
@@ -473,5 +627,50 @@ feature("a calendar subscription is fetched by the job or by a user who manages 
         tara.failedCount == 0
         job.fetchedCount == 0
         job.failedCount == 0
+    },
+})
+
+// SEC-MAR-214: who may change an event of no project puts people on it and ends their part; one on it has their own part
+feature("an event's people are changed by its owner and an editor of its calendar; one on it answers for themselves, again after a no, and leaves", {
+    when() {
+        setTime(14)
+        const shared = as("Tara", () => {
+            const calendarId = call(`${CAL}.create#Calendar`, { calendarName: "Tara Guests" }).calendarId
+            call(`${CAL}.share#Calendar`, { calendarId, userId: user.Wren, permissionEnumId: "CalpEdit" })
+            return calendarId
+        })
+        const id = as("Tara", () => event("Guests", { estimatedStartDate: at(72 + 9), estimatedCompletionDate: at(72 + 10), calendarId: shared,
+                assignToPartyId: party.Tara }))
+        // under a grant of the services with the filters of their organizations
+        call("create#moqui.security.UserGroup", { userGroupId: "CC_GUESTS", description: "Calendar changes guests" })
+        for (const first of ["Tara", "Umar", "Wren"]) call("create#moqui.security.UserGroupMember", { userGroupId: "CC_GUESTS", userId: user[first],
+                fromDate: past })
+        const service = (verb) => `mantle.work.WorkEffortServices.${verb}#WorkEffortParty`
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services("CC_GUESTS",
+                ["add", "update", "remove"].map(service).concat(`${EV}.check#EventAccess`))
+        const change = (first, verb, fields) => asAuthorized(first, () => errorOf(service(verb), Object.assign({ workEffortId: id }, fields)))
+        const add = (first, other) => change(first, "add", { partyId: party[other], roleTypeId: "Assignee", statusId: "WeptOffered" })
+        const answer = (first, other, statusId) => change(first, "update", { workEffortPartyId: rowOf(id, party[other])?.workEffortPartyId, statusId })
+        const out = { byOwner: add("Tara", "Umar"), byEditor: add("Wren", "Vin"), byGuest: add("Umar", "Yves"),
+            declined: answer("Umar", "Umar", "WeptDeclined"), accepted: answer("Umar", "Umar", "WeptAssigned"), forOther: answer("Umar", "Vin", "WeptDeclined"),
+            endsOther: change("Umar", "remove", { partyId: party.Vin }) }
+        out.answers = [rowOf(id, party.Umar).statusId, rowOf(id, party.Vin).statusId]
+        const offers = (first) => asAuthorized(first, () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js").changesParties(id))
+        out.offered = ["Tara", "Wren", "Umar"].map(offers)
+        out.leaves = change("Umar", "remove", { partyId: party.Umar })
+        out.again = add("Umar", "Umar")
+        out.ownerEnds = change("Tara", "remove", { partyId: party.Vin })
+        out.people = Array.from(ec.entity.find(WEP).condition("workEffortId", id).condition("thruDate", null).list()).map((row) => row.partyId)
+        return out
+    },
+    then({ byOwner, byEditor, byGuest, declined, accepted, forOther, endsOther, answers, offered, leaves, again, ownerEnds, people }) {
+        [byOwner, byEditor, declined, accepted, leaves, ownerEnds] == [null, null, null, null, null, null]
+        byGuest.includes("PERMISSION_DENIED")
+        forOther.includes("PERMISSION_DENIED")
+        endsOther.includes("PERMISSION_DENIED")
+        again.includes("PERMISSION_DENIED")
+        answers == ["WeptAssigned", "WeptOffered"]
+        offered == [true, true, false]
+        people == [party.Tara]
     },
 })
