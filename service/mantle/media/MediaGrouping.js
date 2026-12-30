@@ -748,6 +748,7 @@ function placeCovers(work) {
     notAllOf,
     isShared,
     albumFolder,
+    bookKey,
     coverOf,
     dayAt,
     addItem,

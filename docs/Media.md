@@ -214,6 +214,18 @@ Its count is of the songs that the asker sees. `MediaPlaylists.js` (`MediaPlayli
   library, and so for a line whose words find nothing, when its length or the title before the artist agrees. One that has less in common, as the name of its file and its length, is not added and answered as `perhapsList`, for the person to say. What was not found is answered as the
   file has it, whatever the reason.
 
+## Audiobooks
+
+`service/mantle/media/MediaAudiobooks.js` (`MediaAudiobookServices.xml`). An audiobook is the edition `MetAudiobook` of a book: an `.m4b`, or in a library of books any sound file with those of its folder and title. Its files are its parts, in the order of their names.
+
+- `find#MediaAudiobooks`: those that the user has, by library, favorites and words in the title or the name of who wrote or reads it, by the one condition of the find as music.
+- `open#MediaAudiobook`: one with all that a player needs before it loads a file: its parts with where each begins in the whole, its chapters, and the user's place. The chapters are those of the files, else the parts, else none.
+- **Lengths.** What a file says of its length in its header is taken as it is scanned. When the book is opened the media helper measures the parts, once for each content, for three seconds at the most each time. `isMeasured` is false while some lengths are those of the headers, as always without a helper. Of an MP3 that
+  has no count of its frames and another rate in each part of it both are estimates; the player puts the length right as the part plays.
+- **A place** is a time in one file. `structureTag` is of the parts and their lengths. When it is another than that of the place, `place.isChanged` is true: the part is looked for, and where it is gone `isFound` is false and only `fraction` says how far the person was. Their old place stays until they move.
+- **Music stays music.** In a library of music or of everything an album may be a book by its genre (Audiobook, Hörbuch, Spoken Word and the like) or because its songs are 20 minutes and more on the average. `find#PossibleAudiobooks` lists them for who manages the library and `settle#PossibleAudiobooks` answers: music, which is not asked again, or a book.
+  The album is that book then, with its shares and favorites; its songs become the parts and leave the playlists that they are in. There is no undo.
+
 ## Films, series and home videos
 
 `MediaVideoServices.xml` (`MediaVideos.js`, `MediaVideoEditing.js`) answers what a page of videos asks, by the condition of who sees what in each find, as with music. A video of a

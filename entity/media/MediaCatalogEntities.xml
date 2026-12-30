@@ -182,7 +182,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contentHash" type="text-medium"><description>The SHA-256 of the whole, once it is known.</description></field>
         <field name="languageTag" type="text-short"/>
         <field name="streamsSaid" type="text-long"><description>Of a film, JSON of what is in the file as it was read last (MediaFormats.js): the container, and of
-            each picture, sound and subtitle its codec, language and size, by which a page finds the version that its browser plays.</description></field>
+            each picture, sound and subtitle its codec, language and size, by which a page finds the version that its browser plays. Of a
+            part of an audiobook that the media helper measured the same, with the contentTag that it was of (MediaAudiobooks.js).</description></field>
         <field name="statusId" type="id" not-null="true"/>
         <field name="missingDate" type="date-time"/>
         <field name="trashId" type="id"><description>The moqui.resource.ResourceTrash that it went to the trash with, itself or its folder.</description></field>
