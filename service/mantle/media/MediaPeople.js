@@ -506,7 +506,7 @@ function opens(guest, {kind, row, library}, share) {
         !row.removedDate &&
         !library.closedDate &&
         guest.contributes(share.createdByUserId, library) &&
-        !guest.keptBy(share, library)
+        guest.passes(share, library)
     )
 }
 

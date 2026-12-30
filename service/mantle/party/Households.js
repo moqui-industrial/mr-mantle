@@ -154,7 +154,14 @@ function limitParty() {
 // (HouseholdContacts.js), where both are parties found there: what two people of it are to each other at work is not told. A business's
 // request has none of that kind, but one's own, where either is a party that a household owns
 const HOME_RELATIONSHIPS = ["PrtContact", "PrtFriend", "PrtSpouse", "PrtChild"]
+// That a household trusts another (below) is found in no request at all: the services of its settings answer it, to its own people
+const TRUSTED = "PrtTrustedHousehold"
 function limitRelationship() {
+    const limits = relationshipLimits()
+    const others = either({relationshipTypeEnumId: null}, {relationshipTypeEnumId: TRUSTED, _comp: "!="})
+    return Object.keys(limits).length ? {_list: [others, limits]} : limits
+}
+function relationshipLimits() {
     const now = mode()
     const own = ec.user.context.filterOwnPartyId || ec.user.userAccount?.partyId || []
     if (!now) {
@@ -193,6 +200,47 @@ const peopleOf = (organizationPartyId, guests = false) =>
     current({organizationPartyId})
         .filter(row => guests || row.memberKindEnumId !== "HmkGuest")
         .map(row => row.partyId)
+
+// ----- the households that one trusts (mr-home plan/design-core-apps.md §4.8) -----
+// A relationship PrtTrustedHousehold from the household that trusts to the one it trusts, for a period, made and ended in its settings
+// (TrustedHouseholds.js). It holds in that one direction and gives nobody anything by itself: each rule that asks here says what it opens.
+// The answers for a piece of work, as each is read once and kept: make another after a change. Persons and households by their parties.
+const LIVES_THERE = ["HmkMember", "HmkChild"]
+function trust() {
+    const once = read => {
+        const kept = new Map()
+        return key => {
+            if (!kept.has(key)) kept.set(key, read(key))
+            return kept.get(key)
+        }
+    }
+    const placesOf = once(partyId => membershipsOf(partyId).filter(row => LIVES_THERE.includes(row.memberKindEnumId)))
+    // the ids of those that a household trusts now, a Set: neither of the two is closed
+    const trustedBy = once(organizationPartyId => {
+        const rows = find("mantle.party.PartyRelationship", {fromPartyId: organizationPartyId, relationshipTypeEnumId: TRUSTED})
+            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+            .useCache(false)
+            .list()
+        const found = Array.from(rows, row => row.toPartyId).filter(isHousehold)
+        if (!found.length) return new Set()
+        const closed = find("mantle.party.HouseholdProfile")
+            .condition("organizationPartyId", "in", found.concat(organizationPartyId))
+            .condition("closedDate", "is-not-null", null)
+            .useCache(false)
+            .list()
+        const gone = new Set(Array.from(closed, row => row.organizationPartyId))
+        return new Set(gone.has(organizationPartyId) ? [] : found.filter(id => !gone.has(id)))
+    })
+    // whether a household trusts one for this child: of two that they live in as a child either is enough. Never for who is no child
+    const forChild = (childPartyId, organizationPartyId) =>
+        placesOf(childPartyId).some(
+            row => row.memberKindEnumId === "HmkChild" && trustedBy(row.organizationPartyId).has(organizationPartyId)
+        )
+    // whether a person comes from a household that the child's trusts: they live in it, and are no guest there
+    const comesTo = (childPartyId, partyId) =>
+        placesOf(partyId).some(({organizationPartyId}) => forChild(childPartyId, organizationPartyId))
+    return {trustedBy, forChild, comesTo}
+}
 
 // The user groups that a setting names, comma separated
 const idsOfSetting = setting =>
@@ -254,6 +302,9 @@ function enter(organizationPartyId) {
     limitParty,
     limitRelationship,
     HOME_RELATIONSHIPS,
+    TRUSTED,
+    LIVES_THERE,
+    trust,
     guestTasks,
     guestNotes,
     mode,

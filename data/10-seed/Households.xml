@@ -24,7 +24,8 @@
 
     <!-- What somebody may use or do in a household was changed by another: told to them alone, without what it was (Household.js tell).
         The message holds organizationPartyId, householdName, householdMemberId and changedByName, and as an organizer ended
-        their place there endReason. The link of each topic is the application's (NotificationTopicLink). -->
+        their place there endReason. With no householdMemberId it is that whom the household trusts was changed (tellTrust), told to its
+        organizers. The link of each topic is the application's (NotificationTopicLink). -->
     <moqui.security.user.NotificationTopic topic="HouseholdAccessChanged" inboxEnumId="NinNotifications"
             description="What you can use or do in a household changed" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"

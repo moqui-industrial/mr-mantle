@@ -13,7 +13,7 @@ const households = ec.resource.script("component://mr-mantle/service/mantle/part
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const scope = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScope.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
-const {readersOfAll, maySend} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
+const {readersOfAll, guestsOf, maySend} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
 const {shown, FIELDS} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimeline.js")
 const {M, ITEM, asSystem, make, readIn, slices} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const {VIEW, CONTRIBUTE, MANAGE} = media
@@ -208,10 +208,14 @@ function add({mediaCollectionId, mediaItemIdList}) {
     const isTaken = new Set(taken.map(link => link.itemSeqId))
     const next = counters(links)
     const addedByUserId = ec.user.userId
-    // Of what was asked for, how many a guest who has the collection does not see, as somebody whose they are may not share outside
+    // Of what was asked for, how many some guest who has the collection does not see, as somebody whose they are may not share outside
     function hiddenFromGuests(now) {
-        if (!readersOfAll([row], ask).get(row.mediaCollectionId).hasGuest) return 0
-        const among = ask.homesOf(row)
+        const guests = guestsOf(row, ask).map(userId => {
+            const guest = ask.maker(userId)
+            const among = guest.apart(row)
+            return (link, library) => !!guest.hiddenBy(among, ask.giverOf(link), library)
+        })
+        if (!guests.length) return 0
         const libraryOf = new Map(
             readIn(
                 M + "MediaLibrary",
@@ -221,10 +225,7 @@ function add({mediaCollectionId, mediaItemIdList}) {
         )
         return now.filter(link => {
             const library = libraryOf.get(items.get(link.mediaItemId).mediaLibraryId)
-            return (
-                ask.contributes(link.addedByUserId, library) &&
-                !!ask.hiddenBy(among.length ? among : null, ask.giverOf(link), library)
-            )
+            return ask.contributes(link.addedByUserId, library) && guests.some(isHidden => isHidden(link, library))
         }).length
     }
     const undoList = asSystem(() => {
