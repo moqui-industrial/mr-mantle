@@ -138,6 +138,17 @@ function quickTagOf(location, size) {
 const hashOf = tag => (/^sha256-[0-9a-f]{64}$/.test(tag || "") ? tag.slice(7) : null)
 // Whether a tag names the content wherever it is. That of a file on a disk is its size and the times it was changed, also by a rename or a change of its rights
 const namesContent = tag => /^(sha256|git)-/.test(tag || "")
+// Whether it says no more than a size and a time: a disk whose file system has no mark of a file (FAT, and FUSE and SMB on Linux), where files that swap their names
+// keep their tags
+const isUnmarked = tag => /^disk-\d+--?\d+$/.test(tag || "")
+// Those of these tags that more than one file of a source has
+function sharedTags(mediaSourceId, tags) {
+    const seen = new Set()
+    const shared = new Set()
+    for (const {contentTag} of readIn(FILE, "contentTag", unique(tags.filter(isUnmarked)), {mediaSourceId}))
+        (seen.has(contentTag) ? shared : seen).add(contentTag)
+    return shared
+}
 
 // ----- the files of a source -----
 const FIELDS =
@@ -178,6 +189,8 @@ function wanting({source, library, top}) {
 // Where a file of an item has another content now, nobody knows yet whether it was edited or files were renamed: the new content is a row of its own there, and
 // the known one gives up the place and keeps what it is known by, still Present (displacedIds), so that nothing shows the new content as the old item.
 // MediaMoves.js says which it was, when all is seen (settle, settleChanged)
+//
+// A tag that says no more than a size and a time, and that another file of the source has too, does not say which of them is at a path: their quick tags do
 function takeFiles(place, files, {hold = work => apart(work)} = {}) {
     const {source, root, isDisk, isGit} = place
     const {mediaSourceId, driveId} = source
@@ -200,11 +213,18 @@ function takeFiles(place, files, {hold = work => apart(work)} = {}) {
     }
     // read before anything is locked: a disk may be slow
     const before = read()
+    const tags = isDisk && before.size ? asked.map(file => file.tag) : []
+    const doubted = sharedTags(mediaSourceId, tags)
     if (isDisk)
         for (const file of asked) {
             const row = before.get(file.pathHash)
-            if (row ? row.contentTag !== file.tag || !row.quickTag : isWanted(file.path)) quickTag(file)
+            const isAsBefore = row?.contentTag === file.tag && row.quickTag && !doubted.has(file.tag)
+            if (row ? !isAsBefore : isWanted(file.path)) quickTag(file)
         }
+    // one that cannot be read now is taken for what it was
+    const isTagged = (row, file) =>
+        row.contentTag === file.tag &&
+        !(doubted.has(file.tag) && row.quickTag && quickTag(file) && quickTag(file) !== row.quickTag)
     const contentOf = file => ({
         contentTag: file.tag,
         // where the storage does not know yet which commit changed it last, the commit that was walked
@@ -240,7 +260,7 @@ function takeFiles(place, files, {hold = work => apart(work)} = {}) {
                 }
             }
             const isKept = !!row && (!!row.mediaEditionId || row.statusId !== "MfilPresent")
-            const isDisplaced = isKept && !hasContent(row, file, quickTag)
+            const isDisplaced = isKept && !hasContent(row, file, quickTag, isTagged(row, file))
             // what was in the library stays in it, also where files are left out since
             const wasPresent = isDisplaced && row.statusId === "MfilPresent"
             if (isDisplaced) {
@@ -249,7 +269,7 @@ function takeFiles(place, files, {hold = work => apart(work)} = {}) {
                 row = null
             }
             if (row) {
-                refresh(row, file, contentOf, out)
+                refresh(row, file, contentOf, out, !isTagged(row, file))
                 out.present.push(file.path)
             } else if (wasPresent || isWanted(file.path)) {
                 const values = {mediaSourceId, driveId, ...placed(file.path), ...contentOf(file), statusId: "MfilPresent"}
@@ -268,11 +288,10 @@ function takeFiles(place, files, {hold = work => apart(work)} = {}) {
     }, out)
     return out
 }
-const hasContent = (row, file, quickTag) =>
-    row.contentTag === file.tag || (!namesContent(file.tag) && !!row.quickTag && row.quickTag === quickTag(file))
+const hasContent = (row, file, quickTag, isTagged = row.contentTag === file.tag) =>
+    isTagged || (!namesContent(file.tag) && !!row.quickTag && row.quickTag === quickTag(file))
 // One that the catalog has and the storage too: the same content, whose tag may be another, or one that is part of nothing yet
-function refresh(row, file, contentOf, out) {
-    const isRetagged = row.contentTag !== file.tag
+function refresh(row, file, contentOf, out, isRetagged) {
     const isBack = ["MfilMissing", "MfilTrashed"].includes(row.statusId)
     const isKnown = row.quickTag && (row.versionName || !file.versionName)
     const values = isRetagged || !isKnown ? contentOf(file) : {}

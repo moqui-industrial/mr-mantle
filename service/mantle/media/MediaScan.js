@@ -534,5 +534,10 @@ function ask(mediaSourceIds) {
             if (["MsoActive", "MsoUnavailable"].includes(row?.statusId)) row.setAll({nextScanDate: now()}).update()
         })
 }
+// Folders on a disk of the server are looked through again after its start: who changed them meanwhile told nobody, and an upgrade may give their files other tags
+function askDisks() {
+    const list = Array.from(find(SOURCE).condition("statusId", "in", ["MsoActive", "MsoUnavailable"]).list())
+    ask(list.filter(row => catalog.placeOf(row).isDisk).map(row => row.mediaSourceId))
+}
 
-;({scan, startDue, run, waitingBefore, ask, isElsewhere, isClaimed, isScanning, markGone, setting, TEXTS})
+;({scan, startDue, run, waitingBefore, ask, askDisks, isElsewhere, isClaimed, isScanning, markGone, setting, TEXTS})

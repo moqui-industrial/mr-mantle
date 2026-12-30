@@ -26,6 +26,10 @@ along with this software (see the LICENSE.md file). If not, see
             return ec.resource.script('component://mr-mantle/service/mantle/media/MediaScan.js').startDue()
         }))</script></actions>
     </service>
+    <service verb="ask" noun="DiskScans" allow-remote="false" authenticate="anonymous-all">
+        <description>Have the sources on a disk of the server scanned next, at its start (after-startup in MoquiConf.xml): start#MediaScans begins them within a minute.</description>
+        <actions><script>ec.artifactExecution.runAsSystem(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/media/MediaScan.js').askDisks())</script></actions>
+    </service>
     <service verb="run" noun="MediaScan" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
         <description>One scan, as the system: what start#MediaScans starts, and then the next that is due. A person's is MediaLibraryServices.scan#MediaSource.</description>
         <in-parameters>

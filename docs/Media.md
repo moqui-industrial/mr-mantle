@@ -79,7 +79,10 @@ so an end counts for the next one. An answer that is being sent goes on to its e
    that was cut off goes on there. On git it goes by the commits since `scannedVersionName`, which stays behind while a file could not
    be kept, or over 200 could not be read. A name that cannot be read holds nothing up.
 2. After the walk, new files with the content of a file that is gone take that one's row, so the item, its collections and
-   everybody's place in it stay (`MediaMoves.js`). Content is the storage's hash, else `quickTag`. A file on a disk whose tag alone is another (a rename, new rights, a backup or a restore change it) has its new tag from the scan, and nothing of it is read or made again. With several candidates
+   everybody's place in it stay (`MediaMoves.js`). Content is the storage's hash, else `quickTag`. A file on a disk whose tag alone is another (a rename, new rights, a backup or a restore change it) has its new tag from the scan, and nothing of it is read or made again. FAT, and FUSE and SMB on
+   Linux, keep no mark of a file, so a tag there says no more than its size and time, and files that share both may swap their names
+   unseen. A scan reads the ends (`quickTag`) of those alone and gives each its place. **Until then a share there may show the other
+   one.** With several candidates
    nobody guesses: the file waits as `MwsUnclear` for `settle#MediaFile`.
 3. A file is `MfilMissing` only when the walk ended, nothing at its path or above it could not be read, the storage answers
    that nothing is there, and on a disk a file that the walk saw is there after that.
@@ -110,6 +113,7 @@ trash since (`TRASH_CHANGED`).
 
 A folder that is disconnected keeps its files in the trash until their own day. They can be put back or deleted once the folder is connected again.
 
+A source on a disk of the server is due again when the server starts (`ask#DiskScans`), and after `scanEveryMinutes`.
 `run#MediaScan` does one source, and the next that is due starts as it ends, so that many folders do not wait a minute for each other.
 
 A folder that cannot be read, or that is empty while the catalog has files in it, makes the source `MsoUnavailable` and marks
