@@ -582,6 +582,28 @@ function dropItems(itemIds) {
         deleteIn("MediaItem", "mediaItemId", ids)
     })
 }
+// The main version of a film goes for good: another one that is there still has its place in the item, and everybody's place in the film
+function nextVersion({mediaEditionId, mediaItemId}, gone) {
+    const others = rows(EDITION, {mediaItemId, editionTypeEnumId: "MetAlternate"})
+        .filter(edition => !gone.some(row => row.mediaEditionId === edition.mediaEditionId))
+        .sort((left, right) => (Number(left.sequenceNum) || 0) - (Number(right.sequenceNum) || 0))
+    const [item] = others.length ? rows(ITEM, {mediaItemId, itemTypeEnumId: "MitVideo"}) : []
+    const files = item
+        ? readIn(
+              FILE,
+              "mediaEditionId",
+              others.map(row => row.mediaEditionId),
+              {fileRoleEnumId: "MfrContent"}
+          )
+        : []
+    const file = files.find(row => row.statusId === "MfilPresent") || files[0]
+    if (!file) return
+    const next = others.find(edition => edition.mediaEditionId === file.mediaEditionId)
+    movePlaces(mediaEditionId, next.mediaEditionId)
+    for (const entityName of ["MediaProgress", "MediaProgressDevice", "MediaBookmark"])
+        find(M + entityName, {mediaEditionId: next.mediaEditionId}).updateAll({mediaFileId: file.mediaFileId})
+    next.setAll({editionTypeEnumId: "MetOriginal", sequenceNum: 1}).update()
+}
 // Rows of files that are there no more, with the editions and the items that had nothing else
 function dropFiles(fileRows) {
     const list = Array.from(fileRows)
@@ -606,6 +628,7 @@ function dropFiles(fileRows) {
         ).map(item => item.mediaItemId)
     )
     const gone = editions.filter(edition => !left.has(edition.mediaEditionId) && !albums.has(edition.mediaItemId))
+    for (const edition of gone) if (edition.editionTypeEnumId === "MetOriginal") nextVersion(edition, gone)
     keptPlaces().keep(gone)
     keptPlaces().keep(
         editions.filter(edition => left.has(edition.mediaEditionId)),

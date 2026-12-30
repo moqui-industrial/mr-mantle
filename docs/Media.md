@@ -211,6 +211,29 @@ Its count is of the songs that the asker sees. `MediaPlaylists.js` (`MediaPlayli
   library, and so for a line whose words find nothing, when its length or the title before the artist agrees. One that has less in common, as the name of its file and its length, is not added and answered as `perhapsList`, for the person to say. What was not found is answered as the
   file has it, whatever the reason.
 
+## Films, series and home videos
+
+`MediaVideoServices.xml` (`MediaVideos.js`, `MediaVideoEditing.js`) answers what a page of videos asks, by the condition of who sees what in each find, as with music. A video of a
+library of videos is a **film**, one with a series an **episode**, and any other, or one whose name is a day, a **home** video.
+
+**What names say** (`MediaFilmNames.js`): the title and year of `Heat (1995) 1080p.mkv` or `Heat.1995.1080p.mkv`, and the series, season and number of `Lost/Season 1/02 - Title.mkv`,
+`Lost.S01E02E03.Title.mkv` or `Lost 1x02.avi`. Season 0 has the specials. In a mixed library only a name with a season and a number is an episode. The tags of the file correct the names, and a person both.
+
+**Versions.** Files of one title and year, or without a year of one title in one folder, are one film: the first is its `MetOriginal`, the others `MetAlternate` with a name as "2160p HDR". Another cut, a part
+and an extra are films of their own. So is a version that turns out to be over 2 percent longer or shorter, as a place in one is none in the other. A film that others are shown takes no version by itself.
+A person has one place in a film, whichever version plays (`mediaItemId` of the services of [places](#a-persons-place)). When the file of the main version is gone for good, another version takes its place.
+
+**Subtitles** are files beside a film (`Heat.en.srt`, `Heat.en.forced.srt`), or in a folder `Subs` there, and those inside it. `open#MediaFile` answers either as WebVTT in `text`: a file with `subtitles`, one inside with the
+film's id and `track`. A film's chapters come from the file, and `chapter` is the picture of one. Each is asked of `MediaAccess.js` as the film itself is.
+
+- `find#Videos`, `find#VideoSeries`, `get#VideoChoices`, `get#VideoSeries`, `get#Video`: lists, a series by its seasons with the episode that the person goes on with, and one video with all of its parts. A series is made of the
+  episodes that the asker sees, and says nothing of others.
+- `get#VideoSource`: what a player is told before each play. It names every version with its picture, sound and size, as only the browser knows which it plays.
+- `open#MediaFile` with `playable` makes a **copy that plays** of one, H.264 and AAC in MP4, and `keeps` (`video`, `audio`) says what the browser plays as it is, which then is not made anew. The copy is made once for all who ask. Until it is
+  there the answer is `isBusy`, with `fraction`, or `isWaiting` while others are made before it. It is broken off when nobody asks any more ([Media helper](https://github.com/moqui/mr-moqui/blob/master/docs/interfaces/Media-Helper.md)), and thrown away 30 days after its last use.
+- `keep#VideoVersion`, for who manages the library, writes that copy beside the original as `<name> web.mp4`, a version of the film. It takes a source that Media may write to.
+- `update#Videos` corrects title, year, series, season and number, with `undoList`, as `update#MusicItems` does songs.
+
 ## A person's place
 
 `MediaProgressServices.xml` (`MediaProgress.js`, `MediaBookmarks.js`) keeps where somebody is in a video, a book or an audiobook, and what they marked there. Photos, songs and
