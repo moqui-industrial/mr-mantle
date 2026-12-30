@@ -1047,7 +1047,7 @@ along with this software (see the LICENSE.md file). If not, see
             A change of time checks the bookings of the event it lands on (check#ResourceBookings): a clash with another
             booking refuses the change unless allowConflicts (for a managed resource, only with its policy's override, the
             permission and overrideReason), an outage or a blackout always refuses it, and a booking of a resource with approvers is
-            requested again.
+            requested again. Equipment the user could no longer book keeps its booking, and a new time says so in warningList.
             With notify Y the attendees are told (send#EventInvitations, to the changed ones, of the event changed and, when
             the series was split, of the series that ended to those outside only; one that fails is logged).
             targetWorkEffortId is the work effort the change landed on, seriesWorkEffortId its series (null for a single
@@ -1080,6 +1080,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="skippedList" type="List"><parameter name="skipped" type="Map"><description>partyId, reason</description></parameter></parameter>
             <parameter name="bookingList" type="List"/>
             <parameter name="conflictList" type="List"/>
+            <parameter name="warningList" type="List"><description>For a new time: the texts of check#ResourceBookings' warningList</description></parameter>
         </out-parameters>
         <actions><script><![CDATA[
             // the event's rows past the user's filters, once check#EventAccess below has answered (WorkRows.js)
@@ -1092,6 +1093,7 @@ along with this software (see the LICENSE.md file). If not, see
             skippedList = []
             bookingList = []
             conflictList = []
+            warningList = []
             seriesWorkEffortId = null
             ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: workEffortId, permission: 'edit'}).call()
             if (ec.message.hasError()) return
@@ -1123,6 +1125,14 @@ along with this software (see the LICENSE.md file). If not, see
             const seriesAllDay = toMillis(series.actualStartDate || series.estimatedStartDate) == null && series.allDayStart != null
             const seriesStartMs = seriesAllDay ? millisOf(dayTextOf(series.allDayStart), '00:00') : toMillis(series.actualStartDate || series.estimatedStartDate)
 
+            const spanOf = (fields) => {
+                const span = ec.service.sync().name('mantle.work.WorkEffortServices.get#WorkEffortStartEnd').parameters({workEffortId, workEffort: fields})
+                        .disableAuthz().call()
+                const startMs = toMillis(span?.startDate)
+                return startMs + ' ' + (toMillis(span?.endDate) ?? startMs + 3600000)
+            }
+            // whether the event, or the instance the change is given for, gets another time: a form sends the one it has too
+            let isMoved = false
             // the new fields of the work effort that gets the change
             const fieldsFor = (base) => {
                 const fields = {}
@@ -1147,6 +1157,8 @@ along with this software (see the LICENSE.md file). If not, see
                         Object.assign(fields, {estimatedStartDate: new Date(startMs), estimatedCompletionDate: new Date(endMs), allDayStart: null, allDayEnd: null,
                             actualStartDate: null, actualCompletionDate: null, estimatedWorkDuration: (endMs - startMs) / 3600000, timeUomId: 'TF_hr'})
                     }
+                    const before = Object.assign({}, base.getMap ? base.getMap() : base)
+                    isMoved = spanOf(before) !== spanOf(Object.assign({}, before, fields))
                 }
                 return fields
             }
@@ -1163,6 +1175,17 @@ along with this software (see the LICENSE.md file). If not, see
                     return seriesStartMs
                 }
                 return millisOf(instanceWall.day, instanceWall.time || '00:00')
+            }
+            // the time the rule gives the instance that starts at keyMs
+            const instanceTime = (keyMs) => {
+                if (seriesAllDay) {
+                    const span = series.allDayEnd ? dayNumber(dayTextOf(series.allDayEnd)) - dayNumber(dayTextOf(series.allDayStart)) : 0
+                    const first = userDay(keyMs)
+                    return {allDayStart: first, allDayEnd: span > 0 ? addDays(first, span) : null, estimatedStartDate: null, estimatedCompletionDate: null}
+                }
+                const endMs = toMillis(series.actualCompletionDate || series.estimatedCompletionDate)
+                const duration = endMs != null && seriesStartMs != null ? endMs - seriesStartMs : 3600000
+                return {estimatedStartDate: new Date(keyMs), estimatedCompletionDate: new Date(keyMs + duration)}
             }
             const ruleParts = (rule) => {
                 const out = []
@@ -1246,17 +1269,8 @@ along with this software (see the LICENSE.md file). If not, see
                         targetWorkEffortId = target.workEffortId
                     } else {
                         // the instance as the rule makes it, then the change
-                        const instanceFields = {}
-                        if (seriesAllDay) {
-                            const span = series.allDayEnd ? dayNumber(dayTextOf(series.allDayEnd)) - dayNumber(dayTextOf(series.allDayStart)) : 0
-                            const first = userDay(keyMs)
-                            Object.assign(instanceFields, {allDayStart: first, allDayEnd: span > 0 ? addDays(first, span) : null, estimatedStartDate: null, estimatedCompletionDate: null})
-                        } else {
-                            const endMs = toMillis(series.actualCompletionDate || series.estimatedCompletionDate)
-                            const duration = endMs != null && seriesStartMs != null ? endMs - seriesStartMs : 3600000
-                            Object.assign(instanceFields, {estimatedStartDate: new Date(keyMs), estimatedCompletionDate: new Date(keyMs + duration)})
-                        }
-                        const base = Object.assign(series.getMap(), instanceFields)
+                        const instanceFields = instanceTime(keyMs)
+                        const base = Object.assign(series.getMap(), instanceFields, {actualStartDate: null, actualCompletionDate: null})
                         const overrideId = newWorkEffort(series.getMap(), Object.assign(instanceFields, fieldsFor(base)))
                         rowCall('create#mantle.work.effort.WorkEffortRecurrenceInstance', {workEffortId: overrideId,
                             seriesWorkEffortId: series.workEffortId, recurrenceDate: keys.storedKey(keyMs, seriesAllDay)})
@@ -1270,7 +1284,7 @@ along with this software (see the LICENSE.md file). If not, see
                 } else {
                     // following or all: the series, by the change of the instance
                     const keyMs = instanceMillis()
-                    const fields = fieldsFor(Object.assign(series.getMap(), seriesAllDay ? {allDayStart: userDay(keyMs)} : {estimatedStartDate: new Date(keyMs)}))
+                    const fields = fieldsFor(Object.assign(series.getMap(), instanceTime(keyMs), {actualStartDate: null, actualCompletionDate: null}))
                     // the move by the wall clock, so one across a change of clocks keeps its hour at every instance: the rule's days
                     // and hours are those of the series' zone, and the days of an all-day series the user's, as they see them
                     const userZone = ec.user.timeZone || null
@@ -1490,6 +1504,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (ec.message.hasError()) return
                 bookingList = Array.from(booked?.bookingList ?? [])
                 conflictList = Array.from(booked?.conflictList ?? [])
+                if (isMoved) warningList = Array.from(booked?.warningList ?? [])
             }
 
             message = ec.resource.expand('Event changed: ${name}', '', {name: workEffortName || row?.workEffortName || workEffortId})
@@ -2581,7 +2596,9 @@ along with this software (see the LICENSE.md file). If not, see
             conflictList. By book#Resource's booking policy, with reapprove (the default) a booking that was assigned for a
             resource with approvers the user is not one of is requested again (WefRequested, WeaaRequested): the approval
             was for the old time. bookingList has each booking {facilityId or assetId, resourceName, statusId,
-            previousStatusId, conflictList}. Book access to the event (check#EventAccess, F356; an error without it).
+            previousStatusId, conflictList}. Equipment that the user could not book any more (ResourcePolicy.js assetReachRefusal:
+            not bookable now, or of an organization that is not theirs) keeps its booking, and warningList says so, by its name
+            where the user sees the equipment. Book access to the event (check#EventAccess, F356; an error without it).
 
             For a time not stored yet (a calendar program's change, CalendarDavServices.put#DavObject), startDate and endDate
             give the time to check instead of the event's own; with checkOnly the service only answers: a clash is in
@@ -2608,12 +2625,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="bookingList" type="List"><parameter name="booking" type="Map"/></parameter>
             <parameter name="conflictList" type="List"><parameter name="conflict" type="Map"><description>facilityId or assetId,
                 resourceName, workEffortId, workEffortName, fromDate, thruDate, bookingStatusId</description></parameter></parameter>
+            <parameter name="warningList" type="List"><description>Texts for the user: the equipment they could not book any more</description></parameter>
             <parameter name="rerequestedCount" type="Integer"/>
         </out-parameters>
         <actions><script><![CDATA[
             // the event's rows past the user's filters, once check#EventAccess below has answered (WorkRows.js)
             const eventRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
-            bookingList = []; conflictList = []; rerequestedCount = 0
+            bookingList = []; conflictList = []; warningList = []; rerequestedCount = 0
             ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: workEffortId, permission: 'book'}).call()
             if (ec.message.hasError()) return
             const cf = ec.entity.conditionFactory
@@ -2688,6 +2706,16 @@ along with this software (see the LICENSE.md file). If not, see
             }
             for (const row of rooms) { check('facility', row); if (ec.message.hasError()) return }
             for (const row of assets) { check('asset', row); if (ec.message.hasError()) return }
+            // equipment the user could not book any more: the event keeps it, and they are told, by its name where they see it
+            const {assetReachRefusal} = ec.resource.script('component://mr-mantle/service/mantle/work/ResourcePolicy.js')
+            const outOfReach = assets.map((row) => ec.entity.find('mantle.product.asset.Asset').condition('assetId', row.assetId).disableAuthz().one())
+                    .filter((asset) => assetReachRefusal(asset))
+            const seenIds = outOfReach.length ? Array.from(ec.entity.find('mantle.product.asset.Asset')
+                    .condition('assetId', 'in', outOfReach.map((asset) => asset?.assetId)).list()).map((asset) => asset.assetId) : []
+            const names = outOfReach.filter((asset) => seenIds.includes(asset?.assetId)).map((asset) => asset.assetName || asset.assetId)
+            if (names.length) warningList.push(ec.resource.expand('No longer available to book: ${names}. The event keeps the booking.', '',
+                    {names: names.join(', ')}))
+            if (names.length < outOfReach.length) warningList.push(ec.l10n.localize('Equipment of this event is no longer available to book. The event keeps the booking.'))
             if (checkOnly) return
             if (conflictList.length && !allowConflicts) {
                 const byResource = new Map()

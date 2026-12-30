@@ -425,6 +425,45 @@ feature("a move checks the bookings again: a clash refuses it unless allowed, an
     },
 })
 
+// SEC-BOS-270: a move keeps the booking of equipment its mover could no longer book, and says so once
+feature("moving an event whose equipment can no longer be booked goes through with one warning, by its name to who sees the equipment; a save at the same time has none", {
+    when() {
+        setTime(11.5)
+        for (const [assetId, assetName, ownerPartyId] of [["CC_BEAMER", "Changes Beamer", "ORG_ZIZI_RETAIL"], ["CC_ACME", "Acme Beamer", "ORG_ACME"]])
+            call("create#mantle.product.asset.Asset", { assetId, assetTypeEnumId: "AstTpEquipment", assetName, ownerPartyId, bookable: "Y" })
+        call("create#moqui.security.UserGroup", { userGroupId: "CC_MOVERS", description: "Calendar changes movers" })
+        call("create#moqui.security.UserGroupMember", { userGroupId: "CC_MOVERS", userId: user.Tara, fromDate: past })
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services("CC_MOVERS",
+                [`${EV}.book#Resource`, `${EV}.check#ResourceBookings`, `${EV}.update#EventOccurrence`])
+        const id = as("Tara", () => event("Beamer show", { estimatedStartDate: at(96 + 9), estimatedCompletionDate: at(96 + 10), assignToPartyId: party.Tara }))
+        const tara = (name, params) => asAuthorized("Tara", () => call(`${EV}.${name}`, Object.assign({ workEffortId: id }, params)))
+        const move = (from, to) => tara("update#EventOccurrence", { start: `2027-06-11 ${from}:00`, end: `2027-06-11 ${to}:00` }).warningList
+        tara("book#Resource", { assetId: "CC_BEAMER" })
+        const bookable = move("10", "11")
+        call("update#mantle.product.asset.Asset", { assetId: "CC_BEAMER", bookable: "N" })
+        const same = move("10", "11")
+        const named = move("12", "13")
+        // another organization's, which was put on the event for them
+        call("create#mantle.work.effort.WorkEffortAssetAssign", { workEffortId: id, assetId: "CC_ACME", fromDate: past, statusId: "WeaaAssigned" })
+        call("update#mantle.product.asset.Asset", { assetId: "CC_BEAMER", bookable: "Y" })
+        const unseen = move("14", "15")
+        const checked = tara("check#ResourceBookings", { startDate: at(96 + 16), endDate: at(96 + 17), checkOnly: true })
+        return { bookable, same, named, unseen, checked, start: millis(workEffort(id).estimatedStartDate),
+            booked: Array.from(ec.entity.find("mantle.work.effort.WorkEffortAssetAssign").condition("workEffortId", id).condition("thruDate", null)
+                    .orderBy("assetId").list()).map((row) => [row.assetId, row.statusId]) }
+    },
+    then({ bookable, same, named, unseen, checked, start, booked }) {
+        bookable == []
+        same == []
+        named == ["No longer available to book: Changes Beamer. The event keeps the booking."]
+        unseen == ["Equipment of this event is no longer available to book. The event keeps the booking."]
+        // a calendar program's move asks for clashes alone, and there are none
+        checked.conflictList == []
+        start == at(96 + 14).getTime()
+        booked == [["CC_ACME", "WeaaAssigned"], ["CC_BEAMER", "WeaaAssigned"]]
+    },
+})
+
 feature("get#RecordLinkInfo under the organization filter: an event in a calendar shared for viewing is visible, free/busy is not", {
     when() {
         setTime(12)
