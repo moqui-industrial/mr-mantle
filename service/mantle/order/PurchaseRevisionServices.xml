@@ -194,12 +194,12 @@ along with this software (see the LICENSE.md file). If not, see
             each get the reminder through send#EmailTemplate (MANTLE_PURCHASE_REMINDER by default), recorded as an
             OrderEmailMessage with the revision and occurrence; a recipient already reminded of the revision, template and
             occurrence (by default today) is skipped. A result per order (SENT, PARTLY_SENT, SKIPPED, FAILED or the refusal:
-            ORDER_NOT_SENT, ALREADY_ACKNOWLEDGED, RECIPIENT_REQUIRED, SENDER_REQUIRED) and per recipient (sent, queued,
+            ORDER_NOT_SENT, ALREADY_ACKNOWLEDGED, RECIPIENT_REQUIRED, RECIPIENT_UNCHECKED, SENDER_REQUIRED) and per recipient (sent, queued,
             skipped or failed with RECIPIENT_INVALID or DELIVERY_FAILED); one order's failure does not stop the others.</description>
         <in-parameters>
             <parameter name="orderIds" type="List"/>
             <parameter name="orderId"/>
-            <parameter name="toAddresses"/>
+            <parameter name="toAddresses"><description>Each an address of the supplier or of its current contacts.</description></parameter>
             <parameter name="subject"/>
             <parameter name="note"/>
             <parameter name="occurrence"><description>The reminder's occurrence, by default today's date: a recipient is
