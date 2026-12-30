@@ -324,6 +324,8 @@ function going({itemTypeEnumIdList, editionTypeEnumIdList, count}) {
     const ofItem = [
         scope.condition("MediaItem", ask),
         factory.makeCondition("removedDate", "is-null", null),
+        // a book that is music now keeps its places for the undo (MediaAudiobookTurns.js)
+        factory.makeCondition("itemTypeEnumId", "not-in", ["MitMusicAlbum", "MitTrack"]),
         ...some("itemTypeEnumId", itemTypeEnumIdList),
         ...(closed.length ? [factory.makeCondition("mediaLibraryId", "not-in", closed)] : [])
     ]

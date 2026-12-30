@@ -357,10 +357,20 @@ function readAgain(editions) {
     )
     for (const file of files) file.setAll(catalog.withWork("MwsDetails")).update()
 }
+// Which of the two stays: a book that was music until today, as what takes that back gives the album its songs, its shares and its marks by it; but not where others are shown the other one alone
+function staying(kept, from) {
+    const {isTurned} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAudiobookTurns.js")
+    const isOther = catalog.asSystem(() => {
+        if (kept.itemTypeEnumId !== "MitBook" || isTurned(kept) || !isTurned(from)) return false
+        const shown = catalog.shownBeside([kept.mediaItemId, from.mediaItemId])
+        return !shown.has(kept.mediaItemId) || shown.has(from.mediaItemId)
+    })
+    return isOther ? [from, kept] : [kept, from]
+}
 // join#MediaEditions: the other item's editions, with everybody's place in them, are editions of this one. holds false: for who takes back a separate#MediaEdition, where nothing
 // was held before it
 function joinEditions({mediaItemId, fromMediaItemId, holds}) {
-    const [kept, from] = [mediaItemId, fromMediaItemId].map(id => itemsFor([id], {withTracks: false})[0])
+    const [kept, from] = staying(...[mediaItemId, fromMediaItemId].map(id => itemsFor([id], {withTracks: false})[0]))
     if (kept.mediaItemId === from.mediaItemId) denied("SAME_ITEM", L("Choose two"))
     if (kept.mediaLibraryId !== from.mediaLibraryId) denied("OTHER_LIBRARY", L("Only what is in one library can be joined"))
     if (kept.itemTypeEnumId !== from.itemTypeEnumId || !JOINED.includes(kept.itemTypeEnumId))
@@ -390,7 +400,7 @@ function joinEditions({mediaItemId, fromMediaItemId, holds}) {
         const others = Array.from(catalog.heldOf(row)).filter(name => name !== "editions")
         row.setAll({heldFields: holds === false ? others.join() || null : catalog.holding(row, "editions")}).update()
         if (isBook) bookJoins().keepAfter(kept, from)
-        return {endedShareCount, joinedEditionId}
+        return {endedShareCount, joinedEditionId, mediaItemId: kept.mediaItemId}
     })
 }
 const TYPES = {photo: "MitPhoto", raw: "MitPhoto", video: "MitVideo", audio: "MitBook", audiobook: "MitBook", book: "MitBook"}

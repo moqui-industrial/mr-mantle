@@ -8,6 +8,7 @@ const names = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
 const books = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBookDetails.js")
+const audiobooks = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAudiobooks.js")
 const albums = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAlbums.js")
 const {revisionOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBytes.js")
 const {MANAGE, reader} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
@@ -260,6 +261,8 @@ function counts(sources, library) {
     return {
         missingCount: count(missingQuery),
         unclearCount: count(unclearQuery) + (ids.length ? books.doubted(library).length : 0),
+        // albums that may be audiobooks (find#PossibleAudiobooks)
+        audiobookCount: ids.length ? audiobooks.doubted(library).size : 0,
         unreadableCount:
             count(unreadableQuery) +
             sources.reduce((sum, {scanProblems}) => sum + (scanProblems ? JSON.parse(scanProblems).length : 0), 0)

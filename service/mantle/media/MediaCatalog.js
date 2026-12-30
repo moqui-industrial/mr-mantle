@@ -564,7 +564,7 @@ function withoutUnused(itemIds, work) {
         )
     }
 }
-const EDITION_ROWS = ["MediaProgress", "MediaProgressDevice", "MediaBookmark", "MediaChapter", "MediaItemCreator"]
+const EDITION_ROWS = ["MediaProgress", "MediaProgressDevice", "MediaBookmark", "MediaChapter", "MediaItemCreator", "MediaItemFormer"]
 function dropEditions(editionIds) {
     for (const entityName of EDITION_ROWS) deleteIn(entityName, "mediaEditionId", editionIds)
     deleteIn("MediaFile", "mediaEditionId", editionIds)
