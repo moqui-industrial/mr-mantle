@@ -1,7 +1,8 @@
 // The items that the files of a source are (mr-home plan/design-media.md §4, Grouping). A scan has a first answer by their names (group): a photo with its motion
 // video and its raw file, a film with its subtitles, a song, a book's file, and a folder of sound files as one book. What is read in the files corrects it
 // (MediaDetails.js): the album of a song (MediaAlbums.js), the book of a sound file (placePart), a video that is no motion video (partVideo) or is one that
-// came before its photo or after it (joinFilm), and a film whose length says that it is no version of another one (partVersions). An item whose
+// came before its photo or after it (joinFilm), and a film whose length says that it is no version of another one (partVersions). A video whose file was
+// renamed or moved is called as that says now (nameAgain). An item whose
 // editions somebody joined or separated (editions in MediaItem.heldFields) is left as it is: nothing joins or leaves it by itself. Runs as the system.
 // CC0 plus patent grant.
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
@@ -10,7 +11,7 @@ const films = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
 const {dayOf, zoneAt} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
 const {find, rows, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {M, ITEM, EDITION, FILE, now, digest, make, readIn, withWork, firstStep, heldOf} = catalog
+const {M, SOURCE, ITEM, EDITION, FILE, now, digest, make, readIn, withWork, firstStep, heldOf} = catalog
 const {folderOf, nameOf, extensionOf, plain, clip} = names
 const PAGE = 500
 // A video beside a photo that is longer is a video of its own
@@ -314,13 +315,52 @@ function filmNamed({library, top}, path, day) {
     const film = films.filmOf(path)
     return {...film, groupKey: keyed(["film", plainTitle(film.title), film.releaseYear || folderOf(path)])}
 }
-// The film that another version joins: none that others are shown, who would see more by it
+// The film that another version joins, by the name that its main file has now: none of which somebody said what it is, and none that others are shown, who would see more by it
+const SAID = ["editions", "title", "releaseYear", "series"]
 function filmBy({library: {mediaLibraryId}}, groupKey) {
+    const isOpen = item => !item.removedDate && !SAID.some(name => heldOf(item).has(name))
     const found = rowsIn(ITEM, "groupKey", [groupKey], {mediaLibraryId, itemTypeEnumId: "MitVideo"}).filter(
-        item => !isHeld(item) && !item.removedDate
+        item => isOpen(item) && isNamed(item, groupKey)
     )
     const shown = catalog.shownBeside(found.map(item => item.mediaItemId))
     return found.find(item => !shown.has(item.mediaItemId)) || null
+}
+const placeOfFile = ({mediaSourceId}) => catalog.placeOf(rowsIn(SOURCE, "mediaSourceId", [mediaSourceId])[0])
+function isNamed({mediaItemId}, groupKey) {
+    const editions = rows(EDITION, {mediaItemId, editionTypeEnumId: "MetOriginal"}).map(row => row.mediaEditionId)
+    const files = readIn(FILE, "mediaEditionId", editions, {fileRoleEnumId: "MfrContent"})
+    return files.length > 0 && files.every(file => wordOf(file, file.path).groupKey === groupKey)
+}
+// What the name of a video says of it, in the form of filmNamed; groupKey is null for one that no other file is a version of
+function wordOf(file, path, place = placeOfFile(file)) {
+    const said = filmNamed(place, path, dayAt(place, {...file.getMap(), path}))
+    if (!said) return {title: names.stemOf(nameOf(path)), releaseYear: null, versionName: null, groupKey: null}
+    return {...said, groupKey: said.isVersion ? said.groupKey : null}
+}
+// The file of a video was at another path before (was: {mediaSourceId, path}): what its name says now goes for all that nobody corrected, and what the file itself says, which goes
+// before its name, is read again. Which films are versions of one stays: people have places in them
+function nameAgain(file, was) {
+    if (file.fileRoleEnumId !== "MfrContent" || names.typeOf(file.path)?.kind !== "video") return
+    const [edition] = readIn(EDITION, "mediaEditionId", [file.mediaEditionId])
+    const [item] = edition ? readIn(ITEM, "mediaItemId", [edition.mediaItemId]) : []
+    if (item?.itemTypeEnumId !== "MitVideo") return
+    const [before, said] = [wordOf(file, was.path, placeOfFile(was)), wordOf(file, file.path)]
+    if (JSON.stringify(before) === JSON.stringify(said)) return
+    const isMain = edition.editionTypeEnumId === "MetOriginal"
+    const versionName = (word, path) => word.versionName || (isMain ? null : extensionOf(path).toUpperCase())
+    // one that has its name of the file, and of nobody
+    if ((edition.editionName ?? null) === versionName(before, was.path))
+        catalog.write(edition, {editionName: versionName(said, file.path)})
+    if (!isMain) return
+    const held = heldOf(item)
+    const {title, releaseYear, groupKey, seriesName = null, season = null, episode = null, lastEpisode = null} = said
+    catalog.write(item, {
+        groupKey,
+        ...(held.has("title") ? {} : {title: clip(title), sortTitle: names.sortable(title)}),
+        ...(held.has("releaseYear") ? {} : {releaseYear})
+    })
+    setSeries(item, {seriesName, season, episode, lastEpisode})
+    if (file.statusId === "MfilPresent") file.setAll(withWork("MwsDetails")).update()
 }
 // A film that is longer or shorter than the main one of its item is another film, or another cut of it: a place in one is none in the other
 const SAME_LENGTH = 0.02
@@ -696,6 +736,8 @@ function placeCovers(work) {
     partVideo,
     partVersions,
     filmNamed,
+    wordOf,
+    nameAgain,
     joinFilm,
     setSeries,
     orderParts,

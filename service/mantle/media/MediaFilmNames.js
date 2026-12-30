@@ -42,13 +42,22 @@ const beforeQuality = stem => {
 const EXTRA = /[-._ ](trailer|sample|teaser|featurette|deleted|deletedscene|behindthescenes|interview|scene|short|extra)\d*$/i
 const EXTRAS = /^(trailers?|samples?|extras?|featurettes|deleted scenes|behind the scenes|interviews|scenes|shorts|bonus)$/i
 const PIECE = /[ ._-]+(?:cd|dis[ck]|part|pt)[ ._-]?(\d{1,2})$/i
+// A bare year that ends the name with nothing after it may be of the title, as in "Wonder Woman 1984.mkv": it is the film's where another year comes before it ("Blade Runner 2049
+// 2017.mkv"), or where its folder has it too ("Heat (1995)/Heat 1995.mkv")
+const ENDS_IN_YEAR = /(?:^|[ ._])(?:19|20)\d\d$/
+function bareYear(path, stem, bare) {
+    const found = /^(.+)[ ._]((?:19|20)\d\d)(?:[ ._].*)?$/.exec(bare)
+    const isLast = !!found && stem.length === found[1].length + 5
+    const isSaid = isLast && (ENDS_IN_YEAR.test(found[1]) || nameOf(folderOf(path)).includes(`(${found[2]})`))
+    return isLast && !isSaid ? null : found
+}
 const isYear = year => year >= 1880 && year <= new Date().getUTCFullYear() + 1
 // Film (2010).mkv, Film.2010.1080p.mkv: {title, releaseYear, versionName, isVersion}. isVersion: a file of the same title and year is this film too. One that is a part of a film,
 // an extra or another cut of it is not that
 function filmOf(path) {
     const stem = stemOf(nameOf(path))
     const bare = beforeQuality(stem)
-    const found = /^(.+?)[ ._]*[([]((?:18|19|20)\d\d)[)\]]/.exec(stem) || /^(.+)[ ._]((?:19|20)\d\d)(?:[ ._].*)?$/.exec(bare)
+    const found = /^(.+?)[ ._]*[([]((?:18|19|20)\d\d)[)\]]/.exec(stem) || bareYear(path, stem, bare)
     const isFound = !!found && isYear(Number(found[2]))
     const [, cut, edition] = CUTS.exec(stem) || []
     const piece = PIECE.exec(isFound ? stem.slice(found[1].length) : bare)

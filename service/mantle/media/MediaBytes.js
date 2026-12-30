@@ -172,6 +172,13 @@ function played({file, location, inline}) {
     if (!out?.copyLocation) return NO_COPY
     return made(out.copyLocation, contentTag + "-plain", renamed(nameOf(path), out.contentType), inline)
 }
+// What the converted copy of a film is made of: one for all who watch it, of the copy without metadata, so that it is converted once. Who may see the place has one of the file itself
+// where there is no such copy. {source, isPlain}, or {answer} while there is none
+function filmSource(asked, seesPlace) {
+    const {source, answer} = sourceFor(asked, false)
+    if (source) return {source, isPlain: true}
+    return seesPlace && answer === NO_COPY ? {...sourceFor(asked, true), isPlain: false} : {answer}
+}
 // What a copy is made of: the file, or its copy without the place, which has its own name and time that stay while it is kept. {source}, or {answer} while there is none
 function sourceFor({file, location, inline}, seesPlace) {
     if (seesPlace) return {source: {location, versionName: file.versionName, ...knownContent(file)}}
@@ -181,32 +188,41 @@ function sourceFor({file, location, inline}, seesPlace) {
 // A film as one that browsers play: {reasonCode: "busy", fraction, isWaiting} while it is made, which the framework begins and all who ask share
 function filmToPlay(asked, {seesPlace}, keeps) {
     const {file, location, inline} = asked
-    const {source, answer} = sourceFor(asked, seesPlace)
+    const {source, isPlain, answer} = filmSource(asked, seesPlace)
     if (answer) return answer
     const [keepVideo, keepAudio] = ["video", "audio"].map(kind => keeps.includes(kind))
     const out = attempt(() => uncheckedProbe(SERVICES + "prepare#WebVideo", {...source, keepVideo, keepAudio, start: true}), file)
     const change = changeOf(file, location)
     if (change) return change
     if (out?.videoLocation) {
-        const kind = [seesPlace ? "" : "-plain", "-web", keepVideo ? "-video" : "", keepAudio ? "-audio" : ""].join("")
+        const kind = [isPlain ? "-plain" : "", "-web", keepVideo ? "-video" : "", keepAudio ? "-audio" : ""].join("")
         return made(out.videoLocation, file.contentTag + kind, renamed(nameOf(file.path), out.contentType), inline)
     }
     if (!["preparing", "busy", "notReady"].includes(out?.reasonCode)) return NOT_PLAYABLE
     return {...BUSY, isWaiting: out.reasonCode === "busy" || out.isWaiting === true, fraction: out.fraction ?? null}
 }
-// The kept copies of a film that somebody who sees its place had made: [{videoLocation, contentType}]
+// The kept copies of a film that somebody who watched it had made: [{videoLocation, contentType}]
 function filmsMade(file) {
     const location = locationOf(file)
     if (!location || !file.contentTag || changeOf(file, location)) return []
     const {source} = sourceFor({file, location}, true)
-    return [
+    // where it is kept, and none is begun for this
+    const plain = attempt(() => uncheckedProbe(SERVICES + "copy#MediaWithoutMetadata", {...source, start: false}), file)
+    const sources = [plain?.copyLocation && {location: plain.copyLocation}, source].filter(Boolean)
+    const kinds = [
         [true, true],
         [true, false],
         [false, true],
         [false, false]
     ]
-        .map(([keepVideo, keepAudio]) =>
-            attempt(() => uncheckedProbe(SERVICES + "prepare#WebVideo", {...source, keepVideo, keepAudio, start: false}), file)
+    return sources
+        .flatMap(source =>
+            kinds.map(([keepVideo, keepAudio]) =>
+                attempt(
+                    () => uncheckedProbe(SERVICES + "prepare#WebVideo", {...source, keepVideo, keepAudio, start: false}),
+                    file
+                )
+            )
         )
         .filter(out => out?.videoLocation)
 }

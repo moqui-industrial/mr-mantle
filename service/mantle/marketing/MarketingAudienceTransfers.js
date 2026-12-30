@@ -970,7 +970,8 @@ function purgeAudienceImports(p) {
             ec.transaction.runRequireNew(null, "Error purging an audience import", () => {
                 if (row.fileLocation) {
                     const reference = ec.resource.getLocationReference(row.fileLocation)
-                    if (reference.getExists()) reference.delete()
+                    // what cannot be told or deleted is an error, and the import keeps its file until the next run
+                    if (reference.tryExists()) reference.delete()
                 }
                 call("update#" + IMPORT, {
                     audienceImportId: row.audienceImportId,
