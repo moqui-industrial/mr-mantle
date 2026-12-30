@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Photos on a map (MediaMap.js): the services of the map adapter homePhotos (mr-home plan/design-media.md §12, HM-PHOTO-MAP; docs/MapAdapters.md). -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="get" noun="PhotoPlace" allow-remote="false" read-only="true">
+        <description>Where a photo or a video was taken (recordKey {mediaItemId}), for who sees the item and may see its place. It is read only, as the file says it.</description>
+        <implements service="org.moqui.maps.MapServices.get#RecordMapContext"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaMap.js').place(context))</script></actions>
+    </service>
+    <service verb="find" noun="PhotoPlaces" allow-remote="false" read-only="true">
+        <description>Where the photos and videos of an area were taken whose place the user may see, for a layer of a map: many in one square of 10 to 0.001 degrees, by the size of the
+            area, are one point with their count. Whose they are is a condition of the find, so the count and truncated tell of no other.</description>
+        <implements service="org.moqui.maps.MapServices.find#LayerFeatures"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaMap.js').features(context))</script></actions>
+    </service>
+    <service verb="get" noun="PhotosInArea" allow-remote="false" read-only="true">
+        <description>The photos and videos that were taken in an area, or in the square of a point of find#PhotoPlaces, whose place the user may see, the newest first.</description>
+        <in-parameters>
+            <parameter name="extent" type="Map"><description>{west, south, east, north}, WGS84; west greater than east crosses the 180th meridian</description></parameter>
+            <parameter name="featureId"><description>Of a point, instead of the extent</description></parameter>
+            <parameter name="from" type="Integer"/>
+            <parameter name="count" type="Integer" default="100"><description>500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="itemList" type="List"><description>As get#MediaItemList</description></parameter>
+            <parameter name="itemCount" type="Integer"/>
+            <parameter name="extent" type="Map"><description>Of the area that was asked for</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaMap.js').inArea(context))</script></actions>
+    </service>
+</services>

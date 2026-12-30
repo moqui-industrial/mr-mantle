@@ -124,7 +124,7 @@ past `FileServices` calls `index#DriveFiles` after that, as they do, or the file
 ## Photos by month
 
 `service/mantle/media/MediaTimeline.js` answers what a page of photos asks: the photos and videos of every library, album and share that the
-user has, or of one library, the favorites, one kind, one year, or what one person added. Films (`MlkVideos`), closed libraries and removed
+user has, or of one library or collection, the favorites, one kind, one year, or what one person added. Films (`MlkVideos`), closed libraries and removed
 items are not in it. Who sees what is one condition of the find (`MediaScope.condition`), with no list of ids and no check for each item, so
 a month of 100,000 photos costs what one of 1,000 does.
 
@@ -157,6 +157,48 @@ the library's `uploadSourceId`, or its first folder that takes files, in a folde
 the person's own file. Both services find the library again when the last part is there; that request names no household, so all of the
 person's are looked in. `written#MediaUpload` answers `same`, an item of that library with the same content, `isRemoved` for one that was
 taken out, and leaves both. `settle#MediaCopies` puts the new one in the trash when the person says so, after it put a removed one back.
+
+## Albums and other collections
+
+`MediaCollections.js` (`MediaCollectionServices.xml`) keeps albums (`MctAlbum`, photos and videos), playlists (`MctPlaylist`, songs, one
+as often as wanted) and bookshelves (`MctBookshelf`). A collection is its owner's, in the household that it was made in, or in none. A
+guest makes none.
+
+| Who has it by | They |
+| --- | --- |
+| `MshView` | see it, and in it what the person who put it there may share, or what they see anyway |
+| `MshContribute` | also add what they see, and take out what they added |
+| `MshManage` | also name it, order it, choose the cover, take out anything and share it |
+| being its owner | also delete it |
+
+- `create#`, `update#`, `get#MediaCollection` and `get#MediaCollections`: with the count, the days and the cover of what the asker sees of
+  it, and `readers` for who adds to it, `{withHousehold, personList, hasOthers, hasGuest}`, so that a page says who will see what is added.
+- `add#CollectionItems`, `remove#`, `restore#` and `move#`: 1000 at once. An add where a guest has the collection asks for
+  `MEDIA_SHARE_OUTSIDE`; `unsharedCount` tells of items that are not the person's to show others. A removal is undone by its `removalId`: the
+  server keeps for a day in whose name each item was there, as that name decides who sees it, and no page sends one. `move#CollectionItems`
+  answers an `undoList` that leaves what was moved since.
+- `delete#MediaCollection` closes it to everybody for 30 days, in which `get#DeletedCollections` names it to its owner and
+  `restore#MediaCollection` has it back with its shares. `clean#MediaCatalog` then removes it. The items are never touched.
+
+## Sharing, and its notice
+
+`get#MediaShareChoices` answers with whom a library, a collection or an item may be shared here, `get#MediaAudience` who sees it and by
+what, and `share#Media` and `end#MediaShare` do it. A new share tells each person that it gives something to, but who shares, by the topic
+`MediaShared`, whose message has ids and no name. While one of the same person's of the last hour is unread there is no other. What is
+added to an album later is told to nobody.
+
+## Search
+
+`MediaSearchServices.search#Media` finds photos and videos by their title, words and tags, the albums they are in, a day, month or year,
+and, in the libraries that the asker sees, by the library and who added them; and collections and libraries by their names. It asks the
+catalog and no search index: the condition that says who sees an item (`MediaScope`) is a part of the find. An index would need a second
+copy of that rule. The answer has no total, only `hasMore`.
+
+## On a map
+
+`MediaMap.js` has the services of the map adapter `homePhotos` ([Map adapters](MapAdapters.md)). `find#PhotoPlaces` counts many photos in
+one square of 10 to 0.001 degrees, by the size of the area, as one point, and `get#PhotosInArea` lists those of a point or an area. Both
+have in the find itself that the asker sees the item and may see its place.
 
 ## Work on files
 

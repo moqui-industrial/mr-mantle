@@ -97,11 +97,12 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     <entity entity-name="MediaItemPlace" package="mantle.media" cache="never" generic-access="none">
         <description>Where a photo or a video was taken. No find of a user has it, by its filters: MediaItemServices.get#MediaPlaces answers it, and any other
-            service that does, or that searches by it, asks first whether the user may see the place (maySeeLocation of get#MediaAccess).</description>
+            service that does, or that searches by it, asks first whether the user may see the place (maySeeLocation of get#MediaAccess, or MediaScope.js placed).</description>
         <field name="mediaItemId" type="id" is-pk="true"/>
         <field name="latitude" type="number-float" not-null="true"/>
         <field name="longitude" type="number-float" not-null="true"/>
         <relationship type="one" related="mantle.media.MediaItem" short-alias="item"/>
+        <index name="MEDIA_PLACE_SPOT"><index-field name="latitude"/><index-field name="longitude"/></index>
     </entity>
     <entity entity-name="MediaEdition" package="mantle.media" generic-access="none">
         <description>One form of an item, which has at least one: the original of a photo, or the EPUB, the PDF and the audiobook of a book. A
@@ -248,6 +249,37 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="itemCount" entity-alias="ITM" field="mediaItemId" function="count" type="number-integer"/>
         <alias name="lastStamp" entity-alias="ITM" field="lastUpdatedStamp" function="max"/>
         <alias name="stampParts" function="sum" type="number-integer"><complex-alias expression="EXTRACT(MICROSECOND FROM ITM.LAST_UPDATED_STAMP)"/></alias>
+    </view-entity>
+    <view-entity entity-name="MediaItemSpot" package="mantle.media" generic-access="none">
+        <description>Photos and videos with where they were taken, for the map of the services of mantle.media alone (MediaMap.js), which find by it only what the
+            user may see the place of.</description>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
+        <member-entity entity-alias="PLC" entity-name="mantle.media.MediaItemPlace" join-from-alias="ITM"><key-map field-name="mediaItemId"/></member-entity>
+        <alias-all entity-alias="ITM"/>
+        <alias name="latitude" entity-alias="PLC"/>
+        <alias name="longitude" entity-alias="PLC"/>
+    </view-entity>
+    <view-entity entity-name="MediaItemCell" package="mantle.media" generic-access="none">
+        <description>The same by the squares of a map, of 10, 1, 0.1, 0.01 or 0.001 degrees, by which many are counted at once.</description>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
+        <member-entity entity-alias="PLC" entity-name="mantle.media.MediaItemPlace" join-from-alias="ITM"><key-map field-name="mediaItemId"/></member-entity>
+        <alias-all entity-alias="ITM"/>
+        <alias name="latitude" entity-alias="PLC"/>
+        <alias name="longitude" entity-alias="PLC"/>
+        <alias name="latCell0" type="number-integer"><complex-alias expression="FLOOR(PLC.LATITUDE / 10)"/></alias>
+        <alias name="lonCell0" type="number-integer"><complex-alias expression="FLOOR(PLC.LONGITUDE / 10)"/></alias>
+        <alias name="latCell1" type="number-integer"><complex-alias expression="FLOOR(PLC.LATITUDE / 1)"/></alias>
+        <alias name="lonCell1" type="number-integer"><complex-alias expression="FLOOR(PLC.LONGITUDE / 1)"/></alias>
+        <alias name="latCell2" type="number-integer"><complex-alias expression="FLOOR(PLC.LATITUDE / 0.1)"/></alias>
+        <alias name="lonCell2" type="number-integer"><complex-alias expression="FLOOR(PLC.LONGITUDE / 0.1)"/></alias>
+        <alias name="latCell3" type="number-integer"><complex-alias expression="FLOOR(PLC.LATITUDE / 0.01)"/></alias>
+        <alias name="lonCell3" type="number-integer"><complex-alias expression="FLOOR(PLC.LONGITUDE / 0.01)"/></alias>
+        <alias name="latCell4" type="number-integer"><complex-alias expression="FLOOR(PLC.LATITUDE / 0.001)"/></alias>
+        <alias name="lonCell4" type="number-integer"><complex-alias expression="FLOOR(PLC.LONGITUDE / 0.001)"/></alias>
+        <alias name="itemCount" entity-alias="ITM" field="mediaItemId" function="count" type="number-integer"/>
+        <alias name="oneItemId" entity-alias="ITM" field="mediaItemId" function="min" type="id"/>
+        <alias name="middleLatitude" entity-alias="PLC" field="latitude" function="avg"/>
+        <alias name="middleLongitude" entity-alias="PLC" field="longitude" function="avg"/>
     </view-entity>
     <view-entity entity-name="MediaFolderCount" package="mantle.media" generic-access="none">
         <description>The files of a source by folder, which a scan compares with what it saw. onePath is of one of them, to tell the folder by.</description>

@@ -12,7 +12,8 @@ You should have received a copy of the CC0 Public Domain Dedication
 along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
-<!-- What who manages a library is told as people leave a household (service/mantle/media/MediaPeople.js). The link of each topic is the application's
+<!-- What who manages a library is told as people leave a household (service/mantle/media/MediaPeople.js), and what somebody is told whom something was shared with
+    (MediaShares.js). The link of each topic is the application's
     (NotificationTopicLink), by organizationPartyId and mediaLibraryId. A notice has ids, and names no library, no person and no file: the page of the library does. -->
 <entity-facade-xml type="seed">
     <!-- A folder went with who connected it. mediaSourceId, fileCount, and untilDay, until when the library keeps its items -->
@@ -34,4 +35,8 @@ along with this software (see the LICENSE.md file). If not, see
     <moqui.security.user.NotificationTopic topic="MediaLibraryManager" inboxEnumId="NinNotifications"
             description="A library of your household is yours to manage" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" titleTemplate="A media library of your household is yours to manage now, as nobody else there does"/>
+    <!-- The one of mediaLibraryId, mediaCollectionId and mediaItemId that was shared, or the first of many -->
+    <moqui.security.user.NotificationTopic topic="MediaShared" inboxEnumId="NinNotifications"
+            description="Somebody shared a library, an album or a photo with you" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" titleTemplate="Something was shared with you in Media"/>
 </entity-facade-xml>

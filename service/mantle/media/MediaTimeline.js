@@ -6,6 +6,7 @@
 // soon as one of its items, or their order, is another; of a list of favorites also with every change of a mark. CC0 plus patent grant.
 const {find, text, toMillis, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {calendarDateText, denied, partyName} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {conditionOf} = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const scope = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScope.js")
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
@@ -28,8 +29,7 @@ const L = words => ec.l10n.localize(words)
 
 // ----- which -----
 // What a list is asked for, as a find's conditions: {ask, narrow(query)}, or null for nobody
-function listOf({mediaLibraryId, isFavorite, kind, year, addedByUserId}) {
-    const ask = media.reader()
+function listOf({mediaLibraryId, mediaCollectionId, isFavorite, kind, year, addedByUserId}, ask = media.reader()) {
     if (!ask) return null
     const closed = Array.from(ask.libraries().values())
         .filter(({row}) => row.closedDate)
@@ -44,6 +44,11 @@ function listOf({mediaLibraryId, isFavorite, kind, year, addedByUserId}) {
     const types = {photo: ["MitPhoto"], video: ["MitVideo"]}[text(kind)] || ["MitPhoto", "MitVideo"]
     conditions.push(where("itemTypeEnumId", "in", types))
     if (text(mediaLibraryId)) conditions.push(where("mediaLibraryId", "equals", text(mediaLibraryId)))
+    // of an album that the user has; any other holds nothing for them
+    if (text(mediaCollectionId)) {
+        const its = {mediaCollectionId: ask.collections().has(text(mediaCollectionId)) ? text(mediaCollectionId) : []}
+        conditions.push(inCollections(its))
+    }
     // who added something is told to who has its library
     if (text(addedByUserId)) conditions.push(where("addedByUserId", "equals", text(addedByUserId)), inLibraries(ask))
     const isMarked = yes(isFavorite)
@@ -52,6 +57,7 @@ function listOf({mediaLibraryId, isFavorite, kind, year, addedByUserId}) {
     if (its) conditions.push(where("takenDay", "between", [its + "-01-01", its + "-12-31"]))
     return {ask, isMarked, narrow: query => conditions.reduce((found, condition) => found.condition(condition), query)}
 }
+const inCollections = where => conditionOf({_exists: M + "MediaCollectionItem", _on: {mediaItemId: "mediaItemId"}, _where: where})
 const inLibraries = ask => where("mediaLibraryId", "in", Array.from(ask.libraries().keys()))
 const marked = () => factory().makeConditionExists(MARK, {mediaItemId: "mediaItemId"}, {userId: ec.user.userId, isFavorite: "Y"})
 // The days of a group: a month as 2026-07, or those with none
@@ -306,4 +312,4 @@ function groupedBy(rows, field) {
     return groups
 }
 
-;({timeline, items, place, highlights, choices, shown, FIELDS})
+;({timeline, items, place, highlights, choices, shown, listOf, inLibraries, inCollections, FIELDS, ORDER, MOST_ITEMS})

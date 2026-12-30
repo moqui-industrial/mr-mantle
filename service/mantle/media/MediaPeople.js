@@ -331,7 +331,9 @@ function leavingAlbumRows(organizationPartyId) {
     const {audienceUserGroupId: userGroupId} = profileOf(organizationPartyId)
     if (!organizationPartyId || !ask?.reaches(organizationPartyId) || !userGroupId) return []
     const isShown = target => currentShares({...target, userGroupId}).length > 0
-    const shown = rows(COLLECTION, {ownerUserId: ec.user.userId}).filter(({mediaCollectionId}) => isShown({mediaCollectionId}))
+    const shown = rows(COLLECTION, {ownerUserId: ec.user.userId, deletedDate: null}).filter(({mediaCollectionId}) =>
+        isShown({mediaCollectionId})
+    )
     if (!shown.length) return []
     const open = librariesOf(organizationPartyId).filter(row => !row.closedDate)
     const ofHome = new Map(open.map(row => [row.mediaLibraryId, {row, isAll: isShown({mediaLibraryId: row.mediaLibraryId})}]))
@@ -454,7 +456,7 @@ function listed(owned, isWith, isOf) {
     const byId = new Map(owned.concat(currentShares({createdByUserId: ec.user.userId})).map(share => [share.mediaShareId, share]))
     return Array.from(byId.values()).flatMap(share => {
         const target = targetOf(share)
-        const isOpen = target && isOf(target) && !target.library?.closedDate && !target.row.removedDate
+        const isOpen = target && isOf(target) && !target.library?.closedDate && !target.row.removedDate && !target.row.deletedDate
         if (!isOpen || !isWith({userId: share.userId, userGroupId: share.userGroupId})) return []
         return [{share, ...said(target)}]
     })

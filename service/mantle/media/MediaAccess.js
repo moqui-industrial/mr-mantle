@@ -213,7 +213,7 @@ function reader({userId = null, everywhere = false} = {}) {
     const isOwnHere = organizationPartyId =>
         isWide || reaches(organizationPartyId) || (!!mode && !places().has(organizationPartyId))
     function collection(row) {
-        if (!row) return NOTHING
+        if (!row || row.deletedDate) return NOTHING
         if (row.ownerUserId === who.userId) return isOwnHere(row.organizationPartyId) ? grant(MANAGE) : NOTHING
         if (!reaches(row.organizationPartyId)) return NOTHING
         return highest(

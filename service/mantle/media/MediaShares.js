@@ -17,6 +17,7 @@ const media = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const {VIEW, CONTRIBUTE, MANAGE, PERMISSIONS, levelOf} = media
 const SHARE = "mantle.media.MediaShare"
 const ACCOUNT = "moqui.security.UserAccount"
+const SHARED = "MediaShared"
 const L = words => ec.l10n.localize(words)
 const says = (words, values) => ec.resource.expand(words, "", values)
 const now = () => ec.user.nowTimestamp
@@ -131,7 +132,44 @@ function share(parameters) {
         fromDate: now(),
         thruDate
     })
+    // who had it already is told of no other date or right
+    if (!held.length) tellShared(target, whom, home)
     return {mediaShareId: made.mediaShareId}
+}
+// To who something was shared with, but for who has it already as its owner or by a share of their own. The notice has ids and names nothing, as it may be read on a
+// locked screen, and is one for many: with one of the same person's of the last hour that was not read yet comes no other, as its page lists all that is shared
+const HOUR = 3600000
+function tellShared({row, id, field}, {userId, userGroupId}, organizationPartyId) {
+    const accounts = () => households.peopleOf(organizationPartyId).flatMap(partyId => rows(ACCOUNT, {partyId}))
+    const has = new Set([
+        ec.user.userId,
+        row.ownerUserId,
+        ...(userGroupId ? currentShares({[field]: id}) : []).map(share => share.userId)
+    ])
+    const userIds = userId
+        ? [userId]
+        : accounts()
+              .filter(account => !closed(account))
+              .map(account => account.userId)
+    const isWaiting = to =>
+        find("moqui.security.user.NotificationMessageByUser", {
+            topic: SHARED,
+            userId: to,
+            actorUserId: ec.user.userId,
+            viewedDate: null
+        })
+            .condition(ec.entity.conditionFactory.makeCondition("sentDate", "greater", new Date(nowMillis() - HOUR)))
+            .limit(1)
+            .list().length > 0
+    const told = unique(userIds).filter(to => !has.has(to) && !isWaiting(to))
+    const {tell} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaPeople.js")
+    tell(SHARED, told, {
+        organizationPartyId,
+        mediaLibraryId: null,
+        mediaCollectionId: null,
+        mediaItemId: null,
+        [field]: id
+    })
 }
 // Whether a share names the household as a whole or somebody who has a place in it now, a guest too
 const audienceGroupOf = home => one("mantle.party.HouseholdProfile", {organizationPartyId: home})?.audienceUserGroupId || null
@@ -254,12 +292,60 @@ function list(parameters) {
     const isHere = row => {
         const {entity, field, organizationOf} = KINDS[kindOf(row)]
         const target = one(entity, {[field]: row[field]})
-        return !!target && ask.reaches(organizationOf(target))
+        return !!target && !target.deletedDate && ask.reaches(organizationOf(target))
     }
     return {
         shareList: [],
         incomingList: described(given.filter(row => row.createdByUserId !== ec.user.userId).sort(newest), {withTarget: true}),
         outgoingList: described(currentShares({createdByUserId: ec.user.userId}).filter(isHere).sort(newest), {withTarget: true})
+    }
+}
+
+// ----- with whom -----
+// get#MediaShareChoices: the people of the household that a thing may be shared with, for who may share it, and whether a guest is among those
+function choices(parameters) {
+    const ask = media.reader()
+    const {kind, row} = shareable(parameters, ask)
+    const home = KINDS[kind].organizationOf(row) || households.mode()?.householdPartyId || null
+    if (!home) denied("NO_HOUSEHOLD", L("Share it in a household"))
+    const mayShareOutside = Access.hasIn("MEDIA_SHARE_OUTSIDE", home)
+    const kindOfPerson = partyId => households.membershipOf(home, partyId)?.memberKindEnumId
+    const people = households.peopleOf(home, true).flatMap(partyId => {
+        const [account] = rows(ACCOUNT, {partyId}).filter(row => !closed(row))
+        if (!account || account.userId === ec.user.userId || account.userId === row.ownerUserId) return []
+        const memberKindEnumId = kindOfPerson(partyId)
+        return [{userId: account.userId, name: namesOf([account.userId]).get(account.userId), memberKindEnumId}]
+    })
+    const isGuest = person => !LIVES_THERE.includes(person.memberKindEnumId)
+    const isResident = LIVES_THERE.includes(kindIn(home, ec.user.userId))
+    return {
+        organizationPartyId: home,
+        householdName: partyName(home, {stored: true}),
+        personList: isResident || mayShareOutside ? people.filter(person => mayShareOutside || !isGuest(person)) : [],
+        // that there are guests is for who may share with them to know
+        mayShareOutside,
+        withHousehold: isResident && !!audienceGroupOf(home)
+    }
+}
+// Who has a collection, for who may add to it, by name where the user knows of them: {withHousehold, personList: {userId, name, isGuest}, hasOthers, hasGuest}. A guest
+// here is anybody who lives in no household with who asks
+function readersOf(row, ask) {
+    const shares = currentShares({mediaCollectionId: row.mediaCollectionId})
+    const knows = knownTo(ask)
+    const home = row.organizationPartyId || ask.mode?.householdPartyId || null
+    const owner = row.ownerUserId === ec.user.userId ? [] : [{userId: row.ownerUserId}]
+    const named = owner.concat(shares.filter(share => share.userId && ![ec.user.userId, row.ownerUserId].includes(share.userId)))
+    const isGuest = userId => !home || !LIVES_THERE.includes(kindIn(home, userId))
+    const known = named.filter(knows)
+    const names = namesOf(known.map(share => share.userId))
+    const people = new Map(
+        known.map(({userId}) => [userId, {userId, name: names.get(userId) || userId, isGuest: isGuest(userId)}])
+    )
+    return {
+        withHousehold: shares.some(share => share.userGroupId),
+        personList: Array.from(people.values()),
+        hasOthers: known.length < named.length,
+        hasGuest: named.some(share => isGuest(share.userId))
     }
 }
 
@@ -335,9 +421,12 @@ function collectionShares(itemIds, libraryRow, ask) {
     const links = rowsIn("mantle.media.MediaCollectionItem", "mediaItemId", itemIds).filter(link =>
         ask.contributes(link.addedByUserId, libraryRow)
     )
-    const ids = unique(links.map(link => link.mediaCollectionId))
+    const there = rowsIn(KINDS.collection.entity, "mediaCollectionId", unique(links.map(link => link.mediaCollectionId))).filter(
+        row => !row.deletedDate
+    )
+    const ids = there.map(row => row.mediaCollectionId)
     if (!ids.length) return []
-    const owners = rowsIn(KINDS.collection.entity, "mediaCollectionId", ids)
+    const owners = there
         .filter(({ownerUserId}) => ownerUserId !== libraryRow.ownerUserId && ownerUserId !== ec.user.userId)
         .map(({mediaCollectionId, ownerUserId}) => ({
             mediaCollectionId,
@@ -423,4 +512,4 @@ function fileSharesOf(places) {
     })
 }
 
-;({share, end, list, audience, KINDS, kindOf, currentShares, endRow, managersOf})
+;({share, end, list, audience, choices, readersOf, tellShared, KINDS, kindOf, currentShares, endRow, managersOf})
