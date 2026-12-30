@@ -2,9 +2,8 @@
 // guest, as Gran is in theirs. Dan is a guest there whose household nobody trusts.
 // Run: ./moq test mr-mantle --spec MediaTrusted
 const prefix = "MPTR"
-const {HOME, id, system, people, organization, person, member, allow, library, item, libraryOf, itemOf, by, M, make} = ec.resource
-    .script("component://mr-mantle/test/media/MediaFixture.js")
-    .fixture({prefix, call, login})
+const {HOME, id, system, people, organization, person, member, allow, library, item, libraryOf, itemOf, by, M, make, share} =
+    ec.resource.script("component://mr-mantle/test/media/MediaFixture.js").fixture({prefix, call, login})
 const {rows} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const GRANS = id("GRANS")
 const A = "MediaAccessServices."
@@ -145,6 +144,47 @@ feature("a guest from a trusted household sees a child's photos and is shared wi
     }
 })
 
+feature("a child's word opens to such a guest what is the child's own alone, and while the trust lasts", {
+    when() {
+        const album = by("SAM", HOME, "MediaCollectionServices.create#MediaCollection", {
+            collectionName: "Mine"
+        }).mediaCollectionId
+        system(() => {
+            library("FAMILY", {organizationPartyId: HOME})
+            library("BOBL", {ownerUserId: id("BOB")})
+            share(libraryOf("FAMILY"), "SAM", "Manage")
+            share(libraryOf("BOBL"), "SAM", "Contribute")
+            for (const [name, of] of [
+                ["TENT", "FAMILY"],
+                ["LAMP", "BOBL"],
+                ["BIKE", "SAML"]
+            ])
+                item(name, of)
+        })
+        const mediaItemIdList = ["TENT", "LAMP", "BIKE"].map(id)
+        const put = by("SAM", HOME, "MediaCollectionServices.add#CollectionItems", {mediaCollectionId: album, mediaItemIdList})
+        const has = () => [sees("GRAN", "KITE"), sees("GRAN", "BIKE"), finds("GRAN")].join(" ")
+        const given = [{mediaCollectionId: album}, libraryOf("FAMILY"), itemOf("LAMP")].map(target =>
+            gives("SAM", target, "GRAN")
+        )
+        const seen = ["TENT", "LAMP", "BIKE"].map(name => sees("GRAN", name))
+        const during = has()
+        isTrusted(false)
+        const ended = has()
+        isTrusted(true)
+        return {put: put.error, given, seen, during, ended, again: has()}
+    },
+    then({put, given, seen, during, ended, again}) {
+        put == undefined
+        given == [null, "PERMISSION_DENIED", "PERMISSION_DENIED"]
+        seen == [0, 0, 1]
+        // with a photo of her own
+        during == "1 1 3"
+        ended == "0 0 1"
+        again == during
+    }
+})
+
 feature(
     "the whole library of a child goes to a guest by who manages it only while the child may share outside, or trusts their household",
     {
@@ -166,7 +206,7 @@ feature(
             refused == "OWNER_KEEPS"
             trusted == [null, 1]
             closed == [0, 1]
-            open == [1, 3]
+            open == [1, 4]
         }
     }
 )

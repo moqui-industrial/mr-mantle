@@ -60,7 +60,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Share a library, a collection or one item with a person of the household (userId or partyId) or with all of it (withHousehold, or its
             userGroupId), in the household's request. The caller manages the library or the collection, or contributes to the item's library; an item is
             shared to be seen. With whom is checked also with authorization disabled. A share with a guest, or by one, is to see only and takes
-            MEDIA_SHARE_OUTSIDE, but for a child at home whose household trusts the guest's (get#TrustedHouseholds). A share there is with the same person or group ends, and this one takes its place; one of an item that somebody else made
+            MEDIA_SHARE_OUTSIDE, but for a child at home who shares what is their own, their personal library, an item of it or an album of theirs, and whose household trusts the
+            guest's (get#TrustedHouseholds): such a share opens while that lasts. A share there is with the same person or group ends, and this one takes its place; one of an item that somebody else made
             stays, but for who manages the library. mayDownload and showLocation are for who only sees: without the first they have
             no original, and without the second they are not shown where a photo was taken, nor told by the file; a library's share that says nothing
             of the place is as the library says. Who gets something that they had no share of is told by a notice of the topic MediaShared, one for many. Refuses with RECORD_UNAVAILABLE, PERMISSION_DENIED, NO_HOUSEHOLD, PERSON_UNAVAILABLE, OWN_SHARE,
@@ -94,7 +95,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="householdName"/>
             <parameter name="personList" type="List"><description>{userId, partyId, name, memberKindEnumId, isChildElsewhere: a child
                 who is a guest here, or whose household the user does not live in, and whose own household says whether they can open it, keptText: why this
-                library or item cannot be shared with them, as its owner may not share with guests}, and of a collection for who does not live in its
+                library or item cannot be shared with them, as its owner may not share with guests, isByTrust: a guest whom the user, a child, shares their own with by trust alone}, and of a collection for who does not live in its
                 household content, as that person has it</description></parameter>
             <parameter name="mayShareOutside" type="Boolean"><description>Whether every guest is among them</description></parameter>
             <parameter name="withHousehold" type="Boolean"><description>Whether it may be shared with the household as a whole</description></parameter>
@@ -145,7 +146,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="audienceText"/>
             <parameter name="ownerUserId"/>
             <parameter name="ownerName"/>
-            <parameter name="shareList" type="List"><description>As get#MediaShares, with via (library, album, collection, item) and showsPlace, showLocation with what the library says where the share does not. Of a collection also itemCount,
+            <parameter name="shareList" type="List"><description>As get#MediaShares, with via (library, album, collection, item) and showsPlace, showLocation with what the library says where the share does not, and isShut: a child's with a guest, which does not open now (MediaAccess.js childGives). Of a collection also itemCount,
                 what the person sees by it, and makerCount, of how many of these the share gives files and places too</description></parameter>
             <parameter name="driveList" type="List"><description>{driveId, driveName, text, nameList}</description></parameter>
             <parameter name="fileShareList" type="List"><description>{resourceShareId, path, isLink, withName}</description></parameter>

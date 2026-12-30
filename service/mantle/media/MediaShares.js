@@ -15,7 +15,7 @@ const households = ec.resource.script("component://mr-mantle/service/mantle/part
 const householdShares = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const scope = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScope.js")
-const {VIEW, CONTRIBUTE, MANAGE, PERMISSIONS, levelOf} = media
+const {VIEW, CONTRIBUTE, MANAGE, PERMISSIONS, levelOf, isOwnOf} = media
 const SHARE = "mantle.media.MediaShare"
 const ACCOUNT = "moqui.security.UserAccount"
 const SHARED = "MediaShared"
@@ -67,9 +67,12 @@ const kindIn = (organizationPartyId, userId) =>
 const LIVES_THERE = ["HmkMember", "HmkChild"]
 const livesIn = (organizationPartyId, userId) => LIVES_THERE.includes(kindIn(organizationPartyId, userId))
 // The rule of a guest (design §8, 3): to share with one or as one, and to put one's own where one has it or as one, takes MEDIA_SHARE_OUTSIDE in the household, but for a
-// child who shares at home with a guest of a household that theirs trusts (MediaAccess.js isTrustedBy). What
+// child who shares at home what is their own (isTheirOwn) with a guest of a household that theirs trusts (MediaAccess.js isTrustedBy). What
 // others had put into a collection a guest sees where these may share outside too, which MediaAccess.js says as it is read (hiddenBy), and contentOf says for a page
 const mayShareOutside = home => Access.hasIn("MEDIA_SHARE_OUTSIDE", home)
+// Whether a thing is the user's own: an album, or their personal library or an item of it
+const isTheirOwn = (kind, row) =>
+    isOwnOf(ec.user.userId, kind === "item" ? one(KINDS.library.entity, {mediaLibraryId: row.mediaLibraryId}) || {} : row)
 // Asked as somebody puts into a collection what they may show others
 function maySend(row, ask) {
     const home = row.organizationPartyId || ask.mode?.householdPartyId || null
@@ -200,7 +203,7 @@ function share(parameters) {
     const isGuest = !!whom.userId && !livesIn(home, whom.userId)
     if (isGuest && level > VIEW) denied("GUEST_SEES", L("A guest sees what is shared with them, and changes nothing"))
     const isFromHere = livesIn(home, ec.user.userId)
-    const isTrusted = isGuest && isFromHere && ask.maker(whom.userId).isTrustedBy(ec.user.userId)
+    const isTrusted = isGuest && isFromHere && isTheirOwn(kind, row) && ask.maker(whom.userId).isTrustedBy(ec.user.userId)
     if ((isGuest || !isFromHere) && !isTrusted && !mayShareOutside(home))
         denied("PERMISSION_DENIED", L("An organizer of the household says who may share with a guest"))
     const kept = keptText(target, whom, home, ask)
@@ -392,10 +395,12 @@ function described(shareRows, {withTarget = false} = {}) {
         }
     })
 }
-function householdOfTarget(share) {
-    const {entity, field, organizationOf} = KINDS[kindOf(share)]
+// What the rule of a share asks of what it is of: the library or the collection, by its row
+function placeOfTarget(share) {
+    const kind = kindOf(share)
+    const {entity, field} = KINDS[kind]
     const row = one(entity, {[field]: share[field]})
-    return (row && organizationOf(row)) || null
+    return (kind === "item" && row ? one(KINDS.library.entity, {mediaLibraryId: row.mediaLibraryId}) : row) || {}
 }
 // get#MediaShares: those of one thing, for who may share it, of an item those with people whom they know of (knownTo) but for who manages its library; with none named those that the user was given, and those they made
 function list(parameters) {
@@ -418,7 +423,7 @@ function list(parameters) {
         ...Array.from(ofItem, ([id, found]) => (items.get(id)?.level ? found : []))
     ]
         .flat()
-        .filter(row => ask.takes(row, {organizationPartyId: householdOfTarget(row)}))
+        .filter(row => ask.takes(row, placeOfTarget(row)))
     const newest = (a, b) => toMillis(b.fromDate) - toMillis(a.fromDate) || (a.mediaShareId < b.mediaShareId ? 1 : -1)
     const isHere = row => {
         const {entity, field, organizationOf} = KINDS[kindOf(row)]
@@ -442,6 +447,10 @@ function choices(parameters) {
     if (!home) denied("NO_HOUSEHOLD", L("Share it in a household"))
     const withGuests = mayShareOutside(home)
     const isResident = livesIn(home, ec.user.userId)
+    const isOwn = isTheirOwn(kind, row)
+    // a guest whom a child shares with by trust alone
+    const isByTrust = ({memberKindEnumId, userId}) =>
+        !withGuests && isResident && isOwn && memberKindEnumId === "HmkGuest" && ask.maker(userId).isTrustedBy(ec.user.userId)
     const kindOfPerson = partyId => households.membershipOf(home, partyId)?.memberKindEnumId
     const people = households.peopleOf(home, true).flatMap(partyId => {
         const [account] = rows(ACCOUNT, {partyId}).filter(row => !closed(row))
@@ -459,15 +468,13 @@ function choices(parameters) {
                 partyId,
                 name: namesOf([account.userId]).get(account.userId),
                 memberKindEnumId,
+                isByTrust: isByTrust({memberKindEnumId, userId: account.userId}),
                 keptText: keptText({kind, row}, {userId: account.userId}, home, ask)
             }
         ]
     })
     // a guest is there for who may share with them
-    const isOffered = person =>
-        withGuests ||
-        LIVES_THERE.includes(person.memberKindEnumId) ||
-        (isResident && ask.maker(person.userId).isTrustedBy(ec.user.userId))
+    const isOffered = person => withGuests || LIVES_THERE.includes(person.memberKindEnumId) || person.isByTrust
     const content = kind === "collection" ? contentOf(row, ask) : null
     // for a guest what they would have of it is another
     const withContent = person =>
@@ -573,6 +580,10 @@ function audience(parameters) {
         ({row, via}) => knows(row) && (via !== "collection" || tellsAll || ask.collections().has(row.mediaCollectionId))
     )
     const content = kind === "collection" ? contentOf(row, ask) : null
+    const ofWhat = ({row: share, via}) =>
+        via === "collection"
+            ? one(KINDS.collection.entity, {mediaCollectionId: share.mediaCollectionId}) || {}
+            : libraryRow || row
     // of a collection a share gives files and places for what who made it may add to the library of
     const givesFiles = ({row, via}) =>
         via !== "collection" || kind === "collection" || ask.contributes(row.createdByUserId, libraryRow)
@@ -580,6 +591,8 @@ function audience(parameters) {
         ...share,
         via: own[index].via,
         showsPlace: share.showLocation ?? (own[index].via === "library" && libraryRow?.showLocation === "Y"),
+        // a child's, with a guest whose household theirs trusts no more, or where they may not share outside any more
+        isShut: !!share.userId && !ask.maker(share.userId).childGives(share.createdByUserId, ofWhat(own[index])),
         ...(givesFiles(own[index]) ? {} : {mayDownload: false, showLocation: false, showsPlace: false}),
         ...(content ? content.filesOf(share.userId, share.createdByUserId) : {})
     }))

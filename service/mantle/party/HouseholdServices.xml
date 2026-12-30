@@ -253,8 +253,9 @@
     <!-- The households it trusts (TrustedHouseholds.js; asked by Households.js trust()) -->
     <service verb="get" noun="TrustedHouseholds" allow-remote="false" read-only="true">
         <description>The households that this one trusts, for its people (HOUSEHOLD_VIEW), and for who organizes it those it may name (canChange, offerList):
-            that a guest of it lives in, or where somebody who lives in it is a guest. Each {organizationPartyId, name, guestNameList: the guests of
-            this one who live there} and of trustedList fromDate. The name is the household's own only where somebody who lives here is or was in it, else by the guest: Gran's household.</description>
+            that a guest of it lives in, where somebody who lives in it is a guest, or that invited a child whose sign-in it keeps and wait for it to agree. Each {organizationPartyId, name, guestNameList: the guests of
+            this one who live there} and of trustedList fromDate and isClosed: that household is closed, and nothing opens by it. The name is the household's own only where somebody who lives here is
+            or was in it, or is invited, else by the guest: Gran's household, or where Gran lived before.</description>
         <in-parameters><parameter name="organizationPartyId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="trustedList" type="List"/>
@@ -264,7 +265,8 @@
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/TrustedHouseholds.js').list(context))</script></actions>
     </service>
     <service verb="add" noun="TrustedHousehold" allow-remote="false">
-        <description>Trust a household, one of the offerList of get#TrustedHouseholds; any other is refused as one that is not there (RECORD_UNAVAILABLE).
+        <description>Trust a household, one of the offerList of get#TrustedHouseholds; any other is refused as one that is not there (RECORD_UNAVAILABLE),
+            and one that is closed since it was trusted as closed (HOUSEHOLD_CLOSED). NOT_SET_UP while the server's seed data has not the type.
             Needs HOUSEHOLD_ACCESS_MANAGE and a recent sign-in. The household's other organizers are told, and the other household is not. Answers it as trustedList has it.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>

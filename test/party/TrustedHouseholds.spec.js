@@ -152,6 +152,15 @@ feature("it is made in the settings alone, keeps its household from being remove
             [HOME, GRANS].map(partyId => removal.references(partyId, 100).filter(name => name.includes("PartyRelationship")))
         )
         const other = code(by("BOB", "end#TrustedHousehold", {trustedPartyId: JIMS}))
+        // a second row of the same two, as one that was loaded: both end
+        system(() =>
+            make("mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: TYPE,
+                fromPartyId: HOME,
+                toPartyId: GRANS,
+                fromDate: 0
+            })
+        )
         const {error} = by("CAROL", "end#TrustedHousehold", {trustedPartyId: GRANS}, HOME, 60)
         const asked = trust()
         return {
@@ -173,3 +182,60 @@ feature("it is made in the settings alone, keeps its household from being remove
         offers == 2
     }
 })
+
+feature(
+    "a household that a guest moved from is told apart from the new one, a closed one is said to be, and one that invites a child is offered",
+    {
+        when() {
+            const add = name => by("BOB", "add#TrustedHousehold", {trustedPartyId: id(name)})
+            const first = add("GRANS")
+            system(() => {
+                const member = rows("mantle.party.HouseholdMember", {partyId: id("GRAN"), organizationPartyId: GRANS})[0]
+                member.setAll({thruDate: new Date(Date.now() - 1000)}).update()
+                organization(id("FLAT"), "The flat", true)
+                organization(id("LAKE"), "Lake House", true)
+                for (const name of ["FLAT", "LAKE"]) make("mantle.party.HouseholdProfile", {organizationPartyId: id(name)})
+                make("mantle.party.HouseholdMember", {
+                    householdMemberId: id("GRAN_FLAT"),
+                    organizationPartyId: id("FLAT"),
+                    partyId: id("GRAN"),
+                    memberKindEnumId: "HmkMember",
+                    fromDate: 0
+                })
+                // Sam agreed to an invitation, and the household that keeps their sign-in is asked
+                const sam = rows("mantle.party.HouseholdMember", {partyId: id("SAM"), organizationPartyId: HOME})[0]
+                sam.setAll({managesSignIn: "Y"}).update()
+                make("mantle.party.HouseholdBundle", {householdBundleId: id("GUESTS"), memberKindEnumId: "HmkGuest", isExtra: "N"})
+            make("mantle.party.HouseholdInvitation", {
+                    organizationPartyId: id("LAKE"),
+                    memberKindEnumId: "HmkGuest",
+                    householdBundleId: id("GUESTS"),
+                    statusId: "HinvConfirming",
+                    acceptedUserId: id("SAM"),
+                    confirmingOrganizationId: HOME,
+                    expireDate: new Date(Date.now() + 86400000)
+                })
+            })
+            const {trustedList, offerList} = by("BOB", "get#TrustedHouseholds")
+            system(() =>
+                rows("mantle.party.HouseholdProfile", {organizationPartyId: GRANS})[0].setAll({closedDate: new Date()}).update()
+            )
+            return {
+                error: first.error,
+                trusted: names(trustedList),
+                offers: names(offerList),
+                closed: Array.from(by("BOB", "get#TrustedHouseholds").trustedList, row => row.isClosed),
+                again: code(add("GRANS")),
+                invited: add("LAKE").trusted?.name
+            }
+        },
+        then({error, trusted, offers, closed, again, invited}) {
+            error == undefined
+            trusted == ["Where GRAN Household mode lived before"]
+            offers == ["GRAN Household mode's household", "Jim's Place", "Lake House"]
+            closed == [true]
+            again == "HOUSEHOLD_CLOSED"
+            invited == "Lake House"
+        }
+    }
+)

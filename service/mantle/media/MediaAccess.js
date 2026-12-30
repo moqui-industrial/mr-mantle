@@ -12,7 +12,8 @@
 // it is for their own to share it with them. What is shared where they live is there for them either way. Who shares is not told of it.
 //
 // A household that the child's trusts (Households.js trust) is no stranger in both: what its people share, of their own or of its things, opens for such a child
-// (takes), and a guest who lives there is shown what is the child's (isTrustedBy).
+// (takes), and a guest who lives there is shown what is the child's own (isTrustedBy): their personal library and its items, and an album of theirs. The child's word
+// opens nothing else to a guest, and nothing at all from when the trust ends (childGives).
 //
 // A source counts while who connected it could share its folder in Files, or while the offer that it came by is in effect (isConnected). The files of one
 // that does not are there for nobody, and an item of it (MediaItem.mediaSourceId) for who manages the library alone.
@@ -132,6 +133,10 @@ function isConnected(source) {
     return mine(who).some(share => share.permissionEnumId === "RspEdit" && covers(share, top) && counts(share))
 }
 
+// Whether a library or a collection, by its row, is somebody's own: their personal library, or an album of theirs, in whatever household
+const isOwnOf = (userId, {ownerUserId, organizationPartyId, mediaCollectionId}) =>
+    !!userId && ownerUserId === userId && (!!mediaCollectionId || !organizationPartyId)
+
 // The app of an application with households that a child has or has not, by the key of its root screen
 const APP_KEY = "Media"
 // The answers for a person: the user in this request, or with userId any other, whose request is not known, so everywhere. Null for nobody.
@@ -157,8 +162,9 @@ function reader({userId = null, everywhere = false, asShared = false, trust = ho
     // The households that the person lives in, and whether they are a child with Media off in all of them
     const homeRows = once(() => memberships().filter(row => LIVES_THERE.includes(row.memberKindEnumId)))
     const homes = () => homeRows().map(row => row.organizationPartyId)
+    const isChild = () => homeRows().some(row => row.memberKindEnumId === "HmkChild")
     const isHeldOff = once(() => {
-        if (asShared || !homeRows().some(row => row.memberKindEnumId === "HmkChild")) return false
+        if (asShared || !isChild()) return false
         const householdMemberId = homeRows().map(row => row.householdMemberId)
         const isOn = find("mantle.party.HouseholdMemberApp", {appKey: APP_KEY})
             .condition("householdMemberId", "in", householdMemberId)
@@ -174,7 +180,9 @@ function reader({userId = null, everywhere = false, asShared = false, trust = ho
     // Whether a share gives the person something of what it is of. For a child with Media off at home, of what is another household's by who lives there, and it is
     // one that theirs trusts; and of what is of no household by who lives with them, or in one that theirs trusts, whichever of the two they are in now. So what any
     // other guest of the child's household shares with them there of their own stays closed: that is decided here alone
-    const takes = ({createdByUserId}, {organizationPartyId}) => {
+    const takes = ({createdByUserId}, row) => {
+        const {organizationPartyId} = row
+        if (!childGives(createdByUserId, row)) return false
         if (!isHeldOff() || (organizationPartyId && livesHere(organizationPartyId))) return true
         const theirs = createdByUserId ? maker(createdByUserId).homes() : []
         if (organizationPartyId) return theirs.includes(organizationPartyId) && trusts(organizationPartyId)
@@ -249,10 +257,26 @@ function reader({userId = null, everywhere = false, asShared = false, trust = ho
     }
     // Whether the person comes from a household that the other's trusts, who is a child there
     const isTrustedBy = userId => !!userId && trust.comesTo(maker(userId).who.partyId, who.partyId)
+    // Whether a share that a child made opens for the person: not for one who lives in no household with the child, or not in the household whose the thing is, but where
+    // the child may share outside, or by trust while it lasts and of the child's own alone. A share of anybody else's making stands
+    function childGives(makerId, row) {
+        const {organizationPartyId} = row
+        if (!makerId || makerId === who.userId || homes().includes(organizationPartyId)) return true
+        const theirs = maker(makerId)
+        if (!theirs.isChild() || (!organizationPartyId && theirs.homes().some(home => homes().includes(home)))) return true
+        const met = organizationPartyId
+            ? [organizationPartyId]
+            : Array.from(places().keys()).filter(id => theirs.places().has(id))
+        return met.some(home => mayShareOutside(home, makerId)) || (isOwnOf(makerId, row) && isTrustedBy(makerId))
+    }
     // The rule of a guest: what somebody gave to a collection is there for the person, who does not live in these households (apart), if the giver may share outside
-    // each of them, and whose own the library is, or is a child whose household trusts the person's. Answers who keeps it from them, or null
-    function hiddenBy(among, giverId, {ownerUserId, organizationPartyId}) {
-        const shows = userId => (!!among && among.every(home => mayShareOutside(home, userId))) || isTrustedBy(userId)
+    // each of them, and whose own the library is. A child whose household trusts the person's shows what is of their own library, and of no other.
+    // Answers who keeps it from them, or null
+    function hiddenBy(among, giverId, libraryRow) {
+        const {ownerUserId, organizationPartyId} = libraryRow
+        const shows = userId =>
+            (!!among && among.every(home => mayShareOutside(home, userId))) ||
+            (isOwnOf(userId, libraryRow) && isTrustedBy(userId))
         const asked = organizationPartyId || !ownerUserId ? [giverId] : [giverId, ownerUserId]
         return asked.find(userId => !shows(userId)) || null
     }
@@ -434,6 +458,8 @@ function reader({userId = null, everywhere = false, asShared = false, trust = ho
     return {
         who,
         mode,
+        places,
+        isChild,
         isHeldOff,
         reaches,
         takes,
@@ -448,6 +474,7 @@ function reader({userId = null, everywhere = false, asShared = false, trust = ho
         apart,
         hiddenBy,
         isTrustedBy,
+        childGives,
         mayShareOutside,
         keptBy,
         passes,
@@ -550,5 +577,6 @@ function isOther({driveId, contentTag}, path) {
     VIEW,
     CONTRIBUTE,
     MANAGE,
-    NOTHING
+    NOTHING,
+    isOwnOf
 })

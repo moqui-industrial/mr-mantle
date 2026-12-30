@@ -210,8 +210,13 @@ that a permission given or taken, or an app turned on, counts at once:
 
 A household can trust others (`HouseholdServices.add#TrustedHousehold`; `Households.js` `trust()`), and both of a child's rules give way to one that a household
 trusts where the child lives as a child. What somebody who lives there shares opens for a child with Media off, of their own in either household, and
-of that household's things in its own (`takes`). A guest who lives there is shown the child's things in a collection and by a share of another, and the child shares
-with that guest without `MEDIA_SHARE_OUTSIDE` (`isTrustedBy`). It is asked as something is read, so no share is changed as a trust is given or ended.
+of that household's things in its own (`takes`). A guest who lives there is shown what is the child's own (`isOwnOf`: their personal library, its items and their
+albums), in a collection and by a share of another, and the child shares that with the guest without `MEDIA_SHARE_OUTSIDE` (`isTrustedBy`). What the child puts into an album from the household's
+library, or from anybody else's, stays hidden from guests as without trust.
+
+It is asked as something is read, so no share is changed as a trust is given or ended. For that a child's share with who does not live with them, or of a household's thing with
+who does not live in it, opens only where the child may share outside, or by trust and of the child's own (`childGives`). An adult's share stands
+when they lose the permission, and a child's does not.
 
 A new share tells each person that it gives something to, but who shares, by the topic
 `MediaShared`, whose message has ids and no name. While one of the same person's of the last hour is unread there is no other in that household. What is

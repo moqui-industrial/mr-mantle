@@ -633,5 +633,6 @@ function endOfAccount({userId, emailAddress, invitations, endedByUserId}) {
     getSummary,
     acceptInvitation,
     endOfAccount,
-    openFor
+    openFor,
+    confirming
 })
