@@ -65,6 +65,14 @@ function requireWork(userScope, workEffortId) {
     if (!effort || (effort.organizationPartyId && !ownerAllowed(userScope, effort.organizationPartyId)))
         unavailable("Work effort", workEffortId)
 }
+// A file of an asset is added by who sees the asset; who changes, replaces or removes one, their own too, needs what changing the
+// asset itself asks (update#AssetMetadata): STOCK_ADJUST, and the asset of the user's organizations.
+const changesFiles = assetId => access.has("STOCK_ADJUST") && assetAllowed(scope(), one("mantle.product.asset.Asset", {assetId}))
+function requirePersonFileChange(assetId) {
+    if (!lib.personCall()) return
+    requirePermission("STOCK_ADJUST")
+    if (!changesFiles(assetId)) unavailable("Asset", assetId)
+}
 // receive#Asset's check for a person's call (a screen, REST, an app's service; EntityLib.personCall), asked when the owner is
 // known and before anything is written: STOCK_RECEIVE; the facility, and the asset, the container and the work effort when
 // named, of the user's organizations; the asset's own owner (correctableAsset), the owner (requireReceiptOwner) and a given cost (requireCostRead). Stock of a shipment,
@@ -407,5 +415,7 @@ function requirePersonCountDate(physicalInventoryId, date) {
     heldAssets,
     correctableReceipts,
     countRedated,
-    requirePersonCountDate
+    requirePersonCountDate,
+    changesFiles,
+    requirePersonFileChange
 })

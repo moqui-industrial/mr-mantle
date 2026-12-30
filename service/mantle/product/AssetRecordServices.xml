@@ -222,6 +222,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- an asset's files (record files; get#RecordLinkInfo's AssetContent) -->
     <service verb="create" noun="AssetContent">
+        <description>Add a file to an asset, by anyone who sees the asset.</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
             <parameter name="contentTypeEnumId"/>
@@ -238,6 +239,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="save" noun="AssetContentFile">
+        <description>Replace a file of an asset. A person's call needs STOCK_ADJUST (PERMISSION_DENIED) and an asset of their
+            organizations (RECORD_UNAVAILABLE), for a file they added too.</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
             <parameter name="assetContentId" required="true"/>
@@ -247,6 +250,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="parentAsset"/>
             <if condition="!parentAsset"><return error="true" message="Asset unavailable"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requirePersonFileChange(assetId)</script>
             <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
             <set field="contentLocation" from="files.save('mantle.product.asset.Asset', assetId, assetContentId, contentFile)"/>
         </actions>

@@ -32,7 +32,12 @@ const CASES = "mantle.request.SupportCaseServices.",
     ASSETS = "mantle.product.AssetServices.",
     MOVE = "mantle.shipment.WarehouseTaskServices.move#Stock",
     RECEIVE_ITEM = "mantle.order.ReturnServices.receive#ReturnItem",
-    STORE_REQUIREMENT = "mantle.request.WorkRequirementServices.store#WorkRequirement"
+    STORE_REQUIREMENT = "mantle.request.WorkRequirementServices.store#WorkRequirement",
+    REPLACE = [
+        "mantle.product.AssetRecordServices.save#AssetContentFile",
+        "mantle.product.EquipmentServices.update#AssetMaintenanceContent",
+        "mantle.product.EquipmentServices.save#AssetMaintenanceContentFile"
+    ]
 const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
 const rows = (entity, conditions) => Array.from(ec.entity.find(entity).condition(conditions).disableAuthz().list())
 const one = (entity, conditions) => rows(entity, conditions)[0] || null
@@ -216,12 +221,14 @@ spec({
                 COMMS + "save#CommunicationEventContentFile",
                 "mantle.product.AssetRecordServices.create#AssetContent",
                 "mantle.product.EquipmentServices.create#AssetMaintenanceContent",
+                ...REPLACE,
                 MOVE,
                 PROJECTS + "request#MilestoneApproval",
                 STORE_REQUIREMENT
             ],
             [org]
         )
+        user("FGW_KEEPER", ["STOCK_ADJUST", "MAINTENANCE_RESOURCE_VIEW", "MAINTENANCE_RESOURCE_EDIT"], REPLACE, [org])
         // a customer's: My Account's grant has no organization filter
         user("FGW_CLIENT", ["EXTERNAL_USER"], [], [])
         grants.services("FGW_CLIENT", [REQUESTS + "create#RequestContent", REQUESTS + "update#RequestContent"], [])
@@ -469,6 +476,62 @@ feature("a photograph goes on a sister company's asset at our facility and on it
     then({onAsset, onMaintenance}) {
         onAsset.length == 1 && onAsset[0].organizationPartyId == sister
         onMaintenance.length == 1
+    }
+})
+
+// SEC-BAP-246, SEC-BAP-247: who sees an asset or a maintenance record adds a file to it; one who may change it replaces the file
+feature("a file of an asset and of a maintenance record is added by who sees them and replaced by who may change them", {
+    when() {
+        const {assetId} = call("create#mantle.product.asset.Asset", {
+            assetTypeEnumId: "AstTpEquipment",
+            assetName: "Our press",
+            facilityId: sharedFacilityId,
+            ownerPartyId: org,
+            statusId: "AstInUse"
+        })
+        const {assetMaintenanceId} = call("create#mantle.product.maintenance.AssetMaintenance", {
+            assetId,
+            statusId: "AsMntInProcess",
+            description: "Yearly service"
+        })
+        const {assetContentId} = as("FGW_WORKER", "mantle.product.AssetRecordServices.create#AssetContent", {
+            assetId,
+            contentFile: uploadedFile("press.txt", "the press")
+        })
+        const {recordContentId} = as("FGW_WORKER", "mantle.product.EquipmentServices.create#AssetMaintenanceContent", {
+            assetMaintenanceId,
+            contentFile: uploadedFile("report.txt", "all in order")
+        })
+        const [saveAsset, change, saveReport] = REPLACE
+        const answer = (username, name, parameters) => {
+            try {
+                as(username, name, parameters)
+                return ""
+            } catch (error) {
+                ec.message.clearErrors()
+                return String(error.message || error)
+            }
+        }
+        const changes = username => [
+            answer(username, saveAsset, {assetId, assetContentId, contentFile: uploadedFile("press2.txt", "the new press")}),
+            answer(username, change, {assetMaintenanceId, recordContentId, description: "By " + username}),
+            answer(username, saveReport, {
+                assetMaintenanceId,
+                recordContentId,
+                contentFile: uploadedFile("report2.txt", "all in order again")
+            })
+        ]
+        const names = () =>
+            [files("mantle.product.asset.Asset", assetId), files("mantle.product.maintenance.AssetMaintenance", assetMaintenanceId)].map(
+                ([row]) => [String(row.contentLocation).split("/").pop(), row.description, row.userId]
+            )
+        return {worker: changes("FGW_WORKER"), kept: names(), keeper: changes("FGW_KEEPER"), replaced: names()}
+    },
+    then({worker, kept, keeper, replaced}) {
+        worker.filter(text => text.includes("PERMISSION_DENIED")).length == 3
+        kept == [["press.txt", null, "FGW_WORKER"], ["report.txt", null, "FGW_WORKER"]]
+        keeper == ["", "", ""]
+        replaced == [["press2.txt", null, "FGW_WORKER"], ["report2.txt", "By FGW_KEEPER", "FGW_WORKER"]]
     }
 })
 
