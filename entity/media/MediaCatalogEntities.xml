@@ -91,7 +91,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="MitPhoto" description="Photo" sequenceNum="1" enumTypeId="MediaItemType"/>
             <moqui.basic.Enumeration enumId="MitVideo" description="Video" sequenceNum="2" enumTypeId="MediaItemType"/>
             <moqui.basic.Enumeration enumId="MitMusicAlbum" description="Music album" sequenceNum="3" enumTypeId="MediaItemType"/>
-            <moqui.basic.Enumeration enumId="MitTrack" description="Track" sequenceNum="4" enumTypeId="MediaItemType"/>
+            <moqui.basic.Enumeration enumId="MitTrack" description="Song" sequenceNum="4" enumTypeId="MediaItemType"/>
             <moqui.basic.Enumeration enumId="MitBook" description="Book" sequenceNum="5" enumTypeId="MediaItemType"/>
             <moqui.basic.EnumerationType description="Media Taken Source" enumTypeId="MediaTakenSource"/>
             <moqui.basic.Enumeration enumId="MtsCamera" description="Date from the camera" sequenceNum="1" enumTypeId="MediaTakenSource"/>
