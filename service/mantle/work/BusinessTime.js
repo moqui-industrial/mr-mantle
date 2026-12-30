@@ -296,7 +296,8 @@ function mergeWorkingHours(toPartyId, fromPartyId) {
 }
 // Who may change a party's or calendar's working hours: a person their own; else an editor of its calendar
 // (check#CalendarAccess), the party's manager (a current relationship from the user to it in the Manager role), or a holder of
-// WORKING_HOURS_EDIT for a party of one of the user's organizations.
+// WORKING_HOURS_EDIT for a party of one of the user's organizations. The permission is Customer Service's, whose support teams'
+// hours it is for: an administrator of that area changes those of every organization, one of another area only their own's.
 function requireHoursAccess(ownerPartyId, calendarId) {
     const me = ec.user.userAccount?.partyId
     if (!me) denied("PERMISSION_DENIED", "Working hours need a user with a party")
@@ -312,7 +313,7 @@ function requireHoursAccess(ownerPartyId, calendarId) {
     if (manages) return
     if (lib.access.has("WORKING_HOURS_EDIT")) {
         const owner = one("mantle.party.Party", {partyId: ownerPartyId})
-        const userScope = facilityScope.scope()
+        const userScope = facilityScope.scope("CUSTOMER_SERVICE")
         if (owner && (facilityScope.owns(userScope, ownerPartyId) || facilityScope.owns(userScope, owner.ownerPartyId))) return
     }
     denied(

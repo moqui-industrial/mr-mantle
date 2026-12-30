@@ -1499,8 +1499,8 @@ along with this software (see the LICENSE.md file). If not, see
             calendar. With fromDate the series in effect ends there and a new one starts (dated rows: a past day keeps its
             hours); without it the series in effect is changed in place. Another party's or a calendar's hours need edit on its
             calendar, to manage the party (a current relationship in the Manager role, as a team's manager has), or
-            WORKING_HOURS_EDIT for a party of the user's organizations (PERMISSION_DENIED); refuses no working day
-            (DAYS_REQUIRED) and an end before the start (HOURS_INVALID).</description>
+            WORKING_HOURS_EDIT for a party of the user's organizations, of every one for an administrator of Customer Service
+            (PERMISSION_DENIED); refuses no working day (DAYS_REQUIRED) and an end before the start (HOURS_INVALID).</description>
         <in-parameters>
             <parameter name="partyId"/>
             <parameter name="calendarId"/>
