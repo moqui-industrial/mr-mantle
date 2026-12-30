@@ -1,4 +1,6 @@
 // Catalog record writers enforce native permissions and owner scope for every caller.
+// a refusal is marked as one, so that a web answer with it is a 4xx and a bulk change tells it (IronStone's NotChanged.js)
+const {refused} = ec.resource.script("component://framework/service/org/moqui/Refusals.js")
 const P = "mantle.product.",
     policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/CatalogPolicy.js")
 // the associations the catalog row writer keeps: substitutes, the spare parts of an equipment model, and the merchandising
@@ -49,20 +51,20 @@ function deleteRow(p, product) {
         entity = P + "ProductIdentification"
         keys = {productIdentificationId: p.productIdentificationId}
         if (keys.productIdentificationId && one(entity, keys)?.isOther !== "Y")
-            throw new Error("ROW_UNAVAILABLE: Row is not on this product")
+            throw refused("ROW_UNAVAILABLE: Row is not on this product")
     } else if (["dimension", "meter", "maintenance"].includes(p.kind)) {
         entity = kinds[p.kind].entity
         keys = {[kinds[p.kind].id]: p[kinds[p.kind].id]}
-    } else throw new Error("A " + p.kind + " row ends by its thru date")
-    if (Object.values(keys).some(v => v == null || v === "")) throw new Error("ROW_UNAVAILABLE: Row is not on this product")
+    } else throw refused("A " + p.kind + " row ends by its thru date")
+    if (Object.values(keys).some(v => v == null || v === "")) throw refused("ROW_UNAVAILABLE: Row is not on this product")
     const old = one(entity, keys)
-    if (!old || old.productId !== p.productId) throw new Error("ROW_UNAVAILABLE: Row is not on this product")
+    if (!old || old.productId !== p.productId) throw refused("ROW_UNAVAILABLE: Row is not on this product")
     if (["meter", "maintenance"].includes(p.kind)) {
-        if (product.assetTypeEnumId !== "AstTpEquipment") throw new Error("Equipment templates require an equipment product")
+        if (product.assetTypeEnumId !== "AstTpEquipment") throw refused("Equipment templates require an equipment product")
         const id = keys[kinds[p.kind].id]
         for (const [use, field] of rowUses[p.kind])
             if (find(use, {[field]: id}).count())
-                throw new Error("ROW_USED: This " + p.kind + " is used by " + use + " and stays")
+                throw refused("ROW_USED: This " + p.kind + " is used by " + use + " and stays")
     }
     const before = map(old)
     call("delete#" + entity, keys)
@@ -96,7 +98,7 @@ function record(id, need = "read", entity = P + "Product") {
     const key = entity.endsWith("ProductCategory") ? "productCategoryId" : "productFeatureId",
         r = one(entity, {[key]: id})
     if (!r || (!s.systemAdmin && !s.ownerPartyIds.includes(r.ownerPartyId || "_NA_")))
-        throw new Error("Catalog record is not available")
+        throw refused("Catalog record is not available")
     return r
 }
 function settings(p) {
@@ -132,19 +134,19 @@ function prepareProduct(p) {
         oldRow = p.productId ? find(P + "Product", {productId: p.productId}).one() : null,
         old = oldRow ? map(oldRow) : null
     if (old) record(p.productId, "catalogEdit")
-    if (p.createOnly && old) throw new Error("Product ID is already in use")
+    if (p.createOnly && old) throw refused("Product ID is already in use")
     if (old && p.expectedLastUpdatedStamp && ms(p.expectedLastUpdatedStamp) !== ms(old.lastUpdatedStamp))
-        throw new Error("Product changed; reload before saving")
+        throw refused("Product changed; reload before saving")
     let owner = old?.ownerPartyId || p.ownerPartyId || a.activeOrganizationPartyId || a.organizationPartyIds[0]
     if (
         !a.capabilities.catalogEdit ||
         !owner ||
         (owner === "_NA_" ? !a.capabilities.systemAdmin : !a.capabilities.systemAdmin && !a.organizationPartyIds.includes(owner))
     )
-        throw new Error("Catalog editor authority over the owner is required")
+        throw refused("Catalog editor authority over the owner is required")
     if (old) record(p.productId, "catalogEdit")
     if (p.ownerPartyId && old && p.ownerPartyId !== old.ownerPartyId)
-        throw new Error("Changing a product owner requires a separate migration")
+        throw refused("Changing a product owner requires a separate migration")
     const cfg = owner === "_NA_" ? defaults : settings({organizationPartyId: owner}).settings
     const data = Object.assign(
         {},
@@ -153,12 +155,12 @@ function prepareProduct(p) {
         {ownerPartyId: owner}
     )
     if (one("moqui.basic.Enumeration", {enumId: data.productTypeEnumId})?.enumTypeId !== "ProductType")
-        throw new Error("Choose a valid product type")
+        throw refused("Choose a valid product type")
     if (data.amountUomId && one("moqui.basic.Uom", {uomId: data.amountUomId})?.uomTypeEnumId === "UT_CURRENCY_MEASURE")
-        throw new Error("A stock unit cannot be a currency")
-    if (!String(data.productName || "").trim()) throw new Error("Product name is required")
+        throw refused("A stock unit cannot be a currency")
+    if (!String(data.productName || "").trim()) throw refused("Product name is required")
     if (p.productId && !/^[A-Za-z0-9_.-]{1,40}$/.test(p.productId))
-        throw new Error("Product ID must contain 1–40 letters, numbers, dots, dashes or underscores")
+        throw refused("Product ID must contain 1–40 letters, numbers, dots, dashes or underscores")
     for (const key of [
         "salesAllowed",
         "purchaseAllowed",
@@ -170,14 +172,14 @@ function prepareProduct(p) {
         "returnable",
         "shippingInsuranceReqd"
     ])
-        if (data[key] != null && !["Y", "N"].includes(data[key])) throw new Error("Choose Yes or No for " + key)
+        if (data[key] != null && !["Y", "N"].includes(data[key])) throw refused("Choose Yes or No for " + key)
     if (data.storageTypeEnumId && one("moqui.basic.Enumeration", {enumId: data.storageTypeEnumId})?.enumTypeId !== "StorageType")
-        throw new Error("Choose a valid storage type")
+        throw refused("Choose a valid storage type")
     if (
         data.signatureRequiredEnumId &&
         one("moqui.basic.Enumeration", {enumId: data.signatureRequiredEnumId})?.enumTypeId !== "SignatureRequired"
     )
-        throw new Error("Choose a valid signature requirement")
+        throw refused("Choose a valid signature requirement")
     if (old && ["productTypeEnumId", "amountUomId"].some(k => data[k] !== old[k])) {
         if (
             old.statusId !== "PrdDraft" ||
@@ -185,9 +187,9 @@ function prepareProduct(p) {
                 entity => find(entity, {productId: p.productId}).count() > 0
             )
         )
-            throw new Error("Change type or stock unit only on an unused draft")
+            throw refused("Change type or stock unit only on an unused draft")
     }
-    if (!old && cfg.idPolicy === "manual" && !p.productId) throw new Error("This organization requires a manual product ID")
+    if (!old && cfg.idPolicy === "manual" && !p.productId) throw refused("This organization requires a manual product ID")
     const save = fields(data, masterFields)
     Object.assign(save, {ownerPartyId: owner, productId: p.productId})
     if (!old) save.statusId = "PrdDraft"
@@ -274,7 +276,7 @@ function maintenanceTemplate(data) {
         .disableAuthz()
         .call()
     if (!checked?.applicable)
-        throw new Error("Work template " + templateId + " cannot be used: " + (checked?.message || "not a maintenance procedure"))
+        throw refused("Work template " + templateId + " cannot be used: " + (checked?.message || "not a maintenance procedure"))
 }
 // Preview and save resolve the same scoped assignment. A correction can omit unchanged dates.
 // Lock before choosing the period for a write and always audit the selected ID.
@@ -293,7 +295,7 @@ function assignmentRow(p, product, write) {
     record(targetId, "read", P + (feature ? "feature.ProductFeature" : "category.ProductCategory"))
     const rows = beforeRows.filter(r => r[target] === targetId)
     if (p.operation === "update" && !String(p[spec.id] || "").trim())
-        throw new Error("RECORD_UNAVAILABLE: Select an assignment to edit")
+        throw refused("RECORD_UNAVAILABLE: Select an assignment to edit")
     const selected = periods.selectPeriod(rows, spec.id, p[spec.id], p.fromDate)
     // Applying again at a cancelled start creates a new period and keeps the withdrawal.
     const old = selected && (p[spec.id] || ms(selected.fromDate) !== ms(selected.thruDate)) ? selected : null
@@ -304,22 +306,22 @@ function assignmentRow(p, product, write) {
     if (feature) {
         data.applTypeEnumId = data.applTypeEnumId || old?.applTypeEnumId || "PfatStandard"
         if (one("moqui.basic.Enumeration", {enumId: data.applTypeEnumId})?.enumTypeId !== "ProductFeatureApplType")
-            throw new Error("Choose a feature application type")
+            throw refused("Choose a feature application type")
         if (
             (old?.applTypeEnumId === "PfatDistinguishing" || data.applTypeEnumId === "PfatDistinguishing") &&
             product.statusId !== "PrdDraft"
         )
-            throw new Error("Distinguishing feature identity is fixed on a used or active variant")
+            throw refused("Distinguishing feature identity is fixed on a used or active variant")
     }
     if (p.operation === "expire") {
         const now = ec.user.nowTimestamp
         if (!old || (ms(old.thruDate) ?? Infinity) <= Math.max(ms(old.fromDate), ms(now)))
-            throw new Error("Choose a current or scheduled assignment on this product")
+            throw refused("Choose a current or scheduled assignment on this product")
         data.fromDate = old.fromDate
         data.thruDate = ms(old.fromDate) > ms(now) ? old.fromDate : now
     } else if (p.operation && p.operation !== "update") throw new Error("Unknown assignment operation")
     else if (ms(data.thruDate) != null && ms(data.thruDate) <= ms(data.fromDate))
-        throw new Error("End must follow start; use End now on an existing row")
+        throw refused("End must follow start; use End now on an existing row")
     periods.validate(spec.id, data, rows)
     if (!write) return {parameters: data, beforeRows, recordEntityName: spec.entity, product: map(product)}
     const saved = call((old ? "update#" : "create#") + spec.entity, data)
@@ -340,7 +342,7 @@ function partyRow(p) {
     const spec = kinds.party
     const data = {...fields(p, spec.names), productId: p.productId}
     const key = {productId: p.productId, partyId: p.partyId, roleTypeId: p.roleTypeId}
-    if (!key.partyId || !key.roleTypeId) throw new Error("Choose a party and role")
+    if (!key.partyId || !key.roleTypeId) throw refused("Choose a party and role")
     const party = one("mantle.party.Party", {partyId: data.partyId}),
         a = access()
     if (
@@ -350,8 +352,8 @@ function partyRow(p) {
             !a.ownerPartyIds.includes(party.ownerPartyId) &&
             !a.organizationPartyIds.includes(party.partyId))
     )
-        throw new Error("Party is not available")
-    if (!["Customer", "Manufacturer", "Distributor"].includes(data.roleTypeId)) throw new Error("Choose a catalog party role")
+        throw refused("Party is not available")
+    if (!["Customer", "Manufacturer", "Distributor"].includes(data.roleTypeId)) throw refused("Choose a catalog party role")
     const periods = ec.resource.script("component://mr-mantle/service/mantle/product/ProductPeriods.js")
     ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(p.partyId)
     const selected = periods.selected(spec.entity, key, spec.id, p.productPartyId, p.fromDate)
@@ -360,7 +362,7 @@ function partyRow(p) {
     const now = ec.user.nowTimestamp
     if (p.operation === "expire") {
         if (!old || (ms(old.thruDate) ?? Infinity) <= Math.max(ms(now), ms(old.fromDate)))
-            throw new Error("Choose a current or scheduled party assignment")
+            throw refused("Choose a current or scheduled party assignment")
         const thruDate = ms(old.fromDate) > ms(now) ? old.fromDate : now
         call("update#" + spec.entity, {productPartyId: old.productPartyId, thruDate})
         return {productId: p.productId, productPartyId: old.productPartyId, fromDate: old.fromDate}
@@ -372,7 +374,7 @@ function partyRow(p) {
         if (!Object.hasOwn(data, "thruDate")) data.thruDate = old.thruDate
     }
     if (ms(data.thruDate) != null && ms(data.thruDate) <= ms(data.fromDate))
-        throw new Error("End must follow start")
+        throw refused("End must follow start")
     const saved = call((old ? "update#" : "create#") + spec.entity, data)
     return {productId: p.productId, productPartyId: old?.productPartyId || saved.productPartyId, fromDate: data.fromDate}
 }
@@ -401,9 +403,9 @@ function storeRow(p) {
     if (!spec) throw new Error("Unknown catalog row kind")
     if (p.kind === "association") {
         if (!rowAssocTypes.includes(p.productAssocTypeEnumId))
-            throw new Error("Use the dedicated kit, variant, BOM or packaging editor for this association")
+            throw refused("Use the dedicated kit, variant, BOM or packaging editor for this association")
         record(p.toProductId)
-        if (p.toProductId === p.productId) throw new Error("A product cannot substitute for itself")
+        if (p.toProductId === p.productId) throw refused("A product cannot substitute for itself")
         const periods = ec.resource.script("component://mr-mantle/service/mantle/product/ProductPeriods.js")
         const {old, data} = periods.association(p)
         const saved = call((old ? "update#" : "create#") + spec.entity, data)
@@ -416,10 +418,10 @@ function storeRow(p) {
     const data = Object.assign(fields(p, spec.names), {productId: p.productId})
     if ("fromDate" in p || spec.names.includes("fromDate")) data.fromDate = p.fromDate || ec.user.nowTimestamp
     if (ms(data.thruDate) != null && ms(data.thruDate) <= ms(data.fromDate))
-        throw new Error("End must follow start; use End now on an existing row")
+        throw refused("End must follow start; use End now on an existing row")
     if (spec.id && data[spec.id]) {
         const old = one(spec.entity, {[spec.id]: data[spec.id]})
-        if (!old || old.productId !== p.productId) throw new Error("Row is not on this product")
+        if (!old || old.productId !== p.productId) throw refused("Row is not on this product")
     }
     if (p.kind === "dimension") {
         const unit = one("moqui.basic.Uom", {uomId: data.uomId}),
@@ -433,39 +435,39 @@ function storeRow(p) {
                 unit.uomTypeEnumId !== (type.uomTypeEnumId || standard?.uomTypeEnumId)) ||
             toDecimal(data.value || 0).compare(0) < 0
         )
-            throw new Error("Dimension value and unit do not match its type")
+            throw refused("Dimension value and unit do not match its type")
     }
     if (["meter", "maintenance"].includes(p.kind)) {
-        if (product.assetTypeEnumId !== "AstTpEquipment") throw new Error("Equipment templates require an equipment product")
+        if (product.assetTypeEnumId !== "AstTpEquipment") throw refused("Equipment templates require an equipment product")
         if (p.kind === "maintenance" && toDecimal(data.intervalQuantity || 0).compare(0) <= 0)
-            throw new Error("Maintenance interval must be positive")
+            throw refused("Maintenance interval must be positive")
         if (p.kind === "maintenance") maintenanceTemplate(data)
         if (
             data.intervalProductMeterId &&
             one(P + "maintenance.ProductMeter", {productMeterId: data.intervalProductMeterId})?.productId !== p.productId
         )
-            throw new Error("Maintenance meter is not on this product")
+            throw refused("Maintenance meter is not on this product")
     }
     if (p.operation === "expire") {
         const keys = Object.keys(ec.entity.makeValue(spec.entity).getPrimaryKeys())
         const old = one(spec.entity, fields(data, keys.join(",")))
         if (!old || old.productId !== p.productId || !spec.names.includes("thruDate"))
-            throw new Error("Dated row is not on this product")
+            throw refused("Dated row is not on this product")
         const end = ec.user.nowTimestamp
-        if (ms(old.fromDate) >= ms(end)) throw new Error("Future row must be rescheduled rather than end-dated before its start")
+        if (ms(old.fromDate) >= ms(end)) throw refused("Future row must be rescheduled rather than end-dated before its start")
         return call("update#" + spec.entity, Object.assign(fields(data, keys.join(",")), {thruDate: end}), true)
     }
     return call((spec.id && !data[spec.id] ? "create#" : "store#") + spec.entity, data, true)
 }
 function prepareRow(p) {
     if (!["category", "feature"].includes(p.kind) || p.operation)
-        throw new Error("Only category and feature assignments are previewed here")
+        throw refused("Only category and feature assignments are previewed here")
     const product = record(p.productId, "catalogEdit")
     return assignmentRow(p, product, false)
 }
 
 function ensureRow(p) {
-    if (!["category", "feature"].includes(p.kind)) throw new Error("Choose a category or feature assignment")
+    if (!["category", "feature"].includes(p.kind)) throw refused("Choose a category or feature assignment")
     record(p.productId, "catalogEdit")
     find("moqui.basic.EnumerationType", {enumTypeId: "ProductFeatureType"}).forUpdate(true).one()
     find(P + "Product", {productId: p.productId})
@@ -477,10 +479,10 @@ function ensureRow(p) {
     const current = list(spec.entity, {productId: p.productId, [key]: p[key]}).filter(r =>
         policy().active(r, p.fromDate || ec.user.nowTimestamp)
     )
-    if (current.length > 1) throw new Error("Several dated assignment rows apply; review them first")
+    if (current.length > 1) throw refused("Several dated assignment rows apply; review them first")
     if (current.length) {
         if (p.kind === "feature" && p.applTypeEnumId && current[0].applTypeEnumId !== p.applTypeEnumId)
-            throw new Error("Existing feature assignment has another application type")
+            throw refused("Existing feature assignment has another application type")
         return {productId: p.productId, fromDate: current[0].fromDate, [spec.id]: current[0][spec.id]}
     }
     return storeRow(p)
@@ -488,7 +490,7 @@ function ensureRow(p) {
 // end#CatalogAssignment: the product's one assignment of the category or feature in effect now ends at thruDate (now when
 // empty), through the same checked and audited write as a correction; none in effect is refused rather than added
 function endRow(p) {
-    if (!["category", "feature"].includes(p.kind)) throw new Error("Choose a category or feature assignment")
+    if (!["category", "feature"].includes(p.kind)) throw refused("Choose a category or feature assignment")
     const product = record(p.productId, "catalogEdit")
     ec.resource.script("component://mr-mantle/service/mantle/product/ProductPeriods.js").lock(p.productId)
     const spec = kinds[p.kind],
@@ -498,11 +500,11 @@ function endRow(p) {
     record(p[key], "read", p.kind === "category" ? P + "category.ProductCategory" : P + "feature.ProductFeature")
     const current = list(spec.entity, {productId: p.productId, [key]: p[key]}).filter(r => policy().active(r, now))
     if (!current.length)
-        throw new Error("ASSIGNMENT_UNAVAILABLE: Product " + p.productId + " has no " + p.kind + " " + p[key] + " in effect")
-    if (current.length > 1) throw new Error("Several dated assignment rows apply; review them first")
+        throw refused("ASSIGNMENT_UNAVAILABLE: Product " + p.productId + " has no " + p.kind + " " + p[key] + " in effect")
+    if (current.length > 1) throw refused("Several dated assignment rows apply; review them first")
     const old = current[0],
         thruDate = p.thruDate ?? now
-    if (ms(thruDate) < ms(now)) throw new Error("END_IN_PAST: Choose an end from now on, or leave it empty to end now")
+    if (ms(thruDate) < ms(now)) throw refused("END_IN_PAST: Choose an end from now on, or leave it empty to end now")
     if (old.thruDate != null && ms(old.thruDate) <= ms(thruDate))
         return {productId: p.productId, [spec.id]: old[spec.id], fromDate: old.fromDate, thruDate: old.thruDate}
     const changeReason = p.changeReason || "Catalog assignment ended"
@@ -545,9 +547,9 @@ function transitionStatus(p) {
     record(p.productId, "catalogEdit")
     lockProduct(p.productId)
     const before = effectiveStatus(one(P + "Product", {productId: p.productId}))
-    if (p.expectedStatusId && p.expectedStatusId !== before) throw new Error("Product status changed; reload before moving it")
+    if (p.expectedStatusId && p.expectedStatusId !== before) throw refused("Product status changed; reload before moving it")
     if (!(lifecycleMoves[before] || []).includes(p.statusId))
-        throw new Error("Product status transition " + before + " → " + p.statusId + " is not allowed")
+        throw refused("Product status transition " + before + " → " + p.statusId + " is not allowed")
     if (p.statusId === "PrdActive") {
         const checked = call("mantle.product.CatalogCheckServices.validate#Catalog", {
             productIds: [p.productId],
@@ -555,7 +557,7 @@ function transitionStatus(p) {
             checkIds: activationChecks
         })
         const failures = Array.from(checked.issueRows || []).filter(row => row.severity === "error")
-        if (failures.length) throw new Error("Cannot activate product: " + failures.map(row => row.evidence).join("; "))
+        if (failures.length) throw refused("Cannot activate product: " + failures.map(row => row.evidence).join("; "))
     }
     call("update#" + P + "Product", {productId: p.productId, statusId: p.statusId})
     return {productId: p.productId, statusId: p.statusId}
@@ -582,20 +584,20 @@ function deleteUnusedDraft(p) {
     const product = find(P + "Product", {productId: p.productId})
         .forUpdate(true)
         .one()
-    if (product.statusId !== "PrdDraft") throw new Error(ec.l10n.localize("Only unused drafts may be deleted"))
+    if (product.statusId !== "PrdDraft") throw refused(ec.l10n.localize("Only unused drafts may be deleted"))
     for (const entity of productUses)
-        if (find(entity, {productId: p.productId}).count() > 0) throw new Error("Product is used by " + entity)
+        if (find(entity, {productId: p.productId}).count() > 0) throw refused("Product is used by " + entity)
     if (
         find(P + "ProductAssoc", {toProductId: p.productId}).count() ||
         find(P + "ProductAssoc", {productId: p.productId}).count()
     )
-        throw new Error(ec.l10n.localize("Remove product relationships before deleting an unused draft"))
+        throw refused(ec.l10n.localize("Remove product relationships before deleting an unused draft"))
     for (const entity of draftOwnRows) {
         const keys = Object.keys(ec.entity.makeValue(entity).getPrimaryKeys())
         for (const row of list(entity, {productId: p.productId})) call("delete#" + entity, fields(map(row), keys.join(",")))
     }
     call("mantle.product.ProductServices.delete#Product", {productId: p.productId})
-    if (one(P + "Product", {productId: p.productId})) throw new Error("Product is used and was not deleted")
+    if (one(P + "Product", {productId: p.productId})) throw refused("Product is used and was not deleted")
     return {productId: p.productId}
 }
 // Catalog master data (store#CatalogMaster; mr-marble plan/MR-Upgrade.md §11 Catalog): categories, features and feature
@@ -658,17 +660,17 @@ function storeMaster(p) {
         if (old) {
             masterRecord(kind, id, s, true)
             if (p.lastUpdatedStamp == null || ms(old.lastUpdatedStamp) !== ms(p.lastUpdatedStamp))
-                throw new Error("STALE_REVISION: The record changed; reload before saving")
+                throw refused("STALE_REVISION: The record changed; reload before saving")
             if ("ownerPartyId" in data && data.ownerPartyId !== old.ownerPartyId) ownerAllowed(data.ownerPartyId, s)
             call("update#" + spec.entity, Object.assign({[spec.id]: id}, data))
             return {[spec.id]: id}
         }
-        if (p.operation === "update") throw new Error("CATALOG_RECORD_UNAVAILABLE: Catalog record " + id + " is not available")
+        if (p.operation === "update") throw refused("CATALOG_RECORD_UNAVAILABLE: Catalog record " + id + " is not available")
         if (!data.ownerPartyId) data.ownerPartyId = s.organizationPartyId || "_NA_"
         ownerAllowed(data.ownerPartyId, s)
-        if (kind === "category" && blank(data.categoryName)) throw new Error("NAME_REQUIRED: Name the category")
+        if (kind === "category" && blank(data.categoryName)) throw refused("NAME_REQUIRED: Name the category")
         if (kind === "feature" && (blank(data.description) || blank(data.productFeatureTypeEnumId)))
-            throw new Error("FEATURE_REQUIRED: Give the feature's type and description")
+            throw refused("FEATURE_REQUIRED: Give the feature's type and description")
         const made = call("create#" + spec.entity, Object.assign(id ? {[spec.id]: id} : {}, data))
         return {[spec.id]: made[spec.id] || id}
     }
@@ -688,9 +690,9 @@ function storeMaster(p) {
         const id = p[spec.id]
         const old = id ? one(spec.entity, {[spec.id]: id}) : null
         if (id && (!old || old[spec.first[1]] !== p[spec.first[1]]))
-            throw new Error("CATALOG_RECORD_UNAVAILABLE: The identification is not available")
+            throw refused("CATALOG_RECORD_UNAVAILABLE: The identification is not available")
         if (p.operation === "delete") {
-            if (!old) throw new Error("CATALOG_RECORD_UNAVAILABLE: The identification is not available")
+            if (!old) throw refused("CATALOG_RECORD_UNAVAILABLE: The identification is not available")
             call("delete#" + spec.entity, {[spec.id]: id})
             return {[spec.id]: id}
         }
@@ -701,7 +703,7 @@ function storeMaster(p) {
         }
         return {[spec.id]: call("create#" + spec.entity, data)[spec.id]}
     }
-    if (p.operation === "delete") throw new Error("A " + kind + " link ends by its thru date")
+    if (p.operation === "delete") throw refused("A " + kind + " link ends by its thru date")
     const scope = fields(p, [spec.first[1], spec.other[1]].join(","))
     const periods = ec.resource.script("component://mr-mantle/service/mantle/product/FeaturePeriods.js")
     const old = periods.selected(spec, scope, p)
@@ -709,11 +711,11 @@ function storeMaster(p) {
     const data = Object.assign(scope, {fromDate}, fields(p, spec.fields))
     if (p.operation === "expire") {
         if (!old || ms(old.fromDate) >= ms(ec.user.nowTimestamp) || (ms(old.thruDate) ?? Infinity) <= ms(ec.user.nowTimestamp))
-            throw new Error("Effective row changed; reload before ending it")
+            throw refused("Effective row changed; reload before ending it")
         call("update#" + spec.entity, {[spec.period]: old[spec.period], thruDate: ec.user.nowTimestamp})
         return {[spec.period]: old[spec.period], fromDate: old.fromDate}
     }
-    if (ms(data.thruDate) != null && ms(data.thruDate) <= ms(fromDate)) throw new Error("End must follow start")
+    if (ms(data.thruDate) != null && ms(data.thruDate) <= ms(fromDate)) throw refused("End must follow start")
     if (old) {
         call("update#" + spec.entity, {...data, [spec.period]: old[spec.period]})
         return {[spec.period]: old[spec.period], fromDate}

@@ -1,4 +1,6 @@
 // Catalog permissions and actual owner membership are independent of an application's launcher.
+// a refusal is marked as one, so that a web answer with it is a 4xx and a bulk change tells it (IronStone's NotChanged.js)
+const {refused} = ec.resource.script("component://framework/service/org/moqui/Refusals.js")
 const method = () => ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js"),
     permissions = () => ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
 const find = (n, p = {}) => method().find(n, p),
@@ -18,7 +20,7 @@ function scope(p = {}, need = "read") {
         admin = access.has("PRODUCT_CATALOG_ADMIN"),
         edit = admin || access.has("PRODUCT_CATALOG_EDIT"),
         read = edit || access.has("PRODUCT_CATALOG_VIEW")
-    if (!{read, edit, admin}[need]) throw new Error("Catalog " + need + " authority is required")
+    if (!{read, edit, admin}[need]) throw refused("Catalog " + need + " authority is required")
     const s = call("mantle.product.ProductServices.get#CatalogOwnerScope"),
         organizationPartyId = p.organizationPartyId || s.activeOrganizationPartyId || s.organizationPartyIds[0] || null
     if (
@@ -26,20 +28,20 @@ function scope(p = {}, need = "read") {
         ((!s.systemAdmin && !s.ownerPartyIds.includes(organizationPartyId)) ||
             !one("mantle.party.PartyRole", {partyId: organizationPartyId, roleTypeId: "OrgInternal"}))
     )
-        throw new Error("Catalog organization is not available")
+        throw refused("Catalog organization is not available")
     return Object.assign({}, s, {read, edit, admin, organizationPartyId})
 }
 function product(id, s, write = false) {
     const r = one("mantle.product.Product", {productId: id})
     if (!r || (!s.systemAdmin && !s.ownerPartyIds.includes(r.ownerPartyId || "_NA_")))
-        throw new Error("Catalog product is not available")
+        throw refused("Catalog product is not available")
     if (write && (!r.ownerPartyId || r.ownerPartyId === "_NA_") && !s.systemAdmin)
-        throw new Error("Shared catalog changes require system administration")
+        throw refused("Shared catalog changes require system administration")
     return r
 }
 function organization(p, need = "admin") {
     const s = scope(p, need)
-    if (!s.organizationPartyId) throw new Error("Choose an internal organization")
+    if (!s.organizationPartyId) throw refused("Choose an internal organization")
     return s
 }
 // ===== categories, features and feature groups =====
@@ -57,7 +59,7 @@ const masterRow = (kind, id) => (id ? one(masters[kind][0], {[masters[kind][1]]:
 function master(kind, id, s, write) {
     const r = masterRow(kind, id)
     if (!readsOwner(r, s))
-        throw new Error("CATALOG_RECORD_UNAVAILABLE: Catalog record " + (id || "") + " is not available")
+        throw refused("CATALOG_RECORD_UNAVAILABLE: Catalog record " + (id || "") + " is not available")
     if (write && shared(r.ownerPartyId) && !s.admin && !s.systemAdmin)
         lib().denied(
             "PERMISSION_DENIED",
@@ -70,7 +72,7 @@ function ownerAllowed(owner, s) {
         if (!s.admin && !s.systemAdmin)
             lib().denied("PERMISSION_DENIED", "A shared catalog record needs catalog administration (PRODUCT_CATALOG_ADMIN)")
     } else if (!s.systemAdmin && !s.ownerPartyIds.includes(owner))
-        throw new Error("ORGANIZATION_DENIED: Catalog organization is not available")
+        throw refused("ORGANIZATION_DENIED: Catalog organization is not available")
 }
 
 // ===== a person's call (EntityLib.personCall) of the catalog services that take a record's id =====
@@ -114,7 +116,7 @@ function newOwner(kind, given, base = null) {
         return owner
     }
     if (given) lib().denied("PERMISSION_DENIED", "Shared catalog changes require system administration")
-    if (!s.organizationPartyId) throw new Error("Choose an internal organization")
+    if (!s.organizationPartyId) throw refused("Choose an internal organization")
     return s.organizationPartyId
 }
 // Of the rows of a base product clone#Product copies to productId, those a person could add themself: a category or feature
