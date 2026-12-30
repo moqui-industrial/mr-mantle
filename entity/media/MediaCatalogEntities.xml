@@ -111,14 +111,15 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     <entity entity-name="MediaItemFormer" package="mantle.media" cache="never" generic-access="none">
         <description>What an album was before somebody said that it is an audiobook, or a book before somebody said that it is music, for a day, so that it can be as it was
-            (MediaAudiobookTurns.js). Nobody sees an item by it.</description>
-        <field name="mediaItemId" type="id" is-pk="true"/>
+            (MediaAudiobookTurns.js). It is of the edition that is the audiobook, which stays the same when its book is joined with another or parted. Nobody sees an item by it.</description>
+        <field name="mediaEditionId" type="id" is-pk="true"/>
+        <field name="mediaItemId" type="id" not-null="true"><description>The item that it was said of, by which it is taken back, also where the edition is in another by now.</description></field>
         <field name="itemTypeEnumId" type="id" not-null="true"><description>What it was.</description></field>
         <field name="formerText" type="text-very-long"><description>JSON: heldFields and nowHeld (those that it had right after), groupKey, coverFileId, placeholder, creators and
             genres; of an album files (the edition of the song that each was of), removedIds and orderTags (the order of its songs' playlists), of a book shelfList.</description></field>
         <field name="turnedDate" type="date-time" not-null="true"/>
         <field name="isUndone" type="text-indicator"><description>Y: what was said was taken back, so there is nothing more to take back.</description></field>
-        <relationship type="one-nofk" related="mantle.media.MediaItem" filter-through="all"/>
+        <relationship type="one-nofk" related="mantle.media.MediaEdition" filter-through="all"/>
     </entity>
     <entity entity-name="MediaEdition" package="mantle.media" generic-access="none">
         <description>One form of an item, which has at least one: the original of a photo, or the EPUB, the PDF and the audiobook of a book. A

@@ -284,6 +284,20 @@ feature("a book that was taken for one is music, and with everybody's places and
         const toContinue = () => Array.from(ask("CAROL", P + "find#MediaToContinue").goingList, row => row.title).join()
         const now = () => [toContinue(), onShelf()].join()
         const [parts, before] = [partsIn(open("CAROL", "The sea")), now()]
+        const {mediaFileId} = open("CAROL", "The sea").partList[0]
+        const marked = who => {
+            const {markedPeopleCount, hasOwnMarks} = ask(who, A + "count#AudiobookChanges", {
+                ...libraryOf("BOOKS"),
+                mediaItemIdList: [mediaItemId],
+                isBook: false
+            })
+            return [markedPeopleCount, hasOwnMarks].join()
+        }
+        const notes = [marked("BOB")]
+        for (const who of ["CAROL", "BOB"]) {
+            ask(who, P + "save#MediaBookmark", {mediaFileId, offsetMs: 1000, clientRef: who, noteText: "Here"})
+            notes.push(marked("BOB"))
+        }
         const counted = says("count#AudiobookChanges", {isBook: false}).bookshelfCount
         says("settle#PossibleAudiobooks", {isBook: false})
         read()
@@ -298,6 +312,7 @@ feature("a book that was taken for one is music, and with everybody's places and
         const again = open("CAROL", "The sea")
         return {
             before,
+            notes,
             counted,
             out,
             after: now(),
@@ -306,8 +321,9 @@ feature("a book that was taken for one is music, and with everybody's places and
             music: music.songs("CAROL", libraryOf("BOOKS"))
         }
     },
-    then({before, counted, out, after, isSame, authors, music}) {
+    then({before, notes, counted, out, after, isSame, authors, music}) {
         before == "The sea,1"
+        notes == ["0,false", "1,false", "1,true"]
         counted == 1
         out == ["The sea/Ann Lee/3", "The bay,Before,Home", ",0", "RECORD_UNAVAILABLE"]
         after == before
@@ -390,32 +406,96 @@ feature(
 )
 
 feature(
-    "an album that is a book by now is asked about with the book of its title, and as one of two editions it is music only once it is separate",
+    "an album that is a book by now is asked about with the book of its title; joined with it, or parted from it, it is taken back whole, with its songs in their playlists",
     {
         when() {
             scanBooks("ALL")
             const all = libraryOf("ALL")
             const {mediaItemId} = albumCalled("Tide")
+            const {mediaCollectionId} = ask("CAROL", C + "create#MediaCollection", {
+                collectionTypeEnumId: "MctPlaylist",
+                collectionName: "Sea"
+            })
+            const [song] = Array.from(ask("CAROL", "MediaMusicServices.find#MusicTracks", all).trackList)
+            ask("CAROL", "MediaPlaylistServices.add#PlaylistItems", {mediaCollectionId, mediaItemIdList: [song.mediaItemId]})
+            system(() => share({mediaItemId: song.mediaItemId}, "DAN"))
             const turn = (name, more) => ask("BOB", A + name, {...all, mediaItemIdList: [mediaItemId], ...more})
+            const {songShareCount} = turn("count#AudiobookChanges", {isBook: true})
             turn("settle#PossibleAudiobooks", {isBook: true})
             const [pair] = Array.from(ask("BOB", "MediaItemServices.get#MediaProblems", all).bookList)
             const pairList = [{mediaItemId: pair.book.mediaItemId, otherItemId: pair.other.mediaItemId}]
             ask("BOB", "MediaBookServices.settle#MediaBooks", {...all, pairList, isSame: true})
-            const [book] = Array.from(ask("CAROL", "MediaBookServices.find#Books", all).bookList)
+            const found = () => Array.from(ask("CAROL", "MediaBookServices.find#Books", all).bookList)
+            const [book] = found()
             const music = turn("settle#PossibleAudiobooks", {isBook: false, mediaItemIdList: [book.mediaItemId]})
-            const {partList} = ask("CAROL", A + "open#MediaAudiobook", {mediaItemId: book.mediaItemId})
+            const {partList, audiobook} = ask("CAROL", A + "open#MediaAudiobook", {mediaItemId: book.mediaItemId})
+            const says = () => {
+                const {backCount, nowIdList} = turn("count#AudiobookChanges", {isBook: false, isUndo: true})
+                return [backCount, Array.from(nowIdList).join() === mediaItemId].join()
+            }
+            const lists = () => [inPlaylist("CAROL", mediaCollectionId), albums("CAROL", all), found().length].join("/")
+            // taken back with the join
+            const joined = [says(), lists()]
+            const back = turn("restore#PossibleAudiobooks")
+            read()
+            joined.push([back.restoredCount, back.leftCount, back.partedCount].join(), lists(), says())
+            // joined by hand, the book to read first, and then parted by hand: the audiobook is a book of its own
+            turn("settle#PossibleAudiobooks", {isBook: true})
+            const [read1] = found().filter(row => row.mediaItemId !== mediaItemId)
+            const stays = ask("BOB", "MediaItemServices.join#MediaEditions", {
+                mediaItemId: read1.mediaItemId,
+                fromMediaItemId: mediaItemId
+            }).mediaItemId
+            ask("BOB", "MediaItemServices.separate#MediaEdition", {mediaEditionId: audiobook.mediaEditionId})
+            const parted = [stays === mediaItemId, says(), lists()]
+            const again = turn("restore#PossibleAudiobooks")
+            parted.push([again.restoredCount, again.partedCount].join(), lists())
             return {
                 asked: [pair.book.title, pair.other.title],
                 book: Array.from(book.editionTypeList),
                 music: code(music),
-                partCount: partList.length
+                partCount: partList.length,
+                songShareCount,
+                joined,
+                parted
             }
         },
-        then({asked, book, music, partCount}) {
+        then({asked, book, music, partCount, songShareCount, joined, parted}) {
             asked == ["Tide", "Tide"]
             book == ["MetEpub", "MetAudiobook"]
             music == "OTHER_EDITIONS"
             partCount == 1
+            songShareCount == 1
+            joined == ["1,true", "//1", "1,0,1", "One/Tide/Fay Moe/1/1", "0,true"]
+            parted == [true, "1,false", "//2", "1,0", "One/Tide/Fay Moe/1/1"]
         }
     }
 )
+
+feature("after the day a book that is music is not a book again, and the notes in it are gone", {
+    when() {
+        const of = {...libraryOf("BOOKS"), mediaItemIdList: [itemCalled("Dune").mediaItemId]}
+        ask("BOB", A + "settle#PossibleAudiobooks", {...of, isBook: false})
+        const says = () => {
+            const {backCount, markedPeopleCount} = ask("BOB", A + "count#AudiobookChanges", {...of, isBook: true, isUndo: true})
+            const music = ask("BOB", A + "count#AudiobookChanges", {...of, isBook: false})
+            return [backCount, markedPeopleCount, music.markedPeopleCount].join()
+        }
+        const clean = () => system(() => call("mantle.media.MediaWorkServices.clean#MediaCatalog", {}))
+        clean()
+        const within = says()
+        system(() =>
+            ec.entity
+                .find(M + "MediaItemFormer")
+                .condition({mediaItemId: of.mediaItemIdList[0]})
+                .updateAll({turnedDate: new Date(Date.now() - 2 * 86400000)})
+        )
+        clean()
+        return {within, after: says(), left: ask("BOB", A + "restore#PossibleAudiobooks", {...of, isBook: true}).leftCount}
+    },
+    then({within, after, left}) {
+        within == "1,0,1"
+        after == "0,0,0"
+        left == 1
+    }
+})

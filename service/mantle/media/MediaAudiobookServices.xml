@@ -66,11 +66,17 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="mediaLibraryId" required="true"/>
             <parameter name="mediaItemIdList" type="List" required="true"/>
             <parameter name="isBook" type="Boolean"/>
+            <parameter name="isUndo" type="Boolean"><description>What restore#PossibleAudiobooks would change: isBook is then what they would be again</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="itemCount" type="Integer"><description>Those that would be of the other kind</description></parameter>
             <parameter name="playlistCount" type="Integer"><description>The playlists that songs of theirs would leave, those of other people too, of which nothing else is said</description></parameter>
             <parameter name="bookshelfCount" type="Integer"><description>With isBook false, the bookshelves that they would leave, in the same way</description></parameter>
+            <parameter name="songShareCount" type="Integer"><description>With isBook, the shares of single songs of theirs, which show nothing then: who has one has not the book by it</description></parameter>
+            <parameter name="markedPeopleCount" type="Integer"><description>With isBook false, how many other people have bookmarks or notes in them, which go for good after the day</description></parameter>
+            <parameter name="hasOwnMarks" type="Boolean"><description>Whether the user has some. Never said to an agent</description></parameter>
+            <parameter name="backCount" type="Integer"><description>Those that restore#PossibleAudiobooks can still give back</description></parameter>
+            <parameter name="nowIdList" type="List"><description>The items; with isUndo those that the audiobooks are in by now, after a join or a parting</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaAudiobookTurns.js').counts(context))</script></actions>
     </service>
@@ -91,14 +97,16 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaAudiobookTurns.js').settle(context))</script></actions>
     </service>
     <service verb="restore" noun="PossibleAudiobooks" allow-remote="false">
-        <description>Take back what settle#PossibleAudiobooks did, within a day: the albums with their songs, and these in their playlists, with their favorites and shares; or the books, on their bookshelves and with everybody's places. What somebody changed since stays.</description>
+        <description>Take back what settle#PossibleAudiobooks did, within a day: the albums with their songs, and these in their playlists, with their favorites and shares; or the books, on their bookshelves and with everybody's places. What somebody changed since stays. A join of the book since is taken back with it.</description>
         <in-parameters>
             <parameter name="mediaLibraryId" required="true"/>
             <parameter name="mediaItemIdList" type="List" required="true"/>
+            <parameter name="isBook" type="Boolean"><description>What they are to be again. Without it an album that is only not asked about any more is asked about again</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="restoredCount" type="Integer"/>
             <parameter name="leftCount" type="Integer"><description>Those that stay as they are</description></parameter>
+            <parameter name="partedCount" type="Integer"><description>Those that were joined with a book since, which is one of its own again</description></parameter>
             <parameter name="atEndCount" type="Integer"><description>Songs that are at the end of their playlists now, as those were changed since</description></parameter>
             <parameter name="changedPlaylistCount" type="Integer"><description>The playlists of these</description></parameter>
         </out-parameters>

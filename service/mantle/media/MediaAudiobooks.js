@@ -23,6 +23,7 @@ const [BOOK, ALBUM, TRACK, SPOKEN] = ["MitBook", "MitMusicAlbum", "MitTrack", "M
 const MOST_BOOKS = 500
 // the helper is asked for so long as a book is opened; the parts that are left are measured the next time
 const MEASURE_MS = 3000
+const mine = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaProgress.js").mine()
 const L = words => ec.l10n.localize(words)
 const missing = () => denied("RECORD_UNAVAILABLE", L("That is not available"))
 const number = value => (value == null ? null : Number(String(value)))
@@ -140,7 +141,9 @@ function listOf({mediaLibraryId, isFavorite, search} = {}) {
     ]
     if (closed.length) wheres.push({mediaLibraryId: closed.map(row => row.mediaLibraryId), _comp: "not-in"})
     if (text(mediaLibraryId)) wheres.push({mediaLibraryId: text(mediaLibraryId)})
-    if (yes(isFavorite))
+    // no agent is told what the person likes
+    if (yes(isFavorite) && !mine()) wheres.push({mediaItemId: []})
+    else if (yes(isFavorite))
         wheres.push({
             _exists: M + "MediaItemUser",
             _on: {mediaItemId: "mediaItemId"},
@@ -188,7 +191,8 @@ function shown(items, ask) {
     const ids = items.map(item => item.mediaItemId)
     const coverOf = coversOf(items, ask)
     const makersIn = makersOf(ids)
-    const marks = readIn(M + "MediaItemUser", "mediaItemId", ids, {userId: ec.user.userId, isFavorite: "Y"})
+    const marks =
+        ids.length && mine() ? readIn(M + "MediaItemUser", "mediaItemId", ids, {userId: ec.user.userId, isFavorite: "Y"}) : []
     const editions = readIn(EDITION, "mediaItemId", ids, {editionTypeEnumId: SPOKEN})
     return items.map(item => {
         const {mediaItemId} = item
