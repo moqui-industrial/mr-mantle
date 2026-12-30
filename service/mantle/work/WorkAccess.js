@@ -512,8 +512,9 @@ function requireRequest(requestId) {
     if (row && row.requestTypeEnumId !== "RqtHrCase" && scope.visible(row)) return true
     return refused("RECORD_UNAVAILABLE: Request " + requestId + " is not available")
 }
-/* true when the user may add the party (p: add#WorkEffortParty's parameters); else an error is added and false is answered */
-function requirePartyAdd(p) {
+/* true when the user may add the party (p: add#WorkEffortParty's parameters), or with isOwn also when they change or end their own
+ * part in an event (update#, remove#WorkEffortParty); else an error is added and false is answered */
+function requirePartyAdd(p, isOwn = false) {
     if (!p.workEffortId || systemCall()) return true
     const row = ec.entity
         .find("mantle.work.effort.WorkEffort")
@@ -529,7 +530,7 @@ function requirePartyAdd(p) {
             .call()
         return !ec.message.hasError()
     }
-    if (row.workEffortTypeEnumId !== "WetTask") return requireOtherKind(row)
+    if (row.workEffortTypeEnumId !== "WetTask") return requireOtherKind(row, isOwn && ownPart(p))
     const access = app => quiet("mantle.work.TaskServices.get#TaskAccess", {workEffortId: row.workEffortId, need: "check", app})
     if (access("projects").canUpdate || access("commons").canUpdate) return true
     ec.message.addError("PERMISSION_DENIED: You may not change task " + row.workEffortId)
@@ -539,9 +540,9 @@ function requirePartyAdd(p) {
  * on a home's task one of its people (HouseholdTasks.js), and, on a project, one they reach (PartyReach.js) who works for no
  * organization or in their own group of them
  * (ProjectPeople.js mayPutOn) */
-function requireParty(p) {
+function requireParty(p, isOwn = false) {
     if (!p.workEffortId || systemCall()) return true
-    if (!requirePartyAdd(p)) return false
+    if (!requirePartyAdd(p, isOwn)) return false
     const row = workRow(p.workEffortId)
     if (row?.workEffortTypeEnumId === "WetTask" && !isOn(row.workEffortId, p.newPartyId || p.partyId, p.roleTypeId)) {
         const outside = homeTasks.partyRefusal(row, p.newPartyId || p.partyId)
@@ -569,6 +570,27 @@ const isOn = (workEffortId, partyId, roleTypeId) =>
         .conditionDate("fromDate", "thruDate", null)
         .disableAuthz()
         .count() > 0
+// whether the assignment named (p: update#, remove#WorkEffortParty's parameters) is the user's own and in effect
+function ownPart({workEffortId, partyId, workEffortPartyId}) {
+    const self = me()
+    if (!self || (partyId && String(partyId) !== self) || !(partyId || workEffortPartyId)) return false
+    const own = ec.entity
+        .find("mantle.work.effort.WorkEffortParty")
+        .condition(Object.assign({workEffortId, partyId: self}, workEffortPartyId ? {workEffortPartyId} : {}))
+    return own.conditionDate("fromDate", "thruDate", null).disableAuthz().count() > 0
+}
+/* whether a page of an event offers the user to put people on it and to change or end another's part, or with isOwn their own
+ * part, as requirePartyAdd says */
+function changesParties(workEffortId, isOwn = false) {
+    if (workRow(workEffortId)?.workEffortTypeEnumId === "WetProject") return false
+    ec.message.pushErrors()
+    try {
+        return requirePartyAdd(isOwn ? {workEffortId, partyId: me()} : {workEffortId}, isOwn)
+    } finally {
+        ec.message.clearErrors()
+        ec.message.popErrors()
+    }
+}
 // on the work as one who works on it, not as its client
 const worksOn = (workEffortId, partyId) =>
     ec.entity
@@ -634,11 +656,11 @@ function requireProjectCreate(p) {
     return Array.from(new Set(parties)).every(id => mayPutOn(id, organizationPartyId))
 }
 /* another kind of work effort: one of a project (a milestone, a project's event) by one who works in the project
- * (get#ProjectAccess update), a component by one who manages it; an event of no project by its owner, a party already on it, one who may change it (an editor of
- * its calendar: check#EventAccess) or ADMIN; another kind, whose own services say who changes it, by one who sees it. A watcher
+ * (get#ProjectAccess update), a component by one who manages it; an event of no project by one who may change it (its owner or
+ * an editor of its calendar: check#EventAccess) or ADMIN, and one's own part in it (isOwn) by a party on it, who answers and leaves; another kind, whose own services say who changes it, by one who sees it. A watcher
  * follows a task (CommunicationServices.follow#Record), not as one of its parties, which would read as entitlement
  * (get#VisibleProjectInfo, a checklist's task party). */
-function requireOtherKind(row) {
+function requireOtherKind(row, isOwn = false) {
     const root = row.rootWorkEffortId
         ? ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", row.rootWorkEffortId).disableAuthz().one()
         : null
@@ -655,9 +677,7 @@ function requireOtherKind(row) {
         ec.message.addError("RECORD_UNAVAILABLE: Work effort " + row.workEffortId + " is not available")
         return false
     }
-    const self = me()
-    const onIt = !!self && (row.ownerPartyId === self || isOn(row.workEffortId, self))
-    if (onIt || administers(row)) return true
+    if (isOwn || administers(row)) return true
     if (quiet("mantle.work.EventServices.check#EventAccess", {workEffortId: row.workEffortId}).canEdit) return true
     ec.message.addError("PERMISSION_DENIED: You may not change event " + row.workEffortId)
     return false
@@ -1003,6 +1023,7 @@ function requireCopy(workEffortId, p) {
     writeStatus,
     requirePartyAdd,
     requireParty,
+    changesParties,
     requireProjectParty,
     requireProjectCreate,
     requireProjectUpdate,

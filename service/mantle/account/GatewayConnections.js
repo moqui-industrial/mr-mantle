@@ -15,7 +15,8 @@
 // store#PaymentGatewayOrganization is the one writer of PaymentGatewayOrganization (F10): which internal organization may
 // use a payment gateway, from when, until when and whether it is enabled, at the revision read, with the reason in the
 // audit log. A binding is never deleted: one that payment methods or stores of the organization still name is ended from
-// now on at the earliest, so what they started keeps its gateway for reconciliation. Accounting (PaymentMethods) and
+// now on at the earliest, so what they started keeps its gateway for reconciliation; a later renewal of a
+// subscription is a new payment, which goes through it no more (ShopSubscriptions.js). Accounting (PaymentMethods) and
 // Commerce (checkout) read the enabled, current rows as before and change no credential.
 //
 // Reading needs ADMIN_CONNECTION_VIEW, a change ADMIN_CONNECTION_MANAGE, and an organization is one the caller
@@ -34,6 +35,7 @@ const CONFIG = "mantle.account.method.PaymentGatewayConfig"
 const BINDING = "mantle.account.method.PaymentGatewayOrganization"
 const METHOD = "mantle.account.method.PaymentMethod"
 const STORE = "mantle.product.store.ProductStore"
+const RENEWAL_CARD = "mantle.product.subscription.StoreRenewalAndCard"
 const STORE_GATEWAY = "mantle.product.store.ProductStorePaymentGateway"
 const SHIPPING = "mantle.shipment.carrier.ShippingGatewayConfig"
 const TAX = "mantle.other.tax.TaxGatewayConfig"
@@ -745,7 +747,7 @@ function storePaymentGatewayOrganization(p) {
     let endedProspectively = false
     if (yes(p.remove)) {
         if (!stored) return refused("NOT_BOUND", "The gateway is not permitted for this organization", out({revision}))
-        // never deleted: ended from now on, so what was started through it keeps its gateway for reconciliation
+        // never deleted: ended from now on, so a payment started through it keeps its gateway for reconciliation
         thruDate = Math.min(thruDate ?? Infinity, now)
         if (ms(stored.thruDate) !== null && ms(stored.thruDate) <= now) thruDate = ms(stored.thruDate)
         endedProspectively = inUse
@@ -810,7 +812,8 @@ function storePaymentGatewayOrganization(p) {
                     )
     }
     const after = map(one(BINDING, key))
-    const stillNamed = inUse && !(after.disabled !== "Y" && current(after, now + 1))
+    const active = after.disabled !== "Y" && current(after, now + 1)
+    const stillNamed = inUse && !active
     return out({
         applied: true,
         reasonCode: null,
@@ -819,14 +822,19 @@ function storePaymentGatewayOrganization(p) {
               (used.paymentMethodCount === 1 ? " payment method and " : " payment methods and ") +
               used.storeCount +
               (used.storeCount === 1 ? " store" : " stores") +
-              " of the organization still name this gateway: they keep it for what they started and take nothing new through it until Accounting and Commerce choose another"
+              " of the organization still name this gateway: they keep it for what they started and take nothing new through it, a subscription's renewal among that, until Accounting and Commerce choose another"
             : null,
         revision: stamp(after),
         fromDate: iso(after.fromDate),
         thruDate: iso(after.thruDate),
         isEnabled: after.disabled !== "Y",
-        active: after.disabled !== "Y" && current(after, now + 1),
-        endedProspectively
+        active,
+        endedProspectively,
+        // no job charges these: the customer tries again, or staff retry each (ShopSubscriptions.js waitForCustomer)
+        waitingRenewalCount:
+            active && !wasActive
+                ? count(RENEWAL_CARD, {organizationPartyId, statusId: "SrsActionRequired", paymentGatewayConfigId})
+                : null
     })
 }
 

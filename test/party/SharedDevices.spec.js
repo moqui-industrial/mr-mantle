@@ -169,3 +169,41 @@ feature("a device is registered, shown its code once, listed and revoked only wi
         rows("moqui.security.DeviceCredential", {deviceCredentialId: registered.deviceId})[0].revokedDate != null
     }
 })
+
+feature("SEC-BOS-262: a display of two organizations: a device and its code take ADMIN_IDENTITY_GLOBAL, revoking either's administrator", {
+    when() {
+        const device = {deviceName: "Spec shared wall", routeGroupId: "SDV_WALLS", displayUserId: display.userId, issueCode: false}
+        const register = () => as("sdv.one", () => result(S + "register#SharedDevice", device))
+        const reveal = deviceId => as("sdv.one", () => result(S + "reveal#SharedDeviceCode", {deviceId}))
+        const mayRegister = () =>
+            as("sdv.one", () => result(S + "find#DisplayAccounts")).displayAccountList.find(row => row.userId == display.userId).canRegister
+        // registered while the display showed the one organization
+        const {deviceId} = register()
+        const before = mayRegister()
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtMember",
+            fromPartyId: display.partyId,
+            toPartyId: otherOrgId,
+            toRoleTypeId: "OrgInternal",
+            fromDate: effectiveTime - dayMillis
+        })
+        const shared = {mayRegister: mayRegister(), register: register(), reveal: reveal(deviceId)}
+        const key = {userGroupId: "SDV_OPERATORS", userPermissionId: "ADMIN_IDENTITY_GLOBAL"}
+        call("create#moqui.security.UserGroupPermission", {...key, fromDate: effectiveTime - dayMillis})
+        const global = {mayRegister: mayRegister(), reveal: reveal(deviceId)}
+        ec.entity.find("moqui.security.UserGroupPermission").condition(key).disableAuthz().deleteAll()
+        // the other organization's administrator, who did not register it
+        const revoked = as("sdv.two", () => result(S + "revoke#SharedDevice", {deviceId, reason: "Spec"}))
+        return {before, shared, global, revoked}
+    },
+    then({before, shared, global, revoked}) {
+        before === true
+        shared.mayRegister === false
+        shared.register.applied === false && shared.register.reasonCode == "IDENTITY_GLOBAL"
+        shared.reveal.applied === false && shared.reveal.reasonCode == "IDENTITY_GLOBAL"
+        !shared.reveal.registrationCode && !JSON.stringify(shared).includes("Device Two Co")
+        global.mayRegister === true
+        ;/^[a-z2-9]{4}(-[a-z2-9]{4}){4}$/.test(global.reveal.registrationCode)
+        revoked.applied === true
+    }
+})

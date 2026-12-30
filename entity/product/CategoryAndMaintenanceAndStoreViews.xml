@@ -214,4 +214,24 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="itemDescription" entity-alias="PSP"/>
         <alias name="productStoreId" entity-alias="PSP"/>
     </view-entity>
+
+    <!-- ========================================================= -->
+    <!-- mantle.product.subscription -->
+    <!-- ========================================================= -->
+
+    <view-entity entity-name="StoreRenewalAndCard" package="mantle.product.subscription">
+        <description>A subscription's renewal with the payment gateway that keeps its contract's card now.</description>
+        <member-entity entity-alias="OCC" entity-name="mantle.product.subscription.StoreRenewalOccurrence"/>
+        <member-entity entity-alias="CON" entity-name="mantle.product.subscription.StoreRecurringContract" join-from-alias="OCC">
+            <key-map field-name="storeRecurringContractId"/></member-entity>
+        <member-entity entity-alias="PM" entity-name="mantle.account.method.PaymentMethod" join-from-alias="CON">
+            <key-map field-name="paymentMethodId"/></member-entity>
+        <alias entity-alias="OCC" name="storeRenewalOccurrenceId"/>
+        <alias entity-alias="OCC" name="organizationPartyId"/>
+        <alias entity-alias="OCC" name="statusId"/>
+        <alias entity-alias="PM" name="paymentGatewayConfigId"/>
+        <!-- read by the organization filters of the contract and the payment method -->
+        <alias entity-alias="CON" name="contractOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="PM" name="ownerPartyId" default-select="false"/>
+    </view-entity>
 </entities>

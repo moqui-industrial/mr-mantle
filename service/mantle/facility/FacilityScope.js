@@ -172,6 +172,7 @@ function defaultOrganization(userScope) {
     scope,
     requestScope,
     owns,
+    isInternal,
     ownsProduct,
     facilityOrganization,
     setupFacilityFilters,

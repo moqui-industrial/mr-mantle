@@ -2148,6 +2148,12 @@ For code of your own:
 - **Searches of people at work.** `PartyReach.js` `reached(rows or ids)` leaves out who is here by a household alone and who is only an applicant; `search#Person` asks it. Ask it in a search or
   a page of your own that names people. On a server with no household it leaves out only the applicants, as `withoutApplicants` does.
 
+## A new time of an event checks its rooms and equipment everywhere (December 2026)
+
+`update#WorkEffort`, so a PATCH of `/workEfforts/{workEffortId}` by REST too, is refused (`... is booked then: ...`) for an event whose new time clashes with another booking of its room or equipment, and
+`restore#EventOccurrence` or a status that sets a cancelled event back is refused where one was taken meanwhile. A client that moves events shows the text or tries another time;
+`update#EventOccurrence` with `allowConflicts` keeps both bookings. Mantle's own calls, tasks and production runs are as before.
+
 ## Libraries of photos, music, videos and books (December 2026)
 
 The package `mantle.media` is new: libraries, their sources, items, editions and files, collections, shares, and what a person did with an item. The table check makes the tables. Their
@@ -2181,3 +2187,31 @@ A server that has Media from an earlier build of this release loads them again t
   `MEDIA_ITEM_TAKEN` is on `takenLocal` in place of `takenDate`, and `MEDIA_FILE_WORK` on the step and the file's date: on a database with the earlier ones drop both, and the table check makes them again.
   `MediaItemFormer` is new, and `MediaFile.trackOrder`: what an album or a book was before somebody said that it is the other, and the order of an audiobook's parts. `MediaProgress` has `savedMillis` and `priorMillis` for `savedAt` and `priorAt`,
   and the index `MEDIA_PROGRESS_KEPT_DATE` for `MEDIA_PROGRESS_KEPT`, which had the name of its table; a database with these of an earlier build of this release may drop them.
+
+## Renewals stop where a gateway may not be used (December 2026)
+
+A renewal of a shop subscription is no longer charged through a payment gateway that is disabled for the organization or whose
+binding (`PaymentGatewayOrganization`) has ended, nor through one that the organization has no binding for and none of its stores
+names. The subscription is then Renewal payment due and the customer is asked for another card. Before the upgrade, look for contracts
+in effect whose card (`PaymentMethod.paymentGatewayConfigId`) is kept at such a gateway, and permit it again in Admin, Connections, if
+their renewals are to go on. Once a gateway is permitted again, staff retry each waiting renewal in Commerce.
+
+A renewal that was charged although a refund cancelled the subscription, its payment being sent before, is told to the staff who look
+after the store's subscriptions. The topic of that notice, `SubscriptionChargedAfterCancel`, is initial data. On a database made
+before it, nothing is kept of the notice, and the log says so, until the topic is loaded, with the server stopped:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/CommerceAndShipping.xml
+```
+
+and with MR BOSS its `data/BossSetupData06CommerceAndAdmin.xml` after it, which has the notice's link. Mantle's file writes its jobs,
+topics and permissions as shipped, so redo a deployment's own changes to them afterwards. The parameters of the subscription
+renewal email have a new one, `note`, which says so to the customer and is empty for any other renewal.
+
+## The limit on release files is the namespace's (December 2026)
+
+The files of releases count over all the repositories of an account or a group, against its Git LFS limit; they counted for each
+repository alone. Nothing stored is removed: a namespace that is over the limit adds no release file until some are removed or its limit
+is raised. Its usage page shows what they take. A deleted repository now takes the files of its releases with it. Where the
+database has the foreign key from `SmithyReleaseAsset` to `SmithyRepository`, such a deletion was refused before, so nothing was left;
+where it does not, the files of repositories deleted earlier stay stored, and count nowhere.
