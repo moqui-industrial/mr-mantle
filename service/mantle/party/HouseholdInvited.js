@@ -230,8 +230,14 @@ const task = {
 const mediaKind = ({kind, all, type}) => {
     const reader = () => script("media/MediaAccess.js").reader()
     const {entity, field, name} = script("media/MediaShares.js").KINDS[kind]
-    const isOpen = ({row, grant}) =>
-        grant.level >= 3 && !row.closedDate && [null, home()].includes(row.organizationPartyId || null)
+    // that of somebody else, who may not share outside where they live, no guest would have (MediaAccess.js keptBy)
+    const isKept = (row, ask) =>
+        kind === "library" &&
+        !row.organizationPartyId &&
+        row.ownerUserId !== ec.user.userId &&
+        !(ask.homesOf(row).length && ask.homesOf(row).every(place => ask.mayShareOutside(place, row.ownerUserId)))
+    const isOpen = ({row, grant}, ask) =>
+        grant.level >= 3 && !row.closedDate && [null, home()].includes(row.organizationPartyId || null) && !isKept(row, ask)
     const mayShare = () => access.hasIn("MEDIA_SHARE_OUTSIDE", home())
     const shareService = "mantle.media.MediaAccessServices.share#Media"
     return {
@@ -239,18 +245,18 @@ const mediaKind = ({kind, all, type}) => {
         read({recordId}) {
             const row = mayShare() ? one(entity, {[field]: recordId}) : null
             const ask = row && reader()
-            return ask && isOpen({row, grant: ask[kind](row)}) ? {name: name(row), type: type(row), canEdit: false} : null
+            return ask && isOpen({row, grant: ask[kind](row)}, ask) ? {name: name(row), type: type(row), canEdit: false} : null
         },
         give({recordId}, {userId}) {
             if (!script("media/MediaShares.js").currentShares({[field]: recordId, userId}).length)
                 call(shareService, {[field]: recordId, userId, permissionEnumId: "MshView", showLocation: false})
         },
-        list: term =>
-            mayShare()
-                ? Array.from(reader()[all]().values())
-                      .filter(found => isOpen(found) && named("title", term)({title: name(found.row)}))
-                      .map(({row}) => ({recordId: row[field]}))
-                : []
+        list(term) {
+            const ask = mayShare() ? reader() : null
+            return Array.from(ask?.[all]().values() || [])
+                .filter(found => isOpen(found, ask) && named("title", term)({title: name(found.row)}))
+                .map(({row}) => ({recordId: row[field]}))
+        }
     }
 }
 const COLLECTIONS = {MctAlbum: "Album", MctPlaylist: "Playlist", MctBookshelf: "Bookshelf"}

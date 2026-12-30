@@ -243,9 +243,9 @@ that a permission given or taken, or an app turned on, counts at once:
   whoever uploaded it. A collection of no household is held to the households that its owner lives in: who lives in one of them is no guest
   of it, and others see nothing where there is none. Who left and whose items stayed in the owner's name is kept in `givenByUserId`, and has
   the say still. The `content` of a guest in the choices has a `giverList` of whose items they see and a `hiddenList` of whose they do not;
-  `hiddenCount` of `add#CollectionItems` counts these.
-- **One item of the personal library of another** (`keptBy`). Who may add to that library may share an item of it, and to somebody who lives
-  in no household with its owner it opens only while the owner may share outside, as in a collection. `share#Media` refuses it (`OWNER_KEEPS`),
+  `hiddenCount` of `add#CollectionItems` counts what some guest who has it does not see.
+- **The personal library of another, or one item of it** (`keptBy`). Who manages that library may share it, and who may add to it an item of
+  it, and to somebody who lives in no household with its owner either opens only while the owner may share outside, as in a collection. `share#Media` refuses it (`OWNER_KEEPS`),
   the choices say why (`keptText`), and it is asked again as it is read. An item of the household's library is for who shares it to show, and
   what the owner shares themself is theirs.
 - **A child with Media off at home** (`isHeldOff`): a child for whom the app is on in no household that they live in has nothing that
@@ -253,6 +253,16 @@ that a permission given or taken, or an app turned on, counts at once:
   child's household too (`takes`, the one place that decides it). What is shared where they live is there either way. Who shares is not
   told: the choices say only that it is a child whose own household decides (`isChildElsewhere`: a guest here, or anywhere the user does not
   live), and no notice goes to one for whom it does not open.
+
+A household can trust others (`HouseholdServices.add#TrustedHousehold`; `Households.js` `trust()`), and both of a child's rules give way to one that a household
+trusts where the child lives as a child. What somebody who lives there shares opens for a child with Media off, of their own in either household, and
+of that household's things in its own (`takes`). A guest who lives there is shown what is the child's own (`isOwnOf`: their personal library, its items and their
+albums), in a collection and by a share of another, and the child shares that with the guest without `MEDIA_SHARE_OUTSIDE` (`isTrustedBy`). What the child puts into an album from the household's
+library, or from anybody else's, stays hidden from guests as without trust.
+
+It is asked as something is read, so no share is changed as a trust is given or ended. For that a child's share with who does not live with them, or of a household's thing with
+who does not live in it, opens only where the child may share outside, or by trust and of the child's own (`childGives`). An adult's share stands
+when they lose the permission, and a child's does not.
 
 A new share tells each person that it gives something to, but who shares, by the topic
 `MediaShared`, whose message has ids and no name. While one of the same person's of the last hour is unread there is no other in that household. What is

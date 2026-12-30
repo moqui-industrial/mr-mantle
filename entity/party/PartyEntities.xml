@@ -1612,6 +1612,9 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Sales Affiliate" enumId="PrtSalesAffiliate" enumTypeId="PartyRelationshipType"/>
             <moqui.basic.Enumeration description="Spouse" enumId="PrtSpouse" enumTypeId="PartyRelationshipType"/>
             <moqui.basic.Enumeration description="Supplier" enumId="PrtSupplier" enumTypeId="PartyRelationshipType"/>
+            <!-- from the household that trusts to the one it trusts, OrgHousehold on both sides (HouseholdServices add#TrustedHousehold);
+                no find of a user has one (party/Households.js limitRelationship) -->
+            <moqui.basic.Enumeration description="Trusted household" enumId="PrtTrustedHousehold" enumTypeId="PartyRelationshipType"/>
 
             <moqui.basic.StatusType description="Party Relationship" statusTypeId="PartyRelationship"/>
         </seed-data>

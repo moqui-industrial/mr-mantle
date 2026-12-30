@@ -173,6 +173,10 @@ function references(partyId, limit = 5) {
                 names.push(`${entityName}.${field}`)
             }
         }
+    // a household that trusts another, whose own row would go with it
+    const trusts = {fromPartyId: partyId, relationshipTypeEnumId: "PrtTrustedHousehold"}
+    if (names.length < limit && find("mantle.party.PartyRelationship", trusts).disableAuthz().count() > 0)
+        names.push("mantle.party.PartyRelationship.fromPartyId")
     for (const entityName of RECORD_LINKS)
         if (
             names.length < limit &&

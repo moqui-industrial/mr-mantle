@@ -260,6 +260,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="isCover" type="text-indicator"/>
         <field name="removedByUserId" type="id"/>
         <field name="removedDate" type="date-time"/>
+        <relationship type="one-nofk" related="mantle.media.MediaCollection" filter-through="all"/>
+        <relationship type="one-nofk" related="mantle.media.MediaItem" filter-through="all"/>
         <index name="MEDIA_REMOVAL_ITEM"><index-field name="mediaItemId"/></index>
     </entity>
     <view-entity entity-name="MediaCollectionEntry" package="mantle.media" generic-access="none">

@@ -468,7 +468,7 @@ feature("a photo of somebody's own library goes to a guest by another only while
         // of the household's library it is Bob's to show
         refused == ["OWNER_KEEPS", "OWNER_KEEPS", null]
         withHousehold == false
-        words.includes("may not share with guests")
+        words.includes("may not share with them")
         before[0] == 0
         after == [1, before[1] + 1]
         given == null

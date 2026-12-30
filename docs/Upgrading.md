@@ -1967,6 +1967,17 @@ what each guest reaches there (`find#GuestThings`, `end#GuestThing`), and sets a
 Who organizes a household gives others what they hold there or what their own starting bundle lists. So a permission that a bundle starts with later on,
 in a household that is there already, keeps nobody from inviting. The extra bundles (the money) keep their rule.
 
+## Households that a household trusts (December 2026)
+
+A household's organizers name others that it trusts (`mantle.party.HouseholdServices.get#TrustedHouseholds`, `add#TrustedHousehold`, `end#TrustedHousehold`). It is
+a `PartyRelationship` of the new type `PrtTrustedHousehold`, from the household that trusts to the one it trusts, `OrgHousehold` on both sides. `add#` asks for a recent sign-in. The type
+is seed data: load it (`moqui load types=seed`) before anybody names one. Nothing changes on a server where none is named.
+
+- No find of a user has such a row, in a business's request nor in a household's (`limitRelationship` of `party/Households.js`), and `create#` and `update#PartyRelationship` refuse
+  the type. A service of your own that reads `PartyRelationship` with authorization disabled, for whatever type, leaves it out.
+- A rule of your own that asks whether a household trusts another asks `trust()` of `party/Households.js`: `trustedBy(householdPartyId)`, a Set of ids; `forChild(childPartyId,
+  householdPartyId)`; and `comesTo(childPartyId, partyId)`, whether somebody lives in a household that the child's trusts. Make one for a piece of work, as it keeps what it read.
+
 ## Suites of apps (December 2026)
 
 An app root says which suite it is of (`<shell-providers suite="...">`, mr-moqui `docs/ui/Qvt-Client.md`, "Suites"); BOSS's say `business`. Nothing changes for apps that say
