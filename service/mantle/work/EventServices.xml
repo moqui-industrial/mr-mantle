@@ -1684,7 +1684,8 @@ along with this software (see the LICENSE.md file). If not, see
             is taken off the series' rule and the changed instance, if it is one and cancelled, is restored; a cancelled
             single event, or a cancelled series (from any of its instances), is restored with the changed instances that were
             cancelled with it (cancelled without an EXDATE of their own). A restored work effort takes back the status it had
-            before it was cancelled (the statusId audit log), else WeInPlanning. An instance or event that is not cancelled
+            before it was cancelled (the statusId audit log), else WeInPlanning, and its rooms and equipment are checked again
+            (check#ResourceBookings): where one was taken meanwhile the restore is refused. An instance or event that is not cancelled
             is refused. A series ended by a cancel of this and following (its UNTIL) is not restored here: change its
             repeat. Registrations that were cancelled with it (EventRegistrationServices cancel#EventRegistrations) stay cancelled
             and their refunds stay made, which the message says. With notify Y the attendees are told as
@@ -1744,6 +1745,8 @@ along with this software (see the LICENSE.md file). If not, see
                 eventRows.save(target)
                 restoredWorkEffortIds.push(target.workEffortId)
             }
+            // what comes back holds its rooms and equipment again, unless one was taken meanwhile
+            const checkAgain = (parameters) => ec.service.sync().name('mantle.work.EventServices.check#ResourceBookings').parameters(parameters).call()
             let notifyIds = [workEffortId]
             let resendAll = true
             const isRecurring = !!(recurrence?.rrule || link)
@@ -1769,6 +1772,12 @@ along with this software (see the LICENSE.md file). If not, see
                     eventRows.save(recurrence)
                 }
                 if (target) restore(target)
+                else {
+                    // the instance as the rule makes it holds what the series books, at its own time
+                    const {startDate, endDate} = ec.service.sync().name('mantle.work.WorkEffortServices.get#WorkEffortStartEnd').parameters({workEffortId: seriesId}).disableAuthz().call()
+                    const length = endDate == null ? 3600000 : toMillis(endDate) - toMillis(startDate)
+                    checkAgain({workEffortId: seriesId, startDate: new Date(key.keyMs), endDate: new Date(key.keyMs + length), reapprove: false})
+                }
                 restoredKeyMs = key.keyMs
                 notifyIds = [seriesId]
                 resendAll = false
@@ -1785,6 +1794,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 notifyIds = [seriesId]
             }
+            for (const id of restoredWorkEffortIds) if (!ec.message.hasError()) checkAgain({workEffortId: id})
             if (ec.message.hasError()) return
             message = ec.resource.expand('Event restored: ${name}', '', {name: row.workEffortName || workEffortId})
             // registrations cancelled with it do not come back (EventRegistrationsCalledOff.js)
@@ -2595,7 +2605,7 @@ along with this software (see the LICENSE.md file). If not, see
             resource and the events it clashes with) unless allowConflicts, which keeps the booking and lists the clash in
             conflictList. By book#Resource's booking policy, with reapprove (the default) a booking that was assigned for a
             resource with approvers the user is not one of is requested again (WefRequested, WeaaRequested): the approval
-            was for the old time. bookingList has each booking {facilityId or assetId, resourceName, statusId,
+            was for the old time. A cancelled event holds nothing, so it is not checked (but with checkOnly). bookingList has each booking {facilityId or assetId, resourceName, statusId,
             previousStatusId, conflictList}. Equipment that the user could not book any more (ResourcePolicy.js assetReachRefusal:
             not bookable now, or of an organization that is not theirs) keeps its booking, and warningList says so, by its name
             where the user sees the equipment. Book access to the event (check#EventAccess, F356; an error without it).
@@ -2632,8 +2642,8 @@ along with this software (see the LICENSE.md file). If not, see
             // the event's rows past the user's filters, once check#EventAccess below has answered (WorkRows.js)
             const eventRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
             bookingList = []; conflictList = []; warningList = []; rerequestedCount = 0
-            ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: workEffortId, permission: 'book'}).call()
-            if (ec.message.hasError()) return
+            const access = ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: workEffortId, permission: 'book'}).call()
+            if (ec.message.hasError() || (!checkOnly && access?.workEffort?.statusId === 'WeCancelled')) return
             const cf = ec.entity.conditionFactory
             const {toMillis, dayKey: dayText} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const rooms = Array.from(eventRows.find('mantle.work.effort.WorkEffortFacility').condition('workEffortId', workEffortId).list())

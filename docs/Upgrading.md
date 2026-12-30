@@ -2148,6 +2148,12 @@ For code of your own:
 - **Searches of people at work.** `PartyReach.js` `reached(rows or ids)` leaves out who is here by a household alone and who is only an applicant; `search#Person` asks it. Ask it in a search or
   a page of your own that names people. On a server with no household it leaves out only the applicants, as `withoutApplicants` does.
 
+## A new time of an event checks its rooms and equipment everywhere (December 2026)
+
+`update#WorkEffort`, so a PATCH of `/workEfforts/{workEffortId}` by REST too, is refused (`... is booked then: ...`) for an event whose new time clashes with another booking of its room or equipment, and
+`restore#EventOccurrence` or a status that sets a cancelled event back is refused where one was taken meanwhile. A client that moves events shows the text or tries another time;
+`update#EventOccurrence` with `allowConflicts` keeps both bookings. Mantle's own calls, tasks and production runs are as before.
+
 ## Libraries of photos, music, videos and books (December 2026)
 
 The package `mantle.media` is new: libraries, their sources, items, editions and files, collections, shares, and what a person did with an item. The table check makes the tables. Their

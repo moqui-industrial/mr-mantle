@@ -307,7 +307,7 @@ along with this software (see the LICENSE.md file). If not, see
             through another Mantle service), one they may change, by the rule of its kind (WorkAccess.js requireChange), which
             keeps its kind, goes only into a project or under a parent they may change too, and gets another owner only as
             WorkAccess.js takesOwner says and other costs or another client budget only by one who manages money
-            (takesMoney). Another time of an event is checked against its rooms and equipment as
+            (takesMoney). Another time given for an event, or a cancelled event set back, is checked against its rooms and equipment as
             mantle.work.EventServices.update#EventOccurrence checks it (check#ResourceBookings): a clash refuses the change, a
             booking with approvers is asked again, and warningList names the equipment they could no longer book.</description>
         <in-parameters>
@@ -317,7 +317,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortName" allow-html="any"/>
             <parameter name="description" allow-html="any"/>
         </in-parameters>
-        <out-parameters><parameter name="warningList" type="List"><description>For a new time of an event: the texts of
+        <out-parameters><parameter name="warningList" type="List"><description>For an event that was checked: the texts of
             check#ResourceBookings' warningList, when there are any</description></parameter></out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
@@ -331,10 +331,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').writeStatus(workEffortId, statusId)</script>
             <set field="bookings" from="ec.resource.script('component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js')"/>
-            <set field="timesBefore" from="bookings.eventTimes(workEffort)"/>
+            <set field="eventBefore" from="bookings.eventBefore(workEffort)"/>
             <service-call name="update#mantle.work.effort.WorkEffort" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <set field="warnings" from="bookings.changedEventWarnings(workEffortId, timesBefore)"/>
+            <set field="warnings" from="bookings.changedEventWarnings(eventBefore, name =&gt; context.containsKey(name))"/>
+            <if condition="ec.message.hasError()"><return/></if>
             <if condition="warnings.length"><set field="warningList" from="warnings"/></if>
         </actions>
     </service>

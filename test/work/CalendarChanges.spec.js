@@ -456,7 +456,8 @@ feature("an event changed field by field moves with its room to a free time, is 
         return { refused, kept, moved, there, own, nearer, assignee, inRoom, done, status: workEffort(mine).statusId, task, taskStart: millis(workEffort(taskId).estimatedStartDate) }
     },
     then({ refused, kept, moved, there, own, nearer, assignee, inRoom, done, status, task, taskStart }) {
-        refused.includes("Changes Room is booked then: Taken")
+        // told once
+        refused.split("Changes Room is booked then: Taken").length == 2
         kept == ["Mine", 17]
         moved == null && there == ["Moved", 20.5]
         own == null && nearer == ["Moved", 21]
@@ -464,6 +465,78 @@ feature("an event changed field by field moves with its room to a free time, is 
         inRoom == [21]
         done == null && status == "WeComplete"
         task == null && taskStart == at(48 + 19).getTime()
+    },
+})
+
+feature("a meeting is begun early, completed, resumed and corrected with its approved room, and holds it by the times it had", {
+    when() {
+        const UPDATE = "mantle.work.WorkEffortServices.update#WorkEffort"
+        const plan = { estimatedStartDate: at(48 + 14), estimatedCompletionDate: at(48 + 15) }
+        const [before, id] = as("Tara", () => [event("Room B before", { estimatedStartDate: at(48 + 13), estimatedCompletionDate: at(48 + 14), assignToPartyId: party.Tara }),
+            event("Room B approved", { ...plan, assignToPartyId: party.Tara })])
+        for (const workEffortId of [before, id])
+            call("create#mantle.work.effort.WorkEffortFacility", { workEffortId, facilityId: "CC_ROOM_B", statusId: "WefAssigned" })
+        // each change with the status of the booking after it and the event's actual times
+        const change = (hours, fields) => {
+            setTime(hours)
+            const error = asAuthorized("Tara", () => errorOf(UPDATE, { workEffortId: id, ...fields }))
+            const { actualStartDate, actualCompletionDate } = workEffort(id)
+            return [error, ec.entity.find("mantle.work.effort.WorkEffortFacility").condition({ workEffortId: id, facilityId: "CC_ROOM_B" }).one().statusId,
+                ...[actualStartDate, actualCompletionDate].map((value) => value == null ? null : (millis(value) - at(48).getTime()) / hour)]
+        }
+        return { begun: change(48 + 13.75, { statusId: "WeInProgress", description: "All are here", ...plan }), done: change(48 + 14.75, { statusId: "WeComplete" }),
+            resumed: change(48 + 14.8, { statusId: "WeInProgress" }), again: change(48 + 15, { statusId: "WeComplete" }),
+            corrected: change(48 + 16, { estimatedCompletionDate: at(48 + 15.5) }), planned: millis(workEffort(id).estimatedCompletionDate) }
+    },
+    then({ begun, done, resumed, again, corrected, planned }) {
+        begun == [null, "WefAssigned", 13.75, null]
+        done == [null, "WefAssigned", 13.75, 14.75]
+        resumed == [null, "WefAssigned", 13.75, 14.75]
+        again == [null, "WefAssigned", 13.75, 14.75]
+        corrected == [null, "WefAssigned", 13.75, 14.75] && planned == at(48 + 15.5).getTime()
+    },
+})
+
+feature("a cancelled event moves freely, and it or an instance comes back only where its room is not taken", {
+    when() {
+        setTime(11.3)
+        const UPDATE = "mantle.work.WorkEffortServices.update#WorkEffort"
+        const span = (from) => ({ estimatedStartDate: at(72 + from), estimatedCompletionDate: at(72 + from + 1) })
+        const booked = (name, from, fields) => as("Tara", () => {
+            const id = event(name, { ...span(from), assignToPartyId: party.Tara, ...fields })
+            call(`${EV}.book#Resource`, { workEffortId: id, facilityId: "CC_ROOM" })
+            return id
+        })
+        const id = booked("Called off", 17)
+        const change = (fields) => asAuthorized("Tara", () => errorOf(UPDATE, { workEffortId: id, ...fields }))
+        const occurrence = (verb, fields, workEffortId = id) => as("Tara", () => errorOf(`${EV}.${verb}#EventOccurrence`, { workEffortId, ...fields }))
+        const now = () => { const row = workEffort(id); return [row.statusId, (millis(row.estimatedStartDate) - at(72).getTime()) / hour] }
+        const cancelled = change({ statusId: "WeCancelled" })
+        booked("Room taken", 19)
+        booked("Room taken too", 21)
+        const byField = change(span(19)), there = now()
+        const byMove = occurrence("update", { start: "2027-06-10 21:00", end: "2027-06-10 22:00" })
+        const setBack = change({ statusId: "WeInPlanning" }), restored = occurrence("restore"), kept = now()
+        const toFree = change(span(23)), back = occurrence("restore"), live = now()
+        // one instance of a series left out, and its hour given to another
+        const series = booked("Thursdays", 7, { rrule: "FREQ=WEEKLY;COUNT=3", recurrenceTimeZone: "America/Chicago" })
+        const second = { instanceStart: "2027-06-17 07:00" }
+        const left = occurrence("cancel", { ...second, scope: "this" }, series)
+        const other = booked("Instead", 7 * 24 + 7)
+        const instance = occurrence("restore", second, series), exdates = recurrenceOf(series).exdates
+        as("Tara", () => call(`${EV}.cancel#EventOccurrence`, { workEffortId: other }))
+        const instanceBack = occurrence("restore", second, series)
+        return { cancelled, byField, there, byMove, setBack, restored, kept, toFree, back, live, left, instance, exdates, instanceBack, after: recurrenceOf(series).exdates }
+    },
+    then({ cancelled, byField, there, byMove, setBack, restored, kept, toFree, back, live, left, instance, exdates, instanceBack, after }) {
+        cancelled == null && byField == null && there == ["WeCancelled", 19]
+        byMove == null
+        setBack.includes("Changes Room is booked then: Room taken too")
+        restored.includes("Changes Room is booked then: Room taken too")
+        kept == ["WeCancelled", 21]
+        toFree == null && back == null && live == ["WeInPlanning", 23]
+        left == null && instance.includes("Changes Room is booked then: Instead") && exdates == "20270617T120000Z"
+        instanceBack == null && after == null
     },
 })
 
