@@ -202,6 +202,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="coverItemId" type="id"/>
         <field name="sortEnumId" type="id"/>
         <field name="createdDate" type="date-time"/>
+        <field name="changedDate" type="date-time"><description>When something was last put in, taken out or moved.</description></field>
+        <field name="deletedDate" type="date-time"><description>Since then it is there for nobody. Its owner can have it back as it was, with its
+            shares, for 30 days; then clean#MediaCatalog drops it.</description></field>
         <relationship type="one" title="MediaCollectionType" related="moqui.basic.Enumeration" short-alias="collectionType">
             <key-map field-name="collectionTypeEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="Owner" related="moqui.security.UserAccount">
@@ -229,16 +232,60 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     <entity entity-name="MediaCollectionItem" package="mantle.media" cache="never" generic-access="none">
         <description>An item in a collection, a song perhaps twice. Whom the collection is shared with sees the item only while addedByUserId may
-            contribute to the item's library.</description>
+            contribute to the item's library, and a guest only while who gave it may share outside the household too (MediaAccess.js hiddenBy).</description>
         <field name="mediaCollectionId" type="id" is-pk="true"/>
         <field name="itemSeqId" type="id" is-pk="true"/>
         <field name="mediaItemId" type="id" not-null="true" create-only="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <field name="addedByUserId" type="id" create-only="true"/>
+        <field name="givenByUserId" type="id" create-only="true"><description>Who had put it there, where it is in the name of another since they left (MediaPeople.js):
+            what a guest may see of it stays theirs to say</description></field>
         <field name="addedDate" type="date-time"/>
         <relationship type="one" related="mantle.media.MediaCollection" filter-through="all" short-alias="collection"/>
         <relationship type="one" related="mantle.media.MediaItem" filter-through="all" short-alias="item"/>
         <relationship type="one-nofk" title="AddedBy" related="moqui.security.UserAccount">
             <key-map field-name="addedByUserId" related="userId"/></relationship>
     </entity>
+    <entity entity-name="MediaCollectionRemoval" package="mantle.media" cache="never" generic-access="none">
+        <description>What was taken out of a collection at once, kept for a day so that it can be put back as it was, in the name of who had put it
+            there (MediaCollectionServices.restore#CollectionItems). Nobody sees an item by it.</description>
+        <field name="removalId" type="id" is-pk="true"/>
+        <field name="itemSeqId" type="id" is-pk="true"/>
+        <field name="mediaCollectionId" type="id" not-null="true"/>
+        <field name="mediaItemId" type="id" not-null="true"/>
+        <field name="sequenceNum" type="number-integer"/>
+        <field name="addedByUserId" type="id"/>
+        <field name="givenByUserId" type="id"/>
+        <field name="addedDate" type="date-time"/>
+        <field name="isCover" type="text-indicator"/>
+        <field name="removedByUserId" type="id"/>
+        <field name="removedDate" type="date-time"/>
+        <index name="MEDIA_REMOVAL_ITEM"><index-field name="mediaItemId"/></index>
+    </entity>
+    <view-entity entity-name="MediaCollectionEntry" package="mantle.media" generic-access="none">
+        <description>The items of collections with their places in them, for the services of mantle.media alone.</description>
+        <member-entity entity-alias="CIT" entity-name="mantle.media.MediaCollectionItem"/>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem" join-from-alias="CIT"><key-map field-name="mediaItemId"/></member-entity>
+        <alias-all entity-alias="ITM"/>
+        <alias name="mediaCollectionId" entity-alias="CIT"/>
+        <alias name="itemSeqId" entity-alias="CIT"/>
+        <alias name="sequenceNum" entity-alias="CIT"/>
+        <alias name="putByUserId" entity-alias="CIT" field="addedByUserId"/>
+        <alias name="putDate" entity-alias="CIT" field="addedDate"/>
+    </view-entity>
+    <view-entity entity-name="MediaCollectionCount" package="mantle.media" generic-access="none">
+        <description>How many items collections have, of which days, and when one of them was changed last, for the services of mantle.media alone.</description>
+        <member-entity entity-alias="CIT" entity-name="mantle.media.MediaCollectionItem"/>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem" join-from-alias="CIT"><key-map field-name="mediaItemId"/></member-entity>
+        <alias-all entity-alias="ITM"/>
+        <alias name="mediaCollectionId" entity-alias="CIT"/>
+        <alias name="putByUserId" entity-alias="CIT" field="addedByUserId"/>
+        <alias name="givenByUserId" entity-alias="CIT"/>
+        <alias name="firstSeqId" entity-alias="CIT" field="itemSeqId" function="min"/>
+        <alias name="itemCount" entity-alias="CIT" field="itemSeqId" function="count" type="number-integer"/>
+        <alias name="lastStamp" entity-alias="ITM" field="lastUpdatedStamp" function="max"/>
+        <alias name="stampParts" function="sum" type="number-integer"><complex-alias expression="EXTRACT(MICROSECOND FROM ITM.LAST_UPDATED_STAMP)"/></alias>
+        <alias name="firstDay" entity-alias="ITM" field="takenDay" function="min"/>
+        <alias name="lastDay" entity-alias="ITM" field="takenDay" function="max"/>
+    </view-entity>
 </entities>

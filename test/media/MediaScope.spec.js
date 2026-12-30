@@ -118,8 +118,9 @@ feature("one item, and an album, give what they hold and nothing beside it, whil
     },
     then({sam, dan, removed, album, bob, ended}) {
         sam == "FAMILY1,RECORD,TRACK"
-        dan == "BOBS1,CAROLS1,RECORD,TRACK"
-        removed == ["FAMILY1", "BOBS1,CAROLS1"]
+        // what Carol put there is not for a guest, as Carol may not share outside the household
+        dan == "BOBS1,RECORD,TRACK"
+        removed == ["FAMILY1", "BOBS1"]
         album == "TRIP"
         // the owner of the album sees what others put in it
         bob == "BOBS1,BOBS2,CAROLS1,FAMILY1,GONE,PICKED1,RECORD,TRACK"

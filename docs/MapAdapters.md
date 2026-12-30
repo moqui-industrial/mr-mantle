@@ -15,12 +15,13 @@ layers in `data/15-seed-initial/MapLayers.xml`.
 | `facility` | `{facilityId}` | the address used when the facility has no point; empty for its primary one | `MANTLE_FACILITIES` |
 | `asset` | `{assetId}` | | `MANTLE_ASSETS` |
 | `event` | `{workEffortId}` | | |
+| `homePhotos` (read only) | `{mediaItemId}` | | a layer that the application registers (`HOME_PHOTOS` of mr-home) |
 | `transactionAddress` (read only) | `{orderId, orderPartSeqId}`, `{shipmentId}` or `{invoiceId}` | `PostalShippingDest`, `PostalShippingOrigin`, `PostalBilling`, ...; empty for the ship-to (an order's, a shipment's) or the billing address (an invoice's), else its first | |
 
 An app opens the dialog with the key and the record's key fields as JSON, for example
 `parameter-map="{adapterKey: 'facility', recordKey: JSON.stringify({facilityId})}"`, under its own route by the
 thin-wrapper rule of Maps.md. A record layer is shown by asking for its layer ID (`layerIds`) or by adding it to a map
-profile. Links in an answer are route keys the app resolves: `partyDetail`, `eventDetail`, `facilityDetail`, `assetDetail`. Mantle has no
+profile. Links in an answer are route keys the app resolves: `partyDetail`, `eventDetail`, `facilityDetail`, `assetDetail`, `page.mediaPhoto`. Mantle has no
 screens and registers no `moqui.maps.MapRoute` rows: an app that shows these maps registers its own for these keys, with its
 `routeApp` (Maps.md "Record links").
 
@@ -68,6 +69,9 @@ own grants reach no service. A record that is not there and one the caller may n
 - **Facilities:** read in the user's facility scope (`FacilityScope.js`); located with `FACILITY_EDIT` there.
 - **Assets:** read in the stock scope (`StockScope.js`: its owner's or its facility's owner's organization); located with
   `MAINTENANCE_RESOURCE_EDIT` or `FACILITY_EDIT` there.
+- **Photos:** read by who sees the photo or video in Media and may see its place (`media/MediaMap.js`; a share may hide the place), in the
+  household in use, or on a map outside of one in all of the user's. A point of the layer that stands for many has their count, of these
+  alone. Never located.
 - **Transaction addresses:** organization scope is not enough, since reading a document reads its address (a consumer's
   ship-to is their home). Within the user's organizations as `MANTLE_USER_ORG` has them (an order part's vendor or
   customer, a shipment's or an invoice's from or to party), the user must read the document by Mantle's rule of its kind:

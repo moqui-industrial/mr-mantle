@@ -63,8 +63,8 @@ along with this software (see the LICENSE.md file). If not, see
             MEDIA_SHARE_OUTSIDE. A share there is with the same person or group ends, and this one takes its place; one of an item that somebody else made
             stays, but for who manages the library. mayDownload and showLocation are for who only sees: without the first they have
             no original, and without the second they are not shown where a photo was taken, nor told by the file; a library's share that says nothing
-            of the place is as the library says. Refuses with RECORD_UNAVAILABLE, PERMISSION_DENIED, NO_HOUSEHOLD, PERSON_UNAVAILABLE, OWN_SHARE,
-            ITEM_IS_SEEN, GUEST_SEES or DATE_PAST.</description>
+            of the place is as the library says. Who gets something that they had no share of is told by a notice of the topic MediaShared, one for many. Refuses with RECORD_UNAVAILABLE, PERMISSION_DENIED, NO_HOUSEHOLD, PERSON_UNAVAILABLE, OWN_SHARE,
+            ITEM_IS_SEEN, GUEST_SEES, OWNER_KEEPS (an item of the personal library of another, who may not share with a guest) or DATE_PAST.</description>
         <in-parameters>
             <parameter name="mediaLibraryId"/>
             <parameter name="mediaCollectionId"/>
@@ -80,6 +80,30 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="mediaShareId"/></out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaShares.js').share(context))</script></actions>
+    </service>
+    <service verb="get" noun="MediaShareChoices" allow-remote="false" read-only="true">
+        <description>The people whom the current user may share a library, a collection or an item with, in its household, for who may share it: those who live there and, with MEDIA_SHARE_OUTSIDE,
+            its guests, each with an account.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="mediaCollectionId"/>
+            <parameter name="mediaItemId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="householdName"/>
+            <parameter name="personList" type="List"><description>{userId, partyId, name, memberKindEnumId, isChildElsewhere: a child
+                who is a guest here, or whose household the user does not live in, and whose own household says whether they can open it, keptText: why this
+                item cannot be shared with them, as its owner may not share with guests}, and of a collection for who does not live in its
+                household content, as that person has it</description></parameter>
+            <parameter name="mayShareOutside" type="Boolean"><description>Whether guests are among them</description></parameter>
+            <parameter name="withHousehold" type="Boolean"><description>Whether it may be shared with the household as a whole</description></parameter>
+            <parameter name="endsOthers" type="Boolean"><description>Whether a share by the user takes the place of one that somebody else made with the same person or household</description></parameter>
+            <parameter name="content" type="Map"><description>Of a collection, what others see in it now by who put it there: {itemCount, sharerCount: of how many a share of the
+                user's gives files and places too, as they may add to their libraries, giverList: {userId, name, memberKindEnumId, itemCount}, the others whose
+                items these are, a child first, hasOtherGivers, hiddenList and hasOtherHidden: as these, whose items stay hidden from a guest}</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaShares.js').choices(context))</script></actions>
     </service>
     <service verb="end" noun="MediaShare" allow-remote="false">
         <description>End a share, by who manages the thing, or the library of an item, who made the share or the person it names. The next request of who had it is
@@ -121,7 +145,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="audienceText"/>
             <parameter name="ownerUserId"/>
             <parameter name="ownerName"/>
-            <parameter name="shareList" type="List"><description>As get#MediaShares, with via (library, album, collection, item)</description></parameter>
+            <parameter name="shareList" type="List"><description>As get#MediaShares, with via (library, album, collection, item) and showsPlace, showLocation with what the library says where the share does not. Of a collection also itemCount,
+                what the person sees by it, and makerCount, of how many of these the share gives files and places too</description></parameter>
             <parameter name="driveList" type="List"><description>{driveId, driveName, text, nameList}</description></parameter>
             <parameter name="fileShareList" type="List"><description>{resourceShareId, path, isLink, withName}</description></parameter>
             <parameter name="hasOthers" type="Boolean"/>

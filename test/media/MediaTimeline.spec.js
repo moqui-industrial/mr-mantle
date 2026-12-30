@@ -220,10 +220,13 @@ feature("who added a photo is told to who has its library alone, and a year is o
         return {
             names: ["SAM", "DAN"].map(who => Array.from(choices(who).addedByList, row => short(row.userId)).sort()),
             byBob: ["SAM", "DAN"].map(who => months(who, {addedByUserId: id("BOB")})),
+            // nor is it told in which library a photo is
+            inFamily: ["SAM", "DAN"].map(who => months(who, libraryOf("FAMILY")) !== ""),
             years: Array.from(choices("BOB").yearList)
         }
     },
-    then({names, byBob, years}) {
+    then({names, byBob, inFamily, years}) {
+        inFamily == [true, false]
         names == [["BOB", "CAROL"], []]
         byBob == ["2026-07 4", ""]
         years == ["2026", "2025", "2019"]

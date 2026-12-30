@@ -277,14 +277,20 @@ feature(
                 assignRoleTypeId: "ProjectManager"
             })
             call(TASK + "create#Task", {rootWorkEffortId: "WIALB", workEffortId: "WIALB-1", workEffortName: "Label this"})
+            const holidays = {workEffortCategoryId: "WIALB_HOLIDAYS", categoryTypeEnumId: "WcatHoliday"}
+            call("create#mantle.work.effort.WorkEffortCategory", {...holidays, ownerPartyId: "WIA_ORG2", description: "Holidays"})
             const label = {description: "WIA blue", rootWorkEffortId: "WIALB"}
             const fileText = "Summary,Labels\nImported,WIA blue\nImported too,WIA red\n"
-            const {made, again, added, imported} = as("wia.lena", () => {
+            const {made, again, added, other, imported} = as("wia.lena", () => {
                 const made = call(TASK + "create#Label", label).workEffortCategoryId
                 return {
                     made,
                     again: errorOf(TASK + "create#Label", label),
                     added: errorOf(TASK + "add#TaskLabel", {workEffortId: "WIALB-1", workEffortCategoryId: made}),
+                    other: errorOf(TASK + "add#TaskLabel", {
+                        workEffortId: "WIALB-1",
+                        workEffortCategoryId: holidays.workEffortCategoryId
+                    }),
                     imported: call(IMPORT, {fileText, rootWorkEffortId: "WIALB"})
                 }
             })
@@ -302,12 +308,14 @@ feature(
             const on = rows("WorkEffort", {rootWorkEffortId: "WIALB", workEffortTypeEnumId: "WetTask"}).map(
                 row => `${row.workEffortName}: ${labelsOf(row.workEffortId).join()}`
             )
-            return {made, again, added, imported, names: labels.map(row => row.description).sort(), on: on.sort()}
+            return {made, again, added, other, imported, names: labels.map(row => row.description).sort(), on: on.sort()}
         },
-        then({made, again, added, imported, names, on}) {
+        then({made, again, added, other, imported, names, on}) {
             !!made
             again.includes("There is a label WIA blue already")
             added == null
+            // a category of another type is no label
+            other.includes("is not a label")
             imported.createdCount == 2
             imported.warningList.length == 0
             names == ["WIA blue", "WIA red"]
