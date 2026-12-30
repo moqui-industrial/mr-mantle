@@ -263,7 +263,7 @@ function isLongerLink(shareId, thruDate) {
     )
 }
 // Whom somebody shares a live location with by their name: a share that would not reach them is not made (HouseholdReach.js). A child reads who decides it, and
-// anybody else what they read of somebody who is not here. The people of a room are not named, so what goes to a room is asked of a conversation of two alone. The
+// anybody else what they read of somebody who is not here. The people of a room are not named, so what goes to a room is asked of one whose only people are two. The
 // same is asked where a position is read and pushed (hideOwners), so a share stops for them as they are kept apart and goes on once they are not.
 const LIVE_IN_ROOM = "org.moqui.chat.ChatLocationServices.send#LiveLocation"
 const isApart = userId => !!userId && userId !== ec.user.userId && !reach().reaches(partyOf(userId))
@@ -291,12 +291,11 @@ function checkPlacePeople({audienceList, addAudienceList}) {
     if (kept.length) refusePlace(kept, "A person to share with was not found")
 }
 function checkPlaceInRoom({chatRoomId}) {
-    if (!chatRoomId || !households.ids().length || one("moqui.chat.ChatRoom", {chatRoomId})?.roomTypeEnumId !== "CrtDirect")
-        return
-    const members = rows("moqui.chat.ChatRoomMember", {chatRoomId}).filter(row => !row.leftDate)
-    const kept = members.map(row => row.userId).filter(isApart)
-    if (members.length <= 2 && members.some(row => row.userId === ec.user.userId) && kept.length)
-        refusePlace(kept, "Nobody else in this room can see your live location")
+    if (!chatRoomId || !households.ids().length) return
+    const [room] = uncheckedCall("org.moqui.chat.ChatServices.get#RoomsOfTwo", {chatRoomIdList: [chatRoomId]}).roomList
+    const userIds = Array.from(room?.userIdList || [])
+    const kept = userIds.filter(isApart)
+    if (userIds.includes(ec.user.userId) && kept.length) refusePlace(kept, "Nobody else in this room can see your live location")
 }
 // The answer of find#InviteLinks, changed in place: who may give out no link is offered none and shown the address of none, of those of others
 // too. Who may is shown it when they have said a moment ago who they are; else pathWaits, and get#InviteQr asks and has it.

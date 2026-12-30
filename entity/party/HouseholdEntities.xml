@@ -288,13 +288,16 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recordId" type="text-medium" not-null="true" create-only="true"/>
         <field name="path" type="text-long" create-only="true"><description>Of a folder or file, its path in the drive that recordId names;
             empty for the whole drive.</description></field>
-        <field name="permissionEnumId" type="id"/>
+        <field name="permissionEnumId" type="id"><description>AupView or AupEdit; of a thing that a child asked them in for, the permission
+            as it was chosen, of the kind that the thing has (RspUpload, CalpFreeBusy)</description></field>
         <field name="thruDate" type="date-time"><description>When what is given of a file, a library or an album is to end, as a child who asked
             them in chose; empty for no end.</description></field>
+        <field name="mayDownload" type="text-indicator"><description>Of a library or an album, Y where such a child gives the files too</description></field>
+        <field name="showLocation" type="text-indicator"><description>And Y where they give where photos were taken</description></field>
         <field name="givenDate" type="date-time"><description>When the guest got it; empty before they accept, and for one that could not be
             given then.</description></field>
         <relationship type="one" related="mantle.party.HouseholdInvitation" short-alias="invitation" filter-through="all"/>
-        <relationship type="one" title="AudiencePermission" related="moqui.basic.Enumeration" short-alias="permission">
+        <relationship type="one" title="Permission" related="moqui.basic.Enumeration" short-alias="permission">
             <key-map field-name="permissionEnumId" related="enumId"/></relationship>
         <index name="HOUSEHOLD_INV_SHR"><index-field name="householdInvitationId"/></index>
     </entity>

@@ -611,13 +611,16 @@ function confirmInvitation(p) {
         return {}
     }
     const account = one(ACCOUNT, {userId: row.acceptedUserId})
-    if (!household.mayAct(account) || households.membershipOf(row.organizationPartyId, partyId) || !stillGiven(row))
+    // who was asked in twice, for two things, is a guest by the first
+    const isIn = households.membershipOf(row.organizationPartyId, partyId)
+    if (!household.mayAct(account) || (isIn && !(row.trustedPartyId && isIn.memberKindEnumId === GUEST)) || !stillGiven(row))
         denied("INVITATION_OVER", "The other household has to invite them again")
     if (truthy(p.trusts))
         ec.resource
             .script("component://mr-mantle/service/mantle/party/TrustedHouseholds.js")
             .add({organizationPartyId, trustedPartyId: row.organizationPartyId})
-    takeIn(row, placeOf(row), {userId: account.userId, partyId}, false)
+    if (isIn) invited.giveOnCommit(row.householdInvitationId)
+    else takeIn(row, placeOf(row), {userId: account.userId, partyId}, false)
     change(INVITATION, {householdInvitationId, statusId: "HinvAccepted", partyId, confirmedByUserId: ec.user.userId})
     return {}
 }

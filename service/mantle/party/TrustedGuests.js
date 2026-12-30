@@ -66,24 +66,54 @@ const personOf = ({userId, partyId}) => {
 
 // ===== the question =====
 const own = (entity, conditions) => rows(entity, conditions).filter(row => row.trustedPartyId)
-// Asks such a person in for a thing of the user's (thingKey, HouseholdInvited.js) and answers a sentence that says so; null for everybody else, with whom it is
-// shared at once. More of the same child's goes with the question that waits. thruDate: the end of the share
-function ask({userId, partyId, thingKey, mayEdit = false, thruDate = null}) {
+// Why the user may not ask somebody again yet, for seven days after that person or an organizer ended it, or null. What the child took back, and what ended with a
+// trust, are none of these
+function whyNotAgain({home, partyId, name}, before) {
+    const isLately = date => !!date && ms(date) > ms(ec.user.nowTimestamp) - 7 * DAY
+    const ended = before.filter(
+        row =>
+            row.statusId === "HinvRevoked" &&
+            isLately(row.revokedDate) &&
+            ![null, ec.user.userId].includes(row.revokedByUserId || null)
+    )
+    const isOwnNo = row => household.accountsOf(partyId).some(account => account.userId === row.revokedByUserId)
+    if (ended.some(isOwnNo)) return says("${name} was asked a few days ago and did not agree", {name})
+    // the place of somebody who came in so, which an organizer ended with a reason
+    const places = rows(MEMBER, {organizationPartyId: home, partyId}).filter(row => row.endReason && isLately(row.thruDate))
+    const isMine = place => before.some(row => row.statusId === "HinvAccepted" && ms(row.acceptedDate) <= ms(place.thruDate))
+    return ended.length || places.some(isMine)
+        ? says("An organizer of the household ended this a few days ago. Ask them before you ask ${name} again", {name})
+        : null
+}
+// Asks such a person in for a thing of the user's and answers a sentence that says so; null for everybody else, with whom it is shared at once. thing: {thingKey
+// (HouseholdInvited.js), permissionEnumId, as the service that owns the thing has it, thruDate, mayDownload, showLocation}. More of the same child's goes with the question
+// that waits, but once the person agreed and the household that helps them sign in is asked, another thing is another question
+function ask({userId, partyId, ...asked}) {
     const person = personOf({userId, partyId})
     if (!person) return null
     const {home, name, trustedPartyId} = person
     household.open(home)
-    const [thing] = invited().wanted(home, [{thingKey, mayEdit}], true)
+    const [thing] = invited().wanted(home, [asked], true)
     const before = own(INVITATION, {organizationPartyId: home, partyId: person.partyId, inviterUserId: ec.user.userId})
-    const isNo = row => row.statusId === "HinvRevoked" && row.revokedByUserId === person.userId
-    if (before.some(row => isNo(row) && ms(row.revokedDate) > ms(ec.user.nowTimestamp) - 7 * DAY))
-        denied("ALREADY_INVITED", says("${name} was asked a few days ago and did not agree", {name}))
-    const waiting = before.find(row => ["waiting", "confirming"].includes(invitations().stateOf(row)))
-    const householdInvitationId = waiting?.householdInvitationId || newQuestion(person)
-    invited().add(householdInvitationId, {...thing, thruDate})
-    if (!waiting) household.tellAsked(home, person.userId, nameOf(me()))
-    ec.logger.info("Household invitation " + householdInvitationId + " of a child asks somebody of household " + trustedPartyId)
-    return says("${name} is asked to be a guest here. It opens for them once they agree.", {name})
+    const why = whyNotAgain(person, before)
+    if (why) denied("ALREADY_INVITED", why)
+    const inState = state => before.filter(row => invitations().stateOf(row) === state)
+    const isAgreed = inState("confirming").some(row => invited().names(row.householdInvitationId, thing))
+    if (!isAgreed) {
+        const [waiting] = inState("waiting")
+        const householdInvitationId = waiting?.householdInvitationId || newQuestion(person)
+        invited().add(householdInvitationId, thing)
+        if (!waiting) household.tellAsked(home, person.userId, nameOf(me()))
+        ec.logger.info(
+            "Household invitation " + householdInvitationId + " of a child asks somebody of household " + trustedPartyId
+        )
+    }
+    return says(
+        invited().grows(home, thing)
+            ? "${name} is asked to be a guest here. It opens for them once they agree, with what is added to it later."
+            : "${name} is asked to be a guest here. It opens for them once they agree.",
+        {name}
+    )
 }
 function newQuestion({home, partyId, trustedPartyId}) {
     // the first that a person who invites a guest is offered
@@ -129,12 +159,13 @@ function findOwn() {
             householdName: nameOf(row.organizationPartyId),
             inviterName: nameOf(one("moqui.security.UserAccount", {userId: row.inviterUserId})?.partyId),
             thingList: state === "waiting" ? invited().thingsOf(row) : [],
+            thingCount: invited().countOf(row.householdInvitationId),
             expireDate: ms(row.expireDate)
         }))
     }
 }
 // answer#OwnInvitation
-function answer({householdInvitationId, agree}) {
+function answer({householdInvitationId, agree, thingCount}) {
     const id = text(householdInvitationId)
     const found = id ? one(INVITATION, {householdInvitationId: id}) : null
     if (!found?.trustedPartyId || !me() || found.partyId !== me()) household.missing()
@@ -152,6 +183,9 @@ function answer({householdInvitationId, agree}) {
     }
     if (invitations().stateOf(row) !== "waiting" || !invitations().stillGiven(row))
         denied("INVITATION_SPENT", "This invitation is no longer valid")
+    // they agree to what they read
+    if (thingCount != null && Number(thingCount) !== invited().countOf(id))
+        denied("INVITATION_CHANGED", "More was shared with you since. Look at it, then answer")
     return {step: invitations().acceptAs(row)}
 }
 
@@ -164,8 +198,7 @@ function endWith(organizationPartyId, trustedPartyId) {
         household.change(INVITATION, {
             householdInvitationId: row.householdInvitationId,
             statusId: "HinvRevoked",
-            revokedDate: ec.user.nowTimestamp,
-            revokedByUserId: ec.user.userId
+            revokedDate: ec.user.nowTimestamp
         })
     for (const member of household.current(MEMBER, {organizationPartyId, trustedPartyId, memberKindEnumId: GUEST}))
         household.endGuest(member)

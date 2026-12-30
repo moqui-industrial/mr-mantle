@@ -1980,7 +1980,7 @@ is seed data: load it (`moqui load types=seed`) before anybody names one. With n
 - `HouseholdProfile` has a new field, `childWritesTrustedOnly` (`HouseholdServices.store#ChildWriting`), empty for the households there are: their children write first to every guest.
 - **What a child loses at the upgrade, with no trust named.** All of it is asked as it is read, nothing is ended or deleted, and it is there again once a household of the child's trusts the other one:
   - A child who lives in one household and is a guest in another: files, folders, drives, calendars, events, tasks, contact books, saved views of the map and live locations that the people there gave them by name, also by an invitation, and those that the child gave them.
-    Their conversation of two stays to be read and nobody writes or calls in it. Rooms with others in them go on, and open no other room or call.
+    A chat whose only people are the two, a direct one or a private room that the others have left, stays to be read, and nobody writes or calls in it. Rooms with others in them go on, and open no other room or call.
   - What a child shared by name with a guest of their own household does not open for that guest any more, unless the guest lives in a trusted household or the child holds `HOUSEHOLD_GUEST_INVITE`: a tutor
     who lives in no household here loses the child's files, folders, calendars, events, contact books and live location. An adult of the household shares the same thing with the tutor, or puts them on the event, and that stands. So look before the upgrade
     at what children share with guests.

@@ -151,7 +151,8 @@
     <service verb="find" noun="OwnInvitations" allow-remote="false" read-only="true">
         <description>The invitations as a guest that wait for the caller's own answer: a child of a household shared something with them, as that household and one
             the caller lives in trust each other (TrustedGuests.js). [{householdInvitationId, state (waiting, or confirming: the household that helps a child
-            sign in is asked), householdName, inviterName, thingList [{name, typeText, mayEdit}], expireDate}].</description>
+            sign in is asked), householdName, inviterName, thingList [{name, typeText, mayEdit, lessText: where it is
+            less than to look at it}], thingCount, expireDate}].</description>
         <out-parameters><parameter name="invitationList" type="List"/></out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/TrustedGuests.js').findOwn())</script></actions>
     </service>
@@ -161,6 +162,7 @@
         <in-parameters>
             <parameter name="householdInvitationId" required="true"/>
             <parameter name="agree" type="Boolean" required="true"/>
+            <parameter name="thingCount" type="Integer"><description>How many things they were shown: with more since it is refused (INVITATION_CHANGED)</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="step"/></out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/TrustedGuests.js').answer(context))</script></actions>
