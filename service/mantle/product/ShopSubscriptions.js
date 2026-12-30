@@ -992,7 +992,7 @@ function authorizeStep(p) {
 // apply: what the payment's state means, under the occurrence's lock: approved, place#Order once (the renewal order; its
 // approval starts the settled fulfillment that extends access); declined, cancelled or failed, the next retry at the
 // offer's days from the first failure, or failed once they are used up (the contract past due, access ending with the paid
-// term: no grace); pending or unknown, nothing.
+// term: no grace), and of a contract cancelled since, closed; pending or unknown, nothing.
 function applyStep(p) {
     const {contract, occurrence} = lockedOccurrence(p.occurrenceId)
     if (!occurrence?.paymentId || occurrence.statusId !== "SrsCharging") return {state: occurrence?.statusId}
@@ -1012,6 +1012,8 @@ function applyStep(p) {
     if (["declined", "cancelled", "failed"].includes(state)) {
         if (payment.statusId === "PmntPromised") call("update#" + P, {paymentId: payment.paymentId, statusId: "PmntCancelled"})
         attempts().record(payment.paymentId, "failed", state)
+        // of a contract cancelled since (a refund of its latest term) nothing is tried again
+        if (closedIfStopped(contract, occurrence)) return {state: "SrsCancelled"}
         const days = retryDaysOf(contract.storeRecurringOfferId ? one(OFFER, {storeRecurringOfferId: contract.storeRecurringOfferId}) : null)
         const first = ms(occurrence.firstFailureDate) ?? nowMs()
         const failures = Number(occurrence.attemptCount || 1)

@@ -59,8 +59,8 @@ const drained = out => {
 const contract = id => one(SUB + "StoreRecurringContract", {storeRecurringContractId: id})
 const setBinding = (paymentGatewayConfigId, fields) =>
     system(() => call("update#" + METHOD + "PaymentGatewayOrganization", {organizationPartyId: ids.org, paymentGatewayConfigId, ...fields}))
-const cardAt = paymentGatewayConfigId =>
-    system(() => call("update#" + METHOD + "PaymentMethod", {paymentMethodId: contract(contractId).paymentMethodId, paymentGatewayConfigId}))
+const cardAt = (paymentGatewayConfigId, id = contractId) =>
+    system(() => call("update#" + METHOD + "PaymentMethod", {paymentMethodId: contract(id).paymentMethodId, paymentGatewayConfigId}))
 // the contract's next renewal due now, as if its paid term had reached its end
 const dueNow = id =>
     system(() =>
@@ -92,6 +92,11 @@ function current(id) {
     }
 }
 const notices = occurrenceId => list("mantle.party.MessageDelivery", {eventKey: "shopRenewal:action:" + occurrenceId}).length
+// a charge back of the renewal order's line, which cancels the contract when it paid for its latest term
+const refund = orderId =>
+    system(() =>
+        call("mantle.product.ShopFulfillmentServices.reconcile#RefundedItem", {orderId, orderItemSeqId: "01", reasonEnumId: "SdrChargeback"})
+    )
 
 // a contract of the buyer's with its recurring base and a kept card, as the checkout's fulfillment makes one
 function makeContract(id) {
@@ -418,13 +423,7 @@ feature("a renewal payment made and not sent when a refund cancels the contract 
             const paid = current(id)
             unsent(id)
             const made = current(id)
-            system(() =>
-                call("mantle.product.ShopFulfillmentServices.reconcile#RefundedItem", {
-                    orderId: paid.orderId,
-                    orderItemSeqId: "01",
-                    reasonEnumId: "SdrChargeback"
-                })
-            )
+            refund(paid.orderId)
             if (isDisabled) setBinding(ids.hosted, {disabled: "Y"})
             run()
             if (isDisabled) setBinding(ids.hosted, {disabled: "N"})
@@ -455,5 +454,41 @@ feature("a renewal payment made and not sent when a refund cancels the contract 
                 notices: 0
             }
         disabled == enabled
+    }
+})
+
+feature("a renewal payment sent before a refund cancels the contract, and declined, closes its renewal: the contract stays cancelled and no mail goes", {
+    when() {
+        const id = prefix + "_C4"
+        system(() => makeContract(id))
+        dueNow(id)
+        run()
+        const paid = current(id)
+        cardAt(ids.decline, id)
+        const occurrenceId = unsent(id)
+        stepOf(id, "authorize", occurrenceId)
+        const sent = current(id)
+        refund(paid.orderId)
+        const cancelled = contract(id).statusId
+        run()
+        const closed = current(id)
+        return {
+            paid,
+            sent,
+            cancelled,
+            closed,
+            order: one("mantle.order.OrderHeader", {orderId: closed.orderId}).statusId,
+            after: contract(id).statusId,
+            mails: notices(occurrenceId) + list("mantle.party.MessageDelivery", {eventKey: "shopRenewal:retry:" + closed.paymentId}).length
+        }
+    },
+    then({paid, sent, cancelled, closed, order, after, mails}) {
+        paid.statusId == "SrsActivated"
+        sent.statusId == "SrsCharging" && sent.sent == 1
+        cancelled == "ScsCancelled"
+        closed.statusId == "SrsCancelled" && closed.sent == 1 && closed.nextRetryDate == null
+        order == "OrderCancelled"
+        after == "ScsCancelled"
+        mails == 0
     }
 })
