@@ -1330,12 +1330,11 @@
                     .list(),
             )) {
                 try {
-                    if (x.location)
-                        ec.resource.getLocationReference(x.location).delete()
+                    if (x.location) deleteExport(x)
                     const dir = x.location?.replace(/\.(zip|csv)$/, '')
                     if (dir && dir !== x.location) {
                         const ref = ec.resource.getLocationReference(dir)
-                        if (ref.exists) deleteTree(ref)
+                        if (ref.tryExists()) deleteTree(ref)
                     }
                     find(F + 'ForumExport', {
                         forumExportId: x.forumExportId,
@@ -1353,6 +1352,18 @@
         } finally {
             if (!was) ec.artifactExecution.enableAuthz()
         }
+    }
+    /* Its row says where the file is, and stays while that cannot be told: a finished export whose file is not there is gone only where
+       its storage is, which has other files. */
+    function deleteExport({ location, statusId }) {
+        const ref = ec.resource.getLocationReference(location)
+        if (ref.tryExists()) return ref.delete()
+        const root = location.slice(0, location.lastIndexOf('/exports/'))
+        if (
+            statusId === 'FexComplete' &&
+            !ec.resource.getLocationReference(root).getDirectoryEntries().length
+        )
+            throw new Error('Its storage has no files now, and may be away')
     }
     function deleteTree(ref) {
         for (const child of ref.getDirectoryEntries()) {

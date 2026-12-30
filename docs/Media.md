@@ -113,6 +113,9 @@ trash since (`TRASH_CHANGED`).
 
 A folder that is disconnected keeps its files in the trash until their own day. They can be put back or deleted once the folder is connected again.
 
+A scan marks nothing missing before it read the source's folder anew in that run, also one that goes on after a break and one of a drive in git: a folder that
+reads as empty takes somebody's word (`confirm#EmptySource`), and one that cannot be read is `MsoUnavailable` until the next scan.
+
 A source on a disk of the server is due again when the server starts (`ask#DiskScans`), and after `scanEveryMinutes`.
 `run#MediaScan` does one source, and the next that is due starts as it ends, so that many folders do not wait a minute for each other.
 
@@ -218,10 +221,15 @@ library of videos is a **film**, one with a series an **episode**, and any other
 
 **What names say** (`MediaFilmNames.js`): the title and year of `Heat (1995) 1080p.mkv` or `Heat.1995.1080p.mkv`, and the series, season and number of `Lost/Season 1/02 - Title.mkv`,
 `Lost.S01E02E03.Title.mkv` or `Lost 1x02.avi`. Season 0 has the specials. In a mixed library only a name with a season and a number is an episode. The tags of the file correct the names, and a person both.
+A year without parentheses at the very end is part of the title, as in `Wonder Woman 1984.mkv`, unless another year comes before it (`Blade Runner 2049 2017.mkv` is of 2017) or the folder has it too
+(`Heat (1995)/Heat 1995.mkv`). A file that is renamed or moved is called as its name says then, but for what a person corrected (`MediaGrouping.js` `nameAgain`).
 
 **Versions.** Files of one title and year, or without a year of one title in one folder, are one film: the first is its `MetOriginal`, the others `MetAlternate` with a name as "2160p HDR". Another cut, a part
-and an extra are films of their own. So is a version that turns out to be over 2 percent longer or shorter, as a place in one is none in the other. A film that others are shown takes no version by itself.
-A person has one place in a film, whichever version plays (`mediaItemId` of the services of [places](#a-persons-place)). When the file of the main version is gone for good, another version takes its place.
+and an extra are films of their own. So is a version that turns out to be over 2 percent longer or shorter, as a place in one is none in the other. A film that others are shown takes no version by itself,
+nor does one of which a person corrected the title, the year or the series, or one whose main file has another name by now. Who manages the library parts a version into a video of its own (`separate#MediaEdition`), and joins it
+again (`join#MediaEditions`, with `holds` false to take a parting back).
+A person has one place in a film, whichever version plays (`mediaItemId` of the services of [places](#a-persons-place)). When the file of the main version is gone for good, another version takes its place,
+and has the subtitles that lie beside it.
 
 **Subtitles** are files beside a film (`Heat.en.srt`, `Heat.en.forced.srt`), or in a folder `Subs` there, and those inside it. `open#MediaFile` answers either as WebVTT in `text`: a file with `subtitles`, one inside with the
 film's id and `track`. A film's chapters come from the file, and `chapter` is the picture of one. Each is asked of `MediaAccess.js` as the film itself is.
@@ -229,9 +237,11 @@ film's id and `track`. A film's chapters come from the file, and `chapter` is th
 - `find#Videos`, `find#VideoSeries`, `get#VideoChoices`, `get#VideoSeries`, `get#Video`: lists, a series by its seasons with the episode that the person goes on with, and one video with all of its parts. A series is made of the
   episodes that the asker sees, and says nothing of others.
 - `get#VideoSource`: what a player is told before each play. It names every version with its picture, sound and size, as only the browser knows which it plays.
-- `open#MediaFile` with `playable` makes a **copy that plays** of one, a WebM or an MP4, and `keeps` (`video`, `audio`) says what the browser plays as it is, which then is not made anew. The copy is made once for all who ask. Until it is
+- `open#MediaFile` with `playable` makes a **copy that plays** of one, a WebM or an MP4, and `keeps` (`video`, `audio`) says what the browser plays as it is, which then is not made anew. The copy is made once for all who ask, of the
+  file without its metadata, or of the file itself for who sees its place where there is no such copy. Until it is
   there the answer is `isBusy`, with `fraction`, or `isWaiting` while others are made before it. It is broken off when nobody asks any more ([Media helper](https://github.com/moqui/mr-moqui/blob/master/docs/interfaces/Media-Helper.md)), and thrown away 30 days after its last use.
-- `keep#VideoVersion`, for who manages the library, writes that copy beside the original as `<name> web.mp4` or `web.webm`, a version of the film. It takes a source that Media may write to.
+- `keep#VideoVersion`, for who manages the library, writes that copy beside the original as `<name> web.mp4` or `web.webm`, a version of the film. It takes a source that Media may write to, and
+  refuses one that a version is already (`KEPT_ALREADY`).
 - `update#Videos` corrects title, year, series, season and number, with `undoList`, as `update#MusicItems` does songs.
 
 ## A person's place

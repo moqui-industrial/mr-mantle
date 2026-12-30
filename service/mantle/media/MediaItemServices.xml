@@ -334,6 +334,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="mediaItemId" required="true"/>
             <parameter name="fromMediaItemId" required="true"/>
+            <parameter name="holds" type="Boolean" default-value="true"><description>false to take back a separate#MediaEdition of an item that was not held before it (its wasHeld): scans add versions to it again</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="endedShareCount" type="Integer"/>
@@ -347,6 +348,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="mediaItemId"/>
+            <parameter name="wasHeld" type="Boolean"><description>Whether somebody had joined or separated the item's editions before</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').separateEdition(context))</script></actions>
     </service>

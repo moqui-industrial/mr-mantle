@@ -93,6 +93,9 @@ feature("what names say of films, episodes and subtitles", {
     then({episode, film, subtitle}) {
         film("Blade.Runner.2049.2017.1080p.BluRay.x264.mkv") == "Blade Runner 2049/2017/1080p"
         film("1917 (2019) 2160p HDR.mkv") == "1917/2019/2160p HDR"
+        // a bare year at the end is of the title, but after another one
+        film("Wonder Woman 1984.mkv") == "Wonder Woman 1984//" && film("Blade Runner 2049 2017.mkv") == "Blade Runner 2049/2017/"
+        film("Heat (1995)/Heat 1995.mkv") == "Heat/1995/" && film("Heat 1995 1080p.mkv") == "Heat/1995/1080p"
         film("Brazil (1985) Director's Cut.mkv") == "Brazil (Director's Cut)/1985/"
         !films.filmOf("Heat (1995)-trailer.mp4").isVersion && !films.filmOf("Gone (1939) cd1.avi").isVersion
         episode("Show.Name.S01E02E03.The.Title.720p.mkv") == "Show Name/1/2-3/The Title"
@@ -252,5 +255,85 @@ feature("a version is kept only by who manages the library, and only when there 
         const film = itemOfRow(called("Heat"))
         code(ask("CAROL", "keep#VideoVersion", film)) == "PERMISSION_DENIED"
         code(ask("BOB", "keep#VideoVersion", film)) == "NO_COPY"
+    }
+})
+
+const versions = title =>
+    list(ask("BOB", "get#Video", itemOfRow(called(title))).versionList)
+        .map(row => row.editionName)
+        .join()
+const rename = (from, to) => ec.resource.getLocationReference(DISK + "/" + from).move(DISK + "/" + to)
+feature("a file that was renamed is called as it says now, and what comes in its old place is another film", {
+    when() {
+        const [from, to] = ["Up (2009).mp4", "Upside Down (2012).mp4"]
+        rename(from, to)
+        // as Files tells of it
+        const change = {kind: "move", fromPath: from, toPath: to}
+        system(() => call("mantle.media.MediaWorkServices.follow#DriveChange", {driveId: id("DRIVE"), change}))
+        const {title, releaseYear} = called("Upside")
+        rename("Lost/Season 1/Lost S01E10.mkv", "Lost/Season 1/Lost S01E11.mkv")
+        scan()
+        write("Lost/Season 1/Lost S01E10.MKV")
+        rename("Lost", "Lost (2004)")
+        scan()
+        const {seriesList} = ask("BOB", "find#VideoSeries")
+        const {seasonList} = ask("BOB", "get#VideoSeries", {mediaSeriesId: seriesList[0].mediaSeriesId})
+        const [{episodeList}] = seasonList
+        return {
+            film: [title, releaseYear].join("/"),
+            series: list(seriesList)
+                .map(row => row.seriesName)
+                .join(),
+            episodes: list(episodeList)
+                .map(row => row.episodeText + ":" + row.title)
+                .join(),
+            versions: versions("Lost (2004) 1x10")
+        }
+    },
+    then({film, series, episodes, versions}) {
+        film == "Upside Down/2012"
+        series == "Lost (2004)"
+        episodes == "1:Lost (2004) 1x01,2:Tabula Rasa,10:Lost (2004) 1x10,11:Lost (2004) 1x11"
+        versions == ""
+    }
+})
+
+feature("a version is parted from its film and joined again, and none joins a film that somebody corrected", {
+    when() {
+        const part = (service, parameters) => by("BOB", HOME, "MediaItemServices." + service, parameters)
+        const film = name => "Rain/Rain (2012) " + name + ".mkv"
+        for (const name of ["1080p", "720p"]) write(film(name))
+        write("Rain/Rain (2012).en.srt")
+        scan()
+        const {mediaItemId} = called("Rain")
+        const [, other] = list(ask("BOB", "get#Video", {mediaItemId}).versionList)
+        const refused = code(by("CAROL", HOME, "MediaItemServices.separate#MediaEdition", {mediaEditionId: other.mediaEditionId}))
+        const parted = part("separate#MediaEdition", {mediaEditionId: other.mediaEditionId})
+        const apart = titles(videos("BOB", {search: "Rain"}))
+        part("join#MediaEditions", {mediaItemId, fromMediaItemId: parted.mediaItemId, holds: parted.wasHeld})
+        write(film("576p"))
+        scan()
+        const together = versions("Rain")
+        // the main one goes for good, and the subtitles stay with the film
+        system(() => catalog.dropFiles(rows("MediaFile", {mediaSourceId: id("FILMS"), path: film("1080p")})))
+        ec.resource.makeChangeSet(DISK).delete(film("1080p")).commit(null)
+        const {subtitleList, versionList} = ask("BOB", "get#Video", {mediaItemId})
+        ask("BOB", "update#Videos", {mediaItemIdList: [mediaItemId], title: "Rain at Sea"})
+        write(film("480p"))
+        scan()
+        return {
+            refused,
+            apart,
+            together,
+            left: [versionList.length, subtitleList.length].join(),
+            corrected: titles(videos("BOB", {search: "Rain"}))
+        }
+    },
+    then({refused, apart, together, left, corrected}) {
+        refused == "PERMISSION_DENIED"
+        apart == "Rain,Rain (720p)"
+        together == "1080p,720p,576p"
+        left == "2,1"
+        corrected == "Rain,Rain at Sea"
     }
 })
