@@ -280,7 +280,10 @@ function subItemsOf(workEffortId) {
 const NAMED = 5
 function subItemsRefusal(workEffortId, rootWorkEffortId) {
     if (!ec.user.userId || !hasRules()) return null
+    // a confidential issue's task does not go along, and nothing is said of it
+    const {along} = ec.resource.script("component://mr-mantle/service/mantle/smithy/ConfidentialTask.js").subtree(workEffortId)
     const under = subItemsOf(workEffortId)
+    for (const id of Array.from(under.keys())) if (!along.includes(id)) under.delete(id)
     if (!under.size) return null
     const types = Object.values(FIELDS).flatMap(([, kind, type]) => (kind === "plan" ? [type] : []))
     const planned = find(WORK + "Assoc")

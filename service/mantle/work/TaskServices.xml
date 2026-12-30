@@ -514,6 +514,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it, and put it there (WorkAccess.js requireTaskUpdate; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTaskUpdate(context)"><return/></if>
+            <!-- the issues of what moves before any row of a task: one who marks such an issue confidential locks it first too -->
+            <if condition="context.containsKey('rootWorkEffortId')">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/smithy/ConfidentialTask.js').beforeMove(workEffortId, rootWorkEffortId)</script></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').lock(workEffortId)</script>
             <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').refusalOf(workEffortId,
                     {statusId, purposeEnumId, rootWorkEffortId, statusFlowId})
@@ -566,7 +569,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="move" noun="TaskSubtreeProject" allow-remote="false">
         <description>The rest of a task's move to another project, or out of any (update#Task): the task's sub-tasks at every depth take the new
             project, the task leaves a parent left in the old project (clearParent), and the memberships of the subtree in plan
-            items of another project end.</description>
+            items of another project end. The task of a confidential issue stays in its project with what is under it, at the top
+            level, and nothing is said of it (smithy/ConfidentialTask.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="rootWorkEffortId"><description>None for a task taken out of its project</description></parameter>
@@ -582,15 +586,12 @@ along with this software (see the LICENSE.md file). If not, see
             // what goes along is worked out here, so no field rule holds it (WorkFieldRules.js)
             ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(null, () => {
             if (clearParent) ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: workEffortId, parentWorkEffortId: null}).disableAuthz().call()
-            const subtree = [workEffortId]
-            for (let i = 0; i < subtree.length && i < 100000; i++) {
-                for (const child of workRows.past(() => ec.entity.find('mantle.work.effort.WorkEffort').condition('parentWorkEffortId', subtree[i]).selectField('workEffortId').list())) {
-                    if (subtree.includes(child.workEffortId)) continue
-                    subtree.push(child.workEffortId)
-                    ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: child.workEffortId, rootWorkEffortId: rootWorkEffortId || null})
-                            .disableAuthz().call()
-                }
-            }
+            const {along, stays} = ec.resource.script('component://mr-mantle/service/mantle/smithy/ConfidentialTask.js').subtree(workEffortId)
+            const write = (fields) => ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters(fields)
+                    .disableAuthz().call()
+            for (const id of along) write({workEffortId: id, rootWorkEffortId: rootWorkEffortId || null})
+            for (const id of stays) write({workEffortId: id, parentWorkEffortId: null})
+            const subtree = [workEffortId, ...along]
             for (const assoc of workRows.past(() => ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', 'in', subtree)
                     .condition('workEffortAssocTypeEnumId', 'in', ['WeatMilestone', 'WeatRelease', 'WeatSprint', 'WeatComponent'])
                     .conditionDate('fromDate', 'thruDate', null).list())) {

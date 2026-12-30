@@ -106,6 +106,8 @@ function work(row, original) {
         original.organizationPartyId === row.organizationPartyId
     )
         return
+    // assign may lock the task, and the issue of a task that moves is locked before it
+    if (original) ec.resource.script("component://mr-mantle/service/mantle/smithy/ConfidentialTask.js").beforeWrite(row, original)
     const parents = new Set([row.rootWorkEffortId, row.parentWorkEffortId].filter(id => id && row.workEffortId !== id))
     if (parents.size) {
         const scopes = new Set(Array.from(parents, workEffortId => one(WORK, {workEffortId})?.organizationPartyId || null))

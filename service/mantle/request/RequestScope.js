@@ -30,7 +30,7 @@ function triageTypes(orgIds) {
 }
 
 // A request in the project of a repository's confidential issues is its Owners', as those issues' tasks are, while there is such an issue
-// (get#VisibleProjectInfo hiddenProjectIds), whatever else would show it. One who sees no project at all still finds what they filed or
+// (work/WorkScope.js issueProjects), whatever else would show it. One who sees no project at all still finds what they filed or
 // have a part in there, but where such a task is given to them. A map asks the database whether there is an issue, of a request in such
 // a project alone, and does not go by it itself: it would change as an issue is made (work/WorkScope.js notHidden).
 const REPOSITORY = "mantle.smithy.SmithyRepository"
@@ -38,7 +38,9 @@ const ISSUE = "mantle.smithy.SmithyIssue"
 const withoutIssue = {_exists: REPOSITORY, _on: {rootWorkEffortId: "confidentialWorkEffortId"}, _not: true,
     _where: {_exists: ISSUE, _on: {repositoryId: "repositoryId"}, _where: {confidential: "Y"}}}
 function ownersOnlyProjects(projects) {
-    const hidden = Array.from(projects?.hiddenProjectIds || [])
+    // a client contact, and one of no party, find requests by other rules
+    if (!projects?.userPartyId || projects.isClient) return []
+    const hidden = ec.resource.script(base + "work/WorkScope.js").issueProjects()?.hidden || []
     if (!hidden.length || projects.allProjects || projects.visibleProjectIds?.length) return hidden
     const given = Array.from(projects.restrictedItemIds || [])
     const repositoryIds = given.length ? ids(find(ISSUE, {confidential: "Y"}).condition("workEffortId", "in", given), "repositoryId") : []

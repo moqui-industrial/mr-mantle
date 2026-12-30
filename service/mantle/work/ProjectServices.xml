@@ -505,14 +505,12 @@ along with this software (see the LICENSE.md file). If not, see
               whatever the project role: a find of tasks leaves them out (workEffortId not in hiddenItemIds) even for a
               manager of the project and for the task's own parties, and they are never in restrictedItemIds. Empty for
               the ADMIN group (operators see them) and where no issue is confidential.
-            - hiddenProjectIds: in place of hiddenItemIds with forFilter, the projects of those tasks (SmithyIssueServices
-              get#HiddenProjectIds). hiddenItemIds is null then, and restrictedItemIds may name a task in one of them: the filter
-              leaves it out by its project (WorkScope.js notHidden). Null, never empty, for a client contact and for a user of no
-              party, for whom it is not read here.
+              Null with forFilter, when restrictedItemIds may name such a task too: the filter leaves it out by its project
+              (WorkScope.js withoutHidden).
         </description>
         <in-parameters>
             <parameter name="forFilter" type="Boolean" default-value="false"><description>True from an entity filter's map: no confidential
-                issue is read, so a new one changes no map, from which the time it was made could be told</description></parameter>
+                issue is read, so that a new one does not change the map, from which the time it was made could be told</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="allProjects" type="Boolean"/>
@@ -525,11 +523,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="managedProjectIds" type="List"><parameter name="workEffortId"/></parameter>
             <parameter name="restrictedItemIds" type="List"><parameter name="workEffortId"/></parameter>
             <parameter name="hiddenItemIds" type="List"><parameter name="workEffortId"/></parameter>
-            <parameter name="hiddenProjectIds" type="List"><parameter name="workEffortId"/></parameter>
         </out-parameters>
         <actions><script><![CDATA[
             hiddenItemIds = forFilter ? null : []
-            hiddenProjectIds = null
             allProjects = false
             isClient = false
             itemVisibilityIds = null
@@ -608,8 +604,7 @@ along with this software (see the LICENSE.md file). If not, see
                     managedProjectIds = Array.from(managed).sort()
                 }
                 // a confidential issue's task is its Smithy Owners' and the operators': strict, so a failure hides them all
-                if (forFilter) hiddenProjectIds = ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').hiddenProjects()
-                else if (!access.systemAdmin() && ec.entity.find('mantle.smithy.SmithyIssue').condition('confidential', 'Y').count() > 0) {
+                if (!forFilter && !access.systemAdmin() && ec.entity.find('mantle.smithy.SmithyIssue').condition('confidential', 'Y').count() > 0) {
                     ec.message.pushErrors()
                     try {
                         // A Projects administrator's scope does not grant Smithy repository ownership.

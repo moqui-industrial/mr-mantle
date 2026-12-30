@@ -159,8 +159,7 @@ function projects() {
     const info = visibleProjects()
     if (!info || !ec.user.userId || info.isClient) return {workEffortId: []}
     const work = ec.resource.script(base + "work/WorkScope.js")
-    const hidden = Array.from(info.hiddenProjectIds || [])
-    if (info.allProjects) return hidden.length ? work.notHidden(hidden) : {}
+    if (info.allProjects) return work.withoutHidden({})
     const visible = Array.from(info.visibleProjectIds || [])
     const organizations = Array.from(info.orgIds || [])
     const cf = ec.entity.conditionFactory
@@ -185,8 +184,7 @@ function projects() {
             .condition({workEffortTypeEnumId: "WetProject", isTemplate: "Y"}).condition(inScope), "workEffortId")
         rows.push({workEffortId: templates})
     }
-    const allowed = hidden.length ? all(any(...rows), work.notHidden(hidden)) : any(...rows)
-    return any({workEffortId: null}, allowed)
+    return any({workEffortId: null}, work.withoutHidden(any(...rows)))
 }
 
 // What project staff may create, for the write map of projects(): new work is in none of its lists yet. As WorkAccess.js

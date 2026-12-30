@@ -1,8 +1,9 @@
-// Who finds the work of confidential issues (mr-pass plan/design-smithy.md §8.3; SmithyIssues.hiddenProjectIds, WorkScope.notHidden): the
-// entity filters hide the project of a repository's confidential issues from all but its Owners by Smithy's own rows, whoever is
-// on the task or its project, and leave the plain work in it as it was. A new confidential issue changes nobody's filter, from
-// which the time it was made could be told; so its task is nowhere else while the issue is confidential, whatever writes it
-// (ConfidentialTask.js). Spec-local site, accounts and repositories. Run: ./moq test mr-mantle --spec SmithyConfidentialWork
+// Who finds the work of confidential issues (mr-pass plan/design-smithy.md §8.3; SmithyIssues.issueProjects, WorkScope.notHidden):
+// the entity filters hide the project of a repository's confidential issues from all but its Owners by Smithy's own rows, whoever is
+// on the task or its project, and leave the plain work in it as it was. Once a repository has that project, a new confidential issue
+// changes nobody's filter, from which the time it was made could be told; so its task is nowhere else while the issue is confidential
+// (SmithyConfidentialMoves.spec.js), and one that came elsewhere past the rules is found by nobody. Spec-local site, accounts and
+// repositories. Run: ./moq test mr-mantle --spec SmithyConfidentialWork
 const lib = ec.resource.script("component://mr-mantle/test/smithy/SmithySpecLib.js")
 const {make} = lib
 const SITE = "SCW_SITE"
@@ -12,7 +13,6 @@ const M = "mantle.smithy."
 const ids = {}
 const repository = repositoryId => lib.row(M + "SmithyRepository", {repositoryId})
 const taskOf = (repositoryId, issueNumber) => lib.row(M + "SmithyIssue", {repositoryId, issueNumber}).workEffortId
-const projectOf = workEffortId => lib.row(WORK, {workEffortId}).rootWorkEffortId
 const task = (workEffortId, rootWorkEffortId, more = {}) =>
     make(WORK, {
         workEffortId,
@@ -30,14 +30,8 @@ const file = (username, repositoryId, title, confidential) => {
     lib.settled(SITE, username)
     const out = lib.file(username, SITE, repositoryId, title, {confidential})
     if (out.kind) throw new Error("Not filed: " + out.message)
+    return out
 }
-const setConfidential = (repositoryId, issueNumber, confidential) =>
-    lib.op("SCW_STAFF", SITE, "setIssueConfidential", {
-        repositoryId,
-        issueNumber,
-        confidential,
-        expectedRevision: Number(lib.row(M + "SmithyIssue", {repositoryId, issueNumber}).revision)
-    })
 // which of some work, or of some requests, a user finds with a filter set
 const finds = (username, set, wanted, entity = WORK, key = "workEffortId") =>
     lib.as(username, () => {
@@ -236,75 +230,59 @@ feature("a new confidential issue changes nobody's filter", {
         found == 0
     }
 })
-feature("a confidential issue's task stays in its project, on its own or under another task, until the issue is public", {
+feature("the task of an issue made public is found by those of the tracker's project, and not when it is confidential again", {
     when() {
-        const secret = ids.secret[0]
-        const update = (workEffortId, fields) => {
-            const out = lib.service("SCW_STAFF", "mantle.work.TaskServices.update#Task", {workEffortId, ...fields})
-            return out.refused ? out.message.split(":")[0] : ""
+        const [secret] = ids.secret
+        const mark = confidential => {
+            const {revision} = lib.row(M + "SmithyIssue", {workEffortId: secret})
+            const input = {repositoryId: ids.repositoryId, issueNumber: 1, confidential, expectedRevision: Number(revision)}
+            const {message} = lib.op("SCW_STAFF", SITE, "setIssueConfidential", input)
+            return [message || "", ...SETS.map(set => finds("SCW_MANAGER", set, [secret]).length)].join()
         }
-        const refused = {
-            elsewhere: [update(secret, {rootWorkEffortId: ids.projectId}), projectOf(secret) === ids.companion],
-            nowhere: [update(secret, {rootWorkEffortId: ""}), projectOf(secret) === ids.companion]
-        }
-        // under a plain task that is moved with what is under it
-        const under = update(secret, {parentWorkEffortId: "SCW_PLAIN"})
-        refused.under = [update("SCW_PLAIN", {rootWorkEffortId: ids.projectId}), projectOf(secret) === ids.companion]
-        const plainStays = projectOf("SCW_PLAIN") === ids.companion
-        update(secret, {parentWorkEffortId: ""})
-        // work of no issue, and a public issue's task, move as before
-        const free = [update("SCW_STEP", {parentWorkEffortId: "", rootWorkEffortId: ids.projectId}), projectOf("SCW_STEP") === ids.projectId]
-        const made = setConfidential(ids.repositoryId, 1, false)
-        const opened = [made.kind || "", projectOf(secret) === ids.projectId, finds("SCW_MANAGER", "MANTLE_PROJECT_STAFF", [secret]).length]
-        const back = setConfidential(ids.repositoryId, 1, true)
-        const closed = [back.kind || "", projectOf(secret) === ids.companion, finds("SCW_MANAGER", "MANTLE_PROJECT_STAFF", [secret]).length]
-        return {refused, under, plainStays, free, opened, closed}
+        return {opened: mark(false), closed: mark(true)}
     },
-    then({refused, under, plainStays, free, opened, closed}) {
-        refused.elsewhere.join() == "CONFIDENTIAL_ISSUE,true"
-        refused.nowhere.join() == "CONFIDENTIAL_ISSUE,true"
-        under == ""
-        refused.under.join() == "CONFIDENTIAL_ISSUE,true"
-        plainStays == true
-        free.join() == ",true"
-        opened.join() == ",true,1"
-        closed.join() == ",true,0"
+    then({opened, closed}) {
+        opened == ",1,1"
+        closed == ",0,0"
     }
 })
-feature("no write leaves a confidential issue's task outside its project: a new issue, one marked, another project of the repository", {
+feature("a confidential issue's task that came elsewhere past the rules is found by nobody, also with no such project left", {
     when() {
-        const said = work => {
+        const people = ["STAFF", "MANAGER", "ASSIGNEE", "HOLDER", "ADMIN", "OUTSIDER"].map(name => "SCW_" + name)
+        const work = [ids.secret[0], ids.secret[1], ids.open, "SCW_PLAIN"]
+        const past = body => {
+            const was = ec.artifactExecution.disableEntityEca()
             try {
-                work()
-                return ""
-            } catch (error) {
-                return String(error.message).replace(/^(?:Error: )+/, "").split(":")[0]
+                body()
+            } finally {
+                if (!was) ec.artifactExecution.enableEntityEca()
             }
         }
-        const key = {repositoryId: ids.repositoryId, issueNumber: 90}
-        task("SCW_ROW", ids.projectId)
-        const made = fields => said(() => make(M + "SmithyIssue", {...key, siteId: SITE, workEffortId: "SCW_ROW", ...fields}))
-        const elsewhere = made({confidential: "Y"})
-        const open = made({confidential: "N"})
-        const marked = said(() => lib.set(M + "SmithyIssue", key, {confidential: "Y"}))
-        const other = made({confidential: "Y", issueNumber: 91, workEffortId: "SCW_LATER"})
-        const later = said(() => task("SCW_LATER", ids.projectId))
-        const there = said(() => task("SCW_LATER", ids.companion))
-        // a repository that has no such project yet
-        const bare = lib.createRepository(lib.OPERATOR, {siteId: SITE, groupId: ids.groupId, slug: "bare", visibility: "public"}).repositoryId
-        const none = made({confidential: "Y", repositoryId: bare, workEffortId: "SCW_BARE"})
-        const project = said(() => lib.set(M + "SmithyRepository", {repositoryId: ids.repositoryId}, {confidentialWorkEffortId: null}))
-        return {elsewhere, open, marked, other, later, there, none, project}
+        const seen = () => people.flatMap(name => SETS.map(set => finds(name, set, work).map(id => work.indexOf(id)).join("")))
+        const rows = {}
+        const put = (entity, key, field, value) => past(() => lib.set(entity, key, {[field]: value}))
+        put(WORK, {workEffortId: ids.secret[0]}, "rootWorkEffortId", ids.projectId)
+        put(WORK, {workEffortId: ids.secret[0]}, "ownerPartyId", "SCW_HOLDER")
+        rows.strayed = seen()
+        const repos = [ids.repositoryId, ids.nested, ids.personal]
+        const projects = repos.map(repositoryId => repository(repositoryId).confidentialWorkEffortId)
+        repos.forEach(repositoryId => put(M + "SmithyRepository", {repositoryId}, "confidentialWorkEffortId", null))
+        rows.none = seen()
+        repos.forEach((repositoryId, i) => put(M + "SmithyRepository", {repositoryId}, "confidentialWorkEffortId", projects[i]))
+        put(WORK, {workEffortId: ids.secret[0]}, "rootWorkEffortId", ids.companion)
+        rows.back = seen()
+        return rows
     },
-    then({elsewhere, open, marked, other, later, there, none, project}) {
-        elsewhere == "CONFIDENTIAL_ISSUE"
-        open == ""
-        marked == "CONFIDENTIAL_ISSUE"
-        // the issue's row before its task, as one is filed
-        other == ""
-        later == "CONFIDENTIAL_ISSUE"
-        there == ""
-        none == "CONFIDENTIAL_ISSUE"
-        project == "CONFIDENTIAL_ISSUE"
+    then({strayed, none, back}) {
+        strayed.some(found => found.includes("0")) == false
+        // the other hole is where it belongs, and its Owner's
+        strayed[0].includes("1") == true
+        strayed.slice(2).some(found => found.includes("1")) == false
+        none.some(found => /[01]/.test(found)) == false
+        // the public issue's task and the plain one as ever, to the area's administrator
+        strayed[9] == "23"
+        none[9] == "23"
+        back[0].startsWith("01") == true
+        back.slice(2).some(found => /[01]/.test(found)) == false
     }
 })

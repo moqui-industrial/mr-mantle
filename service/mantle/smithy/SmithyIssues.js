@@ -1372,19 +1372,23 @@ kit => {
         const owned = new Set(core.ownedAmong(repos, core.actor(userId || null)).map(repo => repo.repositoryId))
         return repositoryId => !owned.has(repositoryId)
     }
-    /* The projects a user does not see the confidential issues of (§8.3): the companion project of each repository whose Owner the
-       user is not, by its own rows (a project role gives Maintainer at most); all of them for no user. A confidential issue's task is
-       always in its repository's (moveTask; ConfidentialTask.js keeps it there), so the filters of work go by
-       these projects and read no issue: a new one changes nobody's filter, and nobody can tell from theirs when it was made. */
-    function hiddenProjectIds(userId) {
+    /* The projects for the confidential issues of repositories (§8.3): hidden, of those whose Owner the user is not by its own rows
+       (a project role gives Maintainer at most), all of them for no user, and owned, the user's. A confidential issue's task is
+       always in its repository's (ConfidentialTask.js), so the filters of work go by these and read no issue. A repository gets its
+       project with its first confidential issue, so that one changes the filters, and those after it change nobody's. isUsed:
+       whether there is a repository at all. */
+    function issueProjects(userId) {
         const repos = Array.from(
             find(M + "SmithyRepository")
                 .condition("confidentialWorkEffortId", "not-equals", null)
                 .selectField("repositoryId,siteId,smithyGroupId,ownerPartyId,confidentialWorkEffortId")
                 .list()
         )
-        const hidden = notOwned(repos, userId)
-        return Array.from(new Set(repos.filter(repo => hidden(repo.repositoryId)).map(repo => repo.confidentialWorkEffortId))).sort()
+        const isHidden = notOwned(repos, userId)
+        const projects = of => Array.from(new Set(of.map(repo => repo.confidentialWorkEffortId))).sort()
+        const hidden = projects(repos.filter(repo => isHidden(repo.repositoryId)))
+        const first = () => find(M + "SmithyRepository").selectField("repositoryId").orderBy("repositoryId").limit(1).list()
+        return {hidden, owned: projects(repos).filter(id => !hidden.includes(id)), isUsed: repos.length > 0 || first().length > 0}
     }
     /* The tasks a user does not see in Projects (§8.3, N-BOSS-ISSUE): each confidential issue's task whose repository the
        user is no Owner of. */
@@ -1396,7 +1400,7 @@ kit => {
         // task (one asking of a single task read any answer as that task hidden, so a confidential issue anywhere hid every
         // assignment notice and reminder)
         const asked = Array.from(projectIds || [])
-        const projects = asked.length ? Array.from(new Set(asked.concat(hiddenProjectIds(userId)))) : []
+        const projects = asked.length ? Array.from(new Set(asked.concat(issueProjects(userId).hidden))) : []
         let after = ""
         while (projects.length) {
             const batch = Array.from(
@@ -1630,7 +1634,7 @@ kit => {
         issueProject,
         ensureIssue,
         noteTaskStatus,
-        hiddenProjectIds,
+        issueProjects,
         hiddenTaskIds,
         issueReferences,
         commitIssues,

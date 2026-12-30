@@ -323,6 +323,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="GOAL_NOT_WORK: A goal is changed in Goals, not as work"/></if>
             <!-- who may change it, and where it may go (WorkAccess.js; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWorkUpdate(workEffort, context)"><return/></if>
+            <!-- as update#Task: the issue of a task that moves is locked before the task -->
+            <if condition="context.containsKey('rootWorkEffortId')">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/smithy/ConfidentialTask.js').beforeMove(workEffortId, rootWorkEffortId)</script></if>
             <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').updateRefusal(workEffortId, name =&gt; context.containsKey(name) ? context[name] : undefined)"/>
             <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').writeStatus(workEffortId, statusId)</script>
