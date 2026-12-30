@@ -234,7 +234,7 @@ function save(parameters) {
     const isCurrent = revision === 0 || base === revision
     const isSame = row.savedByDevice === deviceKey
     if (!isCurrent) {
-        const lastAt = isSame ? number(row.savedAt) : row.priorDevice === deviceKey ? number(row.priorAt) : null
+        const lastAt = isSame ? number(row.savedMillis) : row.priorDevice === deviceKey ? number(row.priorMillis) : null
         // sent twice, or after a later one of the same device. One that is made just now and says an earlier time is of a clock that was set right
         if (lastAt != null && (savedAt === lastAt || (isLate && savedAt < lastAt)))
             return isSame ? {isTaken: false, revision} : {isTaken: false}
@@ -251,13 +251,13 @@ function save(parameters) {
         ...next,
         savedByDevice: deviceKey,
         deviceName: deviceNameOf(parameters),
-        savedAt,
+        savedMillis: savedAt,
         savedDate: ec.user.nowTimestamp
     }
     const rate = number(parameters.playbackRate)
     if (rate > 0) values.playbackRate = Math.min(3, Math.max(0.5, rate))
     if (given(parameters, "subtitleChoice")) values.subtitleChoice = clip(parameters.subtitleChoice, 60)
-    if (!isSame && row.savedByDevice) Object.assign(values, {priorDevice: row.savedByDevice, priorAt: row.savedAt})
+    if (!isSame && row.savedByDevice) Object.assign(values, {priorDevice: row.savedByDevice, priorMillis: row.savedMillis})
     write(values)
     // where this device was has no use any more, as it goes on from here
     if (row.hasDevicePlace === "Y") find(DEVICE, {...keyOf(mediaEditionId), deviceKey}).deleteAll()
@@ -402,7 +402,7 @@ function settle(parameters, changesOf) {
         ...next,
         savedByDevice: text(parameters.deviceKey).slice(0, 100) || null,
         deviceName: deviceNameOf(parameters),
-        savedAt: number(parameters.savedAt) ?? Date.now(),
+        savedMillis: number(parameters.savedAt) ?? Date.now(),
         savedDate: ec.user.nowTimestamp
     })
     return {revision: next.progressRevision}

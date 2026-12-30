@@ -39,10 +39,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="firstRevision" type="number-integer"><description>The first since the person was in the edition, or forgot it.</description></field>
         <field name="savedByDevice" type="id-long"><description>A key that the browser or the app made for itself, for this account, until a sign-out.</description></field>
         <field name="deviceName" type="text-medium"><description>The name of that device where it signs in by itself; empty for a browser.</description></field>
-        <field name="savedAt" type="number-integer"><description>When it was by that device's own clock, in milliseconds: of two posts of one device the later counts, and the
+        <field name="savedMillis" type="number-integer"><description>When it was by that device's own clock, in milliseconds: of two posts of one device the later counts, and the
             same one twice is one.</description></field>
-        <field name="priorDevice" type="id-long"><description>The device that saved before this one, with its last savedAt, for a post of it that comes again.</description></field>
-        <field name="priorAt" type="number-integer"/>
+        <field name="priorDevice" type="id-long"><description>The device that saved before this one, with its last savedMillis, for a post of it that comes again.</description></field>
+        <field name="priorMillis" type="number-integer"/>
         <field name="hasDevicePlace" type="text-indicator"><description>Y: a MediaProgressDevice waits to be offered.</description></field>
         <field name="savedDate" type="date-time"/>
         <field name="startedDate" type="date-time"/>
@@ -115,7 +115,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="stateEnumId" related="enumId"/></relationship>
         <relationship type="one" title="MediaLocatorType" related="moqui.basic.Enumeration" short-alias="locatorType">
             <key-map field-name="locatorTypeEnumId" related="enumId"/></relationship>
-        <index name="MEDIA_PROGRESS_KEPT"><index-field name="keptDate"/></index>
+        <index name="MEDIA_PROGRESS_KEPT_DATE"><index-field name="keptDate"/></index>
     </entity>
     <entity entity-name="MediaBookmark" package="mantle.media" cache="never" generic-access="none">
         <description>A bookmark, a highlight (with a color) or a note of a person at a place in a book or an audiobook.</description>
