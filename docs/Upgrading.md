@@ -2004,12 +2004,26 @@ in a household that is there already, keeps nobody from inviting. The extra bund
 
 A household's organizers name others that it trusts (`mantle.party.HouseholdServices.get#TrustedHouseholds`, `add#TrustedHousehold`, `end#TrustedHousehold`). It is
 a `PartyRelationship` of the new type `PrtTrustedHousehold`, from the household that trusts to the one it trusts, `OrgHousehold` on both sides. `add#` asks for a recent sign-in. The type
-is seed data: load it (`moqui load types=seed`) before anybody names one. Nothing changes on a server where none is named.
+is seed data: load it (`moqui load types=seed`) before anybody names one. With none named, the rules around a child below hold.
 
 - No find of a user has such a row, in a business's request nor in a household's (`limitRelationship` of `party/Households.js`), and `create#` and `update#PartyRelationship` refuse
   the type. A service of your own that reads `PartyRelationship` with authorization disabled, for whatever type, leaves it out.
 - A rule of your own that asks whether a household trusts another asks `trust()` of `party/Households.js`: `trustedBy(householdPartyId)`, a Set of ids; `forChild(childPartyId,
   householdPartyId)`; and `comesTo(childPartyId, partyId)`, whether somebody lives in a household that the child's trusts. Make one for a piece of work, as it keeps what it read.
+- `HouseholdProfile` has a new field, `childWritesTrustedOnly` (`HouseholdServices.store#ChildWriting`), empty for the households there are: their children write first to every guest.
+- **What a child loses at the upgrade, with no trust named.** All of it is asked as it is read, nothing is ended or deleted, and it is there again once a household of the child's trusts the other one:
+  - A child who lives in one household and is a guest in another: files, folders, drives, calendars, events, tasks, contact books, saved views of the map and live locations that the people there gave them by name, also by an invitation, and those that the child gave them.
+    A chat whose only people are the two, a direct one or a private room that the others have left, stays to be read, and nobody writes or calls in it. Rooms with others in them go on, and open no other room or call.
+  - What a child shared by name with a guest of their own household does not open for that guest any more, unless the guest lives in a trusted household or the child holds `HOUSEHOLD_GUEST_INVITE`: a tutor
+    who lives in no household here loses the child's files, folders, calendars, events, contact books and live location. An adult of the household shares the same thing with the tutor, or puts them on the event, and that stands. So look before the upgrade
+    at what children share with guests.
+  - A guest with a child's account (`GUARDED_ACCOUNT`) who lives in no household here is such a child, whom no trust covers.
+- `party/HouseholdReach.js` has the rules: `reachOf(partyId)`, the parties that somebody may write to first by the households they are in, which an application's `chat-target` asks; `keptApart(partyId)`, those with whom a room counts for itself alone; `apartFrom(partyId)`,
+  whose things by name do not reach a person; and `mayGive(partyId)`, whether the user, as a child, may give that person something. A share of your own kind with a person by name asks the last as it is made and `apartFrom` as it is read, and sends its notice to `reachedUsers(userIds)`.
+- Who gave a thing is kept from now on, as somebody else may own it: `WorkEffortParty.addedByUserId`, `CalendarShare.sharedByUserId`, `ContactBookShare.sharedByUserId` and `moqui.resource.ResourceDriveMember.addedByUserId`. They are empty in rows of before, which count as given by the owner.
+- `org.moqui.chat.ChatServices.get#RoomAccess` may answer `canPost` false for a member who may read: `send#Message` refuses there too.
+- `HouseholdInvitation.trustedPartyId`, `HouseholdMember.trustedPartyId` and `HouseholdInvitationShare.thruDate` are new: an invitation that a child made by sharing something of their own with somebody of a household that theirs trusts (`party/TrustedGuests.js`,
+  `find#OwnInvitations` and `answer#OwnInvitation`). It has no link. A page of your own that lists invitations offers no new link for one with `isByTrust`.
 
 ## Suites of apps (December 2026)
 
@@ -2153,6 +2167,9 @@ enumerations, statuses and the permissions `MEDIA_LIBRARY_ADD`, `MEDIA_SOURCE_US
   checked its caller works in it with `ec.artifactExecution.runAsSystem`.
 - **Scans and jobs** ([Media](Media.md)). `data/10-seed/MediaJobs.xml` has four new jobs, which start with the seed data: `scan_MediaSources_frequent` and `drain_MediaWork_frequent` each minute,
   `hash_MediaFiles_daily` and `clean_MediaCatalog_daily` at night. With no library each costs a find. Their limits are the new element `media-library` within `mantle` in `MoquiConf.xml`.
+- **Files on a disk open after the first scan.** The tag of a file on a `disk://` drive has another form now, and what is sent is compared with it. After the upgrade such a file opens for nobody it is shared with, nor in the
+  library, until its folder was scanned. That starts by itself within a minute of the server's start (`after-startup` calls `ask#DiskScans`), `scans-at-once` folders at a time, and reads the first and last 64 KiB of each file. A server that runs no
+  jobs scans nothing: there who manages the library asks for one (`scan#MediaSource`). Items, shares and pictures stay.
 - **Rules on Files.** `index#DriveFiles`, `move#DriveMetadata`, `remove#DriveMetadata`, `trash#Resource` and `trash#Location` have a service ECA each (`service/Media.secas.xml`), and a push to a drive's repository a git ECA. On a server with no
   library they cost one look into the cache. Code of your own that writes into a drive past `FileServices` calls `index#DriveFiles` after it, or its files wait for the daily scan.
 - **The data tools** (Tools › Data, REST, exports that are not whole) have no entity of the package. An administrator can still read the names of files there, in `DbResource`, as of any file that is kept in the database. The drive of a

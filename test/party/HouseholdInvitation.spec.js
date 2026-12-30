@@ -397,8 +397,10 @@ feature("somebody with an account of their own takes the place made for them, wi
 feature("a child whose sign-in another household keeps is in the new one once an organizer there agrees", {
     when() {
         const invite = () => invited("ERIN", "SMITH", newPerson("Sammy", "Child", "CHILD"))
-        const confirm = (name, home, householdInvitationId, agree) =>
-            as(name, "confirm#Invitation", {organizationPartyId: homes[home], householdInvitationId, agree}).error || ""
+        const confirm = (name, home, householdInvitationId, agree, more = {}, minutes = 0) =>
+            as(name, "confirm#Invitation", {organizationPartyId: homes[home], householdInvitationId, agree, ...more}, minutes).error || ""
+        const trusted = () =>
+            rows("mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtTrustedHousehold", fromPartyId: homes.JONES})
         const waiting = name =>
             Array.from(as(name, "find#Invitations", {organizationPartyId: homes.JONES}).confirmationList || [])
         const declined = invite()
@@ -439,18 +441,24 @@ feature("a child whose sign-in another household keeps is in the new one once an
                 until(null)
                 return [error, membersOf("SMITH", id("SAM")).length].join()
             })(),
-            agreed: confirm("BOB", "JONES", householdInvitationId, true),
+            // to trust that household in the same step asks who they are, before the child is in it
+            asks: [!!confirm("BOB", "JONES", householdInvitationId, true, {trusts: true}, 60), membersOf("SMITH", id("SAM")).length, trusted().length],
+            agreed: confirm("BOB", "JONES", householdInvitationId, true, {trusts: true}),
+            trusts: trusted().map(row => row.toPartyId),
             after: membersOf("SMITH", id("SAM")),
             keeps: membersOf("JONES", id("SAM"))[0].managesSignIn,
             row: invitation(householdInvitationId)
         }
     },
-    then({no, afterNo, mode, accepted, before, seen, asked, told, notAsked, refused, late, agreed, after, keeps, row}) {
+    then({no, afterNo, mode, accepted, before, seen, asked, told, notAsked, refused, late, asks, agreed, trusts, after, keeps, row}) {
         no == "" && afterNo == "spent"
         mode.signedInMode == "keeper" && mode.confirmingName == "JONES Household"
         accepted.step == "confirming" && before == 0
         seen == "Sammy Jones confirming"
         asked.length == 1 && asked[0].name == "SAM Jones" && asked[0].householdName == "SMITH Household"
+        asked[0].isTrusted == false
+        asks == [true, 0, 0]
+        trusts == [homes.SMITH]
         notAsked == 0
         // once for each invitation, to who organizes that household alone
         told[0].map(message => message.memberName + " " + message.otherName).join() == "SAM Jones SMITH Household,SAM Jones SMITH Household"

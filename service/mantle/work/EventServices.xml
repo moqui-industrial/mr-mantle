@@ -727,7 +727,7 @@ along with this software (see the LICENSE.md file). If not, see
             WorkEffort.ownerPartyId, is the user's party) or with edit permission on a calendar it is in (not a
             subscription calendar, whose events come from the feed, and not a calendar it was only put in to be seen,
             CalendarWorkEffort.viewOnly: an attendee who adds an invitation to a calendar of their own sees it there and changes
-            nothing, nor do that calendar's editors); view as well as an attendee (a current WorkEffortParty), with view
+            nothing, nor do that calendar's editors); view as well as an attendee (a current WorkEffortParty that reaches them: WorkGiven.js), with view
             permission on a calendar it is in, or when it is visible to all users (WevAllUsers, as WorkScope.js allUsers says). An event only the people on it see
             (WevRestricted or WevConfidential) is viewed through a calendar only with edit or manage permission on it: a viewer of
             the calendar who is not on it sees it as Busy (get#FullCalendarData, get#EventIcsMaps; SEC-BOS-107). An event an application keeps
@@ -2079,6 +2079,8 @@ along with this software (see the LICENSE.md file). If not, see
                 return ec.factory.getTool('ICalendar').write({method: method, events: events})
             }
             const now = ec.user.nowTimestamp
+            const reaches = (partyId) => ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdReach.js').reaches(partyId)
+                && !ec.resource.script('component://mr-mantle/service/mantle/work/WorkGiven.js').isApart(workEffortId, partyId)
             for (const [partyId, rows] of rowsByParty) {
                 const sentBefore = rows.some((row) => row.invitationSentDate != null)
                 const current = rows.every((row) => row.invitationSentDate != null && row.invitationHash === digest)
@@ -2093,7 +2095,11 @@ along with this software (see the LICENSE.md file). If not, see
                         for (const row of rows) { row.set('invitationSentDate', now); row.set('invitationHash', digest); eventRows.save(row) }
                         continue
                     }
-                    if (userIds.length) {
+                    // whom neither the event nor the sender's words reach by name is not told, and nobody is told that (WorkGiven.js)
+                    if (userIds.length && !reaches(partyId)) {
+                        for (const userId of userIds) if (!notifiedUserIds.includes(userId)) notifiedUserIds.push(userId)
+                        sent = true
+                    } else if (userIds.length) {
                         const nm = ec.makeNotificationMessage().topic('EventInvitation').userIds(userIds).message({workEffortId: workEffortId,
                             workEffortName: event.workEffortName || workEffortId, organizerName: organizerName, whenText: whenText,
                             whereText: whereText || null, update: sentBefore, cancelled: cancelled, removed: removal, message: message || null,
@@ -2885,11 +2891,13 @@ along with this software (see the LICENSE.md file). If not, see
                     .disableAuthz().list()).map((account) => account.userId)
             // a confidential issue's task reminds only the users who may see it, its repository's Owners; a party none of whose
             // users may (or with no user, reached by email) is not reminded, and the reminder is marked sent (design-smithy §8.3)
-            const hiddenFrom = (userId) => isTask && Array.from(ec.service.sync().name('mantle.smithy.SmithyIssueServices.get#HiddenTaskIds')
+            // nor one who is on it by a part that does not reach them (WorkGiven.js)
+            const isApart = ec.resource.script('component://mr-mantle/service/mantle/work/WorkGiven.js').isApart(workEffortId, partyId)
+            const hiddenFrom = (userId) => isApart || isTask && Array.from(ec.service.sync().name('mantle.smithy.SmithyIssueServices.get#HiddenTaskIds')
                     .parameters({userId: userId, workEffortIdList: [workEffortId]}).disableAuthz().call()?.workEffortIdList || []).includes(workEffortId)
             const userIds = accountIds.filter((userId) => !hiddenFrom(userId))
             if (accountIds.length ? !userIds.length : hiddenFrom(null)) {
-                ec.logger.info(`Reminder ${reminderSeqId} of ${workEffortId} for party ${partyId}: not sent, a confidential issue's task the party may not see`)
+                ec.logger.info(`Reminder ${reminderSeqId} of ${workEffortId} for party ${partyId}: not sent, work the party may not see`)
             } else if (reminder.methodEnumId !== 'WermEmail' && userIds.length) {
                 const nm = ec.makeNotificationMessage().topic('WorkEffortReminder').userIds(userIds).message({workEffortId: workEffortId,
                     workEffortName: name, whenText: whenText, startDate: startMs, reminderSeqId: reminderSeqId,

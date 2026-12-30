@@ -2534,8 +2534,11 @@ along with this software (see the LICENSE.md file). If not, see
                             || Array.from(visible.restrictedItemIds || []).includes(workEffort.workEffortId)
                 }
                 if ([workEffort.ownerPartyId, root?.ownerPartyId].some((partyId) => partyId && s.partyIds.includes(partyId))) return true
-                if (ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', 'in', ids)
-                        .condition('partyId', 'in', s.partyIds).condition(current()).disableAuthz().count() > 0) return true
+                // but for a part that does not reach the user, a child between two households (work/WorkGiven.js)
+                const {isApart} = ec.resource.script('component://mr-mantle/service/mantle/work/WorkGiven.js')
+                if (Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', 'in', ids)
+                        .condition('partyId', 'in', s.partyIds).condition(current()).disableAuthz().list())
+                        .some((row) => row.partyId !== s.userPartyId || !isApart(row.workEffortId, row.partyId))) return true
                 // an event the user sees on the calendar: visible to all users, or in a calendar the user may view (an
                 // instance changed on its own is in its series' calendars)
                 if (ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').allUsers().sees(workEffort)) return true

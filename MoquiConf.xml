@@ -173,6 +173,8 @@
         <servlet name="PassApi" location="component://mr-mantle/script/PassApi.js" max-upload="11m">
             <url-pattern>/rest/s1/pass/v1/sites/*</url-pattern>
         </servlet>
+        <!-- the folders of media libraries on this server's disk are looked through again (docs/Media.md, A scan) -->
+        <after-startup><actions><service-call name="mantle.media.MediaWorkServices.ask#DiskScans"/></actions></after-startup>
     </webapp></webapp-list>
     <!-- Commerce P14: a served feed's check by build, generation and the latest publication change in effect (StoreFeeds.js
         servable); bounded, as each generation change leaves the earlier keys behind -->

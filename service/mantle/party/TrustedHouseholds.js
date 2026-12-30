@@ -7,15 +7,16 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const household = ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
-const {text, unique, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, unique, rowsIn, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {rows, denied} = lib
 const [VIEW, ACCESS] = ["HOUSEHOLD_VIEW", "HOUSEHOLD_ACCESS_MANAGE"]
 const [MEMBER, RELATIONSHIP] = ["mantle.party.HouseholdMember", "mantle.party.PartyRelationship"]
 const {TRUSTED} = households
 const lives = row => households.LIVES_THERE.includes(row.memberKindEnumId)
+const PROFILE = "mantle.party.HouseholdProfile"
 const closedAmong = partyIds =>
     new Set(
-        rowsIn("mantle.party.HouseholdProfile", "organizationPartyId", partyIds)
+        rowsIn(PROFILE, "organizationPartyId", partyIds)
             .filter(row => row.closedDate)
             .map(row => row.organizationPartyId)
     )
@@ -88,7 +89,8 @@ const listed = list =>
 function list(p) {
     const {id} = household.reading(p.organizationPartyId)
     household.requireIn(VIEW, id)
-    const canChange = access.hasIn(ACCESS, id) && !lib.one("mantle.party.HouseholdProfile", {organizationPartyId: id})?.closedDate
+    const profile = lib.one(PROFILE, {organizationPartyId: id})
+    const canChange = access.hasIn(ACCESS, id) && !profile?.closedDate
     const {offered, described} = around(id)
     const trusted = new Map(currentOf(id).map(row => [row.toPartyId, row]))
     const closed = closedAmong(Array.from(trusted.keys()))
@@ -97,6 +99,7 @@ function list(p) {
             Array.from(trusted, ([partyId, {fromDate}]) => ({...described(partyId), fromDate, isClosed: closed.has(partyId)}))
         ),
         offerList: canChange ? listed(offered.filter(partyId => !trusted.has(partyId)).map(described)) : [],
+        childWritesTrustedOnly: profile?.childWritesTrustedOnly === "Y",
         canChange
     }
 }
@@ -153,7 +156,21 @@ function end(p) {
     })
     for (const {partyRelationshipId} of pair.filter(each => !each.thruDate || lib.ms(each.thruDate) > lib.ms(thruDate)))
         household.change(RELATIONSHIP, {partyRelationshipId, thruDate})
+    // what the trust opens is closed by this, as each rule asks for it as something is read; and who came in by it alone is a guest no more
+    ec.resource.script("component://mr-mantle/service/mantle/party/TrustedGuests.js").endWith(organizationPartyId, trustedPartyId)
     household.tellTrust(organizationPartyId)
 }
+// store#ChildWriting: whether a child of the household writes first only to guests from a household it trusts (HouseholdReach.js). To let them write to every
+// guest again asks who somebody is, as that opens something
+function storeWriting(p) {
+    const {organizationPartyId} = household.open(p.organizationPartyId)
+    household.requireIn(ACCESS, organizationPartyId)
+    const childWritesTrustedOnly = truthy(p.trustedOnly) ? "Y" : "N"
+    const isOnlyTrusted = lib.one(PROFILE, {organizationPartyId})?.childWritesTrustedOnly === "Y"
+    if (isOnlyTrusted === (childWritesTrustedOnly === "Y")) return
+    if (isOnlyTrusted) household.confirmUser()
+    household.change(PROFILE, {organizationPartyId, childWritesTrustedOnly})
+    household.tellWriting(organizationPartyId)
+}
 
-;({list, add, end})
+;({list, add, end, storeWriting})

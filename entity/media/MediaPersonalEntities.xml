@@ -18,23 +18,32 @@ along with this software (see the LICENSE.md file). If not, see
     plan/design-media.md §3, §7). None of it goes in the audit log: a row of what somebody read would be the record that Media promises not to
     keep. -->
     <entity entity-name="MediaProgress" package="mantle.media" cache="never" generic-access="none">
-        <description>A person's place in an edition. It stays when the edition is gone, or the person sees it no more, and then answers no
-            title.</description>
+        <description>A person's place in an edition. It stays while the person sees it no more, and is then told in no answer. When the
+            edition is removed for good, MediaProgressKept has it.</description>
         <field name="userId" type="id" is-pk="true"/>
         <field name="mediaEditionId" type="id" is-pk="true"/>
         <field name="stateEnumId" type="id"/>
         <field name="locatorTypeEnumId" type="id"/>
-        <field name="locator" type="text-long"><description>The place in the edition: an EPUB CFI with its spine member, or a page and the
-            place on it; empty where offsetMs says it.</description></field>
+        <field name="locator" type="text-long"><description>The place in the edition, JSON: {cfi, memberPath} of an EPUB, or {page, top}, top being 0 to 1
+            of the page; empty where offsetMs says it.</description></field>
         <field name="mediaFileId" type="id"><description>The part of an audiobook that offsetMs is in.</description></field>
         <field name="offsetMs" type="number-integer"/>
         <field name="fraction" type="number-float"><description>How far through, 0 to 1, to show and to sort by alone.</description></field>
         <field name="quoteText" type="text-medium"><description>Up to 80 characters of the text there, to find the place again.</description></field>
+        <field name="chapterTitle" type="text-medium"><description>What the reader calls the chapter there; of a time it is MediaChapter that says it.</description></field>
         <field name="structureTag" type="text-medium"><description>That of the edition when the place was kept.</description></field>
         <field name="playbackRate" type="number-float"/>
         <field name="subtitleChoice" type="text-short"/>
-        <field name="progressRevision" type="number-integer"><description>Goes up by one with each save; a device sends the one it read.</description></field>
-        <field name="savedByDevice" type="text-medium"/>
+        <field name="progressRevision" type="number-integer"><description>Goes up by one with each save; a device sends the one it read. The first is the time in milliseconds, so that
+            none comes again after the place was forgotten.</description></field>
+        <field name="firstRevision" type="number-integer"><description>The first since the person was in the edition, or forgot it.</description></field>
+        <field name="savedByDevice" type="id-long"><description>A key that the browser or the app made for itself, for this account, until a sign-out.</description></field>
+        <field name="deviceName" type="text-medium"><description>The name of that device where it signs in by itself; empty for a browser.</description></field>
+        <field name="savedAt" type="number-integer"><description>When it was by that device's own clock, in milliseconds: of two posts of one device the later counts, and the
+            same one twice is one.</description></field>
+        <field name="priorDevice" type="id-long"><description>The device that saved before this one, with its last savedAt, for a post of it that comes again.</description></field>
+        <field name="priorAt" type="number-integer"/>
+        <field name="hasDevicePlace" type="text-indicator"><description>Y: a MediaProgressDevice waits to be offered.</description></field>
         <field name="savedDate" type="date-time"/>
         <field name="startedDate" type="date-time"/>
         <field name="finishedDate" type="date-time"/>
@@ -65,12 +74,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="deviceKey" type="id-long" is-pk="true"/>
         <field name="deviceName" type="text-medium"/>
         <field name="locatorTypeEnumId" type="id"/>
-        <field name="locator" type="text-long"><description>The place in the edition: an EPUB CFI with its spine member, or a page and the
-            place on it; empty where offsetMs says it.</description></field>
+        <field name="locator" type="text-long"><description>The place in the edition, JSON: {cfi, memberPath} of an EPUB, or {page, top}, top being 0 to 1
+            of the page; empty where offsetMs says it.</description></field>
         <field name="mediaFileId" type="id"><description>The part of an audiobook that offsetMs is in.</description></field>
         <field name="offsetMs" type="number-integer"/>
         <field name="fraction" type="number-float"><description>How far through, 0 to 1, to show and to sort by alone.</description></field>
         <field name="quoteText" type="text-medium"><description>Up to 80 characters of the text there, to find the place again.</description></field>
+        <field name="chapterTitle" type="text-medium"><description>What the reader calls the chapter there; of a time it is MediaChapter that says it.</description></field>
         <field name="structureTag" type="text-medium"><description>That of the edition when the place was kept.</description></field>
         <field name="savedDate" type="date-time"/>
         <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
@@ -79,18 +89,48 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="locatorTypeEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" related="mantle.media.MediaFile" short-alias="file"/>
     </entity>
+    <entity entity-name="MediaProgressKept" package="mantle.media" cache="never" generic-access="none">
+        <description>A person's place in what was removed for good, for a year, for the same when it is added again (MediaKeptPlaces.js). Nothing here says
+            what it was: no words, name, path or id of it.</description>
+        <field name="userId" type="id" is-pk="true"/>
+        <field name="editionDigest" type="id-long" is-pk="true"><description>For this person alone, of the identifier of the edition or, with none, of the
+            content of the file that the place is in.</description></field>
+        <field name="fromDigest" type="text-medium"><description>The same of the id that the edition had, to forget the places in its parts that went before
+            it.</description></field>
+        <field name="structureDigest" type="text-medium"><description>The same of the structureTag of the place.</description></field>
+        <field name="partNum" type="number-integer"/>
+        <field name="locatorTypeEnumId" type="id"/>
+        <field name="locator" type="text-long"><description>JSON: {cfi} without what it has in brackets, or {page, top}.</description></field>
+        <field name="offsetMs" type="number-integer"/>
+        <field name="fraction" type="number-float"/>
+        <field name="stateEnumId" type="id"/>
+        <field name="playbackRate" type="number-float"/>
+        <field name="savedDate" type="date-time"/>
+        <field name="startedDate" type="date-time"/>
+        <field name="finishedDate" type="date-time"/>
+        <field name="finishedCount" type="number-integer"/>
+        <field name="keptDate" type="date-time"/>
+        <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
+        <relationship type="one" title="MediaProgressState" related="moqui.basic.Enumeration" short-alias="state">
+            <key-map field-name="stateEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="MediaLocatorType" related="moqui.basic.Enumeration" short-alias="locatorType">
+            <key-map field-name="locatorTypeEnumId" related="enumId"/></relationship>
+        <index name="MEDIA_PROGRESS_KEPT"><index-field name="keptDate"/></index>
+    </entity>
     <entity entity-name="MediaBookmark" package="mantle.media" cache="never" generic-access="none">
-        <description>A bookmark, a highlight or a short note of a person at a place in an edition.</description>
+        <description>A bookmark, a highlight (with a color) or a note of a person at a place in a book or an audiobook.</description>
         <field name="mediaBookmarkId" type="id" is-pk="true"/>
         <field name="userId" type="id" not-null="true" create-only="true"/>
         <field name="mediaEditionId" type="id" not-null="true"/>
         <field name="locatorTypeEnumId" type="id"/>
-        <field name="locator" type="text-long"><description>The place in the edition: an EPUB CFI with its spine member, or a page and the
-            place on it; empty where offsetMs says it.</description></field>
+        <field name="locator" type="text-long"><description>The place in the edition, JSON: {cfi, memberPath} of an EPUB, or {page, top}, top being 0 to 1
+            of the page; empty where offsetMs says it.</description></field>
         <field name="mediaFileId" type="id"><description>The part of an audiobook that offsetMs is in.</description></field>
         <field name="offsetMs" type="number-integer"/>
         <field name="fraction" type="number-float"><description>How far through, 0 to 1, to show and to sort by alone.</description></field>
-        <field name="quoteText" type="text-medium"><description>Up to 80 characters of the text there, to find the place again.</description></field>
+        <field name="quoteText" type="text-long"><description>The text there: of a bookmark up to 80 characters, by which the place is found
+            again, and of a highlight all of it.</description></field>
+        <field name="chapterTitle" type="text-medium"><description>What the reader calls the chapter there; of a time it is MediaChapter that says it.</description></field>
         <field name="structureTag" type="text-medium"><description>That of the edition when the place was kept.</description></field>
         <field name="noteText" type="text-long"/>
         <field name="color" type="text-short"/>

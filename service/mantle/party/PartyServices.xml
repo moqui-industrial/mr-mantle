@@ -2232,6 +2232,9 @@ along with this software (see the LICENSE.md file). If not, see
                         <script>if (!userIdSet.includes(userAccount.userId)) userIdSet.push(userAccount.userId)</script></iterate>
                 </iterate>
                 <script>userIdSet = userIdSet.filter(userId => userId !== ec.user.userId)</script>
+                <!-- nor who is on the event or the task by a part that does not reach them (WorkGiven.js) -->
+                <if condition="['MantleEvent', 'MantleTask'].includes(document._type)"><script>userIdSet = ec.resource
+                    .script('component://mr-mantle/service/mantle/work/WorkGiven.js').toldOf(document._id, userIdSet)</script></if>
 
                 <!-- don't do this, send notifications even if no user IDs so that subscribers to all notifications on the topic still get them:
                 <if condition="userIdSet.length == 0">

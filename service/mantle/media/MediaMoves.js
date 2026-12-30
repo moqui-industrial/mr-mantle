@@ -8,6 +8,7 @@
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const times = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
+const {revisionOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBytes.js")
 const {find, rows, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {FILE, SOURCE, LIBRARY, EDITION, FIELDS, apart, digest, join, covers, readIn} = catalog
 const PAGE = 500
@@ -412,7 +413,7 @@ function take(known, row, {isEdit = false} = {}) {
     const [item] = readIn(catalog.ITEM, "mediaItemId", [edition.mediaItemId])
     if (item && kept.fileRoleEnumId === "MfrContent") {
         catalog.write(item, {mediaSourceId: kept.mediaSourceId})
-        if (known.contentTag !== kept.contentTag) catalog.forgetPicture([kept.mediaEditionId])
+        if (revisionOf(known) !== revisionOf(kept)) catalog.forgetPicture([kept.mediaEditionId])
     }
     catalog.settleItems([edition.mediaItemId], {isBack: wasTrashed})
 }

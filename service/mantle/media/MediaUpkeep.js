@@ -96,6 +96,11 @@ function clean() {
     } catch (error) {
         ec.logger.error(`Albums that nothing is of any more are still in the catalog: ${catalog.told(error)}`)
     }
+    try {
+        apart(() => ec.resource.script("component://mr-mantle/service/mantle/media/MediaBookmarks.js").clean())
+    } catch (error) {
+        ec.logger.error(`Bookmarks that were taken away, and places kept for a year, are still there: ${catalog.told(error)}`)
+    }
     return {droppedCount, queuedCount: details.requeueWaiting()}
 }
 // Albums that a correction left without songs, and that no undo had back

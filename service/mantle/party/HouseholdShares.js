@@ -58,7 +58,29 @@ function mayShareWith({userId, userGroupId, partyId, emailAddress}, ownerPartyId
         const party = partyId || partyOf(userId)
         return !!party && households.peopleOf(home, true).includes(party)
     }
-    return mayBe() || refuse("Share with somebody of the household, or with all of it")
+    if (!mayBe()) return refuse("Share with somebody of the household, or with all of it")
+    return userGroupId || partyId === home || givesTo(partyId || partyOf(userId))
+}
+const reach = () => ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdReach.js")
+// Whether what a child (the user) gives a person by name reaches them (HouseholdReach.js mayGive), with an error that says who decides it. workEffortId: an
+// event or a task; one of a business is as it always was
+function givesTo(partyId, workEffortId = null) {
+    if (unheld() || !ec.user.userId || !households.ids().length) return true
+    const organizationPartyId = workEffortId && one("mantle.work.effort.WorkEffort", {workEffortId})?.organizationPartyId
+    if (organizationPartyId && !households.isHousehold(organizationPartyId)) return true
+    return reach().mayGive(partyId) || refuse("An organizer of the household says who may share with a guest")
+}
+// What a list of what is shared says beside a person whom what the child (the user) gave them by name does not reach, "" for everything else. giver: who gave it
+const shutText = (partyId, giverUserId) =>
+    partyId && giverUserId === ec.user.userId && !unheld() && households.ids().length && !reach().mayGive(partyId)
+        ? ec.l10n.localize("Does not open for them now")
+        : ""
+// Of people to share with (rows that name a party), for a list to choose from: for a child those whom it reaches
+function giftable(people) {
+    const list = Array.from(people || [])
+    return ec.user.userId && households.ids().length && reach().isHeldBack()
+        ? list.filter(({partyId}) => reach().mayGive(partyId))
+        : list
 }
 
 // ----- two people beside the household -----
@@ -123,7 +145,11 @@ function limitSavedViews(parameters) {
         .disableAuthz()
         .list()
     const isNear = owner => ![own, owner].some(households.wasInOne) || meetElsewhere(own, owner, null)
-    const far = Array.from(shared, row => row.ownerUserId).filter(userId => userId !== ec.user.userId && !isNear(partyOf(userId)))
+    // nor what does not reach the user by name, a name that somebody chose among them
+    const apart = own ? reach().apartFrom(own) : new Set()
+    const far = Array.from(shared, row => row.ownerUserId).filter(
+        userId => userId !== ec.user.userId && (!isNear(partyOf(userId)) || apart.has(partyOf(userId)))
+    )
     parameters.exceptOwnerUserIdList = [...Array.from(parameters.exceptOwnerUserIdList || []), ...far]
 }
 
@@ -236,6 +262,41 @@ function isLongerLink(shareId, thruDate) {
         row => !row.revokedDate && isGuestLink(row)
     )
 }
+// Whom somebody shares a live location with by their name: a share that would not reach them is not made (HouseholdReach.js). A child reads who decides it, and
+// anybody else what they read of somebody who is not here. The people of a room are not named, so what goes to a room is asked of one whose only people are two. The
+// same is asked where a position is read and pushed (hideOwners), so a share stops for them as they are kept apart and goes on once they are not.
+const LIVE_IN_ROOM = "org.moqui.chat.ChatLocationServices.send#LiveLocation"
+const isApart = userId => !!userId && userId !== ec.user.userId && !reach().reaches(partyOf(userId))
+const refusePlace = (userIds, words) => (userIds.every(userId => givesTo(partyOf(userId))) ? refuse(words) : false)
+// The answer of LocationServices.get#HiddenOwners, changed in place
+function hideOwners(results, {userId, ownerUserIdList}) {
+    if (!households.ids().length) return
+    const apart = reach().apartFrom(partyOf(userId))
+    if (apart.size)
+        results.hiddenOwnerUserIdList = Array.from(ownerUserIdList || []).filter(ownerId => apart.has(partyOf(ownerId)))
+}
+function checkPlacePeople({audienceList, addAudienceList}) {
+    if (!households.ids().length) return
+    if (Array.from(ec.artifactExecution.getStack() || []).some(frame => frame?.name === LIVE_IN_ROOM)) return
+    const {execute} = ec.resource.script("component://framework/service/org/moqui/chat/XmppJids.js")
+    const named = {
+        LsaUser: entry => text(entry.userId),
+        LsaXmpp: ({jid}) => {
+            const username = execute("usernameOf", {localpart: text(jid).split("@")[0].toLowerCase()}).username
+            return username && one("moqui.security.UserAccount", {username})?.userId
+        }
+    }
+    const asked = Array.from(audienceList || addAudienceList || [], entry => named[text(entry?.audienceTypeEnumId)]?.(entry))
+    const kept = asked.filter(isApart)
+    if (kept.length) refusePlace(kept, "A person to share with was not found")
+}
+function checkPlaceInRoom({chatRoomId}) {
+    if (!chatRoomId || !households.ids().length) return
+    const [room] = uncheckedCall("org.moqui.chat.ChatServices.get#RoomsOfTwo", {chatRoomIdList: [chatRoomId]}).roomList
+    const userIds = Array.from(room?.userIdList || [])
+    const kept = userIds.filter(isApart)
+    if (userIds.includes(ec.user.userId) && kept.length) refusePlace(kept, "Nobody else in this room can see your live location")
+}
 // The answer of find#InviteLinks, changed in place: who may give out no link is offered none and shown the address of none, of those of others
 // too. Who may is shown it when they have said a moment ago who they are; else pathWaits, and get#InviteQr asks and has it.
 function limitRoomLinks(results, {chatRoomId}) {
@@ -259,11 +320,17 @@ function checkRoomLink({chatInviteLinkId}) {
     groupName,
     offered,
     mayShareWith,
+    givesTo,
+    giftable,
+    shutText,
     mayLink,
     givesLink,
     linkWaits,
     checkLink,
     checkLocationLink,
+    checkPlacePeople,
+    checkPlaceInRoom,
+    hideOwners,
     businessesOf,
     limitRoomLinks,
     checkRoomLink,

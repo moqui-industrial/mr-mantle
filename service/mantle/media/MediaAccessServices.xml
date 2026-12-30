@@ -97,6 +97,7 @@ along with this software (see the LICENSE.md file). If not, see
                 who is a guest here, or whose household the user does not live in, and whose own household says whether they can open it, keptText: why this
                 library or item cannot be shared with them, as its owner may not share with guests, isByTrust: a guest whom the user, a child, shares their own with by trust alone}, and of a collection for who does not live in its
                 household content, as that person has it</description></parameter>
+            <parameter name="isOwn" type="Boolean"><description>Whether the thing is the user's own, which a child may ask somebody in for (TrustedGuests.js)</description></parameter>
             <parameter name="mayShareOutside" type="Boolean"><description>Whether every guest is among them</description></parameter>
             <parameter name="withHousehold" type="Boolean"><description>Whether it may be shared with the household as a whole</description></parameter>
             <parameter name="endsOthers" type="Boolean"><description>Whether a share by the user takes the place of one that somebody else made with the same person or household</description></parameter>

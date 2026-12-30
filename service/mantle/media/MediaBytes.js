@@ -13,7 +13,7 @@
 // Of a sound or a film that browsers do not play there is a copy that they do (playable), made once by the media helper and kept with the variants of the
 // framework: of the copy that does not say where it was made, for who is not to see that.
 //
-// The address and the ETag of a file on a disk have a name in place of its tag, which is its size and the time it was changed. Pages take it from
+// The address and the ETag of a file on a disk have a name in place of its tag, which is its size and the times it was changed. Pages take it from
 // revisionOf.
 // CC0 plus patent grant.
 const {one, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -50,7 +50,8 @@ const locationOf = ({driveId, path}) => {
     return root ? root.replace(/\/+$/, "") + "/" + path : null
 }
 // For the log, with no name of a file (MediaCatalog.js, which an answer needs for nothing else)
-const told = error => ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js").told(error)
+const catalogOf = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
+const told = error => catalogOf().told(error)
 // What the storage has there now: a reason to send nothing, or null for the content that the catalog has. Storage that keeps versions is asked for the
 // version alone
 function changeOf({mediaFileId, contentTag, versionName}, location) {
@@ -63,8 +64,24 @@ function changeOf({mediaFileId, contentTag, versionName}, location) {
         return NOT_THERE
     }
 }
-// What an address of the file has as its revision
-const revisionOf = ({contentTag}) => contentTag && ec.resource.getPublicTag(contentTag)
+// What an address of the file has as its revision: a name of its content. The tag of a file on a disk is also another one after a rename, a change of its rights or a restore, which
+// is no reason to send its pictures again, so here the quick tag has the place of what those change. What is sent is compared with the whole tag (changeOf)
+function revisionOf(file) {
+    return file.contentTag && ec.resource.getPublicTag(nameOfContent(file))
+}
+// Of a file on a disk its size, its time and its quick tag: files of one size with the same ends (sounds that begin and end silent, scanned pages) are common
+function nameOfContent({contentTag, quickTag}) {
+    const [ofDisk] = /^disk-\d+--?\d+/.exec(contentTag) || []
+    return ofDisk ? [ofDisk, quickTag || ""].join("-") : contentTag
+}
+// What a copy of a file is kept by, for define#KnownContent: the hash of the whole where it is known, so that equal files share the copy, else the name above. The
+// place is no part of it, so a copy of a file that moved is not made again. Empty for a file whose content is not known, whose copies are named by the place
+function knownContent({contentTag, contentHash, quickTag}) {
+    const isDisk = contentTag.startsWith("disk-")
+    if (isDisk && !quickTag) return {}
+    const contentName = isDisk && contentHash ? "sha256-" + contentHash : nameOfContent({contentTag, quickTag})
+    return {contentName, contentTag, quickTag: isDisk ? quickTag : null}
+}
 const nameOf = path => path.slice(path.lastIndexOf("/") + 1)
 const renamed = (name, contentType) => {
     const extension = EXTENSIONS[contentType] || PLAYED[contentType]
@@ -138,7 +155,7 @@ function picture({file, location, inline}, size) {
 function played({file, location, inline}) {
     const {contentTag, versionName, path} = file
     const out = attempt(
-        () => uncheckedProbe(SERVICES + "copy#MediaWithoutMetadata", {location, versionName, start: true}),
+        () => uncheckedProbe(SERVICES + "copy#MediaWithoutMetadata", {location, versionName, ...knownContent(file), start: true}),
         file
     )
     // of the content that is there now, which may no longer be the one that the catalog has
@@ -156,7 +173,8 @@ function variantOf({file, location, inline}, seesPlace) {
     if (plain && !plain.location) return {answer: plain}
     const source = {
         location: plain ? plain.location : location,
-        versionName: plain ? null : file.versionName,
+        // the copy has its own name and time, which stay while it is kept
+        ...(plain ? {} : {versionName: file.versionName, ...knownContent(file)}),
         preset: "web-" + kind
     }
     return {source, variant: attempt(() => uncheckedProbe(SERVICES + "get#MediaVariant", {...source, keptOnly: true}), file)}
@@ -192,8 +210,9 @@ function makePlayable({mediaFileId, hidesPlace}) {
 function withoutMetadata({file, location, inline}) {
     const {contentTag, versionName, path} = file
     const root = String(ec.factory.getConfValue("media@variant-location") || "runtime://tmp/media-variant").replace(/\/+$/, "")
-    // by its place too: the tag of a file on disk is its size and time, which another may have
-    const key = ec.resource.digestText(["withoutMetadata", location, versionName || "", contentTag].join("\n")).slice(0, 40)
+    const {contentName, quickTag} = knownContent(file)
+    const ofContent = contentName ? ["content", contentName] : [location, versionName || "", contentTag]
+    const key = ec.resource.digestText(["withoutMetadata", ...ofContent].join("\n")).slice(0, 40)
     const folder = root + "/" + key.slice(0, 2)
     const kept = () =>
         Object.entries(EXTENSIONS)
@@ -220,7 +239,8 @@ function withoutMetadata({file, location, inline}) {
         )
         const extension = out?.outputLocation && EXTENSIONS[out.contentType]
         if (!extension) return NOT_THERE
-        const change = changeOf(file, location)
+        const isOther = () => quickTag && catalogOf().quickTagOf(location, Number(file.fileSize) || 0) !== quickTag
+        const change = changeOf(file, location) || (isOther() ? CHANGED : null)
         const changes = ec.resource.makeChangeSet(folder)
         if (change) changes.delete(part)
         else changes.move(part, `${key}.${extension}`)

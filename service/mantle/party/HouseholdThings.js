@@ -11,6 +11,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const {find, one, rows, uncheckedCall} = lib
+const {rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const shares = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
 const household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 const media = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaPeople.js")
