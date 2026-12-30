@@ -71,6 +71,8 @@ function connected(name, mediaLibraryId, driveId, path, ...films) {
     done(name, L + "scan#MediaSource", {mediaSourceId})
     return mediaSourceId
 }
+const giveBooks = (name, permission) =>
+    system(() => make(M + "MediaShare", {mediaLibraryId: id("BOOKS"), userId: id(name), permissionEnumId: "Msh" + permission, fromDate: 0}))
 const album = (name, owner, organizationPartyId) =>
     system(
         () =>
@@ -349,11 +351,23 @@ feature(
             const albums = ["BOB", "ERIN"].map(name => album("Films of " + name, name))
             for (const mediaCollectionId of albums) puts("CAROL", mediaCollectionId, at.alien)
             done("CAROL", SHARING + "share#Media", {mediaCollectionId: at.album, userId: id("BOB")})
+            // and reads a book of the household
+            system(() => {
+                const mediaLibraryId = id("BOOKS")
+                make(M + "MediaLibrary", {mediaLibraryId, libraryName: "Books", mediaKindEnumId: "MlkBooks", organizationPartyId: HOME})
+                make(M + "MediaItem", {mediaItemId: id("GATE"), mediaLibraryId, itemTypeEnumId: "MitBook", title: "Gate"})
+            })
+            giveBooks("BOB", "Manage")
+            for (const name of ["CAROL", "SAM"]) giveBooks(name, "View")
+            const book = (name, home) => code(by(name, M + "MediaBookServices.get#Book", {mediaItemId: id("GATE")}, home))
+            const reads = [book("CAROL")]
             done("CAROL", HOUSEHOLDS + "end#Member", {organizationPartyId: HOME, householdMemberId: members.CAROL})
+            reads.push(book("CAROL", null), book("SAM"))
             const titles = itemsOf(at.films).filter(
                 row => level("BOB", {mediaItemId: row.mediaItemId}) && sourceOf(row.mediaSourceId).statusId === "MsoActive"
             )
             return {
+                reads,
                 managers: [managed, managers(at.films)],
                 adders: albums.map(adders),
                 givers: givers(albums[0]),
@@ -376,6 +390,7 @@ feature(
         },
         then(it) {
             it.managers == ["CAROL,SAM", "BOB,SAM"]
+            it.reads == [null, "RECORD_UNAVAILABLE", null]
             // Bob may add to the library, and Erin may not
             it.adders == [[id("BOB")], []]
             // whose it was says still what a guest of Bob's sees of it

@@ -163,6 +163,46 @@ feature("each of a household has their own place, which nobody else is told, and
     }
 })
 
+feature("a note that was changed on another device since is not replaced, and a change of what the person saw is taken", {
+    when() {
+        const save = (values, was) =>
+            by("CAROL", HOME, P + "save#MediaBookmark", {...values, wasList: was.map(([noteText, color]) => ({noteText, color}))})
+        const {mediaBookmarkId} = save({...book, ...cfi(35), clientRef: "n1", noteText: "First", color: "yellow"}, [])
+        const change = (noteText, color, ...was) => {
+            const out = save({mediaBookmarkId, noteText, color}, was)
+            return [out.noteText, out.color, out.isChangedElsewhere, out.isRemoved].join()
+        }
+        const remove = noteText =>
+            by("CAROL", HOME, P + "remove#MediaBookmark", {mediaBookmarkId, wasList: [{noteText}]}).isChangedElsewhere
+        const first = ["First", "yellow"]
+        const seen = change("Tuesday", "yellow", first)
+        const other = [change("Monday", "yellow", first), change("Monday", "yellow")]
+        const same = change("Tuesday", "yellow", first)
+        // only the color was changed here, and only the note there
+        const both = change("First", "green", first)
+        const color = change("Tuesday", "blue", ["Tuesday", "yellow"])
+        // the answer to "Then" was lost
+        change("Then", "green", ["Tuesday", "green"])
+        const lost = change("Now", "green", ["Tuesday", "green"], ["Then", "green"])
+        const kept = remove("Tuesday")
+        const gone = remove("Now")
+        const removed = change("Late", "green", ["Now", "green"])
+        system(() => ec.entity.find(M + "MediaBookmark").condition({mediaBookmarkId}).deleteAll())
+        return {seen, other, same, both, color, lost, kept, gone, removed}
+    },
+    then({seen, other, same, both, color, lost, kept, gone, removed}) {
+        seen == "Tuesday,yellow,false,false"
+        other == ["Tuesday,yellow,true,false", "Tuesday,yellow,true,false"]
+        same == "Tuesday,yellow,false,false"
+        both == "Tuesday,green,false,false"
+        color == "Tuesday,green,true,false"
+        lost == "Now,green,false,false"
+        kept == true
+        gone == false
+        removed == "Now,green,false,true"
+    }
+})
+
 feature("who does not see a book any more is told nothing of it, and with access again their place and bookmarks are there", {
     when() {
         post("CAROL", "phone", 0, {...book, ...cfi(20), quoteText: "It was  a truth " + "x".repeat(100)})
@@ -170,7 +210,7 @@ feature("who does not see a book any more is told nothing of it, and with access
             by("CAROL", HOME, P + "save#MediaBookmark", {...book, ...cfi(30), clientRef, quoteText: "a < b", ...more})
         const [one, same] = [mark("r1"), mark("r1")].map(row => row.mediaBookmarkId)
         const {mediaBookmarkId} = mark("r2", {color: "yellow", noteText: "Two\nlines", quoteText: "y".repeat(500)})
-        mark("r2", {noteText: "Better"})
+        mark("r2", {noteText: "Better", wasList: [{noteText: "Two\nlines", color: "yellow"}]})
         by("CAROL", HOME, P + "remove#MediaBookmark", {clientRef: "r1"})
         const late = mark("r1").isRemoved
         const has = () => {

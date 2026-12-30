@@ -127,6 +127,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="structureTag" type="text-medium"><description>A hash of what a place in it depends on: the spine, the page count, or the
             parts and their lengths.</description></field>
         <field name="sequenceNum" type="number-integer"/>
+        <field name="joinedText" type="text-long"><description>Of an edition that came from another item by join#MediaEditions, what the two were before, with who added them, JSON,
+            to take them apart again (MediaBookJoins.js).</description></field>
         <relationship type="one" related="mantle.media.MediaItem" filter-through="all" short-alias="item"/>
         <relationship type="one" title="MediaEditionType" related="moqui.basic.Enumeration" short-alias="editionType">
             <key-map field-name="editionTypeEnumId" related="enumId"/></relationship>

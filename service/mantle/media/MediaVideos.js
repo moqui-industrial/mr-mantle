@@ -56,7 +56,9 @@ function listOf({mediaLibraryId, isFavorite, search, mediaItemIdList}, wordField
     if (closed.length) wheres.push({mediaLibraryId: closed, _comp: "not-in"})
     if (text(mediaLibraryId)) wheres.push({mediaLibraryId: text(mediaLibraryId)})
     if (mediaItemIdList) wheres.push({mediaItemId: Array.from(mediaItemIdList, text)})
-    if (yes(isFavorite))
+    // which are the person's favorites no agent that works for them is told
+    if (yes(isFavorite) && !progress.mine()) wheres.push({mediaItemId: []})
+    else if (yes(isFavorite))
         wheres.push({_exists: MARK, _on: {mediaItemId: "mediaItemId"}, _where: {userId: ec.user.userId, isFavorite: "Y"}})
     const conditions = [scope.condition("MediaItem", ask), conditionOf({_list: wheres})]
     if (text(search)) {
@@ -242,7 +244,7 @@ function shown(
 ) {
     const ids = rows.map(row => row.mediaItemId)
     const marks = new Set(
-        ids.length ? readIn(MARK, "mediaItemId", ids, {userId: ec.user.userId, isFavorite: "Y"}).map(row => row.mediaItemId) : []
+        ids.length && progress.mine() ? readIn(MARK, "mediaItemId", ids, {userId: ec.user.userId, isFavorite: "Y"}).map(row => row.mediaItemId) : []
     )
     const covers = readIn(
         FILE,

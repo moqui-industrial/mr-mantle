@@ -12,6 +12,7 @@ const scope = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const bytes = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBytes.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
+const progress = ec.resource.script("component://mr-mantle/service/mantle/media/MediaProgress.js")
 const {mayTakeOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaItems.js")
 const {M, LIBRARY, ITEM, EDITION, FILE, SOURCE, readIn} = catalog
 const DAYS = M + "MediaItemDay"
@@ -62,7 +63,9 @@ function listOf({mediaLibraryId, mediaCollectionId, isFavorite, kind, year, adde
 }
 const inCollections = where => conditionOf({_exists: M + "MediaCollectionItem", _on: {mediaItemId: "mediaItemId"}, _where: where})
 const inLibraries = ask => where("mediaLibraryId", "in", Array.from(ask.libraries().keys()))
-const marked = () => factory().makeConditionExists(MARK, {mediaItemId: "mediaItemId"}, {userId: ec.user.userId, isFavorite: "Y"})
+// The person's favorites, of which no agent that works for them is told
+const marked = () => (progress.mine() ? withMark() : conditionOf({mediaItemId: []}))
+const withMark = () => factory().makeConditionExists(MARK, {mediaItemId: "mediaItemId"}, {userId: ec.user.userId, isFavorite: "Y"})
 // The days of a group: a month as 2026-07, or those with none
 function inGroup(query, groupId) {
     const id = text(groupId)
@@ -113,6 +116,7 @@ function idsVersion({ask}) {
     ]
 }
 const marksVersion = () => {
+    if (!progress.mine()) return ""
     const query = find(MARK, {userId: ec.user.userId, isFavorite: "Y"})
     const last = query.selectField("lastUpdatedStamp").orderBy("-lastUpdatedStamp").limit(1).list()
     return Array.from(last, row => toMillis(row.lastUpdatedStamp)).join()
@@ -255,7 +259,7 @@ function shown(rows, ask) {
         )
     )
     const marks = new Map(
-        rows.length
+        rows.length && progress.mine()
             ? readIn(MARK, "mediaItemId", ids, {userId: ec.user.userId}).map(row => [row.mediaItemId, row.isFavorite === "Y"])
             : []
     )

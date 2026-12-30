@@ -11,6 +11,7 @@ const scope = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const bytes = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBytes.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
+const progress = ec.resource.script("component://mr-mantle/service/mantle/media/MediaProgress.js")
 const {conditionOf} = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const {mayTakeOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaItems.js")
 const {M, ITEM, EDITION, FILE, LIBRARY, readIn, heldOf} = catalog
@@ -86,7 +87,9 @@ function listOf(itemTypeEnumId, {mediaLibraryId, artist, genre, isFavorite, sear
     const wheres = [{itemTypeEnumId, removedDate: null}]
     if (closed.length) wheres.push({mediaLibraryId: closed, _comp: "not-in"})
     if (text(mediaLibraryId)) wheres.push({mediaLibraryId: text(mediaLibraryId)})
-    if (yes(isFavorite))
+    // which are the person's favorites no agent that works for them is told
+    if (yes(isFavorite) && !progress.mine()) wheres.push({mediaItemId: []})
+    else if (yes(isFavorite))
         wheres.push({_exists: MARK, _on: {mediaItemId: "mediaItemId"}, _where: {userId: ec.user.userId, isFavorite: "Y"}})
     const isAlbum = itemTypeEnumId === ALBUM
     if (text(artist)) {
@@ -337,7 +340,7 @@ function creatorsOf(ids, roles) {
 }
 const marksOf = ids =>
     new Set(
-        ids.length ? readIn(MARK, "mediaItemId", ids, {userId: ec.user.userId, isFavorite: "Y"}).map(row => row.mediaItemId) : []
+        ids.length && progress.mine() ? readIn(MARK, "mediaItemId", ids, {userId: ec.user.userId, isFavorite: "Y"}).map(row => row.mediaItemId) : []
     )
 const levelIn = (ask, row) => ask.libraries().get(row.mediaLibraryId)?.grant.level || 0
 function shownAlbums(rows, {ask}) {
