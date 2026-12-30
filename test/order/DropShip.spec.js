@@ -9,7 +9,8 @@
 // of goods sold, and a retry changes nothing; the supplier's bill matches against the delivery; "Drop-ship from supplier"
 // moves a warehouse line to the supplier with its share of the order's promised payment and buys it; the approval of a sales
 // representative, who finds no purchase orders, makes and sends the purchase order as anyone's does, entered by them; a shared
-// supplier's facility gets another integration from who buys for each organization with orders through it.
+// supplier's facility gets another integration from who buys for each organization with orders through it; an administrator of
+// Purchasing routes the lines of every organization.
 // ORG_ZIZI_RETAIL (its ledger and ZIRET_WH) with a supplier, drop-ship facility, customer and products of the spec's own;
 // a spec organization with the gate on. Run:
 // ./moq test mr-mantle --spec DropShip
@@ -39,10 +40,14 @@ const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
 const n = value => (value == null ? null : toDecimal(value).toNumber())
 const state = {}
 
+// a user switch without the password check and login history of the testkit's login, which took a fifth of this spec's time
+function signIn(username) {
+    if (!ec.user.internalLoginUser(username)) throw new Error("sign-in of " + username + " failed")
+}
 // a call as a user: its result with its error text ("" when it succeeds), in its own transaction (so the approval's
 // commit sends the drop-ship order)
 function run(username, service, parameters) {
-    login(username)
+    signIn(username)
     ec.artifactExecution.disableAuthz()
     ec.message.pushErrors()
     try {
@@ -53,7 +58,7 @@ function run(username, service, parameters) {
     } finally {
         ec.message.clearErrors()
         ec.message.popErrors()
-        login("john.doe")
+        signIn("john.doe")
         ec.artifactExecution.disableAuthz()
     }
 }
@@ -107,7 +112,7 @@ function product(productId, price, canDropShip, quantityUomId) {
 // a sales order of the organization to the customer: its lines as [productId, quantity, facilityId, cancelled, quantityUomId],
 // one part per facility, placed, the line's cancelled quantity taken off it, and approved by john.doe in its own transaction
 function salesOrder(organizationPartyId, lines, approve = true, withNotes = false) {
-    login("john.doe")
+    signIn("john.doe")
     const created = call(O + "create#Order", {
         vendorPartyId: organizationPartyId,
         customerPartyId: customer,
@@ -176,7 +181,7 @@ function statusAfterSend(orderId, statusId = "OrderSent") {
 
 spec({
     setupSpec() {
-        login("john.doe")
+        signIn("john.doe")
         ec.artifactExecution.disableAuthz()
         for (const [partyId, name, roleTypeId] of [
             [gateOrg, "Drop-ship Gate Org", "OrgInternal"],
@@ -326,7 +331,7 @@ spec({
     cleanupSpec() {
         capture.reset()
         ec.message.clearErrors()
-        login("john.doe")
+        signIn("john.doe")
         ec.artifactExecution.disableAuthz()
         if (state.template)
             call(
@@ -510,7 +515,7 @@ feature("confirming a delivery waits for an invoice of the order, which locks it
         const {orderId, parts} = salesOrder(org, [[dropProduct, 1, facility]])
         const purchaseOrderId = purchaseOrdersAfter(orderId)[0].orderId
         statusAfterSend(purchaseOrderId)
-        login("john.doe")
+        signIn("john.doe")
         ec.artifactExecution.disableAuthz()
         call("mantle.shipment.ShipmentServices.create#OrderPartShipment", {orderId, orderPartSeqId: parts[facility]})
         const errors = parallel(2, (threadNum, args) => {
@@ -543,7 +548,7 @@ feature("confirming a delivery waits for an invoice of the order, which locks it
 
 feature("the supplier's bill for the drop-ship order matches against the confirmed delivery", {
     when() {
-        login("john.doe")
+        signIn("john.doe")
         ec.artifactExecution.disableAuthz()
         const invoiceId = call("mantle.account.InvoiceServices.import#Bill", {
             organizationPartyId: org,
@@ -647,7 +652,7 @@ feature(
             ])
             const stockSeq = itemSeq(sales.orderId, stockProduct)
             const plainSeq = itemSeq(sales.orderId, plainProduct)
-            login("john.doe")
+            signIn("john.doe")
             ec.artifactExecution.disableAuthz()
             call(O + "add#OrderPartPayment", {
                 orderId: sales.orderId,
@@ -672,7 +677,8 @@ feature(
             const payments = rows("mantle.account.payment.Payment", {orderId: sales.orderId})
             const setup = run(state.buyer, D + "get#DropShipSetup", {supplierPartyId: supplier})
             const otherSetup = run(state.buyer, D + "get#DropShipSetup", {supplierPartyId: prefix + "_GATE_SUPPLIER"})
-            // one of the four cancelled at the supplier: three are left to deliver
+            // one of the four cancelled at the supplier, once the order is sent (the send writes its part): three are left to deliver
+            statusAfterSend(line.orderId)
             run("john.doe", O + "cancel#OrderItem", {
                 orderId: line.orderId,
                 orderItemSeqId: line.orderItemSeqId,
@@ -756,9 +762,34 @@ feature(
     }
 )
 
+feature("an administrator of Purchasing with no organization chosen sets up a supplier's drop-ship and routes a line of each organization", {
+    when() {
+        signIn("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const admin = user("ADMIN", ["PURCHASE_ORDER_EDIT", "PURCHASE_POLICY_EDIT"], customer)
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(admin, "PURCHASING")
+        const setup = run(admin, D + "get#DropShipSetup", {supplierPartyId: prefix + "_GATE_SUPPLIER"})
+        const stored = run(admin, D + "store#DropShipFacility", {organizationPartyId: gateOrg, supplierPartyId: prefix + "_GATE_SUPPLIER"})
+        const routed = [org, gateOrg].map(organizationPartyId => {
+            const {orderId, error} = salesOrder(organizationPartyId, [[stockProduct, 1, "ZIRET_WH"]], false)
+            const orderItemSeqId = itemSeq(orderId, stockProduct)
+            const offered = run(admin, D + "get#OrderDropShip", {orderId}).dropShip
+            const {error: refusal} = run(admin, D + "route#OrderItemToDropShip", {orderId, orderItemSeqId, supplierPartyId: supplier})
+            const {orderPartSeqId} = one("mantle.order.OrderItem", {orderId, orderItemSeqId})
+            return [error, offered.kind, offered.canRoute, refusal, one("mantle.order.OrderPart", {orderId, orderPartSeqId}).facilityId]
+        })
+        return {setup, stored, routed}
+    },
+    then({setup, stored, routed}) {
+        setup.error == "" && setup.canEdit
+        stored.error == "" && stored.created
+        routed == [["", "sales", true, "", facility], ["", "sales", true, "", facility]]
+    }
+})
+
 feature("the integration of a facility that another organization has orders through is changed by who buys for both; its name by either", {
     when() {
-        login("john.doe")
+        signIn("john.doe")
         ec.artifactExecution.disableAuthz()
         const sharedFacility = prefix + "_SHARED_FAC"
         call("create#moqui.service.message.SystemMessageRemote", {systemMessageRemoteId: prefix + "_REMOTE", description: "Drop-ship spec"})
@@ -799,10 +830,20 @@ feature("the integration of a facility that another organization has orders thro
             alone,
             shared: store(buys, "Second name", null),
             renamed: store(buys, "Third name", prefix + "_REMOTE"),
+            // the general service goes by the same rule: another field of the facility is not purchasing's
+            updated: [
+                [buys, {dropShipRemoteId: null}],
+                [buys, {dropShipRemoteId: prefix + "_REMOTE", description: "Kept"}],
+                [state.buyer, {dropShipRemoteId: null}],
+                [state.buyer, {description: "Another"}]
+            ].map(([username, fields]) => {
+                const {error} = held(username, "mantle.facility.FacilityServices.update#Facility", {facilityId: sharedFacility, ...fields})
+                return error.match(/[A-Z]+_[A-Z]+/)?.[0] || error
+            }),
             byBoth: store(both, "Fourth name", null)
         }
     },
-    then({alone, shared, renamed, byBoth}) {
+    then({alone, shared, renamed, updated, byBoth}) {
         alone.error == ""
         alone.stored == "First name/" + prefix + "_REMOTE"
         shared.error.includes("FACILITY_SHARED")
@@ -810,6 +851,7 @@ feature("the integration of a facility that another organization has orders thro
         shared.stored == alone.stored
         renamed.error == ""
         renamed.stored == "Third name/" + prefix + "_REMOTE"
+        updated == ["FACILITY_SHARED", "", "PERMISSION_DENIED", ""]
         byBoth.error == ""
         byBoth.stored == "Fourth name/email"
     }
@@ -832,7 +874,7 @@ feature("a sales representative's approval of their order makes and sends the dr
             const purchaseOrders = error ? [] : purchaseOrdersAfter(sales.orderId)
             return {error, purchaseOrders, status: purchaseOrders.length ? statusAfterSend(purchaseOrders[0].orderId) : null}
         })
-        login("john.doe")
+        signIn("john.doe")
         ec.artifactExecution.disableAuthz()
         return {sales, ...made}
     },

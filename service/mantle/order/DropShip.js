@@ -788,7 +788,7 @@ function route(p) {
     const header = orderId ? orderLocks().order(orderId) : null
     const item = header ? one(ITEM, {orderId, orderItemSeqId: text(p.orderItemSeqId)}) : null
     const part = item ? one(PART, {orderId, orderPartSeqId: item.orderPartSeqId}) : null
-    if (!part || !isInternal(part.vendorPartyId) || !facilityScope.owns(facilityScope.scope(), part.vendorPartyId))
+    if (!part || !isInternal(part.vendorPartyId) || !facilityScope.owns(facilityScope.scope("PURCHASING"), part.vendorPartyId))
         denied("RECORD_UNAVAILABLE", "Order line " + (orderId || "") + ":" + (p.orderItemSeqId || "") + " is not available")
     if (!isProductLine(item)) denied("ITEM_UNAVAILABLE", "Line " + item.orderItemSeqId + " is not a product line")
     if (!routeStatuses.includes(header.statusId))
@@ -914,7 +914,7 @@ function orderView(p) {
     const orderId = text(p.orderId)
     const header = orderId ? one(ORDER, {orderId}) : null
     if (!header || !readPermissions.some(permission => access.has(permission))) return none
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("PURCHASING")
     const parts = rows(PART, {orderId})
     const purchasePart = parts.length === 1 && orders().isPurchasePart(parts[0]) ? parts[0] : null
     const canBuy = access.has("PURCHASE_ORDER_EDIT")
@@ -1073,13 +1073,8 @@ function dropShipSuppliers(item, organizationPartyId, currencyUomId) {
 }
 
 // ===== the drop-ship setup =====
-// store#DropShipFacility: a supplier's drop-ship facility (new, or its name and remote changed) under PURCHASE_POLICY_EDIT in
-// one of the user's organizations, for a supplier the organization may buy from: type FcTpDropShip, owned by the supplier,
-// assetAllowOtherOwner Y (the reservation takes the supplier's stock) and assetAllowIssueOverQoh Y (the sales shipment issues
-// the shell asset, which holds nothing). The remote is a SystemMessageRemote (REMOTE_INVALID), empty to email the orders.
-// Every organization that buys from a shared supplier drops through its one facility, so the remote is where all their orders
-// go: it is changed only by who administers purchasing for each organization with an order through the facility
-// (FACILITY_SHARED). Its name may be changed all the same.
+// Whether another organization than the user's has orders through a drop-ship facility. Every organization that buys from a
+// shared supplier drops through its one facility, so the remote is where all their orders go.
 function usedByOthers(facilityId) {
     const userScope = facilityScope.scope("PURCHASING")
     if (userScope.allOrganizations) return false
@@ -1097,31 +1092,62 @@ function usedByOthers(facilityId) {
         partyId => !userScope.memberPartyIds.includes(partyId) && isInternal(partyId)
     )
 }
+// A drop-ship facility's remote (null: by email) is a SystemMessageRemote (REMOTE_INVALID), changed only by who administers
+// purchasing for each organization with an order through the facility (FACILITY_SHARED).
+function requireRemote(facility, remoteId) {
+    if (remoteId && !one("moqui.service.message.SystemMessageRemote", {systemMessageRemoteId: remoteId}))
+        denied("REMOTE_INVALID", "Choose a system message remote")
+    if (facility?.facilityId && (facility.dropShipRemoteId || null) !== remoteId && usedByOthers(facility.facilityId))
+        denied(
+            "FACILITY_SHARED",
+            "Orders of another organization go through this facility too, so its integration is changed by who administers purchasing for all of them"
+        )
+}
+// The same for a person's call of create#Facility and update#Facility (p, its parameters) that gives a facility a remote or
+// changes it, with the rest of store#DropShipFacility's rule: PURCHASE_POLICY_EDIT, a drop-ship facility (FACILITY_INVALID), and
+// a supplier that is shared or of one of the user's organizations.
+function requireRemoteChange(p) {
+    if (!lib.personCall() || !("dropShipRemoteId" in p)) return
+    const facility = text(p.facilityId) ? one(FACILITY, {facilityId: text(p.facilityId)}) : null
+    const remoteId = text(p.dropShipRemoteId)
+    if ((facility?.dropShipRemoteId || null) === remoteId) return
+    orders().requirePermission("PURCHASE_POLICY_EDIT")
+    const {facilityId, facilityTypeEnumId, ownerPartyId} = facility || p
+    if (facilityTypeEnumId !== DROP_SHIP) denied("FACILITY_INVALID", "Facility " + (facilityId || "") + " is not a drop-ship facility")
+    requireSupplier(ownerPartyId)
+    requireRemote(facility, remoteId)
+}
+// A shared supplier, or one of an organization of the user's: another organization's supplier is refused.
+function requireSupplier(supplierPartyId) {
+    const supplier = supplierPartyId ? one("mantle.party.Party", {partyId: supplierPartyId}) : null
+    const owner = supplier?.ownerPartyId
+    if (!supplier || (owner && owner !== "_NA_" && !facilityScope.owns(facilityScope.scope("PURCHASING"), owner)))
+        denied("SUPPLIER_UNAVAILABLE", "Choose a supplier")
+}
+// store#DropShipFacility: a supplier's drop-ship facility (new, or its name and remote changed) under PURCHASE_POLICY_EDIT in
+// one of the user's organizations, for a supplier the organization may buy from: type FcTpDropShip, owned by the supplier,
+// assetAllowOtherOwner Y (the reservation takes the supplier's stock) and assetAllowIssueOverQoh Y (the sales shipment issues
+// the shell asset, which holds nothing). Its remote goes by requireRemote; its name may be changed all the same.
 function storeFacility(p) {
     orders().requirePermission("PURCHASE_POLICY_EDIT")
     const organizationPartyId = text(p.organizationPartyId)
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("PURCHASING")
     if (!organizationPartyId || !isInternal(organizationPartyId) || !facilityScope.owns(userScope, organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Organization " + (organizationPartyId || "") + " is not available")
     const supplierPartyId = text(p.supplierPartyId)
     orders().supplierOf(organizationPartyId, supplierPartyId)
     const remoteId = text(p.dropShipRemoteId)
-    if (remoteId && !one("moqui.service.message.SystemMessageRemote", {systemMessageRemoteId: remoteId}))
-        denied("REMOTE_INVALID", "Choose a system message remote")
     const facilityName = text(p.facilityName) || partyName(supplierPartyId) + " drop-ship"
     const facilityId = text(p.facilityId)
     if (facilityId) {
         const facility = dropShipFacility(facilityId)
         if (!facility || facility.ownerPartyId !== supplierPartyId)
             denied("FACILITY_INVALID", "Facility " + facilityId + " is not a drop-ship facility of " + partyName(supplierPartyId))
-        if ((facility.dropShipRemoteId || null) !== remoteId && usedByOthers(facilityId))
-            denied(
-                "FACILITY_SHARED",
-                "Orders of another organization go through this facility too, so its integration is changed by who administers purchasing for all of them"
-            )
+        requireRemote(facility, remoteId)
         call("update#" + FACILITY, {facilityId, facilityName, dropShipRemoteId: remoteId})
         return {facilityId, created: false}
     }
+    requireRemote(null, remoteId)
     const created = call("create#" + FACILITY, {
         facilityTypeEnumId: DROP_SHIP,
         ownerPartyId: supplierPartyId,
@@ -1138,15 +1164,7 @@ function setup(p) {
     if (![...readPermissions, "PURCHASE_POLICY_EDIT"].some(permission => access.has(permission)))
         denied("PERMISSION_DENIED", "A purchasing permission is required")
     const supplierPartyId = text(p.supplierPartyId)
-    const supplier = supplierPartyId ? one("mantle.party.Party", {partyId: supplierPartyId}) : null
-    // a shared supplier, or one of an organization of the user's (another organization's supplier is refused)
-    if (
-        !supplier ||
-        (supplier.ownerPartyId &&
-            supplier.ownerPartyId !== "_NA_" &&
-            !facilityScope.owns(facilityScope.scope(), supplier.ownerPartyId))
-    )
-        denied("SUPPLIER_UNAVAILABLE", "Choose a supplier")
+    requireSupplier(supplierPartyId)
     const facilities = dropShipFacilitiesOf(supplierPartyId).map(row => {
         const remote = row.dropShipRemoteId
             ? one("moqui.service.message.SystemMessageRemote", {systemMessageRemoteId: row.dropShipRemoteId})
@@ -1169,6 +1187,7 @@ const operations = {create, approved, send, finalize, route, orderView, storeFac
     shipToOf,
     deliveredQuantity,
     linkedLines,
+    requireRemoteChange,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown drop-ship operation " + op)
         return operations[op](parameters)
