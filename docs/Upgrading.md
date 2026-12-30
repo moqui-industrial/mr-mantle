@@ -2177,3 +2177,10 @@ enumerations, statuses and the permissions `MEDIA_LIBRARY_ADD`, `MEDIA_SOURCE_US
 - **People who leave** take what is theirs out of the household's Media ([Media](Media.md#people-who-come-and-go)). `data/10-seed/MediaNotices.xml` has two notification topics, whose links an application adds. An application's own leaving calls `copy#LeavingFolder` in no transaction.
 - **New fields.** `MediaItem` has `takenLocal`, `placeholder`, `groupKey`, `fromItemId` and `missingDate`, `MediaFile` has `nameHash`, `trashId`, `insteadOfFileId` and `keptDate`, and `MediaSource` has the scan's claim and problems, and `emptyPaths`. The index
   `MEDIA_ITEM_TAKEN` is on `takenLocal` in place of `takenDate`, and `MEDIA_FILE_WORK` on the step and the file's date: on a database with the earlier ones drop both, and the table check makes them again.
+
+## The limit on release files is the namespace's (December 2026)
+
+The files of releases count over all the repositories of an account or a group, against its Git LFS limit; they counted for each
+repository alone. Nothing stored is removed: a namespace that is over the limit adds no release file until some are removed or its limit
+is raised. Its usage page shows what they take. A deleted repository now takes the files of its releases with it. Those of
+repositories deleted earlier stay stored, and count nowhere.

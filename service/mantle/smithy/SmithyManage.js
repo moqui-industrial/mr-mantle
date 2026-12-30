@@ -1010,8 +1010,7 @@ kit => {
         const before = revisionOf(repo)
         fresh(before, p.expectedRevision)
         if (text(p.confirmPath).toLowerCase() !== repo.repositoryPath) invalid("confirmPath must be the repository's path")
-        // a repository others were forked from stays (§9.2: its forks read its objects): delete them first, or archive it;
-        // release assets (DG7) will refuse here too
+        // a repository others were forked from stays (§9.2: its forks read its objects): delete them first, or archive it
         if (find("moqui.resource.GitRepository", {forkOfRepositoryId: repo.repositoryId}).count() > 0)
             fail("Conflict", "This repository has forks; delete them first, or archive it")
         audit(p.siteId, null, "repository", repo.repositoryId, "deleteRepository", repo.repositoryPath, before, null)
@@ -1019,6 +1018,8 @@ kit => {
         for (const group of find(M + "SmithyGroup", {siteId: p.siteId, issueRepositoryId: repo.repositoryId}).list())
             update(group, {issueRepositoryId: null, revision: revisionOf(group) + 1})
         const repositoryId = repo.repositoryId
+        // the files of its releases go with it, once this is committed (DG7)
+        kit.dropAssets(Array.from(find(M + "SmithyReleaseAsset", {repositoryId}).list()))
         repo.delete()
         // Mantle's links of its commits, refs and merge requests to tasks go with it; the tasks stay in their project
         const W = "mantle.work.effort."

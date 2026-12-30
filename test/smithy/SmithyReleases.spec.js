@@ -394,3 +394,54 @@ feature("SEC-PFS-223: the release files of all the repositories of a group count
         during.limits.releaseBytes == before + 1010
     }
 })
+
+feature("SEC-PFS-226: a deleted repository's release files go with it once the deletion stands, and a refused deletion keeps them", {
+    when() {
+        const {repositoryId} = lib.createRepository(lib.OPERATOR, {siteId: lib.SITE7, groupId: ids.groupId, slug: "sst-gone", visibility: "public"})
+        lib.issuesOn(lib.SITE7, repositoryId)
+        lib.commit(repositoryId, "Start", {"README.md": "# Gone\n"})
+        lib.run("org.moqui.git.GitServices.create#GitRef", {repositoryId, refName: "v1", refType: "tag"})
+        lib.settle(repositoryId)
+        const location = "runtime://tmp/sst-upload-" + ec.user.randomString(8)
+        lib.privileged(() => ec.resource.getLocationReference(location).putText("A file of the release"))
+        lib.make("mantle.forum.ForumAttachment", {
+            forumAttachmentId: "SST_UP_GONE",
+            siteId: lib.SITE7,
+            purposeCode: "repositoryFile",
+            ownerPartyId: "SST_MAINT",
+            location,
+            filename: "gone.txt",
+            mimeType: "text/plain",
+            byteSize: 21,
+            statusId: "FasClean"
+        })
+        op("SST_MAINT", "storeRelease", {repositoryId, tag: "v1", name: "First", published: true, operationId: "sst-gone-release"})
+        const {assetId} = op("SST_MAINT", "addReleaseAsset", {repositoryId, tag: "v1", attachmentId: "SST_UP_GONE", operationId: "sst-gone-file"})
+        const file = lib.row("mantle.smithy.SmithyReleaseAsset", {smithyReleaseAssetId: assetId}).contentLocation
+        const kept = () => ({
+            row: !!lib.row("mantle.smithy.SmithyReleaseAsset", {smithyReleaseAssetId: assetId}),
+            file: lib.privileged(() => ec.resource.getLocationReference(file).getExists()),
+            used: lib.op(lib.OPERATOR, lib.SITE7, "getQuotaUsage", {groupId: ids.groupId}).usage.releaseBytes
+        })
+        const remove = () =>
+            lib.op(lib.OPERATOR, lib.SITE7, "deleteRepository", {
+                repositoryId,
+                confirmPath: "sstgroup/sst-gone",
+                expectedRevision: Number(lib.row("mantle.smithy.SmithyRepository", {repositoryId}).revision)
+            })
+        const before = kept()
+        // the git host refuses a repository that holds a drive, after Smithy's rows were taken out: they come back
+        lib.make("moqui.resource.ResourceDrive", {driveId: "SST_DRIVE", driveName: "Held", repositoryId, rootLocation: "git://" + repositoryId + "/"})
+        const refused = remove()
+        const after = kept()
+        lib.run("delete#moqui.resource.ResourceDrive", {driveId: "SST_DRIVE"})
+        return {before, refused, after, deleted: remove(), gone: kept()}
+    },
+    then({before, refused, after, deleted, gone}) {
+        before.row && before.file
+        refused.kind == "Unprocessable" && refused.message.includes("drive")
+        after == before
+        deleted.deleted == true
+        gone == {row: false, file: false, used: before.used - 21}
+    }
+})

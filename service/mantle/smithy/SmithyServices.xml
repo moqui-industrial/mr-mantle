@@ -288,7 +288,7 @@
         </actions>
     </service>
     <service verb="delete" noun="Repository" authenticate="anonymous-all" allow-remote="false">
-        <description>Delete a repository, by an Owner, with its path typed to confirm: Smithy's rows, Mantle's links of its commits, refs and merge requests to tasks (the tasks stay in their project), and the hosted repository (delete#GitRepository). It cannot be undone. Refused: a confirmPath that is not its path; staleRevision; notBuilt where the framework has no delete.</description>
+        <description>Delete a repository, by an Owner, with its path typed to confirm: Smithy's rows, Mantle's links of its commits, refs and merge requests to tasks (the tasks stay in their project), the files of its releases (once the deletion is committed), and the hosted repository (delete#GitRepository). It cannot be undone. Refused: a confirmPath that is not its path; staleRevision; notBuilt where the framework has no delete.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>

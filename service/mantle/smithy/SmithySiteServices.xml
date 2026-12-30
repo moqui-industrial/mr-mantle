@@ -199,4 +199,11 @@
             if (found) { targetPath = found.targetPath; status = found.status }
         ]]></script></actions>
     </service>
+    <service verb="remove" noun="ReleaseAssetFiles" authenticate="anonymous-all" allow-remote="false">
+        <description>Remove the stored files of release assets that were taken out (each siteId and contentLocation), run once that is
+            committed (SmithySite.js dropAssets). Only a file under the site's own folder of release files is removed, and none that a
+            release still has. One that cannot be removed is logged by its location, and the others are removed.</description>
+        <in-parameters><parameter name="fileList" type="List" required="true"/></in-parameters>
+        <actions><script>ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").removeAssetFiles(fileList)</script></actions>
+    </service>
 </services>

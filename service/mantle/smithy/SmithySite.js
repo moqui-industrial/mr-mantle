@@ -892,7 +892,7 @@ kit => {
         const release = readRelease(r, p.tag)
         const locked = one(WORK + "WorkEffort", {workEffortId: release.workEffortId}, true)
         if (Number(p.expectedRevision) !== Number(locked.revisionNumber || 1)) stale()
-        for (const asset of assetsOf(r.repo.repositoryId, release.workEffortId)) dropAsset(asset)
+        dropAssets(assetsOf(r.repo.repositoryId, release.workEffortId))
         update(locked, {statusId: "WeCancelled", revisionNumber: Number(locked.revisionNumber || 1) + 1})
         for (const link of Array.from(
             find(WORK + "WorkEffortGitRef", {
@@ -1096,23 +1096,46 @@ kit => {
             }
         })
     }
-    function dropAsset(asset) {
-        // an artifact no other asset names is left to the engine's retention again
-        if (asset.gitRunArtifactId && !asset.contentLocation) {
-            const others = find(M + "SmithyReleaseAsset", {gitRunArtifactId: asset.gitRunArtifactId})
-                .condition("smithyReleaseAssetId", "not-equals", asset.smithyReleaseAssetId)
-                .count()
-            const artifact = others ? null : one("moqui.resource.GitRunArtifact", {gitRunArtifactId: asset.gitRunArtifactId})
-            if (artifact && artifact.keep === "Y") update(artifact, {keep: "N"})
-        }
-        // only a file this site keeps under the content root is removed, never another stored location (SEC-PFS-82)
-        if (asset.contentLocation && String(asset.contentLocation).startsWith(assetRoot(asset.siteId) + "/"))
-            try {
-                ec.resource.getLocationReference(asset.contentLocation).delete()
-            } catch (error) {
-                ec.logger.warn("The file of release asset " + asset.smithyReleaseAssetId + " was not removed: " + error)
+    /* Takes assets out: of one release, or of a repository that is deleted (SmithyManage.js). Their files go once that is
+       committed (removeAssetFiles), since a rollback does not bring a file back. */
+    function dropAssets(assets) {
+        const fileList = []
+        for (const asset of assets) {
+            // an artifact no other asset names is left to the engine's retention again
+            if (asset.gitRunArtifactId && !asset.contentLocation) {
+                const others = find(M + "SmithyReleaseAsset", {gitRunArtifactId: asset.gitRunArtifactId})
+                    .condition("smithyReleaseAssetId", "not-equals", asset.smithyReleaseAssetId)
+                    .count()
+                const artifact = others ? null : one("moqui.resource.GitRunArtifact", {gitRunArtifactId: asset.gitRunArtifactId})
+                if (artifact && artifact.keep === "Y") update(artifact, {keep: "N"})
             }
-        asset.delete()
+            if (asset.contentLocation) fileList.push({siteId: asset.siteId, contentLocation: asset.contentLocation})
+            asset.delete()
+        }
+        if (fileList.length)
+            ec.service
+                .special()
+                .name("mantle.smithy.SmithySiteServices.remove#ReleaseAssetFiles")
+                .parameters({fileList})
+                .runOnCommit()
+    }
+    kit.dropAssets = dropAssets
+    /* remove#ReleaseAssetFiles: the files of assets that are gone. One that is not removed is logged, and the others go. */
+    function removeAssetFiles(fileList) {
+        for (const {siteId, contentLocation} of Array.from(fileList || [])) {
+            const location = text(contentLocation)
+            try {
+                // only a file this site keeps under the content root is removed, never another stored location (SEC-PFS-82)
+                if (!location.startsWith(assetRoot(siteId) + "/") || /\/\.{1,2}(\/|$)/.test(location))
+                    throw new Error("it is not under the site's folder of release files")
+                if (find(M + "SmithyReleaseAsset", {contentLocation: location}).count() > 0)
+                    throw new Error("a release has it")
+                ec.resource.getLocationReference(location).delete()
+            } catch (error) {
+                ec.message.clearErrors()
+                ec.logger.warn("The release file " + location + " was not removed: " + (error?.message || error))
+            }
+        }
     }
     /* An asset of a repository whose release the caller reads, or Not Found. */
     function assetOf(r, assetId) {
@@ -1124,7 +1147,7 @@ kit => {
     }
     methods.removeReleaseAsset = p => {
         const {r} = maintainer(p)
-        dropAsset(assetOf(r, p.assetId))
+        dropAssets([assetOf(r, p.assetId)])
         return {deleted: true}
     }
     methods.downloadReleaseAsset = p => {
@@ -1924,5 +1947,5 @@ kit => {
         }
     }
 
-    return {readComponent, resolveRedirect, releaseCard, componentAt, parseComponent}
+    return {readComponent, resolveRedirect, releaseCard, removeAssetFiles, componentAt, parseComponent}
 }
