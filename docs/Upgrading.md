@@ -4,6 +4,14 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## The invoice line of a payroll payee has no identification number (December 2026)
+
+The line that payroll writes on the invoice of a garnishment or other payee (`PayrollServices.process#TimePeriodPay`) names the
+employee and the payee's own reference, and no longer their identification number: give the case or account number that the payee
+knows them by as the adjustment's `payeeReference`. The party setting `PayrollEmployeePartyIdType`, which chose the number, is gone.
+Lines already written keep their text. A `PayrollPayeeInvoiceItemDescription` of your own must not use `partySsn`, which is no longer
+there. The year's wage and tax services (`PayrollDocumentServices`) also ask that the period's employer is one of the user's organizations.
+
 ## The task and event documents carry their organization and calendars: reindex them (December 2026)
 
 The `MantleTask` and `MantleEvent` data documents (`data/15-seed-initial/InventoryAndWorkDocuments.xml`) have a new field,

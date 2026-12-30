@@ -183,15 +183,11 @@ along with this software (see the LICENSE.md file). If not, see
                             currencyUomId:currencyUomId, timePeriodId:timePeriodId}"/>
                 <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization" in-map="{invoiceId:invoiceOut.invoiceId, direction:'payable', statusId:'InvoiceReceived'}"/>
                 <set field="payeeInvoiceId" from="invoiceOut.invoiceId"/>
-                <service-call name="mantle.party.PartyServices.get#PartySettingValue" in-map="{partySettingTypeId:'PayrollEmployeePartyIdType', partyId:timePeriod.partyId}" out-map="idSetting"/>
-                <set field="partyIdTypeEnumId" from="idSetting.settingValue || 'PtidSsn'"/>
                 <!-- create the invoice items, one for each payeeAdjustment -->
                 <iterate list="payeeAdjustmentList" entry="payeeAdjustment">
-                    <!-- make description, lookup PartyDetail, SSN PartyIdentification -->
+                    <!-- the employee's name and the payee's own reference, never an identification number: an invoice is printed and exported -->
                     <entity-find-one entity-name="mantle.party.PartyDetail" value-field="partyDetail">
                         <field-map field-name="partyId" from="payeeAdjustment.fromPartyId"/></entity-find-one>
-                    <!-- a party may have more than one identification of a type: the open one, else the latest expiring (K2) -->
-                    <set field="partySsn" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').current(payeeAdjustment.fromPartyId, partyIdTypeEnumId)"/>
                     <set field="description" from="ec.resource.expand('PayrollPayeeInvoiceItemDescription', null)"/>
 
                     <service-call name="create#mantle.account.invoice.InvoiceItem"
