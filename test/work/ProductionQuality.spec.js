@@ -853,3 +853,48 @@ feature("an unrelease counts the gates' inspections as facts, and ends the gates
         one("mantle.work.production.WorkEffortAndProduction", {workEffortId}).statusId == "WeInPlanning"
     }
 })
+
+feature("an inspection made by hand names a run of the inspector's organizations", {
+    when() {
+        const {workEffortId} = runningRun("PQG_FIN", 2)
+        call("create#mantle.facility.Facility", {
+            facilityId: "PQG_OTHER_PLANT",
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: other
+        })
+        const otherRun = ec.resource
+            .script("component://mr-mantle/service/mantle/work/RunRecords.js")
+            .createRun({facilityId: "PQG_OTHER_PLANT", ownerPartyId: other, workEffortName: "Other run"}).workEffortId
+        // who inspects for both organizations names, for stock of one, a run of that one
+        user("PQG_INSPECTOR_2", ["PRODUCTION_VIEW", "QUALITY_INSPECT"])
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtAgent",
+            fromPartyId: "PQG_INSPECTOR_2",
+            toPartyId: other,
+            toRoleTypeId: "OrgInternal",
+            fromDate: since
+        })
+        const inspect = (runId, username = "pqg_inspector") =>
+            run(username, Q + "create#Inspection", {
+                facilityId: plant,
+                productId: "PQG_FIN",
+                quantity: 1,
+                workEffortId: runId
+            })
+        return {
+            workEffortId,
+            own: inspect(workEffortId),
+            ofOther: inspect(otherRun),
+            ofBoth: inspect(workEffortId, "pqg_inspector_2"),
+            notOfFacility: inspect(otherRun, "pqg_inspector_2")
+        }
+    },
+    then({workEffortId, own, ofOther, ofBoth, notOfFacility}) {
+        own.error == ""
+        one("mantle.product.quality.QualityInspection", {qualityInspectionId: own.qualityInspectionId}).workEffortId ==
+            workEffortId
+        ofOther.error.includes("RECORD_UNAVAILABLE")
+        ofBoth.error == ""
+        notOfFacility.error.includes("VALUE_INVALID")
+    }
+})

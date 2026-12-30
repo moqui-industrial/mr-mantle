@@ -216,7 +216,7 @@ function plan(userScope, p, lock = false) {
 function preview(p) {
     if (!access.has("PRODUCTION_SUPERVISE") && !access.has("PRODUCTION_VIEW"))
         denied("PERMISSION_DENIED", "PRODUCTION_SUPERVISE or PRODUCTION_VIEW is required")
-    return plan(posting.scope(), p).answer
+    return plan(posting.scope("MANUFACTURING"), p).answer
 }
 // reverse#SupportedAssembly: the kits broken down and the slices cancelled in one transaction, at the preview the user saw.
 function reverse(p) {
@@ -227,7 +227,7 @@ function reverse(p) {
         "reason"
     ])
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const found = plan(userScope, p, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled

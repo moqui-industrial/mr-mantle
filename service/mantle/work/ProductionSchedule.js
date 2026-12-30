@@ -218,14 +218,19 @@ function evaluate(ctx, userScope, operation, run, target) {
         .filter(item => item.interval && item.interval[0] < target.thruMs && item.interval[1] > target.fromMs)
     const points = [target.fromMs, ...others.map(item => item.interval[0]).filter(at => at > target.fromMs && at < target.thruMs)]
     let most = 0,
-        mostIds = []
+        busiest = []
     for (const at of points) {
         const busy = others.filter(item => item.interval[0] <= at && item.interval[1] > at)
         if (busy.length > most) {
             most = busy.length
-            mostIds = busy.map(item => item.row.workEffortId)
+            busiest = busy
         }
     }
+    // all are counted, and those of the run's organization named: the text is kept with a request, for others to read
+    const named = busiest
+        .map(item => item.row)
+        .filter(row => time.runOfOperation(ctx, row).organizationPartyId === run.organizationPartyId)
+        .map(row => row.workEffortId)
     if (most + 1 > center.parallelSlots)
         conflicts.push(
             conflict(
@@ -237,8 +242,8 @@ function evaluate(ctx, userScope, operation, run, target) {
                     center.parallelSlots +
                     " " +
                     (center.parallelSlots === 1 ? "slot" : "slots") +
-                    "): with " +
-                    mostIds.join(", ")
+                    ")" +
+                    (named.length ? ": with " + named.join(", ") : "")
             )
         )
     // predecessors and successors of the run
@@ -288,14 +293,22 @@ function evaluate(ctx, userScope, operation, run, target) {
                 .list()
         ).find(row => row.thruDate == null || ms(row.thruDate) > target.fromMs)
         if (outage) conflicts.push(conflict("EQUIPMENT", label + " is out of service from " + wall(ms(outage.fromDate))))
+        let clashRun = null
         const clash = rows(ASSIGN, {assetId: asset.assetId}).find(row => {
             if (row.workEffortId === run.workEffortId) return false
             if (row.statusId === "WeaaRequestDenied" || (row.thruDate != null && ms(row.fromDate) >= ms(row.thruDate))) return false
             if ((ms(row.fromDate) ?? -Infinity) >= target.thruMs || (ms(row.thruDate) ?? Infinity) <= target.fromMs) return false
-            const other = one(RUN_WORK, {workEffortId: row.workEffortId})
-            return other?.purposeEnumId === "WepProductionRun" && openRunStatuses.concat("WeInPlanning").includes(other.statusId)
+            clashRun = one(RUN_WORK, {workEffortId: row.workEffortId})
+            return (
+                clashRun?.purposeEnumId === "WepProductionRun" &&
+                openRunStatuses.concat("WeInPlanning").includes(clashRun.statusId)
+            )
         })
-        if (clash) conflicts.push(conflict("EQUIPMENT", label + " is assigned to work order " + clash.workEffortId + " then"))
+        if (clash) {
+            const own = (clashRun.organizationPartyId || clashRun.ownerPartyId) === run.organizationPartyId
+            const name = own ? "work order " + clash.workEffortId : "another work order"
+            conflicts.push(conflict("EQUIPMENT", label + " is assigned to " + name + " then"))
+        }
     }
     // skills: an operator of the run with the operation's skills, when it has operators
     const {routingOperation} = compOf(ctx, operation, run)
@@ -538,7 +551,7 @@ function writeChange(operation, run, target, kind, p, checked, overrideApplied, 
 function preview(p) {
     requireAny(["PRODUCTION_SCHEDULE", "PRODUCTION_SUPERVISE"])
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const {operation, run} = operationOf(ctx, userScope, p.workEffortId)
     return previewAnswer(ctx, userScope, operation, run, targetOf(ctx, operation, run, p))
 }
@@ -546,7 +559,7 @@ function apply(p) {
     const begun = posting.begin(p, "ProductionSchedule", "PRODUCTION_SCHEDULE", requestFields)
     if (begun.previous) return begun.previous
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const {operation, run} = operationOf(ctx, userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -590,7 +603,7 @@ function unschedule(p) {
     const begun = posting.begin(p, "ProductionSchedule", "PRODUCTION_SCHEDULE", requestFields)
     if (begun.previous) return begun.previous
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const {operation, run} = operationOf(ctx, userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -620,7 +633,7 @@ function request(p) {
     const begun = posting.begin(p, "ProductionSchedule", "PRODUCTION_SCHEDULE", requestFields)
     if (begun.previous) return begun.previous
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const {operation, run} = operationOf(ctx, userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -674,7 +687,7 @@ function approve(p) {
     const begun = posting.begin(p, "ProductionScheduleDecision", "PRODUCTION_SUPERVISE", requestFields)
     if (begun.previous) return begun.previous
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const request = requestOf(userScope, p.scheduleChangeId)
     const {operation, run} = operationOf(ctx, userScope, request.workEffortId, true)
     const settled = posting.settled(begun.op)
@@ -712,7 +725,7 @@ function approve(p) {
 function refuse(p) {
     const begun = posting.begin(p, "ProductionScheduleDecision", "PRODUCTION_SUPERVISE", requestFields)
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const request = requestOf(userScope, p.scheduleChangeId)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -771,7 +784,7 @@ function requestRow(ctx, userScope, change, approval = null) {
 function scheduleRead(p) {
     requireAny(["PRODUCTION_VIEW", "PRODUCTION_SCHEDULE", "PRODUCTION_SUPERVISE"])
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const now = ms(ec.user.nowTimestamp)
     const fromMs = blank(p.fromDate) ? time.dayStart(time.dayOf(now)) : ms(p.fromDate)
     const thruMs = blank(p.thruDate) ? fromMs + defaultDays * dayMs : ms(p.thruDate)
@@ -823,7 +836,10 @@ function scheduleRead(p) {
         }
     }
     const centerIds = laneList.map(row => row.facilityId)
-    const found = time.openOperations(ctx, centerIds, fromMs, thruMs, true)
+    // another organization's is not shown; evaluate still counts it at its center
+    const found = time
+        .openOperations(ctx, centerIds, fromMs, thruMs, true)
+        .filter(operation => facilityScope.owns(userScope, time.runOfOperation(ctx, operation).organizationPartyId))
     const truncated = found.length > operationLimit
     const schedule = canSchedule()
     const operationList = []
@@ -927,8 +943,8 @@ function offlineCenter(ctx, userScope, facilityId) {
         denied("RECORD_UNAVAILABLE", "Work center " + (facilityId || "") + " is not available")
     return center
 }
-// Where each open operation the block overlaps would move: forward to the center's first free time after the block (and
-// after its predecessors' new ends) with a free slot for its hours.
+// Where each open operation of the user's organizations the block overlaps would move: forward to the center's first free time
+// after the block (and after its predecessors' new ends) with a free slot for its hours. Another organization's keeps its place.
 function affectedBy(ctx, userScope, center, fromMs, thruMs) {
     const overlapping = time
         .openOperations(ctx, [center.facilityId], fromMs, thruMs)
@@ -938,8 +954,9 @@ function affectedBy(ctx, userScope, center, fromMs, thruMs) {
             return {operation, run, hours, interval: time.intervalOf(operation, hours)}
         })
         .filter(item => item.interval && item.interval[0] < thruMs && item.interval[1] > fromMs)
+        .filter(item => facilityScope.owns(userScope, item.run.organizationPartyId))
         .sort((a, b) => a.interval[0] - b.interval[0])
-    // the other operations at the center from the block on, which keep their places
+    // the other operations at the center from the block on, whoever's they are, which keep their places
     const placed = time
         .openOperations(ctx, [center.facilityId], fromMs, thruMs + 366 * dayMs)
         .filter(row => !overlapping.some(item => item.operation.workEffortId === row.workEffortId))
@@ -1009,7 +1026,7 @@ function offline(p) {
     if (action === "preview") {
         requireAny(["PRODUCTION_SCHEDULE", "METHOD_RESOURCES"])
         const ctx = time.forCall()
-        const userScope = posting.scope()
+        const userScope = posting.scope("MANUFACTURING")
         const center = offlineCenter(ctx, userScope, p.facilityId)
         const {fromMs, thruMs} = offlineInterval(p)
         // the block counts as offline in the preview, as it will once recorded
@@ -1044,7 +1061,7 @@ function offline(p) {
     )
     if (begun.previous) return begun.previous
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const center = offlineCenter(ctx, userScope, p.facilityId)
     const settled = posting.settled(begun.op)
     if (settled) return settled

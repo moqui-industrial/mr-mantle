@@ -5,8 +5,9 @@
 // re-exploded; two components are issued in two operations as two issuances and a retried issue answers the first; a
 // quarantined component and another owner's are refused; an unused component returns as a new receipt at its cost; output
 // is received into quarantine with generated serials at the frozen standard cost; a subcontract's output is received from
-// the vendor-custody facility, its components issued there and the service line accepted once. The users are in spec-local
-// groups.
+// the vendor-custody facility, its components issued there and the service line accepted once; a user of one organization works
+// their run from order to receipt, and an administrator reaches the runs, or their stock, by the area they administer
+// (StockPosting.js scope and stockScope). The users are in spec-local groups.
 // a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
 const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const P = "mantle.work.ProductionServices.",
@@ -55,6 +56,11 @@ function invoke(service, parameters) {
     }
 }
 const run = (username, service, parameters) => as(username, () => invoke(service, parameters))
+// a call as the user's app makes it, with the filters of the organizations they work for; an administrator's app has those of the
+// active organization
+const grants = () => ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+const held = (username, service, parameters) => grants().held(username, P + service, parameters)
+const heldAdmin = (username, service, parameters) => grants().held(username, P + service, parameters, ["MANTLE_ACTIVE_ORG"])
 function user(partyId, permissions, organizationPartyId = org) {
     call("create#moqui.security.UserGroup", {userGroupId: partyId + "_G"})
     for (const userPermissionId of permissions)
@@ -163,12 +169,27 @@ spec({
         user("WPD_READER", ["PRODUCTION_VIEW"])
         user("WPD_BUYER", ["PURCHASE_ORDER_EDIT"])
         user("WPD_OUTSIDER", ["STOCK_ISSUE", "PRODUCTION_PLAN", "PRODUCTION_VIEW", "METHOD_VIEW"], "WPD_OTHER")
+        // each works for the other organization alone; an area's administration reaches every organization
+        const areas = ec.resource.script("component://mr-mantle/test/AreaGrants.js")
+        const everything = ["PRODUCTION_PLAN", "PRODUCTION_VIEW", "PRODUCTION_OPERATE", "STOCK_ISSUE"]
+        user("WPD_MFG_ADMIN", everything, "WPD_OTHER")
+        areas.grantArea("WPD_MFG_ADMIN_G", "MANUFACTURING")
+        user("WPD_WH_ADMIN", everything, "WPD_OTHER")
+        areas.grantArea("WPD_WH_ADMIN_G", "WAREHOUSE")
+        user("WPD_WH_VIEWER", ["PRODUCTION_VIEW"], "WPD_OTHER")
+        areas.grantArea("WPD_WH_VIEWER_G", "WAREHOUSE")
+        user("WPD_METHOD2", ["METHOD_VIEW", "METHOD_EDIT", "METHOD_APPROVE", "METHOD_RESOURCES"], "WPD_OTHER")
         for (const facilityId of [facility, vendor])
             call("create#mantle.facility.Facility", {facilityId, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
         call("create#mantle.facility.Facility", {
             facilityId: "WPD_FOREIGN",
             facilityTypeEnumId: "FcTpWarehouse",
             ownerPartyId: "WPD_OTHER"
+        })
+        call("create#mantle.facility.FacilityLocation", {
+            facilityId: "WPD_FOREIGN",
+            locationSeqId: "PICK1",
+            locationTypeEnumId: "FltPick"
         })
         for (const [locationSeqId, locationTypeEnumId] of [
             ["PICK1", "FltPick"],
@@ -210,6 +231,15 @@ spec({
                 assetTypeEnumId: "AstTpInventory",
                 amountUomId: "OTH_ea",
                 ownerPartyId: org
+            })
+        for (const productId of ["WPD_OUT", "WPD_RM_OUT"])
+            call("create#mantle.product.Product", {
+                productId,
+                productName: productId,
+                productTypeEnumId: "PtAsset",
+                assetTypeEnumId: "AstTpInventory",
+                amountUomId: "OTH_ea",
+                ownerPartyId: "WPD_OTHER"
             })
         call("create#mantle.product.Product", {
             productId: "WPD_COAT",
@@ -297,8 +327,11 @@ spec({
                 {routingWorkEffortId: state.coatRoute.routeId}
             )
         })
+        as("wpd_method2", () => bom("WPD_OUT", [{productId: "WPD_RM_OUT", quantity: 1}], {organizationPartyId: "WPD_OTHER"}))
         login("john.doe")
         ec.artifactExecution.disableAuthz()
+        state.stockD = receive("WPD_RM_D", 20, 2)
+        state.stockOut = receive("WPD_RM_OUT", 20, 2, "WPD_FOREIGN", "PICK1", {ownerPartyId: "WPD_OTHER"})
         state.stockA = receive("WPD_RM_A", 10, 2)
         state.stockB = receive("WPD_RM_B", 5, 3)
         state.held = receive("WPD_RM_A", 5, 2, facility, "QUAR1", {statusId: "AstQuarantine"})
@@ -881,5 +914,120 @@ feature("cost lines round the unit cost down so the last unit's remainder is nev
         part.length == 1
         String(part[0].cost) == "10.0000"
         production.costLines(toDecimal("6"), toDecimal(3), []).length == 1
+    }
+})
+
+// a draft of two pieces of each organization, made by a planner of its own
+function draftsOfEach() {
+    const draft = (username, organizationPartyId, productId, facilityId) => {
+        const parameters = {operationKey: key(), organizationPartyId, productId, quantity: 2, facilityId}
+        const out = held(username, "create#ProductionOrder", parameters)
+        if (out.error) throw new Error("Create failed: " + out.error)
+        return out.workEffortId
+    }
+    return {
+        ours: draft("wpd_planner", org, "WPD_SUB", facility),
+        others: draft("wpd_outsider", "WPD_OTHER", "WPD_OUT", "WPD_FOREIGN")
+    }
+}
+// the run's one material issued in full from the asset, and its output received, by the user
+const issueAll = (call, username, workEffortId, assetId) =>
+    call(username, "issue#ProductionMaterial", {
+        operationKey: key(),
+        workEffortId,
+        productionRunLineId: linesOf(workEffortId).find(line => line.lineRoleEnumId === "PrlrMaterial").productionRunLineId,
+        assetId,
+        quantity: 2
+    })
+const receiveAll = (call, username, workEffortId) =>
+    call(username, "receive#ProductionOutput", {operationKey: key(), workEffortId, quantity: 2, toLocationSeqId: "PICK1"})
+// the same through the shop floor's record of what was made
+const recordAll = (call, username, workEffortId) =>
+    call(username, "record#ProductionQuantity", {operationKey: key(), workEffortId, good: 2, toLocationSeqId: "PICK1"})
+// the runs of the product of our draft and of the others', as the user finds them
+const findEach = username =>
+    ["WPD_SUB", "WPD_OUT"].map(productId => heldAdmin(username, "find#ProductionOrders", {productId, statusId: "all"}))
+const release = (call, username, workEffortId) => call(username, "release#ProductionOrder", {operationKey: key(), workEffortId})
+
+feature("a user of one organization works their run from order to receipt, with the filters of their organization", {
+    when() {
+        const {ours} = draftsOfEach()
+        const before = n(asset(state.stockD).quantityOnHandTotal)
+        const released = release(held, "wpd_planner", ours)
+        const issued = issueAll(held, "wpd_issuer", ours, state.stockD)
+        const returned = held("wpd_issuer", "return#UnusedMaterial", {
+            operationKey: key(),
+            assetIssuanceId: issued.result?.assetIssuanceId,
+            quantity: 1
+        })
+        const received = receiveAll(held, "wpd_issuer", ours)
+        const read = held("wpd_reader", "get#ProductionOrder", {workEffortId: ours})
+        return {before, released, issued, returned, received, read}
+    },
+    then({before, released, issued, returned, received, read}) {
+        released.error == ""
+        issued.error == ""
+        returned.error == ""
+        received.error == ""
+        n(asset(state.stockD).quantityOnHandTotal) == before - 1
+        asset(received.result.assetIds[0]).ownerPartyId == org
+        read.error == ""
+        n(read.lines.find(line => line.lineRoleEnumId === "PrlrMaterial").issued) == 2
+        n(read.lines.find(line => line.lineRoleEnumId === "PrlrOutput").received) == 2
+    }
+})
+
+feature("an administrator of Manufacturing with no active organization works a run of each organization, with its own stock", {
+    when() {
+        const {ours, others} = draftsOfEach()
+        const work = (workEffortId, assetId, output) => [
+            release(heldAdmin, "wpd_mfg_admin", workEffortId),
+            issueAll(heldAdmin, "wpd_mfg_admin", workEffortId, assetId),
+            output(heldAdmin, "wpd_mfg_admin", workEffortId),
+            heldAdmin("wpd_mfg_admin", "get#ProductionMaterials", {workEffortId}),
+            heldAdmin("wpd_mfg_admin", "get#ProductionLifecycle", {workEffortId})
+        ]
+        const ofOurs = work(ours, state.stockD, receiveAll)
+        const ofOthers = work(others, state.stockOut, recordAll)
+        const found = findEach("wpd_mfg_admin")
+        return {ours, others, ofOurs, ofOthers, found}
+    },
+    then({ours, others, ofOurs, ofOthers, found}) {
+        ofOurs.map(out => out.error) == ["", "", "", "", ""]
+        ofOthers.map(out => out.error) == ["", "", "", "", ""]
+        asset(ofOurs[2].result.assetIds[0]).ownerPartyId == org
+        rows("mantle.product.asset.Asset", {productId: "WPD_OUT", ownerPartyId: "WPD_OTHER"}).length == 1
+        found.map(out => out.error) == ["", ""]
+        found[0].orderRows.some(row => row.workEffortId === ours) == true
+        found[1].orderRows.some(row => row.workEffortId === others) == true
+    }
+})
+
+feature("an administrator of Warehouse handles the stock of each organization's run, and plans and finds only their own", {
+    when() {
+        const {ours, others} = draftsOfEach()
+        const planned = release(heldAdmin, "wpd_wh_admin", ours)
+        const plannedOwn = release(heldAdmin, "wpd_wh_admin", others)
+        release(held, "wpd_planner", ours)
+        const issued = issueAll(heldAdmin, "wpd_wh_admin", ours, state.stockD)
+        const received = receiveAll(heldAdmin, "wpd_wh_admin", ours)
+        const read = heldAdmin("wpd_wh_admin", "get#ProductionOrder", {workEffortId: ours})
+        const found = findEach("wpd_wh_admin")
+        // with no part in issuing stock, Warehouse's administration gives nothing of a run
+        const viewed = heldAdmin("wpd_wh_viewer", "get#ProductionOrder", {workEffortId: ours})
+        const viewedOwn = heldAdmin("wpd_wh_viewer", "get#ProductionOrder", {workEffortId: others})
+        return {ours, others, planned, plannedOwn, issued, received, read, found, viewed, viewedOwn}
+    },
+    then({ours, others, planned, plannedOwn, issued, received, read, found, viewed, viewedOwn}) {
+        planned.error.includes("RECORD_UNAVAILABLE")
+        plannedOwn.error == ""
+        issued.error == ""
+        received.error == ""
+        read.error == ""
+        found.map(out => out.error) == ["", ""]
+        found[0].orderRows.length == 0
+        found[1].orderRows.some(row => row.workEffortId === others) == true
+        viewed.error.includes("RECORD_UNAVAILABLE")
+        viewedOwn.error == ""
     }
 })

@@ -405,3 +405,51 @@ feature("a product's requirement is met by a production run of its organization;
         read.requirementList[0].requirementId == stored.requirementId
     }
 })
+
+feature(
+    "an administrator of Manufacturing reads and stores a product's requirement for another organization's run; one of Warehouse does not",
+    {
+        when() {
+            const permissions = ["PRODUCTION_VIEW", "QUALITY_INSPECT"]
+            const {grantArea} = ec.resource.script("component://mr-mantle/test/AreaGrants.js")
+            const {held} = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+            const manufacturing = user("MFGADMIN", permissions, orgB)
+            const warehouse = user("WHADMIN", permissions, orgB)
+            grantArea(manufacturing, "MANUFACTURING")
+            grantArea(warehouse, "WAREHOUSE")
+            const ask = (username, service, parameters) => held(username, S + service, parameters, ["MANTLE_ACTIVE_ORG"])
+            const run = {workEffortId: prefix + "_RUN"}
+            const before = ask(manufacturing, "find#WorkRequirements", run)
+            const stored = ask(manufacturing, "store#WorkRequirement", {
+                productId: prefix + "_PROD",
+                description: "Burn-in test",
+                reason: "The buyer's order"
+            })
+            const linked = ask(manufacturing, "link#WorkRequirementFulfillment", {
+                requirementId: stored.requirementId,
+                workEffortId: prefix + "_RUN",
+                fulfillmentTypeEnumId: "WrfTests"
+            })
+            return {
+                before,
+                stored,
+                row: requirement(stored.requirementId),
+                linked,
+                after: ask(manufacturing, "find#WorkRequirements", run),
+                byProduct: ask(manufacturing, "find#WorkRequirements", {productId: prefix + "_PROD"}),
+                byWarehouse: ask(warehouse, "find#WorkRequirements", run)
+            }
+        },
+        then({before, stored, row, linked, after, byProduct, byWarehouse}) {
+            before.error == ""
+            before.mayLink == true
+            before.requirementList.length == 1
+            stored.error == ""
+            row.organizationPartyId == orgA
+            linked.error == ""
+            after.requirementList.length == 2
+            byProduct.requirementList.length == 2
+            byWarehouse.error.includes("RECORD_UNAVAILABLE")
+        }
+    }
+)

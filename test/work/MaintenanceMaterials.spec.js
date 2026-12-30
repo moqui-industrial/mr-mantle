@@ -314,6 +314,88 @@ feature("a return above what is left of an issuance is refused; a partial one is
     }
 })
 
+feature("an administrator of Maintenance issues and returns the parts of another organization's work order, from its own stock", {
+    when() {
+        // who works for the second organization, and reaches the first by the area
+        const admin = user("ADMIN", ["MAINTENANCE_VIEW", "MAINTENANCE_SUPERVISE", "STOCK_ISSUE"], orgB)
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(admin, "MAINTENANCE")
+        const held = (service, parameters) =>
+            ec.resource
+                .script("component://mr-mantle/test/ServiceGrants.js")
+                .held(admin, X + service, parameters, ["MANTLE_ACTIVE_ORG"])
+        const work = as(state.planner, S + "create#MaintenanceWorkOrder", {
+            assetId: prefix + "_PUMP",
+            workEffortName: "Belt worn",
+            operationKey: prefix + "-admin"
+        }).workEffortId
+        const before = n(asset(state.beltStock).quantityOnHandTotal)
+        const issued = held("issue#MaintenanceMaterial", {
+            operationKey: "adm-1",
+            workEffortId: work,
+            assetId: state.beltStock,
+            quantity: 2
+        })
+        const returned = held("return#MaintenanceMaterial", {
+            operationKey: "adm-2",
+            assetIssuanceId: issued.result?.assetIssuanceId,
+            quantity: 1
+        })
+        // the second organization's stock is not the work's to take, though the administrator reaches it
+        const otherOwner = held("issue#MaintenanceMaterial", {
+            operationKey: "adm-3",
+            workEffortId: work,
+            assetId: state.otherStock,
+            quantity: 1
+        })
+        return {before, issued, returned, otherOwner, after: n(asset(state.beltStock).quantityOnHandTotal)}
+    },
+    then({before, issued, returned, otherOwner, after}) {
+        issued.error == ""
+        returned.error == ""
+        after == before - 1
+        otherOwner.error.includes("OWNER_MISMATCH")
+    }
+})
+
+feature(
+    "an administrator of Warehouse with STOCK_ISSUE takes a part that their work's organization keeps in another's warehouse",
+    {
+        when() {
+            const kept = stock(prefix + "_BELT", 3, 30, prefix + "_WH_B", orgA)
+            const admin = user("WH_ADMIN", ["MAINTENANCE_VIEW", "MAINTENANCE_SUPERVISE", "STOCK_ISSUE"])
+            ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(admin, "WAREHOUSE")
+            const held = (service, parameters) =>
+                ec.resource
+                    .script("component://mr-mantle/test/ServiceGrants.js")
+                    .held(admin, X + service, parameters, ["MANTLE_ACTIVE_ORG"])
+            const work = as(state.planner, S + "create#MaintenanceWorkOrder", {
+                assetId: prefix + "_PUMP",
+                workEffortName: "Belt kept elsewhere",
+                operationKey: prefix + "-wh-admin"
+            }).workEffortId
+            as(state.planner, X + "store#MaintenanceMaterial", {
+                workEffortId: work,
+                productId: prefix + "_BELT",
+                estimatedQuantity: 1
+            })
+            const read = held("get#MaintenanceMaterials", {workEffortId: work, withStock: true})
+            const issued = held("issue#MaintenanceMaterial", {
+                operationKey: "whadm-1",
+                workEffortId: work,
+                assetId: kept,
+                quantity: 1
+            })
+            return {kept, read, issued, after: n(asset(kept).quantityOnHandTotal)}
+        },
+        then({kept, read, issued, after}) {
+            read.error == ""
+            read.plannedList.some(row => row.stockOptions.some(option => option.value == kept)) == true
+            issued.error == ""
+            after == 2
+        }
+    }
+)
+
 feature("an issue is refused with no expense mapping in books that are the parent's, by a technician with no part in the parent", {
     when() {
         const parent = prefix + "_PARENT"

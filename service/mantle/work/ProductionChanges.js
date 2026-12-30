@@ -281,7 +281,7 @@ function substitute(p) {
         ]
     )
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -738,7 +738,7 @@ function amendmentPlan(run, methodDate) {
 }
 function previewAmendment(p) {
     requireAny(["PRODUCTION_VIEW", "PRODUCTION_PLAN", "METHOD_APPROVE"])
-    const run = production().runOf(posting.scope(), p.workEffortId)
+    const run = production().runOf(posting.scope("MANUFACTURING"), p.workEffortId)
     const out = amendmentPlan(run, p.methodDate || null)
     delete out.plan
     delete out.detail
@@ -905,7 +905,7 @@ function amend(p) {
         ]
     )
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -1077,7 +1077,7 @@ function changeRow(change) {
 }
 function changes(p) {
     requireAny(["PRODUCTION_VIEW"])
-    const run = production().runOf(posting.scope(), p.workEffortId)
+    const run = production().runOf(posting.scope("MANUFACTURING"), p.workEffortId)
     const changeRows = Array.from(find(CHANGE, {workEffortId: run.workEffortId}).orderBy("-requestedDate").limit(100).list()).map(
         changeRow
     )
@@ -1295,7 +1295,7 @@ function splitPlan(run, p) {
 }
 function previewSplit(p) {
     requireAny(["PRODUCTION_PLAN"])
-    const run = production().runOf(posting.scope(), p.workEffortId)
+    const run = production().runOf(posting.scope("MANUFACTURING"), p.workEffortId)
     return splitPlan(run, p).answer
 }
 function split(p) {
@@ -1313,7 +1313,7 @@ function split(p) {
         "acceptMaterialVariance"
     ])
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -1583,7 +1583,7 @@ function cancellationPlan(run, p = {}) {
 }
 function previewCancellation(p) {
     requireAny(["PRODUCTION_VIEW", "PRODUCTION_SUPERVISE"])
-    const run = production().runOf(posting.scope(), p.workEffortId)
+    const run = production().runOf(posting.scope("MANUFACTURING"), p.workEffortId)
     return Object.assign({workEffortId: run.workEffortId, revision: revisionOf(run)}, cancellationPlan(run, p))
 }
 function cancelOrder(p) {
@@ -1596,7 +1596,7 @@ function cancelOrder(p) {
         "returnUnused"
     ])
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -1668,7 +1668,7 @@ function clone(p) {
         "estimatedCompletionDate"
     ])
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId)
     const output = outputOf(production().linesOf(run.workEffortId))
     if (!output) denied("LINES_REQUIRED", "Work order " + run.workEffortId + " has no output line")

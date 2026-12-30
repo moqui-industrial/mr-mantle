@@ -109,7 +109,7 @@ const kinds = {
         read(productId, organizationPartyId) {
             requireAny(productionReaders)
             if (!one(PRODUCT, {productId})) unavailable("Product", productId)
-            if (organizationPartyId && !facilityScope.owns(facilityScope.scope(), organizationPartyId))
+            if (organizationPartyId && !facilityScope.owns(facilityScope.scope("MANUFACTURING"), organizationPartyId))
                 unavailable("Product", productId)
             return organizationPartyId || null
         },
@@ -118,7 +118,7 @@ const kinds = {
             requireAny(productionWriters)
             const product = one(PRODUCT, {productId})
             if (!product) unavailable("Product", productId)
-            const userScope = facilityScope.scope()
+            const userScope = facilityScope.scope("MANUFACTURING")
             const chosen =
                 str(organizationPartyId) ||
                 (facilityScope.owns(userScope, product.ownerPartyId) ? product.ownerPartyId : null) ||
@@ -132,7 +132,7 @@ const kinds = {
             const work = one(WORK, {workEffortId})
             if (!work || work.purposeEnumId !== "WepProductionRun")
                 denied("WORK_INVALID", "Work " + (workEffortId || "") + " is not a production run")
-            const run = production().runOf(facilityScope.scope(), workEffortId)
+            const run = production().runOf(facilityScope.scope("MANUFACTURING"), workEffortId)
             return run.getMap()
         }
     },
@@ -181,7 +181,7 @@ function checkWrite(requirement) {
     const subjectId = requirement[kinds[kind].field]
     if (kind === "product") {
         requireAny(productionWriters)
-        if (!facilityScope.owns(facilityScope.scope(), requirement.organizationPartyId))
+        if (!facilityScope.owns(facilityScope.scope("MANUFACTURING"), requirement.organizationPartyId))
             unavailable("Requirement", requirement.requirementId)
         return kind
     }
@@ -534,7 +534,7 @@ function findRequirements(p) {
     let query = workRequirements().condition(kinds[subject.kind].field, subject.id)
     if (subject.kind === "product") {
         kinds.product.read(subject.id)
-        const userScope = facilityScope.scope()
+        const userScope = facilityScope.scope("MANUFACTURING")
         if (userScope.organizationPartyIds) query = query.condition("organizationPartyId", "in", userScope.organizationPartyIds)
     } else {
         const organizationPartyId = kinds[subject.kind].read(subject.id)

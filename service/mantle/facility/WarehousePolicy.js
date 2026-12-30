@@ -94,9 +94,8 @@ const pick = (p, fields) =>
     Object.fromEntries(fields.filter(k => Object.keys(p).includes(k)).map(k => [k, p[k] === "" ? null : p[k]]))
 // The organizations are FacilityScope.js's, as for every facility and stock guard.
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-function guard(p, write = false) {
-    const s = facilityScope.scope(),
-        blocked = !s.systemAdmin && ec.user.hasPermission("PROJECT_CLIENT")
+function guard(p, write = false, s = facilityScope.scope()) {
+    const blocked = !s.systemAdmin && ec.user.hasPermission("PROJECT_CLIENT")
     if (!ec.user.userId || blocked) throw new Error("Warehouse policy is not available")
     const canPlan = s.systemAdmin || ec.user.hasPermission("STOCK_POLICY_PLAN") || ec.user.hasPermission("STOCK_POLICY_MANAGE")
     if (write && !canPlan) throw new Error("Warehouse stock-planner or manager authority is required")
@@ -250,8 +249,9 @@ function warningsOf(operationPolicy, g) {
         warnings.push({code: "NO_STAGING_LOCATION", field: "stagingLocationSeqId"})
     return warnings
 }
-function resolve(p) {
-    const g = guard(p),
+// userScope: the organizations of an entry point that asks another area's than Warehouse (StockPosting.js stockScope)
+function resolve(p, userScope) {
+    const g = guard(p, false, userScope),
         at = effectiveAt(p),
         type = families[p.policyType] ? p.policyType : "tracking"
     const all = rows(W, {organizationPartyId: g.organizationPartyId}),
@@ -635,4 +635,4 @@ function execute(op, p) {
     if (!operations[op]) throw new Error("Unknown warehouse policy operation " + op)
     return operations[op](p)
 }
-;({execute})
+;({execute, resolveIn: (userScope, p) => resolve(p, userScope)})

@@ -1088,3 +1088,41 @@ feature("a draft's by-product is planned, estimated by quantity and received at 
         x.readerRead.allocation == null
     }
 })
+
+feature("units go to rework on a run of the same organization, which the loss names", {
+    when() {
+        const lossType = {lossTypeEnumId: "PltRework", quantity: 1, reason: "Redo the edge"}
+        const from = runningRun(10)
+        const to = runningRun(10)
+        // someone who works for both organizations sees a run of each, but one's units are not the other's to rework
+        user("PPQ_BOTH", ["PRODUCTION_OPERATE", "PRODUCTION_VIEW"])
+        call("create#mantle.party.PartyRelationship", {
+            fromPartyId: "PPQ_BOTH",
+            toPartyId: other,
+            relationshipTypeEnumId: "PrtAgent",
+            toRoleTypeId: "OrgInternal",
+            fromDate: since
+        })
+        call("create#mantle.facility.Facility", {
+            facilityId: "PPQ_OTHER_PLANT",
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: other
+        })
+        const otherRun = ec.resource
+            .script("component://mr-mantle/service/mantle/work/RunRecords.js")
+            .createRun({facilityId: "PPQ_OTHER_PLANT", ownerPartyId: other, workEffortName: "Other run"}).workEffortId
+        return {
+            to,
+            named: loss("ppq_operator", from.workEffortId, {...lossType, reworkWorkEffortId: to.workEffortId}),
+            unnamed: loss("ppq_operator", from.workEffortId, lossType),
+            ofOther: loss("ppq_both", from.workEffortId, {...lossType, reworkWorkEffortId: otherRun})
+        }
+    },
+    then({to, named, unnamed, ofOther}) {
+        named.error == ""
+        one(LOSS, {productionLossId: named.result.productionLossId}).reworkWorkEffortId == to.workEffortId
+        unnamed.error == ""
+        one(LOSS, {productionLossId: unnamed.result.productionLossId}).reworkWorkEffortId == null
+        ofOther.error.includes("REWORK_RUN_INVALID")
+    }
+})
