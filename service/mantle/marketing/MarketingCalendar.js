@@ -175,7 +175,7 @@ const calendarSources = [
                     {
                         kind: "send",
                         key: "send|" + row.campaignSendId,
-                        title: L("Send") + ": " + (row.sendName || row.campaignSendId),
+                        title: L("Campaign send") + ": " + (row.sendName || row.campaignSendId),
                         stateText: statusName(row.statusId),
                         recordKind: "send",
                         recordId: row.campaignSendId,
@@ -540,7 +540,7 @@ const todaySources = [
                     .list()
             ).map(row => ({
                 kind: "marketingSend",
-                title: L("Send") + " " + (row.sendName || row.campaignSendId) + " · " + statusName(row.statusId),
+                title: L("Campaign send") + " " + (row.sendName || row.campaignSendId) + " · " + statusName(row.statusId),
                 dueDate: row.scheduledDate || null,
                 recordKind: "send",
                 recordId: row.campaignSendId,
@@ -607,7 +607,7 @@ const todaySources = [
                 items.push({
                     kind: "marketingDelivery",
                     title:
-                        L("Send") +
+                        L("Campaign send") +
                         " " +
                         (row.sendName || row.campaignSendId) +
                         ": " +
