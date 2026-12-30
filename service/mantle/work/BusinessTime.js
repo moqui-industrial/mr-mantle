@@ -296,26 +296,33 @@ function mergeWorkingHours(toPartyId, fromPartyId) {
 }
 // Who may change a party's or calendar's working hours: a person their own; else an editor of its calendar
 // (check#CalendarAccess), the party's manager (a current relationship from the user to it in the Manager role), or a holder of
-// WORKING_HOURS_EDIT for a party of one of the user's organizations. The permission is Customer Service's, whose support teams'
-// hours it is for: an administrator of that area changes those of every organization, one of another area only their own's.
-function requireHoursAccess(ownerPartyId, calendarId) {
+// WORKING_HOURS_EDIT for one of the user's organizations or a party it owns. The permission is Customer Service's, whose support
+// teams' hours it is for: an administrator of that area changes those of every internal organization, one of another area only
+// their own's.
+function changesHours(ownerPartyId, calendarId) {
     const me = ec.user.userAccount?.partyId
-    if (!me) denied("PERMISSION_DENIED", "Working hours need a user with a party")
+    if (!me) return false
     if (calendarId) {
         const checked = lib.call("mantle.work.CalendarServices.check#CalendarAccess", {calendarId})
-        if (["CalpEdit", "CalpManage"].includes(checked.userPermissionEnumId)) return
+        if (["CalpEdit", "CalpManage"].includes(checked.userPermissionEnumId)) return true
     }
     const manages = Array.from(
         find("mantle.party.PartyRelationship", {fromPartyId: me, toPartyId: ownerPartyId, fromRoleTypeId: "Manager"})
             .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
             .list()
     ).length
-    if (manages) return
-    if (lib.access.has("WORKING_HOURS_EDIT")) {
-        const owner = one("mantle.party.Party", {partyId: ownerPartyId})
-        const userScope = facilityScope.scope("CUSTOMER_SERVICE")
-        if (owner && (facilityScope.owns(userScope, ownerPartyId) || facilityScope.owns(userScope, owner.ownerPartyId))) return
-    }
+    if (manages) return true
+    if (!lib.access.has("WORKING_HOURS_EDIT")) return false
+    const owner = one("mantle.party.Party", {partyId: ownerPartyId})
+    const userScope = facilityScope.scope("CUSTOMER_SERVICE")
+    // a scope of every organization (no list) also owns people and outside parties, whose hours are not the area's
+    const covers = partyId =>
+        facilityScope.owns(userScope, partyId) && (!!userScope.organizationPartyIds || facilityScope.isInternal(partyId))
+    return !!owner && (covers(ownerPartyId) || covers(owner.ownerPartyId))
+}
+function requireHoursAccess(ownerPartyId, calendarId) {
+    if (!ec.user.userAccount?.partyId) denied("PERMISSION_DENIED", "Working hours need a user with a party")
+    if (changesHours(ownerPartyId, calendarId)) return
     denied(
         "PERMISSION_DENIED",
         "You may not change the working hours of " + (lib.partyNames([ownerPartyId])[ownerPartyId] || ownerPartyId)

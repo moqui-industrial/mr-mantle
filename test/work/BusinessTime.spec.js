@@ -468,7 +468,12 @@ feature(
                     ])
             const byWarehouse = administrator("_HOURS_WH", "WAREHOUSE")
             const byService = administrator("_HOURS_CS", "CUSTOMER_SERVICE")
+            // a team is its organization's; a person of no organization has hours of their own alone
+            const outside = person(prefix + "_HOURS_OUTSIDE", false)
             return {
+                serviceTeam: store(byService, team, "16:30"),
+                servicePerson: store(byService, outside, "16:30"),
+                serviceSelf: store(byService, byService, "14:00"),
                 warehouseOther: store(byWarehouse, org, "15:00"),
                 warehouseOwn: store(byWarehouse, otherOrg, "15:30"),
                 serviceOther: store(byService, org, "16:00"),
@@ -476,10 +481,11 @@ feature(
                 ownHours: call(C + "get#WorkingHours", {partyId: otherOrg})
             }
         },
-        then({warehouseOther, warehouseOwn, serviceOther, orgHours, ownHours}) {
+        then({warehouseOther, warehouseOwn, serviceOther, serviceTeam, servicePerson, serviceSelf, orgHours, ownHours}) {
             code(warehouseOther) == "PERMISSION_DENIED"
             warehouseOwn.error == ""
-            serviceOther.error == ""
+            serviceOther.error == "" && serviceTeam.error == "" && serviceSelf.error == ""
+            code(servicePerson) == "PERMISSION_DENIED"
             orgHours.text.includes("08:00-16:00")
             ownHours.text.includes("08:00-15:30")
         }
