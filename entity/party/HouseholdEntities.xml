@@ -35,6 +35,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="chatRoomId" type="id"/>
         <field name="setUpDate" type="date-time"/>
         <field name="closedDate" type="date-time" enable-audit-log="true"/>
+        <field name="childWritesTrustedOnly" type="text-indicator" enable-audit-log="true"><description>Y when a child of the household writes
+            first only to those guests of it who live in a household that it trusts, and to the others in the rooms they
+            share (service/mantle/party/HouseholdReach.js); empty as a household is made</description></field>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="Audience" related="moqui.security.UserGroup" short-alias="audienceGroup">
