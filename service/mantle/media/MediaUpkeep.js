@@ -99,7 +99,7 @@ function clean() {
     try {
         apart(() => ec.resource.script("component://mr-mantle/service/mantle/media/MediaBookmarks.js").clean())
     } catch (error) {
-        ec.logger.error(`Bookmarks that were taken away are still there: ${catalog.told(error)}`)
+        ec.logger.error(`Bookmarks that were taken away, and places kept for a year, are still there: ${catalog.told(error)}`)
     }
     return {droppedCount, queuedCount: details.requeueWaiting()}
 }

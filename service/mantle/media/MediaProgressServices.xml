@@ -57,6 +57,18 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').get(context))</script></actions>
     </service>
+    <service verb="open" noun="MediaProgress" allow-remote="false">
+        <description>The same for a page that opens the edition. Where the user has no place in it, and had one in what was removed for good within a year and is this again by its identifier or its content, that one is theirs here from now on.</description>
+        <in-parameters>
+            <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
+            <parameter name="mediaFileId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="progress" type="Map"><description>As get#MediaProgress</description></parameter>
+            <parameter name="revision" type="Integer"><description>0 for none</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').open(context))</script></actions>
+    </service>
     <service verb="get" noun="MediaProgressList" allow-remote="false" read-only="true">
         <description>The same of many editions, without those that the user has no place in or does not see. No chapter of a time is looked up.</description>
         <in-parameters>
@@ -120,7 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProgress.js').restart(context))</script></actions>
     </service>
     <service verb="forget" noun="MediaProgress" allow-remote="false">
-        <description>Forget the user's place in one edition, and that they were ever in it.</description>
+        <description>Forget the user's place in one edition, and that they were ever in it, also before it was removed and added again.</description>
         <in-parameters>
             <parameter name="mediaEditionId"><description>Or mediaFileId alone, a file of it</description></parameter>
             <parameter name="mediaFileId"/>
@@ -171,7 +183,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookmarks.js').remove(context)</script></actions>
     </service>
     <service verb="clear" noun="MediaHistory" allow-remote="false">
-        <description>Forget all that the user read, heard and watched: every place, what they finished, and how often and when they opened something. Favorites, ratings, bookmarks and notes stay.</description>
+        <description>Forget all that the user read, heard and watched: every place, also in what was removed since, what they finished, and how often and when they opened something. Favorites, ratings, bookmarks and notes stay.</description>
         <in-parameters>
             <parameter name="withBookmarks" type="Boolean"><description>Bookmarks, highlights and notes go too</description></parameter>
         </in-parameters>
@@ -182,6 +194,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="progressList" type="List"><description>As get#MediaProgress, with title</description></parameter>
             <parameter name="bookmarkList" type="List"><description>As find#MediaBookmarks, with title</description></parameter>
+            <parameter name="keptList" type="List"><description>Places in what was removed for good within a year, which nothing names: {hasPlace, offsetMs, fraction, savedDate, stateEnumId, startedDate, finishedDate, finishedCount, keptDate}</description></parameter>
             <parameter name="markList" type="List"><description>{mediaItemId, title, isFavorite, rating, playCount, lastOpenedDate}</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBookmarks.js').record(context))</script></actions>

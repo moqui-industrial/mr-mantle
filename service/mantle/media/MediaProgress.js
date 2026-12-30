@@ -6,7 +6,7 @@
 // taken: it is kept as that device's place and offered once (offer). No clock and no "further on" decides it, as people go back. savedAt is the clock of the
 // one device alone, whose posts may come twice or out of order.
 //
-// While the person sees the item no more its place stays, and is told in no answer. CC0 plus patent grant.
+// While the person sees the item no more its place stays, and is told in no answer. What is removed for good leaves it for a year (MediaKeptPlaces.js). CC0 plus patent grant.
 const {find, text, toMillis, unique, yes, json, uncheckedCall} = ec.resource.script(
     "component://framework/service/org/moqui/ScriptLib.js"
 )
@@ -15,6 +15,7 @@ const media = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const scope = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScope.js")
 const {M, ITEM, EDITION, FILE, readIn} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const {revisionOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBytes.js")
+const keptPlaces = ec.resource.script("component://mr-mantle/service/mantle/media/MediaKeptPlaces.js")
 const {clip} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const [PROGRESS, DEVICE] = [M + "MediaProgress", M + "MediaProgressDevice"]
 const [GOING, FINISHED] = ["MpsInProgress", "MpsFinished"]
@@ -252,6 +253,17 @@ function get(parameters) {
     const progress = row?.progressRevision ? withChapter(shownProgress(row, found), found) : null
     return {progress, revision: progress?.revision || 0}
 }
+// open#MediaProgress: the same as something is opened, with the place of before it was removed for good and added again
+function open(parameters) {
+    if (!mine()) return get(parameters)
+    const found = editionFor(parameters)
+    const {mediaEditionId} = found.edition
+    const isNew = !rowOf(mediaEditionId)?.progressRevision && keptPlaces.has(found)
+    // of two pages that open it at once the second finds the place there
+    const kept = isNew && !locked(mediaEditionId).progressRevision ? keptPlaces.take(found) : null
+    if (kept) write({...keyOf(mediaEditionId), ...kept, progressRevision: 1})
+    return get(parameters)
+}
 function list({mediaEditionIdList}) {
     const ids = unique(Array.from(mediaEditionIdList || [], text))
     if (ids.length > MOST_ITEMS) denied("TOO_MANY", ec.resource.expand(L("Choose ${count} at the most"), "", {count: MOST_ITEMS}))
@@ -372,13 +384,15 @@ const restart = parameters =>
     }))
 function forget(parameters) {
     mineOnly()
-    const {mediaEditionId} = editionFor(parameters).edition
-    for (const entityName of [DEVICE, PROGRESS]) find(entityName, keyOf(mediaEditionId)).deleteAll()
+    const {edition} = editionFor(parameters)
+    for (const entityName of [DEVICE, PROGRESS]) find(entityName, keyOf(edition.mediaEditionId)).deleteAll()
+    keptPlaces.forget(edition)
 }
 
 ;({
     save,
     get,
+    open,
     list,
     going,
     offer,

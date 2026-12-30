@@ -5,6 +5,7 @@ const {find, text, rowsIn, unique, yes, uncheckedCall} = ec.resource.script(
     "component://framework/service/org/moqui/ScriptLib.js"
 )
 const {denied, given} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const keptPlaces = ec.resource.script("component://mr-mantle/service/mantle/media/MediaKeptPlaces.js")
 const {clip} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const {mine, mineOnly, missing, editionFor, editionsFor, placeFrom, shownPlace, shownProgress, PROGRESS, DEVICE} =
     ec.resource.script("component://mr-mantle/service/mantle/media/MediaProgress.js")
@@ -99,6 +100,7 @@ function remove(parameters) {
 function clean() {
     const before = new Date(Date.now() - KEPT_DAYS * 86400000)
     find(BOOKMARK).condition("removedDate", "less", before).deleteAll()
+    keptPlaces.clean()
 }
 
 // ----- all of it -----
@@ -106,7 +108,8 @@ function clean() {
 // for bookmarks and notes withBookmarks
 function clear({withBookmarks}) {
     const userId = mineOnly()
-    for (const entityName of [DEVICE, PROGRESS, ...(yes(withBookmarks) ? [BOOKMARK] : [])]) find(entityName, {userId}).deleteAll()
+    for (const entityName of [DEVICE, PROGRESS, keptPlaces.KEPT, ...(yes(withBookmarks) ? [BOOKMARK] : [])])
+        find(entityName, {userId}).deleteAll()
     find(MARK, {userId}).updateAll({playCount: null, lastOpenedDate: null})
 }
 // export#MediaRecord: all of it as data, for its person. What they see no more has no title, and no words of the book
@@ -137,6 +140,15 @@ function record() {
     return {
         progressList: places.map(row => told(row, shownProgress)),
         bookmarkList: marked.map(row => told(row, shown)),
+        // of what is gone, which nothing here names
+        keptList: all(keptPlaces.KEPT).map(row => {
+            const {hasPlace, stateEnumId, startedDate, finishedDate, finishedCount, offsetMs, fraction, savedDate} =
+                shownProgress(row, {
+                    edition: {}
+                })
+            const place = {hasPlace, offsetMs, fraction, savedDate}
+            return {...place, stateEnumId, startedDate, finishedDate, finishedCount, keptDate: row.keptDate}
+        }),
         markList: kept.map(({mediaItemId, isFavorite, rating, playCount, lastOpenedDate}) => ({
             title: names.get(mediaItemId) ?? null,
             mediaItemId,

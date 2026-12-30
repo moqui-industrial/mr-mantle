@@ -223,17 +223,21 @@ told nothing. No change of these rows is in the audit log.
   | was written by another device since | Not taken. It is kept as this device's place, and `place` is the one that is there. `isAsked` when the person moved there just now (`isMoved`, and not `isLate`): to stay they save again with the `revision` that was answered |
 
   Which one is further on, or later by a clock, is never asked. A post that waited (`isLate`) brings back no place that the person forgot meanwhile.
-- `get#MediaProgress` and `get#MediaProgressList` answer places. `offer#DevicePlace` answers the last place of another device that was not taken, once.
+- `get#MediaProgress` and `get#MediaProgressList` answer places, and `open#MediaProgress` one for a page that opens the edition. `offer#DevicePlace` answers the last place of another device that was not taken, once.
 - `find#MediaToContinue`: what was begun and not finished, the last first, with the rule of who sees what in the find.
 - A video is finished in its last 5 percent, an audiobook at the end of its last part, and a book with `isEnd` or by hand (`finish#MediaProgress`). It stays so until
   `restart#MediaProgress`. `forget#MediaProgress` removes one place.
 - `find#MediaBookmarks`, `save#MediaBookmark`, `remove#MediaBookmark`: bookmarks, highlights (`color`) and notes. A new one has the device's own `clientRef` and is one however
   often it is sent. One that was taken away can come back for a day.
 - `clear#MediaHistory` forgets every place, what was finished, and how often and when something was opened. Favorites, ratings, bookmarks and notes stay.
-  `export#MediaRecord` answers all of it as data for its person.
+  `export#MediaRecord` answers all of it as data for its person; no page calls it yet.
 
 Who sees an item no more keeps these rows, and is told no title, place or text of it by any of the services. With access again all is as it was. Files that are deleted for
-good, or whose folder is disconnected for a month, take them along.
+good, or whose folder is disconnected for a month, take them along, but for the place: `MediaProgressKept` has it for a year (`MediaKeptPlaces.js`), by the person and
+a digest of the edition's identifier or, with none, of the content of the file (`quickTag`), never of a title. It has no name, words, path or id of what is gone. When the same is
+added again and the person, who must see it, opens it, `open#MediaProgress` makes it their place there; a scan does nothing about it, and `find#MediaToContinue` has it from then on.
+`forget#MediaProgress` and `clear#MediaHistory` remove it at once, and `clean#MediaCatalog` after the year. Bookmarks are not kept so: they are many to an edition, and
+their quotes and notes say what it was.
 
 ## Albums and other collections
 

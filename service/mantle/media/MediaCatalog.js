@@ -525,6 +525,8 @@ function dropEditions(editionIds) {
     deleteIn("MediaFile", "mediaEditionId", editionIds)
     deleteIn("MediaEdition", "mediaEditionId", editionIds)
 }
+// Everybody's place in what goes for good stays for a year, for the same when it is added again
+const keptPlaces = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaKeptPlaces.js")
 // For good, with what people did with them: of files that were deleted for good, and of storage that was disconnected for a month
 function dropItems(itemIds) {
     const ids = unique(itemIds)
@@ -541,7 +543,9 @@ function dropItems(itemIds) {
             "ItemPlace"
         ])
             deleteIn("Media" + entityName, "mediaItemId", ids)
-        dropEditions(readIn(EDITION, "mediaItemId", ids).map(edition => edition.mediaEditionId))
+        const editions = readIn(EDITION, "mediaItemId", ids)
+        keptPlaces().keep(editions)
+        dropEditions(editions.map(edition => edition.mediaEditionId))
         for (const part of slices(ids)) find(ITEM).condition("parentItemId", "in", part).updateAll({parentItemId: null})
         for (const part of slices(ids))
             find(M + "MediaCollection")
@@ -558,10 +562,11 @@ function dropFiles(fileRows) {
     const editions = readIn(EDITION, "mediaEditionId", editionIds)
     const fileIds = list.map(file => file.mediaFileId)
     for (const part of slices(fileIds)) find(ITEM).condition("coverFileId", "in", part).updateAll({coverFileId: null})
-    deleteIn("MediaChapter", "mediaFileId", fileIds)
-    deleteIn("MediaFile", "mediaFileId", fileIds)
+    const dropped = new Set(fileIds)
     const left = new Set(
-        readIn(FILE, "mediaEditionId", editionIds, {fileRoleEnumId: "MfrContent"}).map(file => file.mediaEditionId)
+        readIn(FILE, "mediaEditionId", editionIds, {fileRoleEnumId: "MfrContent"})
+            .filter(file => !dropped.has(file.mediaFileId))
+            .map(file => file.mediaEditionId)
     )
     // an album has an edition with its cover, and none of its own content
     const albums = new Set(
@@ -573,6 +578,13 @@ function dropFiles(fileRows) {
         ).map(item => item.mediaItemId)
     )
     const gone = editions.filter(edition => !left.has(edition.mediaEditionId) && !albums.has(edition.mediaItemId))
+    keptPlaces().keep(gone)
+    keptPlaces().keep(
+        editions.filter(edition => left.has(edition.mediaEditionId)),
+        fileIds
+    )
+    deleteIn("MediaChapter", "mediaFileId", fileIds)
+    deleteIn("MediaFile", "mediaFileId", fileIds)
     dropEditions(gone.map(edition => edition.mediaEditionId))
     const itemIds = unique(gone.map(edition => edition.mediaItemId))
     const kept = new Set(readIn(EDITION, "mediaItemId", itemIds).map(edition => edition.mediaItemId))

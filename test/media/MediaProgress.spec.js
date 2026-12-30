@@ -1,5 +1,5 @@
 // Where a person is in a film or a book, and their bookmarks (service/mantle/media/MediaProgress.js, MediaBookmarks.js): two devices of one person, two people of one household, a
-// share that ends and comes back, and forgetting. Bob has the libraries, which Carol sees. Run: ./moq test mr-mantle --spec MediaProgress
+// share that ends and comes back, forgetting, and what was removed for good and is added again. Bob has the libraries, which Carol sees. Run: ./moq test mr-mantle --spec MediaProgress
 const prefix = "MPG"
 const {HOME, id, system, people, library, source, item, libraryOf, by, M, make, share} = ec.resource
     .script("component://mr-mantle/test/media/MediaFixture.js")
@@ -26,6 +26,30 @@ const post = (who, deviceKey, baseRevision, place, more = {}) =>
 const at = offsetMs => ({...film, offsetMs})
 const placeOf = (who, of = film) => by(who, HOME, P + "get#MediaProgress", of)
 const told = ({isTaken, isAsked, revision, place}) => [isTaken, isAsked ?? null, revision ?? null, place?.offsetMs ?? null].join()
+// an item with an edition, whose files have their names, or its own
+function thing(name, of, itemTypeEnumId, editionTypeEnumId, contentType, {files = [{}], ...edition} = {}) {
+    item(name, of, {itemTypeEnumId})
+    make(M + "MediaEdition", {
+        mediaEditionId: id(name),
+        mediaItemId: id(name),
+        editionTypeEnumId,
+        durationMs: 100000,
+        ...edition
+    })
+    for (const {path = name, ...file} of files)
+        make(M + "MediaFile", {
+            mediaFileId: id(path),
+            mediaEditionId: id(name),
+            mediaSourceId: id("DISK"),
+            driveId: id("DISK"),
+            path,
+            pathHash: ec.resource.digestText(path),
+            fileRoleEnumId: "MfrContent",
+            statusId: "MfilPresent",
+            contentType,
+            ...file
+        })
+}
 
 spec({
     stepwise: true,
@@ -41,25 +65,9 @@ spec({
             const drive = {driveName: "Shelf", driveKindEnumId: "RdkShared", rootLocation: "runtime://tmp/spec-media-progress"}
             make("moqui.resource.ResourceDrive", {driveId: id("DISK"), ...drive, ownerUserId: id("BOB")})
             source("DISK", "FILMS", id("DISK"), {connectedByUserId: id("BOB")})
-            for (const [name, of, itemTypeEnumId, editionTypeEnumId, contentType] of [
-                ["FILM", "FILMS", "MitVideo", "MetOriginal", "video/mp4"],
-                ["EMMA", "BOOKS", "MitBook", "MetEpub", "application/epub+zip"],
-                ["SNAP", "FILMS", "MitPhoto", "MetOriginal", "image/jpeg"]
-            ]) {
-                item(name, of, {itemTypeEnumId})
-                make(M + "MediaEdition", {mediaEditionId: id(name), mediaItemId: id(name), editionTypeEnumId, durationMs: 100000})
-                make(M + "MediaFile", {
-                    mediaFileId: id(name),
-                    mediaEditionId: id(name),
-                    mediaSourceId: id("DISK"),
-                    driveId: id("DISK"),
-                    path: name,
-                    pathHash: ec.resource.digestText(name),
-                    fileRoleEnumId: "MfrContent",
-                    statusId: "MfilPresent",
-                    contentType
-                })
-            }
+            thing("FILM", "FILMS", "MitVideo", "MetOriginal", "video/mp4")
+            thing("EMMA", "BOOKS", "MitBook", "MetEpub", "application/epub+zip")
+            thing("SNAP", "FILMS", "MitPhoto", "MetOriginal", "image/jpeg")
         })
     },
     cleanup() {
@@ -242,3 +250,82 @@ feature("who forgets what they read, heard and watched has their favorites and b
         audited == 0
     }
 })
+
+feature(
+    "what was removed for good and is added again has the place of each person at their next opening, until they forget it or a year is over",
+    {
+        when() {
+            const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
+            const parts = (first, second) => ({
+                files: [first, second].map((path, n) => ({path, partNum: n + 1, quickTag: "part" + n}))
+            })
+            const add = (film, novel, spoken, again) =>
+                system(() => {
+                    thing(film, "FILMS", "MitVideo", "MetOriginal", "video/mp4", {files: [{quickTag: "film"}]})
+                    const identifier = again ? "9780141439587" : "urn:isbn:978-0-14-143958-7"
+                    thing(novel, "BOOKS", "MitBook", "MetEpub", "application/epub+zip", {identifier})
+                    thing(spoken, "BOOKS", "MitBook", "MetAudiobook", "audio/mpeg", parts(spoken + "1", spoken + "2"))
+                })
+            // each file by itself, as the trash does
+            const remove = (...names) =>
+                system(() => {
+                    for (const name of names)
+                        catalog.dropFiles(
+                            ec.entity
+                                .find(M + "MediaFile")
+                                .condition({mediaFileId: id(name)})
+                                .list()
+                        )
+                })
+            const edition = name => ({mediaEditionId: id(name)})
+            const opened = (who, name) => {
+                const out = by(who, HOME, P + "open#MediaProgress", edition(name))
+                const {progress} = out
+                return progress ? [progress.offsetMs ?? progress.locator?.cfi, progress.mediaFileId].join() : code(out)
+            }
+            const kept = who => rows("MediaProgressKept", who)
+            add("OLD", "NOVEL", "SPOKEN")
+            post("BOB", "phone", 0, {mediaFileId: id("OLD"), offsetMs: 30000})
+            post("CAROL", "phone", 0, {mediaFileId: id("OLD"), offsetMs: 60000})
+            post("BOB", "phone", 0, {mediaFileId: id("SPOKEN2"), offsetMs: 5000})
+            const cfi = "epubcfi(/6/20[storm]!/4/2)"
+            for (const who of ["BOB", "CAROL"])
+                post(who, "phone", 0, {...edition("NOVEL"), locator: {cfi, memberPath: "storm.xhtml"}, quoteText: "A storm"})
+            remove("OLD", "NOVEL", "SPOKEN2", "SPOKEN1")
+            const counts = [kept("BOB").length, kept("CAROL").length]
+            const said = /storm|OLD|NOVEL|SPOKEN|97801/.test(JSON.stringify(kept("BOB").map(row => row.getMap())))
+            const listed = Array.from(by("CAROL", HOME, P + "export#MediaRecord").keptList).length
+            add("NEW", "NOVEL2", "SPOKEN3", true)
+            const untold = placeOf("BOB", edition("NEW")).progress
+            by("CAROL", HOME, P + "clear#MediaHistory")
+            const places = {
+                bob: ["NEW", "NOVEL2", "SPOKEN3"].map(name => opened("BOB", name)),
+                carol: ["NEW", "NOVEL2"].map(name => opened("CAROL", name)),
+                sam: opened("SAM", "NEW"),
+                left: kept("BOB").length
+            }
+            // removed once more, forgotten in the next one before it was opened, and a year later
+            remove("NEW", "NOVEL2")
+            add("LAST", "NOVEL3", "SPOKEN5", true)
+            by("BOB", HOME, P + "forget#MediaProgress", edition("LAST"))
+            const forgotten = [opened("BOB", "LAST"), kept("BOB").length]
+            system(() => {
+                for (const row of kept("BOB")) row.setAll({keptDate: new Date(Date.now() - 366 * 86400000)}).update()
+                ec.resource.script("component://mr-mantle/service/mantle/media/MediaKeptPlaces.js").clean()
+            })
+            return {counts, said, listed, untold, places, forgotten, over: opened("BOB", "NOVEL3")}
+        },
+        then({counts, said, listed, untold, places, forgotten, over}) {
+            counts == [3, 2]
+            said == false
+            listed == 2
+            untold == null
+            places.bob == ["30000," + id("NEW"), "epubcfi(/6/20!/4/2),", "5000," + id("SPOKEN32")]
+            places.carol == [null, null]
+            places.sam == "RECORD_UNAVAILABLE"
+            places.left == 0
+            forgotten == [null, 1]
+            over == null
+        }
+    }
+)
