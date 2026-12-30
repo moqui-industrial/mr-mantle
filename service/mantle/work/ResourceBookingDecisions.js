@@ -268,6 +268,43 @@ function currentBookings(workEffortId) {
 }
 const hasBookings = workEffortId => currentBookings(workEffortId).length > 0
 
+// ===== an event changed field by field (update#WorkEffort) =====
+// The time of an event (a WorkEffort row; null for another kind, and for a production run, whose equipment Manufacturing plans):
+// planned, and held with the actual times, which the calendar and the bookings go by. Each is a text of the start and the end (an
+// hour after it when there is none), empty with no start.
+function eventTimes(row) {
+    if (row?.workEffortTypeEnumId !== "WetEvent" || row.purposeEnumId === "WepProductionRun") return null
+    const span = fields => {
+        if (!(fields.actualStartDate || fields.estimatedStartDate || fields.allDayStart)) return ""
+        const {startDate, endDate} = ec.service
+            .sync()
+            .name("mantle.work.WorkEffortServices.get#WorkEffortStartEnd")
+            .parameters({workEffortId: row.workEffortId, workEffort: fields})
+            .disableAuthz()
+            .call()
+        const start = Number(ms(startDate))
+        return start + " " + (endDate == null ? start + 3600000 : Number(ms(endDate)))
+    }
+    const fields = Object.assign({}, row.getMap())
+    const planned = Object.assign({}, fields, {actualStartDate: null, actualCompletionDate: null, actualWorkDuration: null})
+    return {planned: span(planned), held: span(fields)}
+}
+// A person's own call of update#WorkEffort, once the row is written: a new time (not that of eventTimes before the write) is checked
+// against the event's rooms and equipment as update#EventOccurrence checks it (check#ResourceBookings), and a clash refuses the
+// write. When a meeting is completed, the times it really had are no new time. One who may change the event and not book for it (a
+// member of its project, an assignee of an activity) has it checked as the system, as for a kept event. Answers what to warn of.
+function changedEventWarnings(workEffortId, before) {
+    if (!before || !lib.personCall()) return []
+    const row = ec.entity.find(WORK).condition("workEffortId", workEffortId).useCache(false).disableAuthz().one()
+    const after = eventTimes(row)
+    if (!after || (after.planned === before.planned && (after.held === before.held || row.statusId === "WeComplete"))) return []
+    const check = () => call("mantle.work.EventServices.check#ResourceBookings", {workEffortId})
+    if (call("mantle.work.EventServices.check#EventAccess", {workEffortId, permission: "check"}).canBook)
+        return Array.from(check().warningList || [])
+    ec.artifactExecution.runAsSystem(check)
+    return []
+}
+
 // ===== who decides =====
 // Whether the user is a current approver of the resource.
 function approves(resource) {
@@ -634,6 +671,8 @@ function findRequests(p) {
     tellOrganizer,
     withdrawn,
     keptEventMoved,
+    eventTimes,
+    changedEventWarnings,
     keptEventCancelled,
     execute: (op, p) => {
         const operations = {

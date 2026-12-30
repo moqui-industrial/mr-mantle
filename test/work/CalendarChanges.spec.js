@@ -425,6 +425,48 @@ feature("a move checks the bookings again: a clash refuses it unless allowed, an
     },
 })
 
+// SEC-MAR-222: update#WorkEffort (REST's PATCH of a work effort) checks an event's new time as update#EventOccurrence does
+feature("an event changed field by field moves with its room to a free time, is refused a time when the room is taken, and is completed late; a task's dates are its own", {
+    when() {
+        setTime(11.2)
+        const UPDATE = "mantle.work.WorkEffortServices.update#WorkEffort"
+        call("create#moqui.security.UserGroup", { userGroupId: "CC_CHANGERS", description: "Calendar changes by field" })
+        call("create#moqui.security.UserGroupMember", { userGroupId: "CC_CHANGERS", userId: user.Tara, fromDate: past })
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services("CC_CHANGERS", [UPDATE])
+        const span = (from) => ({ estimatedStartDate: at(48 + from), estimatedCompletionDate: at(48 + from + 1) })
+        const [taken, late, mine] = as("Tara", () => [["Taken", 19], ["Late", 22], ["Mine", 17]].map(([name, from]) => {
+            const id = event(name, { ...span(from), assignToPartyId: party.Tara })
+            call(`${EV}.book#Resource`, { workEffortId: id, facilityId: "CC_ROOM" })
+            return id
+        }))
+        const change = (fields, workEffortId = mine) => asAuthorized("Tara", () => errorOf(UPDATE, { workEffortId, ...fields }))
+        const now = () => { const row = workEffort(mine); return [row.workEffortName, (millis(row.estimatedStartDate) - at(48).getTime()) / hour] }
+        const refused = change({ workEffortName: "Moved", ...span(19.5) }), kept = now()
+        const moved = change({ workEffortName: "Moved", ...span(20.5) }), there = now()
+        // over its own old time, and by one on it who may not book for it: the app that calls for them has checked them
+        const own = change(span(21)), nearer = now()
+        const assignee = as("Umar", () => errorOf(UPDATE, { workEffortId: mine, ...span(19.5) }))
+        const inRoom = as("Tara", () => call(`${EV}.get#FullCalendarData`, { facilityId: "CC_ROOM", start: "2027-06-09", end: "2027-06-09" }).eventList)
+                .filter((one) => one.workEffortId === mine).map((one) => (millis(one.startMillis) - at(48).getTime()) / hour)
+        // it ended when the next one had begun
+        const done = change({ statusId: "WeComplete", actualCompletionDate: at(48 + 22.5) })
+        const { workEffortId: taskId } = call(`create#${WORK}`, { workEffortTypeEnumId: "WetTask", workEffortName: "Task of Tara", statusId: "WeInPlanning",
+            ownerPartyId: party.Tara, ...span(9) })
+        const task = change(span(19), taskId)
+        return { refused, kept, moved, there, own, nearer, assignee, inRoom, done, status: workEffort(mine).statusId, task, taskStart: millis(workEffort(taskId).estimatedStartDate) }
+    },
+    then({ refused, kept, moved, there, own, nearer, assignee, inRoom, done, status, task, taskStart }) {
+        refused.includes("Changes Room is booked then: Taken")
+        kept == ["Mine", 17]
+        moved == null && there == ["Moved", 20.5]
+        own == null && nearer == ["Moved", 21]
+        assignee.includes("Changes Room is booked then: Busy")
+        inRoom == [21]
+        done == null && status == "WeComplete"
+        task == null && taskStart == at(48 + 19).getTime()
+    },
+})
+
 // SEC-BOS-270: a move keeps the booking of equipment its mover could no longer book, and says so once
 feature("moving an event whose equipment can no longer be booked goes through with one warning, by its name to who sees the equipment; a save at the same time has none", {
     when() {
