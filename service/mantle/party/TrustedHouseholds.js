@@ -94,6 +94,8 @@ function add(p) {
     const {organizationPartyId, trustedPartyId, row, offered, described} = changing(p)
     if (!row && !offered.includes(trustedPartyId)) household.missing()
     if (row) return {trusted: {...described(trustedPartyId), fromDate: row.fromDate}}
+    // who they are, before anything opens by it; ending one asks nothing
+    household.confirmUser()
     const fromDate = ec.user.nowTimestamp
     const {partyRelationshipId} = household.make(RELATIONSHIP, {
         relationshipTypeEnumId: TRUSTED,

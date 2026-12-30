@@ -265,7 +265,7 @@
     </service>
     <service verb="add" noun="TrustedHousehold" allow-remote="false">
         <description>Trust a household, one of the offerList of get#TrustedHouseholds; any other is refused as one that is not there (RECORD_UNAVAILABLE).
-            Needs HOUSEHOLD_ACCESS_MANAGE. The household's other organizers are told, and the other household is not. Answers it as trustedList has it.</description>
+            Needs HOUSEHOLD_ACCESS_MANAGE and a recent sign-in. The household's other organizers are told, and the other household is not. Answers it as trustedList has it.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="trustedPartyId" required="true"/>
@@ -274,7 +274,7 @@
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/TrustedHouseholds.js').add(context))</script></actions>
     </service>
     <service verb="end" noun="TrustedHousehold" allow-remote="false">
-        <description>Trust a household of the trustedList no more, from now on. As add#TrustedHousehold otherwise.</description>
+        <description>Trust a household of the trustedList no more, from now on. As add#TrustedHousehold otherwise, but that it asks for no recent sign-in.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="trustedPartyId" required="true"/>

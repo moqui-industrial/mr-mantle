@@ -9,9 +9,10 @@ const {rows} = ec.resource.script("component://mr-mantle/service/mantle/ledger/E
 const Households = () => ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const [HOME, GRANS, JIMS, ZEDS] = ["HOME", "GRANS", "JIMS", "ZEDS"].map(id)
 const TYPE = "PrtTrustedHousehold"
-const by = (name, service, more = {}, home = HOME) =>
+const by = (name, service, more = {}, home = HOME, minutes = 0) =>
     as(name, home, () => {
         try {
+            signedInAgo(minutes)
             const out = call("mantle.party.HouseholdServices." + service, {organizationPartyId: HOME, ...more}) || {}
             return ec.message.hasError() ? {error: ec.message.getErrorsString()} : out
         } catch (error) {
@@ -82,10 +83,13 @@ feature("an organizer is offered the households of the guests and those where so
             child: by("SAM", "get#TrustedHouseholds"),
             guest: code(by("GRAN", "get#TrustedHouseholds")),
             refused: ["ZEDS", "NOBODY", "HOME"].map(name => by("BOB", "add#TrustedHousehold", {trustedPartyId: id(name)}).error),
-            notAsked: code(by("SAM", "add#TrustedHousehold", {trustedPartyId: GRANS}))
+            notAsked: code(by("SAM", "add#TrustedHousehold", {trustedPartyId: GRANS})),
+            // signed in an hour ago: asked who they are, and nothing is added
+            asksAgain: !!by("BOB", "add#TrustedHousehold", {trustedPartyId: GRANS}, HOME, 60).error,
+            added: by("BOB", "get#TrustedHouseholds").trustedList.length
         }
     },
-    then({offers, canChange, none, child, guest, refused, notAsked}) {
+    then({offers, canChange, none, child, guest, refused, notAsked, asksAgain, added}) {
         // Sam was at Jim's, so that its name is known, and nobody was at Gran's
         offers == ["GRAN Household mode's household", "Jim's Place"]
         canChange && none == 0
@@ -93,6 +97,7 @@ feature("an organizer is offered the households of the guests and those where so
         guest == "PERMISSION_DENIED"
         refused[0].includes("RECORD_UNAVAILABLE") && refused[1] == refused[0] && refused[2] == refused[0]
         notAsked == "PERMISSION_DENIED"
+        asksAgain && added == 0
     }
 })
 
@@ -147,7 +152,7 @@ feature("it is made in the settings alone, keeps its household from being remove
             [HOME, GRANS].map(partyId => removal.references(partyId, 100).filter(name => name.includes("PartyRelationship")))
         )
         const other = code(by("BOB", "end#TrustedHousehold", {trustedPartyId: JIMS}))
-        const {error} = by("CAROL", "end#TrustedHousehold", {trustedPartyId: GRANS})
+        const {error} = by("CAROL", "end#TrustedHousehold", {trustedPartyId: GRANS}, HOME, 60)
         const asked = trust()
         return {
             isWithheld,

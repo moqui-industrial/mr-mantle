@@ -1970,7 +1970,7 @@ in a household that is there already, keeps nobody from inviting. The extra bund
 ## Households that a household trusts (December 2026)
 
 A household's organizers name others that it trusts (`mantle.party.HouseholdServices.get#TrustedHouseholds`, `add#TrustedHousehold`, `end#TrustedHousehold`). It is
-a `PartyRelationship` of the new type `PrtTrustedHousehold`, from the household that trusts to the one it trusts, `OrgHousehold` on both sides. The type
+a `PartyRelationship` of the new type `PrtTrustedHousehold`, from the household that trusts to the one it trusts, `OrgHousehold` on both sides. `add#` asks for a recent sign-in. The type
 is seed data: load it (`moqui load types=seed`) before anybody names one. Nothing changes on a server where none is named.
 
 - No find of a user has such a row, in a business's request nor in a household's (`limitRelationship` of `party/Households.js`), and `create#` and `update#PartyRelationship` refuse
