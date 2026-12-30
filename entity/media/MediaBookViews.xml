@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- What the pages of books are found by. For the services of mantle.media alone (service/mantle/media/MediaBooks.js, MediaBookDetails.js), which find each with what the user
+    sees of its items (MediaScope.js). Authors, narrators and genres are counted by the views of MediaMusicViews.xml, and series by that of
+    MediaVideoViews.xml. -->
+<entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+    <view-entity entity-name="MediaBookOrder" package="mantle.media" generic-access="none">
+        <description>Books with the first of their authors, their series, and when the user of userId opened them last, for their order. A book has one series.</description>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
+        <member-entity entity-alias="LNK" entity-name="mantle.media.MediaItemCreator" join-from-alias="ITM" join-optional="true">
+            <key-map field-name="mediaItemId"/>
+            <entity-condition><econdition field-name="roleEnumId" value="McroAuthor"/><econdition field-name="sequenceNum" value="1"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="CRE" entity-name="mantle.media.MediaCreator" join-from-alias="LNK" join-optional="true">
+            <key-map field-name="mediaCreatorId"/></member-entity>
+        <member-entity entity-alias="ISE" entity-name="mantle.media.MediaItemSeries" join-from-alias="ITM" join-optional="true">
+            <key-map field-name="mediaItemId"/></member-entity>
+        <member-entity entity-alias="SER" entity-name="mantle.media.MediaSeries" join-from-alias="ISE" join-optional="true">
+            <key-map field-name="mediaSeriesId"/></member-entity>
+        <alias-all entity-alias="ITM"/>
+        <alias name="authorName" entity-alias="CRE" field="creatorName"/>
+        <alias name="authorSortName" entity-alias="CRE" field="sortName"/>
+        <alias name="mediaSeriesId" entity-alias="ISE"/>
+        <alias name="sequenceText" entity-alias="ISE"/>
+        <alias name="seriesPlace" entity-alias="ISE" field="sequenceNum"/>
+        <alias name="seriesName" entity-alias="SER"/>
+    </view-entity>
+    <view-entity entity-name="MediaBookEdition" package="mantle.media" generic-access="none">
+        <description>Books with their editions: which kinds and languages there are, and which books may be the same.</description>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
+        <member-entity entity-alias="EDT" entity-name="mantle.media.MediaEdition" join-from-alias="ITM">
+            <key-map field-name="mediaItemId"/></member-entity>
+        <alias-all entity-alias="ITM"/>
+        <alias name="editionTypeEnumId" entity-alias="EDT"/>
+        <alias name="languageTag" entity-alias="EDT"/>
+        <alias name="identifier" entity-alias="EDT"/>
+        <alias name="itemCount" entity-alias="ITM" field="mediaItemId" function="count-distinct" type="number-integer"/>
+    </view-entity>
+</entities>

@@ -5,19 +5,18 @@
 // Who added something, and the name of a library, find items in the libraries of the user alone, as nobody else is told of them (MediaTimeline.js). CC0 plus patent grant.
 const {find, text, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {partyName} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {conditionOf} = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const {listOf, shown, inLibraries, inCollections, FIELDS, ORDER} = ec.resource.script(
     "component://mr-mantle/service/mantle/media/MediaTimeline.js"
 )
 const {M, ITEM, readIn} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const MOST_WORDS = 8
-const MOST_TAGS = 1000
 const factory = () => ec.entity.conditionFactory
 const where = (field, operator, value) => factory().makeCondition(field, operator, value)
 const either = conditions => factory().makeCondition(conditions, "or")
 const all = conditions => factory().makeCondition(conditions, "and")
 const holds = (field, word) => where(field, "contains", word).ignoreCase()
+const exists = (name, id, condition) => factory().makeConditionExists(M + name, {[id]: id}, condition)
 const plain = value => String(value ?? "").toLowerCase()
 
 // ----- days -----
@@ -79,14 +78,12 @@ function addersOf(list) {
 // An item with a word somewhere: known holds the names that the user knows
 function having(word, {collections, libraries, adders}) {
     const named = (rows, field, id) => rows.filter(row => plain(row[field]).includes(plain(word))).map(row => row[id])
-    const tagIds = Array.from(
-        find(M + "MediaTag")
-            .condition(holds("tagName", word))
-            .selectField("mediaTagId")
-            .limit(MOST_TAGS)
-            .list(),
-        row => row.mediaTagId
-    )
+    const tagged = holds("tagName", word)
+    const [tag] = Array.from(find(M + "MediaTag").condition(tagged).selectField("mediaTagId").limit(1).list())
+    // The tags of each item are looked at, and not each tag with the word at every item, which took 25 seconds with a thousand such tags while the
+    // database had no statistics yet, as after a first scan. One tag that is known to have the word stands beside the condition on the tag,
+    // as the database turns that around only where it stands alone
+    const hasIt = () => either([where("mediaTagId", "equals", tag.mediaTagId), exists("MediaTag", "mediaTagId", tagged)])
     const mediaCollectionId = named(collections, "collectionName", "mediaCollectionId")
     const mediaLibraryId = named(libraries, "libraryName", "mediaLibraryId")
     const userIds = named(adders, "name", "userId")
@@ -94,9 +91,7 @@ function having(word, {collections, libraries, adders}) {
     return either([
         holds("title", word),
         holds("description", word),
-        ...(tagIds.length
-            ? [conditionOf({_exists: M + "MediaItemTag", _on: {mediaItemId: "mediaItemId"}, _where: {mediaTagId: tagIds}})]
-            : []),
+        ...(tag ? [exists("MediaItemTag", "mediaItemId", hasIt())] : []),
         ...(mediaCollectionId.length ? [inCollections({mediaCollectionId})] : []),
         ...(mediaLibraryId.length ? [where("mediaLibraryId", "in", mediaLibraryId)] : []),
         ...(userIds.length ? [all([where("addedByUserId", "in", userIds), where("mediaLibraryId", "in", mine)])] : [])

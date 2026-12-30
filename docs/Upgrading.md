@@ -2159,6 +2159,8 @@ For code of your own:
 The package `mantle.media` is new: libraries, their sources, items, editions and files, collections, shares, and what a person did with an item. The table check makes the tables. Their
 enumerations, statuses and the permissions `MEDIA_LIBRARY_ADD`, `MEDIA_SOURCE_USE` and `MEDIA_SHARE_OUTSIDE` are seed data, and so are the row filters (`data/10-seed/MediaFilters.xml`): load them
 (`moqui load types=seed`) before anybody makes a library, or a grant with an organization filter set finds everybody's. Nothing changes on a server with no library.
+A server that has Media from an earlier build of this release loads them again too: the filters of a kept place (`MediaProgressKept`), the notices, the jobs and the map adapter `homePhotos` came later. The services of that adapter are allowed by
+`data/15-seed-initial/Access.xml`, which a seed load leaves out: load it once by its location, or no photo is on a map for who has no wider grant.
 
 - **Who has what** is one rule, `media/MediaAccess.js`: a person's own library, and what a `MediaShare` gives them or a group of theirs; of a household's, in its own request alone. Ask
   `MediaAccessServices.get#MediaAccess` for one thing or a list of items, and in a service's own find take `condition` of `media/MediaScope.js`. Where a photo was taken is `MediaItemPlace`,
@@ -2183,6 +2185,8 @@ enumerations, statuses and the permissions `MEDIA_LIBRARY_ADD`, `MEDIA_SOURCE_US
 - **People who leave** take what is theirs out of the household's Media ([Media](Media.md#people-who-come-and-go)). `data/10-seed/MediaNotices.xml` has two notification topics, whose links an application adds. An application's own leaving calls `copy#LeavingFolder` in no transaction.
 - **New fields.** `MediaItem` has `takenLocal`, `placeholder`, `groupKey`, `fromItemId` and `missingDate`, `MediaFile` has `nameHash`, `trashId`, `insteadOfFileId` and `keptDate`, and `MediaSource` has the scan's claim and problems, and `emptyPaths`. The index
   `MEDIA_ITEM_TAKEN` is on `takenLocal` in place of `takenDate`, and `MEDIA_FILE_WORK` on the step and the file's date: on a database with the earlier ones drop both, and the table check makes them again.
+  `MediaItemFormer` is new, and `MediaFile.trackOrder`: what an album or a book was before somebody said that it is the other, and the order of an audiobook's parts. `MediaProgress` has `savedMillis` and `priorMillis` for `savedAt` and `priorAt`,
+  and the index `MEDIA_PROGRESS_KEPT_DATE` for `MEDIA_PROGRESS_KEPT`, which had the name of its table; a database with these of an earlier build of this release may drop them.
 
 ## Renewals stop where a gateway may not be used (December 2026)
 
