@@ -39,6 +39,16 @@ function run(username, service, parameters = {}) {
 const code = out => (out.error ? /[A-Z][A-Z0-9_]{3,}(?=:)/.exec(out.error)?.[0] || out.error : "")
 const rows = (entity, conditions) => Array.from(ec.entity.find(entity).condition(conditions).disableAuthz().list())
 const one = (entity, conditions) => ec.entity.find(entity).condition(conditions).disableAuthz().one()
+// the revision of an adjustment as its approval is asked, which a decision of it names
+const revisionOf = recordId =>
+    Array.from(
+        ec.entity
+            .find("mantle.approval.Approval")
+            .condition({approvalKindEnumId: "PakPayAdjustment", recordId})
+            .orderBy("-requestedDate")
+            .disableAuthz()
+            .list()
+    )[0].recordRevision
 const live = partyRelationshipId =>
     rows(INPUT, {partyRelationshipId}).filter(row => ["PinProposed", "PinApproved", "PinFinalized"].includes(row.statusId))
 // the live inputs of an employment as "type day quantity", sorted
@@ -414,7 +424,7 @@ feature("the group's time basis decides which stream pays a day, and a day's ent
             quantity: "8",
             reason: "Badge reader down; confirmed by the shift lead"
         })
-        const approved = run(state.approver, S + "decide#Adjustment", {payrollInputId: resolved.payrollInputId})
+        const approved = run(state.approver, S + "decide#Adjustment", {payrollInputId: resolved.payrollInputId, recordRevision: revisionOf(resolved.payrollInputId)})
         const prepared = outcomes(prepare())
         return {
             blocked,
@@ -604,13 +614,13 @@ feature(
             )
             const noticeText = notices.map(row => String(row.titleText || "") + " " + String(row.messageJson || "")).join(" | ")
             const listed = run(state.approver, S + "find#Adjustments", {organizationPartyId: orgA, show: "decide"})
-            const self = code(run(state.maker, S + "decide#Adjustment", {payrollInputId: bonus.payrollInputId}))
-            const hr = code(run(state.hr, S + "decide#Adjustment", {payrollInputId: bonus.payrollInputId}))
+            const self = code(run(state.maker, S + "decide#Adjustment", {payrollInputId: bonus.payrollInputId, recordRevision: revisionOf(bonus.payrollInputId)}))
+            const hr = code(run(state.hr, S + "decide#Adjustment", {payrollInputId: bonus.payrollInputId, recordRevision: revisionOf(bonus.payrollInputId)}))
             // the approval changes the pay, so it asks for a recent sign-in; a refusal does not
             const {as, asked} = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
-            const unconfirmed = as(state.approver, 6, S + "decide#Adjustment", {payrollInputId: bonus.payrollInputId})
+            const unconfirmed = as(state.approver, 6, S + "decide#Adjustment", {payrollInputId: bonus.payrollInputId, recordRevision: revisionOf(bonus.payrollInputId)})
             const waiting = one(INPUT, {payrollInputId: bonus.payrollInputId}).statusId
-            const approved = as(state.approver, 1, S + "decide#Adjustment", {payrollInputId: bonus.payrollInputId})
+            const approved = as(state.approver, 1, S + "decide#Adjustment", {payrollInputId: bonus.payrollInputId, recordRevision: revisionOf(bonus.payrollInputId)})
             const once = run(state.maker, S + "store#Adjustment", {
                 partyRelationshipId: state.anaEmp,
                 payrollComponentId: state.bonus,
@@ -619,10 +629,10 @@ feature(
                 reason: "Spot award"
             })
             const noReason = code(
-                run(state.approver, S + "decide#Adjustment", {payrollInputId: once.payrollInputId, decision: "refuse"})
+                run(state.approver, S + "decide#Adjustment", {payrollInputId: once.payrollInputId, recordRevision: revisionOf(once.payrollInputId), decision: "refuse"})
             )
             const refused = as(state.approver, 6, S + "decide#Adjustment", {
-                payrollInputId: once.payrollInputId,
+                payrollInputId: once.payrollInputId, recordRevision: revisionOf(once.payrollInputId),
                 decision: "refuse",
                 reason: "Not in the budget"
             })
@@ -786,7 +796,7 @@ feature("a recovery of a paid advance passes neither what it has left when made 
             toInvoiceId: prefix + "_CLAIM",
             amountApplied: "250"
         })
-        const approve = code(run(state.approver, S + "decide#Adjustment", {payrollInputId: first.payrollInputId}))
+        const approve = code(run(state.approver, S + "decide#Adjustment", {payrollInputId: first.payrollInputId, recordRevision: revisionOf(first.payrollInputId)}))
         // Ana's employment opened in hours for pay: payroll reads its pay inputs, her manager its time inputs alone
         const opened = username =>
             unique(

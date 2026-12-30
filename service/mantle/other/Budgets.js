@@ -6,7 +6,7 @@
 const wf = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const policy = wf.policy
 const {find, one, rows, call, ms, denied, has} = wf
-const {oneWith, uncheckedCall, json} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {oneWith, uncheckedCall, json, requireRevision} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const BUDGET = "mantle.other.budget.Budget"
 const ITEM = "mantle.other.budget.BudgetItem"
 const REVISION_REQUEST = "mantle.other.budget.BudgetRevisionRequest"
@@ -161,11 +161,14 @@ function requireOneLine(p) {
 }
 
 function amounts(p) {
+    // read before the amounts, so that what is shown is never older than it
+    const recordRevision = readRevisionOf(p.budgetId)
     const scope = readScope(p.budgetId)
     const revision = scope.statusId === "BudgetDraft" ? null : revisionAsOf(p.budgetId, p.revisionSeqId, p.asOfDate)
     const items = itemsAsOf(p.budgetId, revision)
     return {
         revisionRequest: revisionRequestOf(scope),
+        recordRevision: scope.statusId === "BudgetDraft" ? recordRevision : null,
         budget: policy.display(scope.budget),
         organizationPartyId: scope.organizationPartyId,
         revisionSeqId: revision?.revisionSeqId ?? null,
@@ -233,7 +236,23 @@ function contribute(budgetId, creator = false) {
 // with its account, period and amounts, so an item deleted, added or changed is a new revision (not the newest stamp alone: a
 // deletion leaves that as it was, and an earlier vote would count on content its voter never saw).
 const valueText = value => (value == null ? null : String(value))
-function revisionOf(budgetId) {
+const headerFields = [
+    "budgetId",
+    "organizationPartyId",
+    "budgetTypeEnumId",
+    "timePeriodId",
+    "subTimePeriodTypeId",
+    "currencyUomId",
+    "description",
+    "comments"
+]
+// The revision that a page shows with a draft and its approval names: a changed note alone is no other budget.
+const readRevisionOf = budgetId =>
+    revisionOf(
+        budgetId,
+        headerFields.filter(name => name !== "comments")
+    )
+function revisionOf(budgetId, headerNames = headerFields) {
     const budget = one(BUDGET, {budgetId})
     if (!budget) return "0"
     const fields = (row, names) => names.map(name => valueText(row[name]))
@@ -258,16 +277,7 @@ function revisionOf(budgetId) {
             fields(row, ["budgetItemDetailId", "budgetItemSeqId", "facilityId", "assetId", "amount", "productId", "quantity"])
         )
         .sort(byKey)
-    const header = fields(budget, [
-        "budgetId",
-        "organizationPartyId",
-        "budgetTypeEnumId",
-        "timePeriodId",
-        "subTimePeriodTypeId",
-        "currencyUomId",
-        "description",
-        "comments"
-    ])
+    const header = fields(budget, headerNames)
     return "v1:" + ec.resource.digestText(JSON.stringify({header, items, details}), "sha256")
 }
 // What the approval of a raise is bound to: the amounts asked for, the reason, and the budget's last revision.
@@ -341,7 +351,7 @@ function ownRefusal(budget, organizationPartyId) {
 // up; the approval is the engine's: asked by the budget itself (no requester: a draft is approved, not submitted) and decided
 // by the caller, who must be a candidate of its step waiting (a holder of BUDGET_APPROVE among the organization's users or an
 // all-organizations holder, AccountingApprovers.js, or who a rule names) and not one of its writers unless the organization
-// allows self-approval. When the approval is complete the budget is approved as revision 0 with its PDF; while a rule asks for
+// allows self-approval, at the revision that they read (recordRevision). When the approval is complete the budget is approved as revision 0 with its PDF; while a rule asks for
 // more approvers it stays a draft, waiting.
 function approve(p) {
     const scope = budgetScope(p.budgetId, "BUDGET_APPROVE", true)
@@ -351,6 +361,7 @@ function approve(p) {
     requireDistribution(items, scope.budget.currencyUomId)
     const own = ownRefusal(scope.budget, scope.organizationPartyId)
     if (own) denied("SELF_APPROVAL_DENIED", own)
+    requireRevision("This budget changed since it was read; open it again", p.recordRevision, readRevisionOf(p.budgetId))
     const engine = approvals()
     const asked = engine.summary(KIND, p.budgetId, scope.organizationPartyId)
     const approvalId =

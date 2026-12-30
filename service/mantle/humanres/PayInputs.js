@@ -1695,12 +1695,14 @@ function findAdjustments(p) {
 // who reads payroll (PeopleApprovalServices.record#Decision: never one who made or changed it, nor the person it pays, at the
 // revision asked): the last approval approves every input of it; a refusal (its reason required) refuses them and frees their
 // entitlement.
+const ADJUSTMENT_CHANGED = "This adjustment changed since it was read; open it again"
 function decideAdjustment(p) {
     const {userScope} = readerScope(false)
     const found = readableInput(userScope, p.payrollInputId)
     if (found.isAdjustment !== "Y") denied("NOT_ADJUSTMENT", "Only an adjustment is decided")
     const lead = leadOf(found)
     const decision = text(p.decision) || "approve"
+    lib.requireRevisionNamed(p.recordRevision)
     lockEmployment(lead.partyRelationshipId)
     // the approval changes the pay, so it asks for a recent sign-in (mr-moqui docs/security/Recent-Auth.md, "Money"); an
     // adjustment proposed or refused changes none
@@ -1711,7 +1713,8 @@ function decideAdjustment(p) {
         recordId: lead.payrollInputId,
         decision,
         reason: text(p.reason) || null,
-        recordRevision: text(p.recordRevision) || null,
+        recordRevision: text(p.recordRevision),
+        changedText: ADJUSTMENT_CHANGED,
         approvalStepIds: p.approvalStepIds || null,
         operationKey: text(p.operationKey) || null
     })

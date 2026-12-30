@@ -165,6 +165,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="decision" default-value="approve"><description>approve, refuse or return</description></parameter>
             <parameter name="reason"/>
             <parameter name="recordRevision"/>
+            <parameter name="changedText"><description>What to say of another revision than recordRevision (REVISION_CHANGED), with
+                the record's name; by default that the notice is of an earlier version</description></parameter>
             <parameter name="approvalStepIds"><description>The steps a notice named, as a list or comma separated</description></parameter>
             <parameter name="operationKey"/>
         </in-parameters>

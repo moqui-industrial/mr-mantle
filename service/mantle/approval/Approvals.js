@@ -1575,7 +1575,12 @@ function decide(p, options = {}) {
         denied("SOURCE_CHANGED", "It changed since approval was asked; it is asked for again at its new terms")
     if (statusId !== "ApvPending") denied("NOT_PENDING", "This request is " + (statusTexts[statusId] || statusId).toLowerCase())
     if (text(p.recordRevision) && text(p.recordRevision) !== approval.recordRevision)
-        denied("REVISION_CHANGED", "This notice is of an earlier version; open the request again")
+        denied(
+            "REVISION_CHANGED",
+            text(p.changedText)
+                ? ec.l10n.localize(text(p.changedText))
+                : "This notice is of an earlier version; open the request again"
+        )
     const reason = text(p.reason) || null
     if (decision !== "approve" && !reason)
         denied("REASON_REQUIRED", "Give the reason for " + (decision === "refuse" ? "refusing" : "returning it"))

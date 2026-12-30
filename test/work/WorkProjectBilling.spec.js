@@ -138,8 +138,8 @@ feature("Joe's and Bob's first week approved, John Doe's waiting: the approved p
         as("joe.developer", () => call(`${TS}.submit#Timesheet`, { timesheetId: made.joeWeek1 }))
         as("bob.developer", () => call(`${TS}.submit#Timesheet`, { timesheetId: made.bobWeek1 }))
         as("john.doe", () => call(`${TS}.submit#Timesheet`, { timesheetId: sheetOf(made.john1) }))
-        call(`${TS}.approve#Timesheet`, { timesheetId: made.joeWeek1 })
-        call(`${TS}.approve#Timesheet`, { timesheetId: made.bobWeek1 })
+        call(`${TS}.approve#Timesheet`, { timesheetId: made.joeWeek1, recordRevision: call("mantle.work.TimesheetServices.get#TimesheetAccess", {timesheetId: made.joeWeek1}).recordRevision })
+        call(`${TS}.approve#Timesheet`, { timesheetId: made.bobWeek1, recordRevision: call("mantle.work.TimesheetServices.get#TimesheetAccess", {timesheetId: made.bobWeek1}).recordRevision })
         // an hour that names another vendor is that one's to invoice, approved or not
         const otherId = call("create#mantle.work.time.TimeEntry", { partyId: "ORG_ZIZI_JD", vendorPartyId: CLIENT, workEffortId: made.task,
             timesheetId: made.joeWeek1, fromDate: at(4, 6, 13), thruDate: at(4, 6, 14), hours: 1, clientHourRate: 100, rateTypeEnumId: "RatpStandard" }).timeEntryId
@@ -198,7 +198,7 @@ feature("an invoice from the approved time: an item per entry at its rate, Net 3
 feature("Joe's second week approved and added to the draft by selection; an entry not approved is never billed", {
     when() {
         as("joe.developer", () => call(`${TS}.submit#Timesheet`, { timesheetId: sheetOf(made.joe3) }))
-        call(`${TS}.approve#Timesheet`, { timesheetId: sheetOf(made.joe3) })
+        call(`${TS}.approve#Timesheet`, { timesheetId: sheetOf(made.joe3), recordRevision: call("mantle.work.TimesheetServices.get#TimesheetAccess", {timesheetId: sheetOf(made.joe3)}).recordRevision })
         const notApproved = errorOf(`${INVOICE}.create#ProjectInvoiceItems`, { workEffortId: "TBL", invoiceId: made.invoiceId, approvedOnly: true, billableOnly: true,
             timeEntryIdList: [made.bob2] })
         const added = call(`${INVOICE}.create#ProjectInvoiceItems`, { workEffortId: "TBL", invoiceId: made.invoiceId, approvedOnly: true, billableOnly: true,

@@ -469,6 +469,8 @@ along with this software (see the LICENSE.md file). If not, see
                 requestedByName, requestedDateText, changeReason (the last), reasons (of everyone who asked for a part of it:
                 requestedByName, requestedDateText, changeReason), currentTotal, requestedTotal, lines, and what the user may do
                 (canDecide, canWithdraw); null for none.</description></parameter>
+            <parameter name="recordRevision"><description>A draft's revision, which its approval names
+                (change#BudgetState)</description></parameter>
         </out-parameters>
         <actions>
             <set field="read" from="ec.resource.script('component://mr-mantle/service/mantle/other/Budgets.js')
@@ -485,10 +487,13 @@ along with this software (see the LICENSE.md file). If not, see
             be a candidate of its step: a holder of BUDGET_APPROVE on the organization's staff with no rule). When it is
             complete it records revision 0 with each item's amount and the approved budget's PDF as its content; while an
             organization's rule asks for more approvers the budget stays a draft (approvalStatusId ApvPending). close (an
-            approved budget) and cancel (a draft) need BUDGET_EDIT and a change reason. Refuses any other transition and a
-            user outside the budget's organization.</description>
+            approved budget) and cancel (a draft) need BUDGET_EDIT and a change reason. Refuses any other transition, an
+            approval that names no revision (REVISION_REQUIRED) or one of a budget changed since it was read
+            (REVISION_CHANGED), and a user outside the budget's organization.</description>
         <in-parameters>
             <parameter name="budgetId" required="true"/>
+            <parameter name="recordRevision"><description>The revision reviewed (get#BudgetAmounts); required to
+                approve</description></parameter>
             <parameter name="action" required="true"><description>approve, close or cancel.</description></parameter>
             <parameter name="changeReason"/>
         </in-parameters>

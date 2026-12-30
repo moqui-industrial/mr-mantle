@@ -337,7 +337,7 @@ feature("approved time and the reached Delivery share on one invoice: the time's
             rateTypeEnumId: "RatpStandard", workTypeEnumId: "WktpDevelopment", comments: "Build start" }).timeEntryId
         const sheet = one("mantle.work.time.TimeEntry", { timeEntryId: made.entry }).timesheetId
         as("joe.developer", () => call(`${TS}.submit#Timesheet`, { timesheetId: sheet }))
-        call(`${TS}.approve#Timesheet`, { timesheetId: sheet })
+        call(`${TS}.approve#Timesheet`, { timesheetId: sheet, recordRevision: call("mantle.work.TimesheetServices.get#TimesheetAccess", {timesheetId: sheet}).recordRevision })
         call(`${PROJECT}.update#Milestone`, { workEffortId: made.msDelivery, statusId: "WeComplete" })
         const ready = unbilledRow()
         call(`${INVOICE}.create#MilestoneInvoiceItems`, { workEffortId: made.msDelivery, invoiceId: made.invoiceId })
