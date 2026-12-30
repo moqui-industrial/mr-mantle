@@ -3,7 +3,7 @@
 // into, no mailbox of a business, and no name of its ring groups, schedules and queues but to who is in them; a mail account is one person's own, and
 // its mail is on nobody's record but where they put it. The system's own work, with authorization disabled, is not held to the kind of an account.
 // CC0 plus patent grant.
-const {find, one, rows, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {find, one, rows, rowsIn, text, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const refuse = words => ec.message.addError(ec.l10n.localize(words))
 
@@ -98,6 +98,26 @@ function checkTransfer({targetType, targetId}) {
         refuse("Queue not found")
 }
 
+// ----- a room of two -----
+// The answer of ChatServices.get#RoomsOfTwo, changed in place: a household's own room has the people of the household by its own rule, also while they are two
+function keepOwnRooms(results) {
+    if (results.roomList?.length && households.ids().length)
+        results.roomList = Array.from(results.roomList).filter(({chatRoomId}) => !householdOfRoom(chatRoomId))
+}
+// The answer of get#RoomAccess, changed in place. A room whose only people are a child who is a guest of a household that theirs does not trust and somebody there,
+// a direct one, a private one that a third has left or another that takes in only whom a member adds, stays to be read, and goes on only while they are not kept
+// apart (HouseholdReach.js) or once a third person is in it. A public room, one of a record and a household's own go by their own rules
+function settleRoom(results) {
+    const {room, canPost} = results
+    if (!canPost || !room || !households.ids().length) return
+    const {roomsOfTwo} = ec.resource.script("component://framework/service/org/moqui/chat/RoomReach.js")
+    const userIds = roomsOfTwo([room.chatRoomId]).get(room.chatRoomId) || []
+    const people = unique(rowsIn("moqui.security.UserAccount", "userId", userIds).map(account => account.partyId))
+    if (people.length !== 2 || people.includes(null) || householdOfRoom(room.chatRoomId)) return
+    const {keptApart} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdReach.js")
+    if (keptApart(people[0]).has(people[1])) results.canPost = false
+}
+
 // ----- mail -----
 // Before create#EmailAccount and update#EmailAccount in a household's request: no account of several people is made there, and none that puts the mail of
 // everybody known here on their records, which a business reads
@@ -136,6 +156,8 @@ function checkMailMember() {
 
 ;({
     householdOfRoom,
+    settleRoom,
+    keepOwnRooms,
     limitPublicRooms,
     mailboxesHere,
     limitCallHandling,

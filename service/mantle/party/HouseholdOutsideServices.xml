@@ -81,4 +81,13 @@
         </in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/HouseholdGuests.js').storeLastDay(context)</script></actions>
     </service>
+    <service verb="keep" noun="Guest" allow-remote="false">
+        <description>A guest whom a child asked in (TrustedGuests.js) stays also when this household trusts theirs no more. Needs HOUSEHOLD_ACCESS_MANAGE and a
+            recent sign-in.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="householdMemberId" required="true"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/TrustedGuests.js').keep(context)</script></actions>
+    </service>
 </services>

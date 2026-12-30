@@ -128,6 +128,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="userId" type="id"/>
         <field name="userGroupId" type="id"/>
         <field name="permissionEnumId" type="id"/>
+        <field name="sharedByUserId" type="id" default="ec.user.userId"><description>Who shared it (service/mantle/party/HouseholdReach.js);
+            empty of the system, and of a row from before this was kept, which counts as given by whose book it is</description></field>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
         <relationship type="one" related="mantle.party.contact.ContactBook" short-alias="contactBook" filter-through="all"/>
