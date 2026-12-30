@@ -565,9 +565,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="locked" type="Boolean"/>
             <parameter name="policy" type="Map"/>
             <parameter name="approverPartyIds" type="List"/>
+            <parameter name="recordRevision"><description>The revision of a week that the user may approve or return, which the
+                decision names (TimesheetLock.js revisionOf); read before what the page shows of it</description></parameter>
         </out-parameters>
         <actions><script><![CDATA[
-            isOwner = false; isApprover = false; canView = false; canEdit = false; canSubmit = false; canApprove = false; canReturn = false
+            isOwner = false; isApprover = false; canView = false; canEdit = false; canSubmit = false; canApprove = false; canReturn = false; recordRevision = null
             canReopen = false; invoiced = false; payrollPaid = false; locked = false; timesheet = null; statusId = null; approverPartyIds = []
             const me = ec.user.userAccount?.partyId || null
             const wasDisabled = ec.artifactExecution.disableAuthz()
@@ -614,6 +616,7 @@ along with this software (see the LICENSE.md file). If not, see
                 canApprove = isApprover && statusId === 'TmshCompleted'
                 canReturn = canApprove
                 canReopen = isApprover && statusId === 'TmshApproved' && !invoiced && !payrollPaid
+                if (timesheet && canApprove) recordRevision = ec.resource.script('component://mr-mantle/service/mantle/work/TimesheetLock.js').revisionNow(timesheet)
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>
     </service>
@@ -665,8 +668,13 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/ApproveTimesheet -->
     <service verb="approve" noun="Timesheet">
         <description>Approves a submitted timesheet (Completed to Approved), for an approver who is not its person (or ADMIN).
-            Its approval notices are decided, and the person gets TimesheetApproved.</description>
-        <in-parameters><parameter name="timesheetId" required="true"/></in-parameters>
+            Its approval notices are decided, and the person gets TimesheetApproved. A decision that names no revision is
+            REVISION_REQUIRED, and one of a week whose time changed since it was read REVISION_CHANGED.</description>
+        <in-parameters>
+            <parameter name="timesheetId" required="true"/>
+            <parameter name="recordRevision"><description>The revision reviewed (get#TimesheetAccess, find#Timesheets);
+                required</description></parameter>
+        </in-parameters>
         <out-parameters><parameter name="message"/></out-parameters>
         <actions><script><![CDATA[
             const L = (text) => ec.l10n.localize(text)
@@ -677,6 +685,7 @@ along with this software (see the LICENSE.md file). If not, see
                         : L('You are not an approver of this week'))
                 return
             }
+            ec.resource.script('component://mr-mantle/service/mantle/work/TimesheetLock.js').requireRead(timesheetId, recordRevision)
             // past the user's filters: get#TimesheetAccess above has answered for this change of the week
             ec.service.sync().name('update#mantle.work.time.Timesheet').parameters({timesheetId: timesheetId, statusId: 'TmshApproved', comments: null}).disableAuthz().call()
             if (ec.message.hasError()) return
@@ -697,9 +706,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="return" noun="Timesheet">
         <description>Returns a submitted timesheet to its person with a reason (Completed to In-Process), for an approver: the
             reason is the timesheet's comments (to 255 characters) and a Chatter note on it in full; its approval notices are
-            decided, and the person gets TimesheetReturned.</description>
+            decided, and the person gets TimesheetReturned. It names the revision reviewed, as approve#Timesheet.</description>
         <in-parameters>
             <parameter name="timesheetId" required="true"/>
+            <parameter name="recordRevision"/>
             <parameter name="reason" required="true"/>
         </in-parameters>
         <out-parameters><parameter name="message"/></out-parameters>
@@ -714,6 +724,7 @@ along with this software (see the LICENSE.md file). If not, see
                         : L('You are not an approver of this week'))
                 return
             }
+            ec.resource.script('component://mr-mantle/service/mantle/work/TimesheetLock.js').requireRead(timesheetId, recordRevision)
             // past the user's filters: get#TimesheetAccess above has answered for this change of the week
             ec.service.sync().name('update#mantle.work.time.Timesheet').parameters({timesheetId: timesheetId, statusId: 'TmshInProcess',
                 comments: text.length > 255 ? text.substring(0, 254) + '…' : text}).disableAuthz().call()
@@ -779,7 +790,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="decision"/></out-parameters>
         <actions>
-            <service-call name="mantle.work.TimesheetServices.approve#Timesheet" in-map="{timesheetId:recordId}"/>
+            <service-call name="mantle.work.TimesheetServices.approve#Timesheet" in-map="{timesheetId:recordId, recordRevision:message?.recordRevision}"/>
             <set field="decision" value="approved"/>
         </actions>
     </service>
@@ -790,7 +801,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="decision"/></out-parameters>
         <actions>
-            <service-call name="mantle.work.TimesheetServices.return#Timesheet" in-map="{timesheetId:recordId, reason:reason}"/>
+            <service-call name="mantle.work.TimesheetServices.return#Timesheet" in-map="{timesheetId:recordId, recordRevision:message?.recordRevision, reason:reason}"/>
             <set field="decision" value="returned"/>
         </actions>
     </service>
@@ -853,6 +864,8 @@ along with this software (see the LICENSE.md file). If not, see
                 const message = {timesheetId: timesheetId, partyId: sheet.partyId, personName: nameOf(sheet.partyId), weekText: weekText,
                     weekStart: ec.l10n.format(String(fromMillis), 'yyyy-MM-dd'), hoursText: ec.l10n.format(Math.round(hours * 100) / 100, '#,##0.##'), change: change,
                     actorName: ec.user.userAccount?.userFullName || ec.user.username || '', reason: reason || ''}
+                // the week as it was submitted, which a decision from the notice names
+                if (change === 'submitted') message.recordRevision = ec.resource.script('component://mr-mantle/service/mantle/work/TimesheetLock.js').revisionNow(sheet)
                 let topic, userIds = []
                 const usersOf = (partyIds) => partyIds.length ? Array.from(ec.entity.find('moqui.security.UserAccount').condition('partyId', 'in', partyIds)
                         .selectField('userId').list()).map((row) => row.userId).filter((userId) => userId && userId !== ec.user.userId) : []
@@ -1033,7 +1046,7 @@ along with this software (see the LICENSE.md file). If not, see
                         approvedByName: approvedByName, approvedDate: approvedDate},
                     access: {canView: !!access.canView, canEdit: !!access.canEdit, canSubmit: !!access.canSubmit, canApprove: !!access.canApprove,
                         canReturn: !!access.canReturn, canReopen: !!access.canReopen, isOwner: !!access.isOwner, isApprover: !!access.isApprover, locked: !!access.locked,
-                        payrollPaid: !!access.payrollPaid},
+                        payrollPaid: !!access.payrollPaid, recordRevision: access.recordRevision || null},
                     policy: policy}
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>
@@ -1171,7 +1184,8 @@ along with this software (see the LICENSE.md file). If not, see
             whose week has no submitted or approved timesheet; a row per person, timesheetId null when there is none). partyId and statusId narrow; the week is
             weekDate's (missing: default last week), or every week from fromDate to thruDate (default the last 8 weeks).
             A row: {timesheetId, partyId, personName, weekStart, weekText, statusId, statusLabel, returned, hours, billable,
-            expected, difference, submittedDate, approverNames, canApprove, canReturn, canReopen}. counts: the rows of each list
+            expected, difference, submittedDate, approverNames, canApprove, canReturn, canReopen, recordRevision (of one the user
+            decides, which the decision names)}. counts: the rows of each list
             (toApprove, mine, returned, approved, all, missing). With pageSize the rows are a page (pageIndex) with the page keys of
             rowList, else the first limit. At most sheetLimit (1,000) timesheets are read, newest week first; capped says more
             matched, so the rows and counts are of those read (Big-Reviews1 4.8).
@@ -1246,9 +1260,11 @@ along with this software (see the LICENSE.md file). If not, see
                 const sheets = Array.from(find.orderBy('-fromDate').orderBy('partyId').limit(sheetLimit + 1).list())
                 if (sheets.length > sheetLimit) { capped = true; sheets.length = sheetLimit }
                 const sheetIds = sheets.map((sheet) => sheet.timesheetId)
-                const hoursOf = {}, billableOf = {}
+                const hoursOf = {}, billableOf = {}, entriesOf = {}
+                const revisions = ec.resource.script('component://mr-mantle/service/mantle/work/TimesheetLock.js')
                 if (sheetIds.length) for (const entry of ec.entity.find('mantle.work.time.TimeEntry').condition('timesheetId', 'in', sheetIds)
-                        .selectField('timesheetId').selectField('hours').selectField('rateTypeEnumId').list()) {
+                        .selectFields(['timesheetId'].concat(revisions.decidedFields)).list()) {
+                    ;(entriesOf[entry.timesheetId] ??= []).push(entry)
                     const hours = Number(String(entry.hours ?? 0))
                     hoursOf[entry.timesheetId] = (hoursOf[entry.timesheetId] || 0) + hours
                     if (entry.rateTypeEnumId !== 'RatpNoCharge') billableOf[entry.timesheetId] = (billableOf[entry.timesheetId] || 0) + hours
@@ -1284,7 +1300,8 @@ along with this software (see the LICENSE.md file). If not, see
                         returned: status === 'TmshInProcess' && !!sheet.comments, reason: sheet.comments || null, hours: hours,
                         billable: round(billableOf[sheet.timesheetId] || 0), expected: expected, difference: round(hours - expected), submittedDate: submittedOf[sheet.timesheetId] || null,
                         approverNames: Array.from(access.approverPartyIds || []).slice(0, 3).map(nameOf).join(', '), isMine: !!access.isOwner,
-                        canApprove: !!access.canApprove, canReturn: !!access.canReturn, canReopen: !!access.canReopen, isApprover: !!access.isApprover})
+                        canApprove: !!access.canApprove, canReturn: !!access.canReturn, canReopen: !!access.canReopen, isApprover: !!access.isApprover,
+                        recordRevision: access.canApprove || access.canReturn ? revisions.revisionOf(sheet, entriesOf[sheet.timesheetId] || []) : null})
                 }
                 const lists = {
                     toApprove: (row) => row.canApprove,

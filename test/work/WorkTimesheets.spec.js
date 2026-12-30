@@ -71,6 +71,8 @@ const one = (entityName, fields) => ec.entity.find(entityName).condition(fields)
 const all = (entityName, fields) => Array.from(ec.entity.find(entityName).condition(fields).list())
 const num = (value) => value == null ? null : Number(String(value))
 const sheet = () => one("mantle.work.time.Timesheet", { timesheetId: made.timesheetId })
+// what a decision of the week names, as the approver reads it
+const revision = () => call(`${TS}.get#TimesheetAccess`, { timesheetId: made.timesheetId }).recordRevision
 const messagesOf = (topic, recordId) => all("moqui.security.user.NotificationMessage", { topic, recordEntityName: "mantle.work.time.Timesheet", recordId })
 const usersOf = (message) => all("moqui.security.user.NotificationMessageUser", { notificationMessageId: message.notificationMessageId })
 const entry = (fields) => call(`${TIME}.store#TimeEntry`, Object.assign({ partyId: "ORG_ZIZI_JD", rateTypeEnumId: "RatpStandard" }, fields)).timeEntryId
@@ -210,7 +212,7 @@ feature("submit: only joe submits his week; then it is locked, and its approvers
 feature("return: not by bob; john.doe returns it with a reason, which joe hears of and Chatter keeps", {
     when() {
         const outsider = as("bob.developer", () => errorOf(`${TS}.return#Timesheet`, { timesheetId: made.timesheetId, reason: "Not mine" }))
-        const returned = as("john.doe", () => call(`${TS}.return#Timesheet`, { timesheetId: made.timesheetId, reason: "Monday needs its full day" }))
+        const returned = as("john.doe", () => call(`${TS}.return#Timesheet`, { timesheetId: made.timesheetId, recordRevision: revision(), reason: "Monday needs its full day" }))
         const week = as("joe.developer", () => call(`${TS}.get#PartyWeek`, { date: "2032-02-18" }).week)
         const notes = all("mantle.party.communication.CommunicationEventRecord", { recordEntityName: "mantle.work.time.Timesheet", recordId: made.timesheetId })
         return { outsider, returned, week, notes, approvals: messagesOf("TimesheetApproval", made.timesheetId),
@@ -243,7 +245,7 @@ feature("joe fixes Monday and submits again; john.doe approves from the notice; 
         const reopened = as("john.doe", () => call(`${TS}.reopen#Timesheet`, { timesheetId: made.timesheetId, reason: "One more fix" }))
         const status2 = sheet().statusId
         as("joe.developer", () => call(`${TS}.submit#Timesheet`, { timesheetId: made.timesheetId }))
-        as("john.doe", () => call(`${TS}.approve#Timesheet`, { timesheetId: made.timesheetId }))
+        as("john.doe", () => call(`${TS}.approve#Timesheet`, { timesheetId: made.timesheetId, recordRevision: revision() }))
         // an invoiced entry: the week stays approved
         const invoiced = one("mantle.work.time.TimeEntry", { timeEntryId: made.monday })
         invoiced.invoiceId = "TSW_INVOICE"

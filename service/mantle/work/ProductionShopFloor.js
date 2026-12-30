@@ -1485,7 +1485,8 @@ function readTime(p) {
                 statusText: statusText(sheet.statusId),
                 canApprove: !!sheetAccess.canApprove,
                 canReopen: !!sheetAccess.canReopen,
-                canSubmit: !!sheetAccess.canSubmit
+                canSubmit: !!sheetAccess.canSubmit,
+                recordRevision: sheetAccess.recordRevision || null
             }
         })
     const hours = entries.reduce((sum, entry) => sum.add(dec(entry.hours)), zero())
