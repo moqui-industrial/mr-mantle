@@ -172,6 +172,15 @@ function equipmentOf(userScope, assetId, lock = false) {
 function requirePersonAsset(assetId) {
     if (lib.personCall()) maintenanceAccess.requireAsset(scopeWith("resourceEdit"), assetId)
 }
+// Whether the user may, for a page that offers it: the change of a maintenance record's file is asked the same (AssetMaintenanceContent)
+function changesAsset(assetId) {
+    try {
+        maintenanceAccess.requireAsset(scopeWith("resourceEdit"), assetId)
+        return true
+    } catch (error) {
+        return false
+    }
+}
 // The model of equipment: a product of the scope's organizations, or one with no owner
 function requireModel(userScope, productId) {
     if (!blank(productId) && !facilityScope.ownsProduct(userScope, one("mantle.product.Product", {productId})))
@@ -933,4 +942,4 @@ function run(op, p) {
     if (!Object.hasOwn(operations, op)) throw new Error("Unknown maintenance resource operation " + op)
     return operations[op](p || {})
 }
-;({execute: run, requirePersonAsset, requirePersonEquipment, modelRow, facilityTimeZone, facilityIdsOf, equipmentFind, subtreeIds, stockTypes})
+;({execute: run, requirePersonAsset, changesAsset, requirePersonEquipment, modelRow, facilityTimeZone, facilityIdsOf, equipmentFind, subtreeIds, stockTypes})
