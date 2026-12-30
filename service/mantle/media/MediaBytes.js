@@ -13,7 +13,7 @@
 // Of a sound or a film that browsers do not play there is a copy that they do (playable), made once by the media helper and kept with the variants of the
 // framework: of the copy that does not say where it was made, for who is not to see that.
 //
-// The address and the ETag of a file on a disk have a name in place of its tag, which is its size and the time it was changed. Pages take it from
+// The address and the ETag of a file on a disk have a name in place of its tag, which is its size and the times it was changed. Pages take it from
 // revisionOf.
 // CC0 plus patent grant.
 const {one, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -63,8 +63,12 @@ function changeOf({mediaFileId, contentTag, versionName}, location) {
         return NOT_THERE
     }
 }
-// What an address of the file has as its revision
-const revisionOf = ({contentTag}) => contentTag && ec.resource.getPublicTag(contentTag)
+// What an address of the file has as its revision: a name of its content. The tag of a file on a disk is also another one after a rename, a change of its rights or a restore, which
+// is no reason to send its pictures again, so here the quick tag has the place of what those change. What is sent is compared with the whole tag (changeOf)
+function revisionOf({contentTag, quickTag}) {
+    const [ofDisk] = /^disk-\d+--?\d+/.exec(contentTag || "") || []
+    return contentTag && ec.resource.getPublicTag(ofDisk ? [ofDisk, quickTag || ""].join("-") : contentTag)
+}
 const nameOf = path => path.slice(path.lastIndexOf("/") + 1)
 const renamed = (name, contentType) => {
     const extension = EXTENSIONS[contentType] || PLAYED[contentType]
@@ -137,10 +141,7 @@ function picture({file, location, inline}, size) {
 // A film or a sound without what it says of itself. The answer never waits for one that is being made
 function played({file, location, inline}) {
     const {contentTag, versionName, path} = file
-    const out = attempt(
-        () => uncheckedProbe(SERVICES + "copy#MediaWithoutMetadata", {location, versionName, start: true}),
-        file
-    )
+    const out = attempt(() => uncheckedProbe(SERVICES + "copy#MediaWithoutMetadata", {location, versionName, start: true}), file)
     // of the content that is there now, which may no longer be the one that the catalog has
     const change = changeOf(file, location)
     if (change) return change
@@ -192,7 +193,7 @@ function makePlayable({mediaFileId, hidesPlace}) {
 function withoutMetadata({file, location, inline}) {
     const {contentTag, versionName, path} = file
     const root = String(ec.factory.getConfValue("media@variant-location") || "runtime://tmp/media-variant").replace(/\/+$/, "")
-    // by its place too: the tag of a file on disk is its size and time, which another may have
+    // by its place too: the tag of a file on disk is its size and times, which another may have
     const key = ec.resource.digestText(["withoutMetadata", location, versionName || "", contentTag].join("\n")).slice(0, 40)
     const folder = root + "/" + key.slice(0, 2)
     const kept = () =>

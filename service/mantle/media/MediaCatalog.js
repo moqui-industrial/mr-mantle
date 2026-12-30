@@ -136,7 +136,7 @@ function quickTagOf(location, size) {
     }
 }
 const hashOf = tag => (/^sha256-[0-9a-f]{64}$/.test(tag || "") ? tag.slice(7) : null)
-// Whether a tag names the content wherever it is. That of a file on a disk is its size and time alone
+// Whether a tag names the content wherever it is. That of a file on a disk is its size and the times it was changed, also by a rename or a change of its rights
 const namesContent = tag => /^(sha256|git)-/.test(tag || "")
 
 // ----- the files of a source -----
@@ -272,11 +272,20 @@ const hasContent = (row, file, quickTag) =>
     row.contentTag === file.tag || (!namesContent(file.tag) && !!row.quickTag && row.quickTag === quickTag(file))
 // One that the catalog has and the storage too: the same content, whose tag may be another, or one that is part of nothing yet
 function refresh(row, file, contentOf, out) {
-    const isChanged = row.contentTag !== file.tag
+    const isRetagged = row.contentTag !== file.tag
     const isBack = ["MfilMissing", "MfilTrashed"].includes(row.statusId)
     const isKnown = row.quickTag && (row.versionName || !file.versionName)
-    const values = isChanged || !isKnown ? contentOf(file) : {}
-    if (!isChanged) {
+    const values = isRetagged || !isKnown ? contentOf(file) : {}
+    // a rename, a backup, a restore or a change of rights gives a file on a disk another tag: with the content that it had nothing is read or made again
+    const isSame =
+        isRetagged &&
+        !!values.quickTag &&
+        values.quickTag === row.quickTag &&
+        Number(row.fileSize) === Number(file.size) &&
+        toMillis(row.modifiedDate) === toMillis(values.modifiedDate)
+    const isChanged = isRetagged && !isSame
+    if (isSame) delete values.contentHash
+    if (!isRetagged) {
         // what was not known of the same content before
         for (const name of Object.keys(values)) if (row[name] != null || values[name] == null) delete values[name]
         if (file.versionName && row.versionName !== file.versionName) values.versionName = file.versionName

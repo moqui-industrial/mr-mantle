@@ -266,6 +266,48 @@ feature(
     }
 )
 
+feature("a file that only its name or its times say is another keeps its share, and nothing of it is read again", {
+    when() {
+        const opens = path => by("CAROL", null, "MediaAccessServices.get#PathAccess", {driveId: id("DRIVE"), path}).level
+        const rename = (from, to) => change(set => set.move(`row/${from}.jpg`, `row/${to}.jpg`))
+        // as Files tells of what it did
+        const told = (from, to) =>
+            system(() =>
+                call("mantle.media.MediaWorkServices.follow#DriveChange", {
+                    driveId: id("DRIVE"),
+                    change: {kind: "move", fromPath: `row/${from}.jpg`, toPath: `row/${to}.jpg`}
+                })
+            )
+        rename("3", "5")
+        told("3", "5")
+        const renamed = opens("row/5.jpg")
+        const work = () => [fileAt("row/5.jpg").workStepEnumId, itemOf("row/5.jpg").placeholder].join()
+        system(() => itemOf("row/5.jpg").setAll({placeholder: "#112233"}).update())
+        const before = work()
+        // the disk has other times for it than the catalog
+        rename("5", "x")
+        rename("x", "5")
+        const out = scan()
+        const again = [opens("row/5.jpg"), out.changedCount, work() === before].join()
+        // another one that had its name since the last look is not taken for it
+        rename("5", "x")
+        rename("2", "5")
+        rename("5", "6")
+        told("5", "6")
+        const other = opens("row/6.jpg")
+        rename("6", "2")
+        rename("x", "5")
+        scan()
+        return {renamed, again, other, back: opens("row/5.jpg")}
+    },
+    then({renamed, again, other, back}) {
+        renamed == 1
+        again == "1,0,true"
+        other == 0
+        back == 1
+    }
+})
+
 feature("a short video is the motion of the photo of its name once its length is known, and not when somebody marked it", {
     when() {
         for (const name of ["short", "marked", "unread"]) write(`film/${name}.mov`, "film " + name)

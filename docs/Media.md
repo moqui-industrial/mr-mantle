@@ -79,7 +79,7 @@ so an end counts for the next one. An answer that is being sent goes on to its e
    that was cut off goes on there. On git it goes by the commits since `scannedVersionName`, which stays behind while a file could not
    be kept, or over 200 could not be read. A name that cannot be read holds nothing up.
 2. After the walk, new files with the content of a file that is gone take that one's row, so the item, its collections and
-   everybody's place in it stay (`MediaMoves.js`). Content is the storage's hash, else `quickTag`. With several candidates
+   everybody's place in it stay (`MediaMoves.js`). Content is the storage's hash, else `quickTag`. A file on a disk whose tag alone is another (a rename, new rights, a backup or a restore change it) has its new tag from the scan, and nothing of it is read or made again. With several candidates
    nobody guesses: the file waits as `MwsUnclear` for `settle#MediaFile`.
 3. A file is `MfilMissing` only when the walk ended, nothing at its path or above it could not be read, the storage answers
    that nothing is there, and on a disk a file that the walk saw is there after that.

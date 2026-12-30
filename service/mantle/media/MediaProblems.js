@@ -8,6 +8,7 @@ const names = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
 const albums = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAlbums.js")
+const {revisionOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBytes.js")
 const {MANAGE, reader} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const {keptAlbums} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
 const {libraryFor} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLibraries.js")
@@ -77,7 +78,8 @@ function told(problemKind, files, more = () => ({})) {
             title: item?.title || names.nameOf(file.path),
             path: file.path,
             fileSize: file.fileSize,
-            // for its picture (/apps/mediaFile), and with statusId for what is done with it (shownList)
+            // for its picture (/apps/mediaFile), and the tag with statusId for what is done with it (shownList)
+            revision: revisionOf(file),
             contentTag: file.contentTag,
             statusId: file.statusId,
             itemTypeEnumId: item?.itemTypeEnumId || null,
