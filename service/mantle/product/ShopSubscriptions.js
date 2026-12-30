@@ -804,9 +804,9 @@ function closedIfStopped(contract, occurrence) {
     return true
 }
 // Whether a renewal was charged though its contract had been cancelled meanwhile, and nothing of the charge was given back, by a
-// refund or by revoking its term. Its payment was on its way when a refund of the latest term cancelled the contract (a
-// cancellation by the customer or by staff is refused then). The charge and the access stand; the store's staff and the customer
-// are told.
+// refund or by revoking its term. A refund of the latest term cancelled the contract while the renewal's payment was on its way, or
+// was approved and its term not given yet, as with an order that is held (a cancellation by the customer or by staff is refused
+// then). The charge and the access stand; the store's staff and the customer are told.
 function chargedAfterCancel(contract, {paymentId, statusId, activatedDate, subscriptionId}) {
     if (!paymentId || !isStopped(contract)) return false
     const since = ms(contract.cancelDate) ?? Infinity
@@ -1477,12 +1477,23 @@ function revokeLine(orderId, orderItemSeqId) {
 }
 
 // ===== notices =====
-// A charge after the contract was cancelled, told to the staff who look after the store's subscriptions, once for its payment. After
-// the renewal's own step, in a transaction of its own: a notice that fails is logged and never stops the renewal.
+// A charge though a refund cancelled the contract, told to the staff who look after the store's subscriptions, once for its payment.
+// After the renewal's own step, in a transaction of its own: a notice that fails is logged and never stops the renewal. As the
+// system: the customer's own request can have run the renewal, and is not the notice's sender, nor is a staff member who ran it
+// left out. A contract that goes on, as nearly every one does, is not locked for it.
 const CHARGED = "SubscriptionChargedAfterCancel"
 function tellStaff(occurrenceId) {
-    const {error} = step("tellStaff", {occurrenceId})
-    if (error) ec.logger.error("Shop renewal " + occurrenceId + " notice to staff not sent: " + firstLine(error))
+    try {
+        const occurrence = one(OCC, {storeRenewalOccurrenceId: occurrenceId})
+        if (!isStopped(one(CONTRACT, {storeRecurringContractId: occurrence?.storeRecurringContractId}))) return
+        const tell = () => step("tellStaff", {occurrenceId})
+        // the fulfillment (renewedNotice) is the system already, where it is not asked for again
+        const {error} = ec.user.userId ? ec.artifactExecution.runAsSystem(tell) : tell()
+        if (error) throw new Error(error)
+    } catch (error) {
+        ec.message.clearErrors()
+        ec.logger.error("Shop renewal " + occurrenceId + " notice to staff not sent: " + firstLine(error.message))
+    }
 }
 function tellStaffStep(p) {
     const {contract, occurrence} = lockedOccurrence(p.occurrenceId)
@@ -1491,7 +1502,7 @@ function tellStaffStep(p) {
     const told = rows("moqui.security.user.NotificationMessage", {topic: CHARGED, recordEntityName: CONTRACT, recordId: contractId})
     if (told.some(row => lib.json(row.messageJson, {}).paymentId === paymentId)) return {told: false}
     const {amount, amountUomId} = one(P, {paymentId})
-    ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("notify", {
+    const {notificationMessageId} = ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("notify", {
         topic: CHARGED,
         permission: ["COMMERCE_SUBSCRIPTION_MANAGE", "COMMERCE_VIEW"],
         organizationPartyId: contract.organizationPartyId,
@@ -1502,11 +1513,15 @@ function tellStaffStep(p) {
             contractId,
             paymentId,
             organizationPartyId: contract.organizationPartyId,
+            organizationName: lib.partyName(contract.organizationPartyId),
             subscriptionName: productName(contract.productId),
             amountText: ec.l10n.formatCurrency(amount, amountUomId)
         }
     })
-    return {told: true}
+    // nothing is kept of a notice whose topic is not there
+    if (!notificationMessageId)
+        ec.logger.warn("Shop renewal " + p.occurrenceId + " notice to staff not kept: load the NotificationTopic " + CHARGED)
+    return {told: !!notificationMessageId}
 }
 // in the renewal's mail of such a charge
 const chargedAfterCancelText =

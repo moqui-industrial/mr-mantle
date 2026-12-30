@@ -94,9 +94,9 @@
         organization's users holding COMMERCE_SUBSCRIPTION_MANAGE and COMMERCE_VIEW, except staff limited to other stores. No link
         template: the subscription's screen belongs to the app. -->
     <moqui.security.user.NotificationTopic topic="SubscriptionChargedAfterCancel" inboxEnumId="NinNotifications"
-            description="Subscription charged after it was cancelled" typeString="warning" showAlert="Y" persistOnSend="Y"
+            description="Subscription charged although a refund cancelled it" typeString="warning" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
-            titleTemplate="${subscriptionName}, subscription ${contractId}, was charged ${amountText} after a refund cancelled it. Look at whether to refund it in Accounting."/>
+            titleTemplate="${subscriptionName}, subscription ${contractId} of ${organizationName}, was charged ${amountText} although a refund cancelled it. Look at whether to refund it in Accounting."/>
 
     <!-- Store reviews (impl-commerce P9): the review request's source on the delivery ledger (CX-DELIVERY; its build service
         makes the message, or suppresses it once the item is reviewed, returned or no longer public). The request's store email

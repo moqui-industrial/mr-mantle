@@ -2,7 +2,7 @@
 // through a gateway that is disabled or ended for the organization, a dunning retry among them; it waits for the customer's card or a
 // new try, and permitting the gateway again answers how many wait. A payment that was sent goes on. One that was made and not sent is
 // taken back, and where a refund cancelled the contract in between, its renewal is closed and never charged. One that was sent and is
-// approved after that stands: the store's staff and the customer are told. Standalone: spec-local
+// approved after that, or was before it and gave its term after, stands: the store's staff and the customer are told. Standalone: spec-local
 // organization, store, gateways, product, contracts and staff; the purchase that makes a contract is ShopSubscriptions'. Run:
 // ./moq test mr-mantle --spec ShopRenewalGateways
 const R = "mantle.product.ShopSubscriptionServices."
@@ -100,6 +100,7 @@ const notices = occurrenceId => list("mantle.party.MessageDelivery", {eventKey: 
 const told = id =>
     list("moqui.security.user.NotificationMessage", {topic: "SubscriptionChargedAfterCancel", recordId: id}).map(row => ({
         title: row.titleText,
+        sender: row.actorUserId || null,
         users: list("moqui.security.user.NotificationMessageUser", {notificationMessageId: row.notificationMessageId})
             .map(({userId}) => userId)
             .filter(userId => userId.startsWith(prefix))
@@ -556,12 +557,71 @@ feature("a renewal payment sent before a refund cancels the contract, and approv
         settled.contract.paidThroughDate > cancelled.paidThroughDate
         settled.told.length == 1
         settled.told[0].users == [ids.operator]
-        settled.told[0].title.startsWith("Monthly access, subscription " + prefix + "_C5, was charged $12.00 after a refund cancelled it")
+        settled.told[0].title.startsWith("Monthly access, subscription " + prefix + "_C5 of Renewals organization, was charged $12.00 although a refund cancelled it")
         settled.mails.length == 1
         settled.mails[0].title == "Your subscription renewed"
         settled.mails[0].note.startsWith("Your payment was sent before your subscription was cancelled")
         settled.shown.chargedAfterCancel == true && settled.shown.paidText == "$12.00"
         again == false && toldLater == 1
         refunded.chargedAfterCancel == false
+    }
+})
+
+feature("the staff are told of a renewal placed before the refund too, once its term is given; one that the customer's own request ran names no person as its sender", {
+    when() {
+        const shown = id => as(ids.operator, R + "get#StoreSubscription", {contractId: id}).renewals[0]
+        const refunded = (id, settle) => {
+            system(() => makeContract(id))
+            dueNow(id)
+            run()
+            const paid = current(id)
+            const occurrenceId = unsent(id)
+            stepOf(id, "authorize", occurrenceId)
+            settle(id)
+            const sent = current(id).statusId
+            refund(paid.orderId)
+            return {occurrenceId, sent}
+        }
+        const policy = "mantle.sales.policy.SalesPolicy"
+        // the seller's orders wait for an approver, so the renewal is placed and its term not given
+        const placedId = prefix + "_C6"
+        const placed = refunded(placedId, () => {
+            system(() => make(policy, {salesPolicyId: ids.org, organizationPartyId: ids.org, fromDate: 0, orderApprovalRequired: "Y"}))
+            run()
+        })
+        placed.waiting = {...shown(placedId), told: told(placedId).length}
+        system(() => {
+            call("update#" + policy, {salesPolicyId: ids.org, orderApprovalRequired: "N"})
+            call("mantle.order.OrderServices.autoApprove#Order", {orderId: current(placedId).orderId})
+        })
+        run()
+        placed.given = {...shown(placedId), told: told(placedId), note: renewedMails(placed.occurrenceId)[0]?.note}
+        // the paid term over, there is nothing left to look at
+        system(() =>
+            call("update#" + SUB + "Subscription", {
+                subscriptionId: current(placedId).subscriptionId,
+                thruDate: new Date(Number(ec.user.nowTimestamp) - 1000)
+            })
+        )
+        placed.over = shown(placedId)
+        const askedId = prefix + "_C7"
+        const asked = refunded(askedId, () => {})
+        asked.answer = drained(buyer("resume#Renewal", {contractId: askedId}))
+        return {placed, asked, after: current(askedId).statusId, told: told(askedId)}
+    },
+    then({placed, asked, after, told}) {
+        placed.sent == "SrsPlaced"
+        placed.waiting.chargedAfterCancel == true && placed.waiting.termGiven == false && placed.waiting.told == 0
+        placed.given.statusId == "SrsActivated"
+        placed.given.chargedAfterCancel == true && placed.given.termGiven == true
+        placed.given.told.length == 1 && placed.given.told[0].users == [ids.operator]
+        placed.given.note.startsWith("Your payment was sent before your subscription was cancelled")
+        placed.over.chargedAfterCancel == false
+        asked.sent == "SrsCharging"
+        asked.answer.error == null
+        after == "SrsActivated"
+        told.length == 1
+        told[0].users == [ids.operator]
+        told[0].sender == null
     }
 })
