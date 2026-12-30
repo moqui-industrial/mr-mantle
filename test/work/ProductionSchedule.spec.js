@@ -830,3 +830,58 @@ feature("an operation whose release names no work center has none until a schedu
         other.result.refusals.length == 0
     }
 })
+
+feature("another organization's operation at a center is not listed, and still takes its slot", {
+    when() {
+        // a center keeps the operations placed on it when its owner changes: a run of the other organization on Friday from 6 to 8
+        call("create#mantle.facility.Facility", {
+            facilityId: "PS12_OTHER_PLANT",
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: other
+        })
+        const records = ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
+        const otherRun = records.createRun({
+            facilityId: "PS12_OTHER_PLANT",
+            ownerPartyId: other,
+            workEffortName: "Other run"
+        }).workEffortId
+        call("update#mantle.work.effort.WorkEffort", {workEffortId: otherRun, statusId: "WeApproved"})
+        const otherOperation = records.create({
+            parentWorkEffortId: otherRun,
+            rootWorkEffortId: otherRun,
+            workEffortTypeEnumId: "WetTask",
+            statusId: "WeApproved",
+            ownerPartyId: other,
+            workEffortName: "Other operation",
+            workCenterFacilityId: line2,
+            estimatedStartDate: at(4, "06:00"),
+            estimatedCompletionDate: at(4, "08:00")
+        }).workEffortId
+        const mine = releasedRun([line2, at(4, "08:00"), at(4, "10:00")], [line1, at(4, "10:00"), at(4, "12:00")])
+        const range = {facilityIds: line2, fromDate: at(4, "00:00"), thruDate: at(5, "00:00")}
+        const read = run("ps12_scheduler", L + "get#ProductionSchedule", range)
+        const beside = schedule("ps12_scheduler", mine.assemble, {
+            action: "preview",
+            facilityId: line2,
+            startDate: at(4, "06:00")
+        })
+        const offline = run("ps12_scheduler", L + "store#WorkCenterOffline", {
+            action: "preview",
+            facilityId: line2,
+            fromDate: at(4, "05:00"),
+            thruDate: at(4, "09:00"),
+            reason: "Fixture change"
+        })
+        return {otherOperation, mine, read, beside, offline}
+    },
+    then({otherOperation, mine, read, beside, offline}) {
+        read.error == ""
+        read.operationList.some(row => row.workEffortId == mine.assemble) == true
+        read.operationList.concat(read.unscheduledList).some(row => row.workEffortId == otherOperation) == false
+        beside.error == ""
+        codes(beside.result.conflicts).includes("CAPACITY")
+        offline.error == ""
+        offline.result.affectedList.some(row => row.workEffortId == mine.assemble) == true
+        offline.result.affectedList.some(row => row.workEffortId == otherOperation) == false
+    }
+})

@@ -639,7 +639,7 @@ function isLegacyRun(run) {
 // PRODUCTION_PLAN or PRODUCTION_SUPERVISE.
 function updateLegacy(p) {
     requireAny(["PRODUCTION_PLAN", "PRODUCTION_SUPERVISE"])
-    const {run} = resourceRunOf(posting.scope(), p.workEffortId, true)
+    const {run} = resourceRunOf(posting.scope("MANUFACTURING"), p.workEffortId, true)
     if (!isLegacyRun(run))
         denied("PRODUCTION_ORDER", "Run " + run.workEffortId + " is a work order; it changes through the work order lifecycle")
     for (const field of ["facilityId", "ownerPartyId", "productBomId"])
@@ -702,7 +702,7 @@ function transition(p) {
         ]
     )
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     // a legacy run is found in its organization (resourceRunOf) and refused by name
     const {run} = resourceRunOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
@@ -796,7 +796,7 @@ function historyOf(run) {
 }
 function lifecycle(p) {
     requireAny(["PRODUCTION_VIEW"])
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId)
     const lines = production().linesOf(run.workEffortId)
     const output = outputOf(lines)
@@ -933,7 +933,7 @@ const statusColors = {
 }
 function findOrders(p) {
     requireAny(["PRODUCTION_VIEW"])
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const factory = ec.entity.conditionFactory
     const now = ec.user.nowTimestamp
     // the conditions, kept to make the count's find and the page's (a find is used once)
@@ -1132,7 +1132,7 @@ function storeOrder(p) {
         "facilityId"
     ])
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const run = production().runOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -1188,7 +1188,7 @@ function storeEquipment(p) {
         "comments"
     ])
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const {run, organizationPartyId} = resourceRunOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -1300,7 +1300,7 @@ function storeParty(p) {
         ["workEffortId", "expectedRevision", "workEffortPartyId", "partyId", "roleTypeId", "remove"]
     )
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const {run, organizationPartyId} = resourceRunOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -1353,7 +1353,7 @@ function storeParty(p) {
 // The run's equipment and people, for Overview.
 function resources(p) {
     requireAny(["PRODUCTION_VIEW"])
-    const {run} = resourceRunOf(posting.scope(), p.workEffortId)
+    const {run} = resourceRunOf(posting.scope("MANUFACTURING"), p.workEffortId)
     const now = ec.user.nowTimestamp
     const equipmentRows = rows(ASSIGN, {workEffortId: run.workEffortId})
         .sort((a, b) => lib.ms(b.fromDate) - lib.ms(a.fromDate))
@@ -1395,7 +1395,7 @@ function resources(p) {
 // ===== get#ProductionOperations =====
 function operations(p) {
     requireAny(["PRODUCTION_VIEW", "PRODUCTION_OPERATE"])
-    const run = production().runOf(posting.scope(), p.workEffortId)
+    const run = production().runOf(posting.scope("MANUFACTURING"), p.workEffortId)
     const lines = production().linesOf(run.workEffortId)
     const methodDate = run.productionMethodDate || ec.user.nowTimestamp
     const methods = ec.resource.script("component://mr-mantle/service/mantle/work/WorkMethods.js")
@@ -1505,7 +1505,7 @@ function operations(p) {
 // facilities the run nets against, oldest receipt first, up to the need.
 function pickList(p) {
     requireAny(["PRODUCTION_VIEW", "STOCK_ISSUE"])
-    const run = production().runOf(posting.scope(), p.workEffortId)
+    const run = production().runOf(posting.stockScope("MANUFACTURING"), p.workEffortId)
     const lines = production()
         .linesOf(run.workEffortId)
         .filter(line => line.lineRoleEnumId === "PrlrMaterial")

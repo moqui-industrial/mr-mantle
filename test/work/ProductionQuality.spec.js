@@ -853,3 +853,31 @@ feature("an unrelease counts the gates' inspections as facts, and ends the gates
         one("mantle.work.production.WorkEffortAndProduction", {workEffortId}).statusId == "WeInPlanning"
     }
 })
+
+feature("an inspection made by hand names a run of the inspector's organizations", {
+    when() {
+        const {workEffortId} = runningRun("PQG_FIN", 2)
+        call("create#mantle.facility.Facility", {
+            facilityId: "PQG_OTHER_PLANT",
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: other
+        })
+        const otherRun = ec.resource
+            .script("component://mr-mantle/service/mantle/work/RunRecords.js")
+            .createRun({facilityId: "PQG_OTHER_PLANT", ownerPartyId: other, workEffortName: "Other run"}).workEffortId
+        const inspect = runId =>
+            run("pqg_inspector", Q + "create#Inspection", {
+                facilityId: plant,
+                productId: "PQG_FIN",
+                quantity: 1,
+                workEffortId: runId
+            })
+        return {workEffortId, own: inspect(workEffortId), ofOther: inspect(otherRun)}
+    },
+    then({workEffortId, own, ofOther}) {
+        own.error == ""
+        one("mantle.product.quality.QualityInspection", {qualityInspectionId: own.qualityInspectionId}).workEffortId ==
+            workEffortId
+        ofOther.error.includes("RECORD_UNAVAILABLE")
+    }
+})

@@ -464,7 +464,7 @@ function issuePlan(p) {
     if (quantity.compare(0) <= 0) denied("QUANTITY_INVALID", "Give a quantity above zero")
     if (order.assetId && order.assetId === text(p.assetId)) denied("NOT_STOCK", "The equipment under repair is not a spare part")
     // inventory or supplies (posting.stock refuses equipment, NOT_STOCK)
-    const asset = posting.stock(posting.scope(), p.assetId, quantity)
+    const asset = posting.stock(posting.stockScope("MAINTENANCE"), p.assetId, quantity)
     if (!stockTypes.includes(asset.assetTypeEnumId))
         denied(
             "NOT_STOCK",
@@ -569,7 +569,7 @@ function returnPlan(p) {
             "QUANTITY_EXCEEDS_ISSUED",
             "Only " + qty(returnable) + " of issuance " + issuance.assetIssuanceId + " is left to return"
         )
-    const stockScope = posting.scope()
+    const stockScope = posting.stockScope("MAINTENANCE")
     const source = find(ASSET, {assetId: issuance.assetId}).forUpdate(true).one()
     if (!source) denied("RECORD_UNAVAILABLE", "Asset " + issuance.assetId + " is not available")
     let target, intoOriginal

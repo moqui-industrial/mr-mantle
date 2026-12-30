@@ -538,7 +538,7 @@ function writeChange(operation, run, target, kind, p, checked, overrideApplied, 
 function preview(p) {
     requireAny(["PRODUCTION_SCHEDULE", "PRODUCTION_SUPERVISE"])
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const {operation, run} = operationOf(ctx, userScope, p.workEffortId)
     return previewAnswer(ctx, userScope, operation, run, targetOf(ctx, operation, run, p))
 }
@@ -546,7 +546,7 @@ function apply(p) {
     const begun = posting.begin(p, "ProductionSchedule", "PRODUCTION_SCHEDULE", requestFields)
     if (begun.previous) return begun.previous
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const {operation, run} = operationOf(ctx, userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -590,7 +590,7 @@ function unschedule(p) {
     const begun = posting.begin(p, "ProductionSchedule", "PRODUCTION_SCHEDULE", requestFields)
     if (begun.previous) return begun.previous
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const {operation, run} = operationOf(ctx, userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -620,7 +620,7 @@ function request(p) {
     const begun = posting.begin(p, "ProductionSchedule", "PRODUCTION_SCHEDULE", requestFields)
     if (begun.previous) return begun.previous
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const {operation, run} = operationOf(ctx, userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -674,7 +674,7 @@ function approve(p) {
     const begun = posting.begin(p, "ProductionScheduleDecision", "PRODUCTION_SUPERVISE", requestFields)
     if (begun.previous) return begun.previous
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const request = requestOf(userScope, p.scheduleChangeId)
     const {operation, run} = operationOf(ctx, userScope, request.workEffortId, true)
     const settled = posting.settled(begun.op)
@@ -712,7 +712,7 @@ function approve(p) {
 function refuse(p) {
     const begun = posting.begin(p, "ProductionScheduleDecision", "PRODUCTION_SUPERVISE", requestFields)
     if (begun.previous) return begun.previous
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const request = requestOf(userScope, p.scheduleChangeId)
     const settled = posting.settled(begun.op)
     if (settled) return settled
@@ -771,7 +771,7 @@ function requestRow(ctx, userScope, change, approval = null) {
 function scheduleRead(p) {
     requireAny(["PRODUCTION_VIEW", "PRODUCTION_SCHEDULE", "PRODUCTION_SUPERVISE"])
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const now = ms(ec.user.nowTimestamp)
     const fromMs = blank(p.fromDate) ? time.dayStart(time.dayOf(now)) : ms(p.fromDate)
     const thruMs = blank(p.thruDate) ? fromMs + defaultDays * dayMs : ms(p.thruDate)
@@ -831,6 +831,8 @@ function scheduleRead(p) {
     for (const operation of found.slice(0, operationLimit)) {
         try {
             const run = time.runOfOperation(ctx, operation)
+            // another organization's is not shown; evaluate still counts it at its center
+            if (!facilityScope.owns(userScope, run.organizationPartyId)) continue
             const hours = hoursOf(ctx, operation, run)
             const interval = time.intervalOf(operation, hours)
             const locked = lockReason(operation, run)
@@ -927,8 +929,8 @@ function offlineCenter(ctx, userScope, facilityId) {
         denied("RECORD_UNAVAILABLE", "Work center " + (facilityId || "") + " is not available")
     return center
 }
-// Where each open operation the block overlaps would move: forward to the center's first free time after the block (and
-// after its predecessors' new ends) with a free slot for its hours.
+// Where each open operation of the user's organizations the block overlaps would move: forward to the center's first free time
+// after the block (and after its predecessors' new ends) with a free slot for its hours. Another organization's keeps its place.
 function affectedBy(ctx, userScope, center, fromMs, thruMs) {
     const overlapping = time
         .openOperations(ctx, [center.facilityId], fromMs, thruMs)
@@ -938,8 +940,9 @@ function affectedBy(ctx, userScope, center, fromMs, thruMs) {
             return {operation, run, hours, interval: time.intervalOf(operation, hours)}
         })
         .filter(item => item.interval && item.interval[0] < thruMs && item.interval[1] > fromMs)
+        .filter(item => facilityScope.owns(userScope, item.run.organizationPartyId))
         .sort((a, b) => a.interval[0] - b.interval[0])
-    // the other operations at the center from the block on, which keep their places
+    // the other operations at the center from the block on, whoever's they are, which keep their places
     const placed = time
         .openOperations(ctx, [center.facilityId], fromMs, thruMs + 366 * dayMs)
         .filter(row => !overlapping.some(item => item.operation.workEffortId === row.workEffortId))
@@ -1009,7 +1012,7 @@ function offline(p) {
     if (action === "preview") {
         requireAny(["PRODUCTION_SCHEDULE", "METHOD_RESOURCES"])
         const ctx = time.forCall()
-        const userScope = posting.scope()
+        const userScope = posting.scope("MANUFACTURING")
         const center = offlineCenter(ctx, userScope, p.facilityId)
         const {fromMs, thruMs} = offlineInterval(p)
         // the block counts as offline in the preview, as it will once recorded
@@ -1044,7 +1047,7 @@ function offline(p) {
     )
     if (begun.previous) return begun.previous
     const ctx = time.forCall()
-    const userScope = posting.scope()
+    const userScope = posting.scope("MANUFACTURING")
     const center = offlineCenter(ctx, userScope, p.facilityId)
     const settled = posting.settled(begun.op)
     if (settled) return settled

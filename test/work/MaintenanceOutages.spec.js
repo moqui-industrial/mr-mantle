@@ -592,3 +592,58 @@ feature("no work order ends another's outage; restoring with a follow-up open li
         read.workOrder.outage.open == true
     }
 })
+
+feature(
+    "Manufacturing's administrator records a stop's outage and a line's offline time of each organization, Warehouse's of their own",
+    {
+        when() {
+            const areas = ec.resource.script("component://mr-mantle/test/AreaGrants.js")
+            const permissions = ["PRODUCTION_OPERATE", "PRODUCTION_VIEW", "PRODUCTION_SCHEDULE"]
+            const administrator = (kind, area) => {
+                const id = user(kind, permissions, orgB)
+                areas.grantArea(id, area)
+                return id
+            }
+            const manufacturing = administrator("MFG_ADMIN", "MANUFACTURING")
+            const warehouse = administrator("WH_ADMIN", "WAREHOUSE")
+            call("create#mantle.product.asset.Asset", {
+                assetId: prefix + "_SAW",
+                assetTypeEnumId: "AstTpEquipment",
+                assetName: prefix + "_SAW",
+                statusId: "AstAvailable",
+                ownerPartyId: orgA,
+                facilityId: plant
+            })
+            const stop = username =>
+                as(username, P + "store#ProductionDowntime", {
+                    operationKey: key(),
+                    action: "open",
+                    facilityId: line,
+                    assetId: prefix + "_SAW",
+                    reasonCode: prefix + "_FAULT",
+                    fromDate: minutesAgo(30)
+                })
+            const block = (username, days) =>
+                as(username, R + "record#ResourceUnavailability", {
+                    unavailabilityKindEnumId: "RukPlanned",
+                    unavailabilityReasonEnumId: "RurOffline",
+                    facilityId: line,
+                    fromDate: minutesAgo(-days * 1440),
+                    thruDate: minutesAgo(-days * 1440 - 60)
+                })
+            const warehouseStop = stop(warehouse)
+            const warehouseBlock = block(warehouse, 2)
+            const manufacturingStop = stop(manufacturing)
+            const manufacturingBlock = block(manufacturing, 3)
+            return {warehouseStop, warehouseBlock, manufacturingStop, manufacturingBlock, rows: outagesOf(prefix + "_SAW")}
+        },
+        then({warehouseStop, warehouseBlock, manufacturingStop, manufacturingBlock, rows}) {
+            warehouseStop == "RECORD_UNAVAILABLE"
+            warehouseBlock == "PERMISSION_DENIED"
+            rows.length == 1
+            manufacturingStop.result.resourceUnavailabilityId == rows[0].resourceUnavailabilityId
+            outage(manufacturingBlock.resourceUnavailabilityId).facilityId == line
+            outage(manufacturingBlock.resourceUnavailabilityId).organizationPartyId == orgA
+        }
+    }
+)

@@ -1226,7 +1226,7 @@ function disposeStock(inspection, asset, plan, p) {
     } else if (
         held &&
         dispositionEnumId === "QdScrap" &&
-        (toRun = productionQuality().scrapToRun(posting.scope(), inspection, asset, quantity, p))
+        (toRun = productionQuality().scrapToRun(scope(), inspection, asset, quantity, p))
     ) {
         // output of an open run: P7's loss path issued it back to the run (impl-manufacturing P8); it stays where it was
         resultAssetId = asset.assetId
@@ -1729,7 +1729,11 @@ const operations = {
     contentAccess,
     create: p => {
         requireAny(["QUALITY_INSPECT"])
-        return createInspection(scope(), p)
+        const userScope = scope()
+        // a run given is one of the user's (the output guard and a production gate have checked theirs)
+        if (!blank(p.workEffortId))
+            ec.resource.script("component://mr-mantle/service/mantle/work/Production.js").runOf(userScope, p.workEffortId)
+        return createInspection(userScope, p)
     }
 }
 ;({
