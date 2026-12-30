@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- What the pages of music are found by: songs with their album and their artist, and artists and genres with their songs. For the services of mantle.media
+    alone (service/mantle/media/MediaMusic.js), which find each with what the user sees of its items (MediaScope.js). -->
+<entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+    <view-entity entity-name="MediaAlbumArtist" package="mantle.media" generic-access="none">
+        <description>Music albums with the first of their artists, for their order.</description>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
+        <member-entity entity-alias="LNK" entity-name="mantle.media.MediaItemCreator" join-from-alias="ITM" join-optional="true">
+            <key-map field-name="mediaItemId"/>
+            <entity-condition><econdition field-name="roleEnumId" value="McroAlbumArtist"/><econdition field-name="sequenceNum" value="1"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="CRE" entity-name="mantle.media.MediaCreator" join-from-alias="LNK" join-optional="true">
+            <key-map field-name="mediaCreatorId"/></member-entity>
+        <alias-all entity-alias="ITM"/>
+        <alias name="artistName" entity-alias="CRE" field="creatorName"/>
+        <alias name="artistSortName" entity-alias="CRE" field="sortName"/>
+    </view-entity>
+    <view-entity entity-name="MediaTrackArtist" package="mantle.media" generic-access="none">
+        <description>Songs with the first of their artists and their album, for their order. mixed is another number in each find.</description>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
+        <member-entity entity-alias="ALB" entity-name="mantle.media.MediaItem" join-from-alias="ITM" join-optional="true">
+            <key-map field-name="parentItemId" related="mediaItemId"/></member-entity>
+        <member-entity entity-alias="LNK" entity-name="mantle.media.MediaItemCreator" join-from-alias="ITM" join-optional="true">
+            <key-map field-name="mediaItemId"/>
+            <entity-condition><econdition field-name="roleEnumId" value="McroArtist"/><econdition field-name="sequenceNum" value="1"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="CRE" entity-name="mantle.media.MediaCreator" join-from-alias="LNK" join-optional="true">
+            <key-map field-name="mediaCreatorId"/></member-entity>
+        <alias-all entity-alias="ITM"/>
+        <alias name="albumSortTitle" entity-alias="ALB" field="sortTitle"/>
+        <alias name="albumYear" entity-alias="ALB" field="releaseYear"/>
+        <alias name="artistName" entity-alias="CRE" field="creatorName"/>
+        <alias name="artistSortName" entity-alias="CRE" field="sortName"/>
+        <alias name="mixed" type="number-float"><complex-alias expression="RANDOM()"/></alias>
+    </view-entity>
+    <view-entity entity-name="MediaTrackFile" package="mantle.media" generic-access="none">
+        <description>Songs with their files, to find those that a playlist of another program names.</description>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
+        <member-entity entity-alias="EDT" entity-name="mantle.media.MediaEdition" join-from-alias="ITM">
+            <key-map field-name="mediaItemId"/></member-entity>
+        <member-entity entity-alias="FIL" entity-name="mantle.media.MediaFile" join-from-alias="EDT">
+            <key-map field-name="mediaEditionId"/></member-entity>
+        <alias-all entity-alias="ITM"/>
+        <alias name="path" entity-alias="FIL"/>
+        <alias name="fileRoleEnumId" entity-alias="FIL"/>
+    </view-entity>
+    <view-entity entity-name="MediaTrackCount" package="mantle.media" generic-access="none">
+        <description>The songs of an album, how many and how long.</description>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
+        <alias-all entity-alias="ITM"/>
+        <alias name="trackCount" entity-alias="ITM" field="mediaItemId" function="count" type="number-integer"/>
+        <alias name="lengthMs" entity-alias="ITM" field="durationMs" function="sum" type="number-integer"/>
+    </view-entity>
+    <view-entity entity-name="MediaCreatorCount" package="mantle.media" generic-access="none">
+        <description>Creators with their items, how many of each kind, by the name that they are in order by.</description>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
+        <member-entity entity-alias="LNK" entity-name="mantle.media.MediaItemCreator" join-from-alias="ITM">
+            <key-map field-name="mediaItemId"/></member-entity>
+        <member-entity entity-alias="CRE" entity-name="mantle.media.MediaCreator" join-from-alias="LNK">
+            <key-map field-name="mediaCreatorId"/></member-entity>
+        <alias-all entity-alias="ITM"/>
+        <alias name="roleEnumId" entity-alias="LNK"/>
+        <alias name="mediaCreatorId" entity-alias="CRE"/>
+        <alias name="creatorName" entity-alias="CRE"/>
+        <alias name="sortName" entity-alias="CRE"/>
+        <alias name="firstCreatorId" entity-alias="CRE" field="mediaCreatorId" function="min"/>
+        <alias name="firstName" entity-alias="CRE" field="creatorName" function="min"/>
+        <alias name="itemCount" entity-alias="ITM" field="mediaItemId" function="count-distinct" type="number-integer"/>
+    </view-entity>
+    <view-entity entity-name="MediaTagCount" package="mantle.media" generic-access="none">
+        <description>Tags with their items, how many.</description>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
+        <member-entity entity-alias="LNK" entity-name="mantle.media.MediaItemTag" join-from-alias="ITM">
+            <key-map field-name="mediaItemId"/></member-entity>
+        <member-entity entity-alias="TAG" entity-name="mantle.media.MediaTag" join-from-alias="LNK">
+            <key-map field-name="mediaTagId"/></member-entity>
+        <alias-all entity-alias="ITM"/>
+        <alias name="tagTypeEnumId" entity-alias="TAG"/>
+        <alias name="tagName" entity-alias="TAG"/>
+        <alias name="itemCount" entity-alias="ITM" field="mediaItemId" function="count-distinct" type="number-integer"/>
+    </view-entity>
+</entities>

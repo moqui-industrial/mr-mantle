@@ -10,6 +10,9 @@
 // text go to them only in a library of films, music or books: in one with photos they come from a camera or a drone, which writes its position into them in
 // many ways. A PDF and an EPUB are sent as they are.
 //
+// Of a sound or a film that browsers do not play there is a copy that they do (playable), made once by the media helper and kept with the variants of the
+// framework: of the copy that does not say where it was made, for who is not to see that.
+//
 // The address and the ETag of a file on a disk have a name in place of its tag, which is its size and the time it was changed. Pages take it from
 // revisionOf.
 // CC0 plus patent grant.
@@ -31,6 +34,8 @@ const PLAYED = {
 const NOT_THERE = {reasonCode: "notFound"}
 // The file is theirs to play, and there is no copy that leaves out where it was made
 const NO_COPY = {reasonCode: "noCopy"}
+// No copy that a browser plays
+const NOT_PLAYABLE = {reasonCode: "notPlayable"}
 const BUSY = {reasonCode: "busy"}
 const CHANGED = {reasonCode: "changed"}
 // What of theirs is sent as it is to who is not to see the place. A PDF and an EPUB may name an author, a program and dates, and have pictures with
@@ -66,8 +71,12 @@ const renamed = (name, contentType) => {
     return extension ? name.replace(/\.[^.]*$/, "") + "." + extension : name
 }
 
+// Sound and films that the browsers in use play. What such a file has inside may still be of another kind, which its page finds out
+const PLAYS = ["audio/mpeg", "audio/mp4", "audio/ogg", "audio/flac", "audio/wav", "audio/aac", "video/mp4", "video/webm"]
+const isPlayed = ({contentType}) => PLAYS.includes(contentType)
+
 // open#MediaFile
-function open({mediaFileId, revision, size, download}) {
+function open({mediaFileId, revision, size, download, playable}) {
     const ask = media.reader({everywhere: true})
     const file = ask && mediaFileId ? one("mantle.media.MediaFile", {mediaFileId}) : null
     const found = file ? ask.files([file]).get(mediaFileId) : null
@@ -79,6 +88,7 @@ function open({mediaFileId, revision, size, download}) {
     if (change) return change
     const asked = {file, location, inline: !download}
     if (size != null) return SIZES.includes(Number(size)) ? picture(asked, Number(size)) : NOT_THERE
+    if (playable && !download) return copyToPlay(asked, found)
     return original(asked, found)
 }
 function original({file, location, inline}, found) {
@@ -138,6 +148,47 @@ function played({file, location, inline}) {
     if (!out?.copyLocation) return NO_COPY
     return made(out.copyLocation, contentTag + "-plain", renamed(nameOf(path), out.contentType), inline)
 }
+// The variant that browsers play, of the file or of its copy without the place: {source, variant} with what is there now, or {answer} where there is none to make
+function variantOf({file, location, inline}, seesPlace) {
+    const [, kind] = /^(video|audio)\//.exec(String(file.contentType || "")) || []
+    if (!kind) return {answer: NOT_THERE}
+    const plain = seesPlace ? null : played({file, location, inline})
+    if (plain && !plain.location) return {answer: plain}
+    const source = {
+        location: plain ? plain.location : location,
+        versionName: plain ? null : file.versionName,
+        preset: "web-" + kind
+    }
+    return {source, variant: attempt(() => uncheckedProbe(SERVICES + "get#MediaVariant", {...source, keptOnly: true}), file)}
+}
+function copyToPlay(asked, {seesPlace}) {
+    const {file, location, inline} = asked
+    const {answer, variant} = variantOf(asked, seesPlace)
+    if (answer) return answer
+    const change = changeOf(file, location)
+    if (change) return change
+    if (variant?.variantLocation) {
+        const name = renamed(nameOf(file.path), variant.contentType)
+        return made(variant.variantLocation, file.contentTag + (seesPlace ? "-playable" : "-plain-playable"), name, inline)
+    }
+    if (variant?.reasonCode === "notReady")
+        // on a worker, as nobody waits for it in a request. Who asks has the file's id and revision from a page of theirs
+        ec.service
+            .async()
+            .name("mantle.media.MediaWorkServices.make#PlayableCopy")
+            .parameters({mediaFileId: file.mediaFileId, hidesPlace: !seesPlace})
+            .call()
+    return ["notReady", "preparing", "busy"].includes(variant?.reasonCode) ? BUSY : NOT_PLAYABLE
+}
+// make#PlayableCopy, as the system
+function makePlayable({mediaFileId, hidesPlace}) {
+    const file = one("mantle.media.MediaFile", {mediaFileId})
+    const location = file && locationOf(file)
+    if (!location || !file.contentTag || changeOf(file, location)) return
+    const {source, variant} = variantOf({file, location, inline: true}, !hidesPlace)
+    if (variant?.reasonCode === "notReady")
+        attempt(() => uncheckedProbe(SERVICES + "get#MediaVariant", {...source, queueWaitSeconds: 30}), file)
+}
 function withoutMetadata({file, location, inline}) {
     const {contentTag, versionName, path} = file
     const root = String(ec.factory.getConfValue("media@variant-location") || "runtime://tmp/media-variant").replace(/\/+$/, "")
@@ -188,4 +239,4 @@ function attempt(work, file) {
     }
 }
 
-;({open, revisionOf})
+;({open, makePlayable, isPlayed, revisionOf})

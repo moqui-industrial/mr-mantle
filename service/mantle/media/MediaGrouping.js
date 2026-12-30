@@ -299,6 +299,11 @@ function partVideo(place, fileRow, edition, item, said) {
 }
 
 // ----- creators and tags -----
+// Several names in one text, as tags have them
+const listed = value =>
+    String(value || "")
+        .split(/\s*[;\0]\s*/)
+        .filter(Boolean)
 function named(entityName, key, mediaLibraryId, conditions, values) {
     const [found] = rows(M + entityName, {mediaLibraryId, ...conditions})
     return (found || make(M + entityName, {mediaLibraryId, ...conditions, ...values}))[key]
@@ -351,38 +356,99 @@ function addSong(work, row) {
     const {title, trackNum, discNum} = names.songOf(row.path, work.place.top)
     attach(row, added(work, addItem(work, row, "MitTrack", title, {trackNum, discNum})).mediaEditionId)
 }
-// The album that a song is on, by the artist and the title of the album that its tags name, whatever its folder, and with no artist of the album by its folder;
-// without tags by the names of its folders
+// The album that a song is on: of the title and the artist of the album that its tags name, whatever its folder. With no artist of the album it is by its folder,
+// and so by who performs it: an album in two folders is one, and so is a folder of many performers. Without tags by the names of its folders
+const albumKey = title => plain(title.replace(/[()[\]]/g, " ")) || title
+function albumFor(place, fileRow, {mediaLibraryId}, title, by, performer) {
+    const groupKey = digest(["album", by ? plain(by) : digest(albumFolder(fileRow.path)), albumKey(title)].join("\n"))
+    const [keyed] = rows(ITEM, {mediaLibraryId, itemTypeEnumId: "MitMusicAlbum", groupKey})
+    if (keyed) return {groupKey, found: keyed}
+    const albums = albumsCalled(mediaLibraryId, title)
+    return {groupKey, found: albumBy(albums, listed(performer)[0]) || (by ? null : besideIn(place, fileRow, albums))}
+}
+const albumsCalled = (mediaLibraryId, title) =>
+    rows(ITEM, {mediaLibraryId, itemTypeEnumId: "MitMusicAlbum", sortTitle: names.sortable(title)}).filter(
+        row => albumKey(row.title) === albumKey(title)
+    )
+function albumBy(albums, artistName) {
+    const wanted = plain(artistName)
+    if (!albums.length || !wanted) return null
+    const links = readIn(
+        M + "MediaItemCreator",
+        "mediaItemId",
+        albums.map(row => row.mediaItemId),
+        {roleEnumId: "McroAlbumArtist"}
+    )
+    const creators = new Map(
+        readIn(
+            M + "MediaCreator",
+            "mediaCreatorId",
+            links.map(link => link.mediaCreatorId)
+        ).map(row => [row.mediaCreatorId, plain(row.creatorName)])
+    )
+    const isBy = album =>
+        links.some(link => link.mediaItemId === album.mediaItemId && creators.get(link.mediaCreatorId) === wanted)
+    return albums.find(isBy) || null
+}
+// The album of a title and an artist, or with no artist named the one of that title that names none
+function albumNamed(mediaLibraryId, title, artistName) {
+    const albums = albumsCalled(mediaLibraryId, title)
+    if (plain(artistName)) return albumBy(albums, artistName)
+    const links = readIn(
+        M + "MediaItemCreator",
+        "mediaItemId",
+        albums.map(row => row.mediaItemId),
+        {roleEnumId: "McroAlbumArtist"}
+    )
+    return albums.find(album => !links.some(link => link.mediaItemId === album.mediaItemId)) || null
+}
+// Of some albums the one that has a song in the folder of a file
+function besideIn(place, {mediaFileId, folderHash}, albums) {
+    const {driveId} = place.source
+    const beside = rows(FILE, {driveId, folderHash, fileRoleEnumId: "MfrContent"}).filter(row => row.mediaFileId !== mediaFileId)
+    const editions = readIn(
+        EDITION,
+        "mediaEditionId",
+        beside.map(row => row.mediaEditionId)
+    )
+    const tracks = readIn(
+        ITEM,
+        "mediaItemId",
+        editions.map(row => row.mediaItemId)
+    )
+    const parents = new Set(tracks.map(track => track.parentItemId))
+    return albums.find(album => parents.has(album.mediaItemId)) || null
+}
 function placeTrack(place, fileRow, track, {album, albumArtist, artist, releaseYear, hasPicture}) {
-    if (heldOf(track).has("parentItemId")) return
+    if (heldOf(track).has("parentItemId")) {
+        const [own] = track.parentItemId ? rowsIn(ITEM, "mediaItemId", [track.parentItemId]) : []
+        if (own && hasPicture) coverIn(own, fileRow)
+        return
+    }
     const byName = names.songOf(fileRow.path, place.top)
     const title = clip(album) || byName.album
-    const folder = digest(albumFolder(fileRow.path))
     const by = clip(albumArtist) || (album ? null : byName.albumArtist)
-    const wanted = title ? digest(["album", by ? plain(by) : folder, plain(title) || title].join("\n")) : null
+    const performer = by || clip(artist) || byName.albumArtist
     const old = track.parentItemId
-    const {mediaLibraryId} = track
-    const [found] = wanted ? rows(ITEM, {mediaLibraryId, groupKey: wanted, itemTypeEnumId: "MitMusicAlbum"}) : []
+    const {groupKey, found} = title ? albumFor(place, fileRow, track, title, by, performer) : {}
     const work = {place, addedByUserId: track.addedByUserId, itemCount: 0}
     const parent =
         found ||
-        (wanted
-            ? added(work, addItem(work, fileRow, "MitMusicAlbum", title, {groupKey: wanted, releaseYear: releaseYear ?? null}))
-                  .item
+        (title
+            ? added(work, addItem(work, fileRow, "MitMusicAlbum", title, {groupKey, releaseYear: releaseYear ?? null})).item
             : null)
     if (parent) {
-        const performer = by || clip(artist) || byName.albumArtist
         const has = rows(M + "MediaItemCreator", {mediaItemId: parent.mediaItemId, roleEnumId: "McroAlbumArtist"})
         // one that only its songs' artists speak for has none once they differ
-        if (!found) setCreators(parent, "McroAlbumArtist", [performer])
+        if (!found) setCreators(parent, "McroAlbumArtist", listed(performer))
         else if (!by && has.length && performer) {
             const [creator] = rowsIn(M + "MediaCreator", "mediaCreatorId", [has[0].mediaCreatorId])
-            if (plain(creator?.creatorName) !== plain(performer)) setCreators(parent, "McroAlbumArtist", [])
+            if (plain(creator?.creatorName) !== plain(listed(performer)[0])) setCreators(parent, "McroAlbumArtist", [])
         }
         if (releaseYear && !parent.releaseYear && !heldOf(parent).has("releaseYear")) parent.setAll({releaseYear}).update()
         coverOf(place, parent, fileRow.path)
         if (hasPicture) coverIn(parent, fileRow)
-    }
+    } else if (hasPicture) coverIn(track, fileRow)
     if ((old || null) !== (parent?.mediaItemId || null)) {
         track.setAll({parentItemId: parent?.mediaItemId || null}).update()
         catalog.settleAlbums([old, parent?.mediaItemId])
@@ -579,6 +645,8 @@ function placeCovers(work) {
     dropEmpty,
     setCreators,
     setTags,
+    listed,
+    albumNamed,
     dayAt,
     addItem,
     isHeld,

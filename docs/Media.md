@@ -158,13 +158,41 @@ the person's own file. Both services find the library again when the last part i
 person's are looked in. `written#MediaUpload` answers `same`, an item of that library with the same content, `isRemoved` for one that was
 taken out, and leaves both. `settle#MediaCopies` puts the new one in the trash when the person says so, after it put a removed one back.
 
+## Music
+
+`service/mantle/media/MediaMusic.js` answers what a page of music asks: the albums, songs, artists and genres of every library, album of music and
+share that the user has. As with photos, who sees what is one condition of each find, and a count is of what that find has. Audiobooks are
+books and not in it. A song that was shared alone says nothing of its album.
+
+**Which songs are one album** (`MediaGrouping.js` `placeTrack`): those of one library whose tags have the same album and album artist, in whatever
+folders. The number of a disc in the title of an album ("Blue (Disc 2)", "Blue CD2") is its disc and no part of the title; other words in brackets are
+("Blue (Live)" is another album). Songs of a compilation, and songs of one folder with one album and several artists, are one album too, whose artist
+is *Various artists* where the tags say compilation, else nobody. Without an album in its tags a song is placed by its folders and its name:
+`Artist/Album/01 - Title.ext`, with a folder for each disc where there is one. The cover is a picture in the album's folder (`cover`, `folder`,
+`front`), else the one in a song's file.
+
+- `find#MusicAlbums`, `find#MusicTracks`, `find#MusicArtists`, `get#MusicChoices`: lists by library, artist, genre, favorites and words. An
+  artist is a name, kept for each library and shown once; `artist` is the id of any of them.
+- `get#MusicAlbum`, `get#MusicTrackList`, `get#MusicArtist`: one album with its songs, some songs, and a name.
+- `get#MusicQueue`: what a player is given, 1000 songs at the most, in the order of a list or mixed. `get#MusicSource` says where a song's file
+  is, before each play, as who plays it. With `isUnplayed`, for a browser that does not play the file, it is the address of a copy that plays,
+  which `make#PlayableCopy` begins when it is asked for (`open#MediaFile` with `playable`); without the media helper there is none.
+- `update#MusicItems` (`MediaSongs.js`) corrects songs or albums, 1000 at the most, as `update#MediaItem` does photos: what a person says is held,
+  the files are not changed, `fileFieldList` gives a field back to the file, and `undoList` taken back changes only what is still as it was left.
+  Another `albumTitle` moves songs into the album of that name, made where there is none.
+
+A **playlist** is a `MediaCollection` of the type `MctPlaylist` (`MediaPlaylists.js`, `MediaPlaylistServices.xml`). Each person sees of it the songs that they see
+in their libraries, and its count is of those: to add a song to a shared playlist shares no song. `export#MediaPlaylist` writes M3U8, with a file's
+path in its library for who contributes to that library, else `Artist/Album/1-01 Title.ext`. `import#MediaPlaylist` finds the lines of an M3U among the songs that the user sees, by
+the end of the path and else by artist and title, and opens no path of the file. What was not found is answered as the file has it, whatever the reason.
+
 ## Work on files
 
-`drain_MediaWork_frequent` reads the details of new and changed files (`read#ImageInfo`, `probe#Media`) and then makes their pictures of
+`drain_MediaWork_frequent` reads the details of new and changed files (`read#ImageInfo`, `read#SoundInfo`, `probe#Media`) and then makes their pictures of
 320 pixels, the newest first. It claims 20 files at a time by moving `nextWorkDate` ahead. A file that cannot be read is
 `MwsUnreadable` and tried again after a day, a week and a month, then only when it changes. Files of a disk that is not there wait, and stop
-no others. Without the media helper the names
-of files and folders are all that is known of videos and sound, and the files wait for it.
+no others. The tags, length and cover of the usual sound files are read without the media helper. Without it the names
+of files and folders are all that is known of videos and of other sound, and those files wait for it.
 
 Details come from what a person corrected (`MediaItem.heldFields`), then the file, then its name and folders. `takenDay` is the day where the
 photo was taken, never shifted by a zone; `takenLocal` orders a day. What was joined or separated by hand has `editions` in

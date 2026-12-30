@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Music (mr-home plan/design-media.md §6): albums, songs, artists and genres of the libraries that the current user sees in this request. A cover's address is
+    /apps/mediaFile with its mediaFileId, revision and a size. Playlists are MediaPlaylistServices.xml's. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="find" noun="MusicAlbums" allow-remote="false" read-only="true">
+        <description>A page of the music albums that the current user sees.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="artist"><description>The mediaCreatorId of an artist: what has that name, in any library</description></parameter>
+            <parameter name="genre"><description>As get#MusicChoices names it</description></parameter>
+            <parameter name="isFavorite" type="Boolean"/>
+            <parameter name="search"><description>Words that are all in the title or the artist</description></parameter>
+            <parameter name="orderBy"><description>title (the default), artist, year (the newest first) or added (the last first)</description></parameter>
+            <parameter name="from" type="Integer"/>
+            <parameter name="count" type="Integer" default="100"><description>500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="albumList" type="List"><description>{mediaItemId, title, artist, artistName, isVarious (it names no artist, and its songs have some), releaseYear, trackCount, durationMs, coverFile ({mediaFileId, revision}), placeholder, isFavorite, isMissing, addedDate, mayChange}</description></parameter>
+            <parameter name="itemCount" type="Integer"><description>Of all pages, with the first one</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaMusic.js').albums(context))</script></actions>
+    </service>
+    <service verb="find" noun="MusicTracks" allow-remote="false" read-only="true">
+        <description>A page of the songs that the current user sees.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="artist"><description>The mediaCreatorId of an artist: what has that name, in any library</description></parameter>
+            <parameter name="genre"><description>As get#MusicChoices names it</description></parameter>
+            <parameter name="isFavorite" type="Boolean"/>
+            <parameter name="search"><description>Words that are all in the title or the artist</description></parameter>
+            <parameter name="orderBy"><description>title (the default), artist, album or added (the last first)</description></parameter>
+            <parameter name="from" type="Integer"/>
+            <parameter name="count" type="Integer" default="100"><description>500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="trackList" type="List"><description>{mediaItemId, title, artist, artistName, albumId, albumTitle, discNum, trackNum, releaseYear, durationMs, coverFile (its own or its album's, {mediaFileId, revision}), placeholder, isFavorite, isMissing, isUnreadable, mayChange}, the album only for who sees it</description></parameter>
+            <parameter name="itemCount" type="Integer"><description>Of all pages, with the first one</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaMusic.js').tracks(context))</script></actions>
+    </service>
+    <service verb="find" noun="MusicArtists" allow-remote="false" read-only="true">
+        <description>A page of the artists of albums and songs that the current user sees, by name, one of the same name in several libraries once.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="search"/>
+            <parameter name="from" type="Integer"/>
+            <parameter name="count" type="Integer" default="100"><description>500 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="artistList" type="List"><description>{artist, artistName, albumCount, trackCount}</description></parameter>
+            <parameter name="itemCount" type="Integer"><description>Of all pages, with the first one</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaMusic.js').artists(context))</script></actions>
+    </service>
+    <service verb="get" noun="MusicArtist" allow-remote="false" read-only="true">
+        <description>The name of an artist of whom the current user sees something; none for any other.</description>
+        <in-parameters>
+            <parameter name="artist" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="artistName"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaMusic.js').artistOf(context))</script></actions>
+    </service>
+    <service verb="get" noun="MusicChoices" allow-remote="false" read-only="true">
+        <description>By what music may be narrowed: the libraries that have some, and the genres of its songs.</description>
+        <in-parameters>
+            <parameter name="mediaLibraryId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="libraryList" type="List"><description>{mediaLibraryId, libraryName}</description></parameter>
+            <parameter name="genreList" type="List"><description>{genre, trackCount}, 500 at the most</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaMusic.js').choices(context))</script></actions>
+    </service>
+    <service verb="get" noun="MusicAlbum" allow-remote="false" read-only="true">
+        <description>One album that the current user sees, with its songs in their order.</description>
+        <in-parameters>
+            <parameter name="mediaItemId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="album" type="Map"><description>As find#MusicAlbums, with genreList (of its songs), libraryName and heldFieldList</description></parameter>
+            <parameter name="trackList" type="List"><description>As find#MusicTracks, with genreList</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaMusic.js').album(context))</script></actions>
+    </service>
+    <service verb="get" noun="MusicTrackList" allow-remote="false" read-only="true">
+        <description>Of up to 1,000 songs those that the current user sees, for a page that corrects them.</description>
+        <in-parameters>
+            <parameter name="mediaItemIdList" type="List" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="trackList" type="List"><description>As find#MusicTracks, with genreList and heldFieldList (what somebody corrected, for who may change it)</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaMusic.js').trackList(context))</script></actions>
+    </service>
+    <service verb="get" noun="MusicQueue" allow-remote="false" read-only="true">
+        <description>What is played of an album, an artist, a genre, all music or some songs and albums, at most 1,000, without those whose file is not there now.</description>
+        <in-parameters>
+            <parameter name="mediaItemIdList" type="List"><description>Songs, and albums as their songs</description></parameter>
+            <parameter name="albumId"/>
+            <parameter name="startItemId"><description>A song that has to be among them, with some before it and what comes after it</description></parameter>
+            <parameter name="isMixed" type="Boolean"><description>By chance out of all</description></parameter>
+            <parameter name="mediaLibraryId"/>
+            <parameter name="artist"><description>The mediaCreatorId of an artist: what has that name, in any library</description></parameter>
+            <parameter name="genre"><description>As get#MusicChoices names it</description></parameter>
+            <parameter name="isFavorite" type="Boolean"/>
+            <parameter name="search"><description>Words that are all in the title or the artist</description></parameter>
+            <parameter name="orderBy"><description>As find#MusicTracks; without it the order of the album, of the list that is given, or by artist</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="entryList" type="List"><description>{id (the mediaItemId), kind, title, line, length (seconds)}, the items of moqui.media.play</description></parameter>
+            <parameter name="itemCount" type="Integer"><description>How many there are, which may be more</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaMusic.js').queue(context))</script></actions>
+    </service>
+    <service verb="get" noun="MusicSource" allow-remote="false" read-only="true">
+        <description>Where the file of a song is now, for the source of a player, asked each time before it plays, by who may play it.</description>
+        <in-parameters>
+            <parameter name="mediaItemId" required="true"/>
+            <parameter name="isUnplayed" type="Boolean"><description>The browser did not play the file</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="track" type="Map"><description>As find#MusicTracks</description></parameter>
+            <parameter name="file" type="Map"><description>{mediaFileId, revision} of /apps/mediaFile</description></parameter>
+            <parameter name="isCopy" type="Boolean"><description>To be asked for with playable: a copy that browsers play</description></parameter>
+            <parameter name="reasonCode"><description>notFound for one that is not there and one that is not the user's alike, missing for one whose file is not there now</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaMusic.js').source(context))</script></actions>
+    </service>
+    <service verb="update" noun="MusicItems" allow-remote="false">
+        <description>Correct what is said of songs, or of albums, for who manages their library, or who added them and may add to it still. The files are not touched, and what they say later does not
+            count, until fileFieldList takes their word again. What is not given stays; empty is none.</description>
+        <in-parameters>
+            <parameter name="mediaItemIdList" type="List"><description>Songs or albums, 1000 at the most; not with backList</description></parameter>
+            <parameter name="title"><description>Of one item</description></parameter>
+            <parameter name="artistName"><description>Of songs or of albums; several with "; " between them</description></parameter>
+            <parameter name="albumTitle"><description>Songs go to the album of that title and artist in their library, which is made when there is none. An album that has no songs left is gone</description></parameter>
+            <parameter name="albumArtistName"><description>With albumTitle; without it the artist of the album that they are on</description></parameter>
+            <parameter name="trackNum"><description>Of one song</description></parameter>
+            <parameter name="discNum"/>
+            <parameter name="releaseYear"/>
+            <parameter name="genre"><description>Several with "; " between them; of an album said of its songs</description></parameter>
+            <parameter name="fileFieldList" type="List"><description>Of songs: title, artistName, albumTitle, trackNum, discNum, releaseYear and genre, those to be as the file says again</description></parameter>
+            <parameter name="backList" type="List"><description>An undoList, alone: a field that somebody changed since stays, as does an item that is not there any more or not the user's to change</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="changedCount" type="Integer"/>
+            <parameter name="leftCount" type="Integer"><description>With backList, the items of which something stays as it is now</description></parameter>
+            <parameter name="undoList" type="List"><description>What was changed of each: {mediaItemId, was, now}, both a map by field of {value, isOfFile}, of albumTitle with albumId and artistName too</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaSongs.js').update(context))</script></actions>
+    </service>
+</services>

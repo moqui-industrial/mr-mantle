@@ -1,7 +1,8 @@
 // The work on files of Media that a scan found new or changed (mr-home plan/design-media.md §4, step 6): what the file says of itself, and then its small picture.
 // A server claims a few files at a time, the newest first, by moving their time ahead, so that one it does not finish comes again. Each file has a transaction of
-// its own, and none while it is read. What a person corrected (MediaItem.heldFields) stays; then the file's own words count, then its name and folders. Without
-// the media helper the names alone say something, and the file waits for it. Runs as the system; log lines have ids alone. CC0 plus patent grant.
+// its own, and none while it is read. What a person corrected (MediaItem.heldFields) stays; then the file's own words count, then its name and folders. The
+// usual kinds of sound are read without the media helper; of a video, and of any other sound, without it the names alone say something, and the file waits for
+// it. Runs as the system; log lines have ids alone. CC0 plus patent grant.
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
@@ -192,7 +193,7 @@ function details(place, row) {
     const reader = READERS[kind]
     if (!reader || !row.mediaEditionId) return keepWork(row, {...catalog.withWork("MwsDone"), nextWorkDate: null}, "done")
     const isRead = kind !== "book"
-    const out = isRead ? times.ask(["photo", "raw"].includes(kind) ? "read#ImageInfo" : "probe#Media", place, row) : {}
+    const out = isRead ? said(kind, place, row) : {}
     if (times.NOT_NOW.includes(out.reasonCode)) return notNow(row, kind)
     // written while it was read
     if (isRead && !catalog.isAsKnown(place, row)) return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "changed")
@@ -229,6 +230,18 @@ function details(place, row) {
         tellReadable(row, kept)
     })
     return isFailed ? "failed" : "done"
+}
+function said(kind, place, row) {
+    if (["photo", "raw"].includes(kind)) return times.ask("read#ImageInfo", place, row)
+    if (kind === "video") return times.ask("probe#Media", place, row)
+    const own = times.ask("read#SoundInfo", place, row)
+    if (times.NOT_NOW.includes(own.reasonCode)) return own
+    const known = own.reasonCode ? null : {durationMs: own.durationMs ?? null, info: own}
+    if (known?.durationMs) return known
+    // a kind that is not read there, or a length that its header does not say
+    const probed = times.ask("probe#Media", place, row)
+    if (known && probed.reasonCode === "notAvailable") return known
+    return known && !probed.reasonCode ? {...known, durationMs: probed.durationMs ?? null} : probed
 }
 // Whether the picture in a sound file is that of its book, or of its song's album
 function isCover({mediaFileId, mediaEditionId}) {
@@ -342,10 +355,7 @@ function ofVideo({place, file, edition, item, out}) {
         grouping.joinFilm(place, file, edition, rowsIn(ITEM, "mediaItemId", [own.mediaItemId])[0])
 }
 
-const listed = value =>
-    String(value || "")
-        .split(/\s*[;\0]\s*/)
-        .filter(Boolean)
+const {listed} = grouping
 const firstNumber = value => (/^\s*(\d{1,4})/.exec(String(value ?? "")) ? Number(/^\s*(\d{1,4})/.exec(String(value))[1]) : null)
 const yearOf = value => (/(?:^|\D)((?:1[5-9]|20)\d\d)(?:\D|$)/.exec(String(value ?? "")) || [])[1] || null
 function ofSound(work) {
@@ -371,12 +381,13 @@ function ofSound(work) {
 function ofSong({place, file, item, out}, tags) {
     const byName = names.songOf(file.path, place.top)
     const title = names.clip(tags.title) || byName.title
+    const album = names.albumOf(tags.album)
     const releaseYear = Number(yearOf(tags.date)) || null
     setDetails(item, {
         title,
         sortTitle: names.sortable(title),
         trackNum: firstNumber(tags.track) ?? byName.trackNum,
-        discNum: firstNumber(tags.disc) ?? byName.discNum,
+        discNum: firstNumber(tags.disc) ?? album.discNum ?? byName.discNum,
         durationMs: out.durationMs ?? null,
         releaseYear
     })
@@ -387,7 +398,7 @@ function ofSong({place, file, item, out}, tags) {
     const isCompilation = String(tags.compilation || "") === "1"
     const albumArtist = tags.albumartist || (isCompilation ? ec.l10n.localize("Various artists") : null)
     grouping.placeTrack(place, file, item, {
-        album: tags.album,
+        album: album.title,
         albumArtist,
         artist: tags.artist,
         releaseYear,

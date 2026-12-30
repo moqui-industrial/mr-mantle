@@ -30,6 +30,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="revision"/>
             <parameter name="size" type="Integer"/>
             <parameter name="download" type="Boolean" default="false"/>
+            <parameter name="playable" type="Boolean" default="false"><description>For a sound or a film that the browser did not play: a copy that browsers do, made once by
+                the media helper. The answer is busy while it is made, and notPlayable when none can be</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="location"/>
@@ -41,7 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <!-- size by its name: context.size is a method of the map -->
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBytes.js')
-            .open({mediaFileId, revision, size, download}))</script></actions>
+            .open({mediaFileId, revision, size, download, playable}))</script></actions>
     </service>
     <service verb="get" noun="MediaPlaces" allow-remote="false" read-only="true">
         <description>Where the photos and videos of a list of items were taken, of those alone whose place the current user may see in this request. An

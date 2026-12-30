@@ -184,6 +184,8 @@
         <!-- the words of a published help article by its page, path and published version (request/Knowledge.js articleWords), some KB
             each; bounded, as each new version leaves the earlier key behind -->
         <cache name="mantle.request.articleWords" type="local" max-elements="10000" expire-time-idle="604800"/>
+        <!-- songs that were taken out of a playlist, to be put back (media/MediaPlaylists.js takeOut) -->
+        <cache name="mantle.media.playlist-removals" type="local" max-elements="1000" expire-time-live="3600"/>
         <!-- what a git event's rule has run after its commit (work/WorkCommits.js runAfterEvent) -->
         <cache name="mantle.work.eventPasses" type="local" max-elements="10000" expire-time-live="600"/>
         <!-- Smithy DG7 (SmithySite.js): a docs or landing page rendered, by its blob id, and the component.xml of a commit,
