@@ -1233,19 +1233,20 @@ function storeEquipment(p) {
             denied("DATES_INVALID", "The assignment ends before it starts")
         if (current.some(row => overlaps(fromDate, thruDate, row.fromDate, row.thruDate)))
             denied("ALREADY_ASSIGNED", "Equipment " + asset.assetId + " is assigned to this work order over that time")
-        // another open run holding the same equipment over the same time
+        // another open run holding the same equipment over the same time, named when it is of the run's organization
+        let other = null
         const clash = rows(ASSIGN, {assetId: asset.assetId}).find(row => {
             if (row.statusId === "WeaaRequestDenied" || (row.thruDate != null && lib.ms(row.fromDate) >= lib.ms(row.thruDate)))
                 return false
             if (row.workEffortId === run.workEffortId || !overlaps(fromDate, thruDate, row.fromDate, row.thruDate)) return false
-            const other = one(RUN_WORK, {workEffortId: row.workEffortId})
+            other = one(RUN_WORK, {workEffortId: row.workEffortId})
             return other?.purposeEnumId === "WepProductionRun" && openStatuses.includes(other.statusId)
         })
-        if (clash)
-            denied(
-                "EQUIPMENT_OVERLAP",
-                "Equipment " + asset.assetId + " is assigned to work order " + clash.workEffortId + " over that time"
-            )
+        if (clash) {
+            const own = (other.organizationPartyId || other.ownerPartyId) === organizationPartyId
+            const name = own ? "work order " + clash.workEffortId : "another work order"
+            denied("EQUIPMENT_OVERLAP", "Equipment " + asset.assetId + " is assigned to " + name + " over that time")
+        }
         const created = call("create#" + ASSIGN, {
             workEffortId: run.workEffortId,
             assetId: asset.assetId,

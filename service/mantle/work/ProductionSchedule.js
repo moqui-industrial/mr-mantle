@@ -226,10 +226,10 @@ function evaluate(ctx, userScope, operation, run, target) {
             busiest = busy
         }
     }
-    // all are counted, and those of the user's organizations named
+    // all are counted, and those of the run's organization named: the text is kept with a request, for others to read
     const named = busiest
         .map(item => item.row)
-        .filter(row => facilityScope.owns(userScope, time.runOfOperation(ctx, row).organizationPartyId))
+        .filter(row => time.runOfOperation(ctx, row).organizationPartyId === run.organizationPartyId)
         .map(row => row.workEffortId)
     if (most + 1 > center.parallelSlots)
         conflicts.push(
@@ -305,8 +305,8 @@ function evaluate(ctx, userScope, operation, run, target) {
             )
         })
         if (clash) {
-            const seen = facilityScope.owns(userScope, clashRun.organizationPartyId || clashRun.ownerPartyId)
-            const name = seen ? "work order " + clash.workEffortId : "another work order"
+            const own = (clashRun.organizationPartyId || clashRun.ownerPartyId) === run.organizationPartyId
+            const name = own ? "work order " + clash.workEffortId : "another work order"
             conflicts.push(conflict("EQUIPMENT", label + " is assigned to " + name + " then"))
         }
     }

@@ -833,7 +833,7 @@ feature("an operation whose release names no work center has none until a schedu
 
 feature("another organization's operation at a center is not listed, and still takes its slot", {
     when() {
-        // a center keeps the operations placed on it when its owner changes: a run of the other organization on Friday from 6 to 8
+        // a center keeps the operations placed on it when its owner changes: a run of the other organization on a Friday from 6 to 8
         call("create#mantle.facility.Facility", {
             facilityId: "PS12_OTHER_PLANT",
             facilityTypeEnumId: "FcTpWarehouse",
@@ -843,47 +843,75 @@ feature("another organization's operation at a center is not listed, and still t
         const otherRun = records.createRun({
             facilityId: "PS12_OTHER_PLANT",
             ownerPartyId: other,
-            workEffortName: "Other run"
+            workEffortName: "Other run",
+            productionReleaseDate: ec.user.nowTimestamp
         }).workEffortId
         call("update#mantle.work.effort.WorkEffort", {workEffortId: otherRun, statusId: "WeApproved"})
-        const otherOperation = records.create({
-            parentWorkEffortId: otherRun,
-            rootWorkEffortId: otherRun,
-            workEffortTypeEnumId: "WetTask",
-            statusId: "WeApproved",
-            ownerPartyId: other,
-            workEffortName: "Other operation",
-            workCenterFacilityId: line2,
-            estimatedStartDate: at(4, "06:00"),
-            estimatedCompletionDate: at(4, "08:00")
-        }).workEffortId
-        const mine = releasedRun([line2, at(4, "08:00"), at(4, "10:00")], [line1, at(4, "10:00"), at(4, "12:00")])
-        const range = {facilityIds: line2, fromDate: at(4, "00:00"), thruDate: at(5, "00:00")}
+        const otherAt = (fromDate, thruDate) =>
+            records.create({
+                parentWorkEffortId: otherRun,
+                rootWorkEffortId: otherRun,
+                workEffortTypeEnumId: "WetTask",
+                statusId: "WeApproved",
+                ownerPartyId: other,
+                workEffortName: "Other operation",
+                workCenterFacilityId: line2,
+                estimatedStartDate: fromDate,
+                estimatedCompletionDate: thruDate
+            }).workEffortId
+        const otherOperation = otherAt(at(18, "06:00"), at(18, "08:00"))
+        // one of the user's own takes the same slot
+        const sameSlot = releasedRun(
+            [line2, at(18, "06:00"), at(18, "08:00")],
+            [line1, at(19, "10:00"), at(19, "12:00")]
+        ).assemble
+        const mine = releasedRun([line2, at(18, "08:00"), at(18, "10:00")], [line1, at(18, "10:00"), at(18, "12:00")])
+        const range = {facilityIds: line2, fromDate: at(18, "00:00"), thruDate: at(19, "00:00")}
         const read = run("ps12_scheduler", L + "get#ProductionSchedule", range)
         const beside = schedule("ps12_scheduler", mine.assemble, {
             action: "preview",
             facilityId: line2,
-            startDate: at(4, "06:00")
+            startDate: at(18, "06:00")
         })
         const offline = run("ps12_scheduler", L + "store#WorkCenterOffline", {
             action: "preview",
             facilityId: line2,
-            fromDate: at(4, "05:00"),
-            thruDate: at(4, "09:00"),
+            fromDate: at(18, "05:00"),
+            thruDate: at(18, "09:00"),
             reason: "Fixture change"
         })
-        return {otherOperation, mine, read, beside, offline}
+        // the load counts the operation, whose hours do not read, without its id
+        const load = run("ps12_reader", L + "get#WorkCenterLoad", {
+            facilityId: line2,
+            fromDate: at(18, "00:00"),
+            thruDate: at(19, "00:00")
+        })
+        // more of the other organization's operations on a day than the schedule lists, and one of the user's
+        for (let count = 0; count < 301; count++) otherAt(at(11, "06:00"), at(11, "07:00"))
+        const late = releasedRun([line2, at(11, "12:00"), at(11, "14:00")], [line1, at(11, "14:00"), at(11, "16:00")]).assemble
+        const full = run("ps12_scheduler", L + "get#ProductionSchedule", {
+            facilityIds: line2,
+            fromDate: at(11, "00:00"),
+            thruDate: at(12, "00:00")
+        })
+        return {otherOperation, sameSlot, mine, read, beside, offline, load, late, full}
     },
-    then({otherOperation, mine, read, beside, offline}) {
+    then({otherOperation, sameSlot, mine, read, beside, offline, load, late, full}) {
         read.error == ""
         read.operationList.some(row => row.workEffortId == mine.assemble) == true
         read.operationList.concat(read.unscheduledList).some(row => row.workEffortId == otherOperation) == false
         beside.error == ""
         codes(beside.result.conflicts).includes("CAPACITY")
-        beside.result.conflicts.find(row => row.code == "CAPACITY").message.includes("would run 2 operations at once (1 slot)")
-        beside.result.conflicts.some(row => row.message.includes(otherOperation)) == false
+        beside.result.conflicts
+            .find(row => row.code == "CAPACITY")
+            .message.endsWith("would run 3 operations at once (1 slot): with " + sameSlot) == true
         offline.error == ""
         offline.result.affectedList.some(row => row.workEffortId == mine.assemble) == true
         offline.result.affectedList.some(row => row.workEffortId == otherOperation) == false
+        load.error == ""
+        load.centerList[0].findings == [{workEffortId: null, message: "No hours for an operation of another organization"}]
+        full.error == ""
+        full.truncated == false
+        full.operationList.some(row => row.workEffortId == late) == true
     }
 })

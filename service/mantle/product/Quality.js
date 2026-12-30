@@ -614,7 +614,7 @@ const inspectionFields = [
     "comments",
     "reinspectQualityInspectionId"
 ]
-// run: the work order that a person's call names, of the organization whose stock is inspected
+// run: the work order that a person's call names, of the organization of the facility inspected at
 function createInspection(userScope, given, gate = null, run = null) {
     // a plain copy of the fields read here (the caller may pass the service context)
     let p = Object.fromEntries(inspectionFields.map(field => [field, given[field] ?? null]))
