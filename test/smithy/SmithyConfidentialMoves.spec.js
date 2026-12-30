@@ -219,8 +219,11 @@ feature("who marks an issue whose task another has, who waits for the issue, is 
                     login(lib.OPERATOR)
                     const until = sql =>
                         lib.privileged(() => {
-                            for (let i = 0; i < 1000; i++, sleep(10))
+                            for (let i = 0; i < 1000; i++, sleep(10)) {
+                                // within a transaction pg_stat_activity is answered as it was first asked, until that is cleared
+                                ec.entity.runSqlStatement("transactional", "SELECT pg_stat_clear_snapshot()", 1)
                                 if (Number(ec.entity.runSqlStatement("transactional", sql, 1).records[0][0])) return
+                            }
                             throw new Error("Nothing was waited for")
                         })
                     if (thread === 1) {
