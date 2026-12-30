@@ -2,17 +2,18 @@
 // ending a sanction asks a rank above its member's, as setting one does (ForumModeration.js endSanction); a category's own
 // staff read a member's scope, not the member's site-wide state (getMember); a join request is asked once, by a member in
 // good standing (Forum.js joinCategory); an owner's membership is changed only after a recent sign-in (setMembership,
-// require#RecentAuth); the author or staff hide a post's earlier versions from readers as they edit or later, and show
-// them again (updatePost, setPostHistory); drafts and previews are held to the post's limits, a member's draft count and
-// an expiry (storeDraft, previewPost, cleanup#Drafts); a member asks one export at a time, a staff member makes a bounded
-// number of report files a day, a site runs one operation of a kind at a time, and the dispatcher takes each site's oldest
-// run in turn (ForumOperations.js); a site's owners invite a bounded number of addresses a day (ForumLists.js
-// inviteListMembers); a site sends only as a sender of its own host name or one the operator names for it, checked again
-// at send time (storeMailSettings, ForumCore.js mailSettings); a list's archive is named only in the site's own import
-// directory, with one answer for a missing file and a wrong checksum, read once for its size and time and a bounded number
-// of times a day (importMbox); an account without a person joins with one of its own (ensureParty); a topic links and shows only what is the site's (linkDiscussion, getTopicLinks); and a
-// member's HTML keeps an image only of the site's attachment downloads under its forum mount, in mail none (ForumCore.js
-// memberHtml); and a post keeps a random id while its internal rows take sequenced ones (ForumCore.js seqId).
+// require#RecentAuth), and a member is granted reading so too (ForumIntegration.js setAccessGrant); the author or staff hide
+// a post's earlier versions from readers as they edit or later, and show them again (updatePost, setPostHistory); drafts and
+// previews are held to the post's limits, a member's draft count and an expiry (storeDraft, previewPost, cleanup#Drafts); a
+// member asks one export at a time, a staff member makes a bounded number of report files a day, a site runs one operation
+// of a kind at a time, and the dispatcher takes each site's oldest run in turn (ForumOperations.js); a site's owners invite
+// a bounded number of addresses a day (ForumLists.js inviteListMembers); a site sends only as a sender of its own host name
+// or one the operator names for it, checked again at send time (storeMailSettings, ForumCore.js mailSettings); a list's
+// archive is named only in the site's own import directory, with one answer for a missing file and a wrong checksum, read
+// once for its size and time and a bounded number of times a day (importMbox); an account without a person joins with one of
+// its own (ensureParty); a topic links and shows only what is the site's (linkDiscussion, getTopicLinks); and a member's
+// HTML keeps an image only of the site's attachment downloads under its forum mount, in mail none (ForumCore.js memberHtml);
+// and a post keeps a random id while its internal rows take sequenced ones (ForumCore.js seqId).
 // Spec-local site, categories and accounts, through the PASS authority as a page's call arrives. Regression suite:
 // these are rules. Run: ./moq test mr-mantle --spec ForumStaffRules
 const lib = ec.resource.script("component://mr-mantle/test/smithy/SmithySpecLib.js")
@@ -199,6 +200,34 @@ feature("SEC-PFS-96: an owner's membership is changed only after a recent sign-i
         restored.kind == null
         member.kind == null
         password.kind == "Unprocessable"
+    }
+})
+
+feature("SEC-PFS-221: staff grant a member reading after a recent sign-in, and end a grant with none asked", {
+    when() {
+        const grant = call =>
+            call("FSR_MOD", "setAccessGrant", {
+                handle: "fsrann",
+                targetType: "category",
+                contactListId: ids.approval,
+                reason: "Sponsor",
+                operationId: operationId()
+            })
+        const grants = () => count("mantle.public.PublicAccessGrant", {siteId: SITE, partyId: "FSR_ANN"})
+        const stale = grant(internalOp)
+        const none = grants()
+        const recent = grant(op)
+        const one = grants()
+        const ended = internalOp("FSR_MOD", "endAccessGrant", {grantId: recent.grantId, expectedRevision: 1, reason: "Over"})
+        return {stale, none, recent, one, ended}
+    },
+    then({stale, none, recent, one, ended}) {
+        stale.kind == "AuthenticationRequired"
+        stale.reason == "reauthRequired"
+        none == 0
+        recent.revision == 1
+        one == 1
+        ended.revision == 2
     }
 })
 
