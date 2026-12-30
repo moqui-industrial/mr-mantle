@@ -340,7 +340,8 @@ function perhapsOf(entries, found, list) {
 }
 // The song of each entry: {sure} or {perhaps}, its id, or null. All songs that the user sees are looked through once. What a line says of its song goes first: one of that title and
 // artist is it, of several the one whose path and length are the nearest. By a title alone its path or its length has to say so too, and so for another version of the title,
-// "Rain (Live)" for "Rain". Where a line says no more than a path it is the song of that path as a whole, or of three names of it. Anything else is one that it may be
+// "Rain (Live)" for "Rain". A line that finds none so may have the title before the artist, or other words than the tags: then it is the song of its whole path, when the title
+// or the length says so too. Where a line says no more than a path it is the song of that path as a whole, or of three names of it. Anything else is one that it may be
 const NEAR_SECONDS = 2
 const MOST_ALIKE = 200
 const endsOf = path => [3, 2, 1].filter(count => path.length >= count).map(count => path.slice(-count).join("/"))
@@ -413,6 +414,10 @@ function matched(entries, list) {
         const titled = said.flatMap(({title}) => byTitle.get(title))
         const whole = best((said.length ? titled : alike).filter(isWhole))
         if (whole) return {sure: whole.mediaItemId}
+        const turned = turnedTitles(entry)
+        const there = alike.filter(isWhole)
+        const other = best(there.filter(known => turned.includes(known.words))) || best(there.filter(isNear))
+        if (other) return {sure: other.mediaItemId}
         const perhaps = said
             .map(calledBy)
             .concat([titled, alike])
@@ -435,6 +440,14 @@ function labelOf({label}) {
         }
     })
     return all.concat({...calledIn(label), artist: null, artistList: []}).filter(({title}) => title)
+}
+// The titles of a label that is "Title - Artist"
+const turnedTitles = ({label}) => {
+    const parts = (label || "").split(" - ")
+    return parts
+        .slice(1)
+        .map((none, index) => wordsIn(parts.slice(0, index + 1).join(" - ")))
+        .filter(Boolean)
 }
 function artistsOf(ids) {
     const links = readIn(M + "MediaItemCreator", "mediaItemId", ids, {roleEnumId: "McroArtist"})

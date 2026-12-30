@@ -178,7 +178,8 @@ read. Then `settleSongs` decides for all of them which album has which title, be
 keeps none under its old title, is that album still, renamed, with its shares, favorites and cover. So two albums that change titles with each other
 each keep what is theirs. A scan never puts a song into an album that others are shown, by a share or a collection, unless it was in it: the file waits with an empty
 `nextWorkDate`, and who manages the library answers `settle#MediaFile` with `isSame`: it belongs there, or it is on an album of that title that
-they are not shown.
+they are not shown. Where a guest has the album the first takes `MEDIA_SHARE_OUTSIDE`, as adding to a playlist does, and `keptText` says who may answer. Once nobody else is
+shown the album any more, the song comes into it by itself.
 
 - `find#MusicAlbums`, `find#MusicTracks`, `find#MusicArtists`, `get#MusicChoices`: lists by library, artist, genre, favorites and words. An
   artist is a name, kept for each library and shown once; `artist` is the id of any of them.
@@ -200,7 +201,7 @@ Its count is of the songs that the asker sees. `MediaPlaylists.js` (`MediaPlayli
 - `export#MediaPlaylist` writes M3U8, with a file's path in its library for who contributes to that library, else `Artist/Album/1-01 Title.ext`.
 - `import#MediaPlaylist` finds the lines of an M3U among the songs that the user sees and opens no path of the file. A song is a line's when the line names its artist
   and title, or its title alone with its length or the name of its file; of a line that is only a path, when three names of it are or the whole path in the
-  library. One that has less in common, as the name of its file and its length, is not added and answered as `perhapsList`, for the person to say. What was not found is answered as the
+  library, and so for a line whose words find nothing, when its length or the title before the artist agrees. One that has less in common, as the name of its file and its length, is not added and answered as `perhapsList`, for the person to say. What was not found is answered as the
   file has it, whatever the reason.
 
 ## Albums and other collections

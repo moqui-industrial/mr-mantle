@@ -7,8 +7,8 @@ const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/M
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
-const {rows, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {M, SOURCE, ITEM, EDITION, FILE, digest, readIn, withWork, heldOf} = catalog
+const {find, rows, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {M, SOURCE, ITEM, EDITION, FILE, now, apart, told: errorText, digest, readIn, withWork, heldOf} = catalog
 const {plain, clip} = names
 const {setCreators, listed, notAllOf, isShared, albumFolder, coverOf, coverIn, addItem, added} = grouping
 
@@ -223,7 +223,45 @@ function leadsOf(songs) {
 // already, unless others are shown it: then somebody says whether they belong there (MediaProblems.js)
 function settleSongs(mediaLibraryId) {
     const targets = moves.holdingLibrary(mediaLibraryId, () => targetsOf(mediaLibraryId))
-    for (const target of targets) moves.holdingLibrary(mediaLibraryId, () => settleTarget(target))
+    // one that fails is tried again after an hour, and stops no other
+    for (const target of targets)
+        try {
+            moves.holdingLibrary(mediaLibraryId, () => settleTarget(target))
+        } catch (error) {
+            const ids = target.songs.map(({file}) => file.mediaFileId)
+            const some = ids.slice(0, 5).join(", ")
+            ec.logger.error(
+                `The album of ${ids.length} files of media library ${mediaLibraryId} (${some}) was not settled: ${errorText(error)}`
+            )
+            askLater(ids, false, new Date(Date.now() + 3600000))
+        }
+}
+// When files are due that wait for their album: those that somebody is asked of (isAsked), or the others
+function askLater(ids, isAsked, nextWorkDate) {
+    for (const part of catalog.slices(ids))
+        apart(() => {
+            const held = find(FILE, {workStepEnumId: "MwsAlbum"}).condition("mediaFileId", "in", part).orderByKey()
+            for (const file of Array.from(held.forUpdate(true).list()))
+                if (!file.nextWorkDate === isAsked) file.setAll({nextWorkDate}).update()
+        })
+}
+// Songs that wait for somebody's word on an album that nobody else is shown any more, as its share ended or it is gone: they are placed as others are
+function settleAsked() {
+    const query = find(FILE, {workStepEnumId: "MwsAlbum", statusId: "MfilPresent", nextWorkDate: null})
+    const files = Array.from(query.condition("albumSaid", "is-not-null", null).selectField("mediaFileId,albumSaid").list())
+    if (!files.length) return
+    const albumIdOf = new Map(files.map(file => [file.mediaFileId, saidOf(file)?.albumId]))
+    const shown = catalog.shownBeside(Array.from(albumIdOf.values()).filter(Boolean))
+    const free = Array.from(albumIdOf.keys()).filter(id => !shown.has(albumIdOf.get(id)))
+    askLater(free, true, now())
+}
+function saidOf({mediaFileId, albumSaid}) {
+    try {
+        return JSON.parse(albumSaid || "null")
+    } catch (error) {
+        ec.logger.error(`What media file ${mediaFileId} says of its album could not be read: ${errorText(error)}`)
+        return null
+    }
 }
 // Files that wait for their album, each with its song and what it says: {place, file, track, said, told}
 function waitingSongs(files) {
@@ -238,11 +276,11 @@ function waitingSongs(files) {
     const tracks = new Map(readIn(ITEM, "mediaItemId", Array.from(editions.values())).map(row => [row.mediaItemId, row]))
     return files.flatMap(file => {
         const track = tracks.get(editions.get(file.mediaEditionId))
-        if (track?.itemTypeEnumId !== "MitTrack" || !file.albumSaid) return []
+        const said = track?.itemTypeEnumId === "MitTrack" ? saidOf(file) : null
+        if (!said) return []
         const {mediaSourceId} = file
         if (!places.has(mediaSourceId)) places.set(mediaSourceId, catalog.placeOf(rows(SOURCE, {mediaSourceId})[0]))
         const place = places.get(mediaSourceId)
-        const said = JSON.parse(file.albumSaid)
         return [{place, file, track, said, told: toldOf(place, file, said)}]
     })
 }
@@ -405,9 +443,9 @@ function putAll(songs, album) {
         if (file.statusId === "MfilPresent") file.setAll(withWork("MwsDetails")).update()
 }
 // What somebody says of files whose songs wait for an album that others are shown: they belong there, or are on one of that title that nobody else is shown.
-// In the caller's transaction. Answers how many were settled
-function sayAlbum(files, isThere) {
-    const songs = waitingSongs(files.filter(isAskedSong))
+// albumIds: those for which who says so may answer (MediaShares.js keptAlbums). In the caller's transaction. Answers how many were settled
+function sayAlbum(files, isThere, albumIds = []) {
+    const songs = waitingSongs(files.filter(isAskedSong)).filter(({said}) => !isThere || albumIds.includes(said.albumId))
     for (const mediaLibraryId of unique(songs.map(({track}) => track.mediaLibraryId)).sort())
         moves.holdingLibrary(mediaLibraryId, () => {}, true)
     for (const song of songs) {
@@ -415,8 +453,7 @@ function sayAlbum(files, isThere) {
         const [asked] = said.albumId ? rowsIn(ITEM, "mediaItemId", [said.albumId]) : []
         const known = isThere && asked && !asked.emptiedDate ? asked : null
         const own = track.parentItemId
-        const album =
-            known || albumFor(place, file, track, told, {own, isUnshown: !isThere}) || newAlbum(place, file, track, told)
+        const album = known || albumFor(place, file, track, told, {own, isUnshown: true}) || newAlbum(place, file, track, told)
         putAll([song], album)
     }
     return songs.length
@@ -424,4 +461,4 @@ function sayAlbum(files, isThere) {
 const isAskedSong = file =>
     file.statusId === "MfilPresent" && file.workStepEnumId === "MwsAlbum" && !file.nextWorkDate && !!file.albumSaid
 
-;({placeTrack, settleSongs, sayAlbum, isAskedSong, albumNamed})
+;({placeTrack, settleSongs, settleAsked, sayAlbum, saidOf, isAskedSong, albumNamed})

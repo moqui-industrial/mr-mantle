@@ -56,6 +56,11 @@ function drain({mostSeconds = null} = {}) {
     const out = {doneCount: 0, failedCount: 0, waitingCount: 0}
     const away = sourcesAway()
     const library = {readAgain: new Map(), failed: new Set()}
+    try {
+        albums.settleAsked()
+    } catch (error) {
+        ec.logger.error(`Songs whose album nobody else is shown any more still wait: ${catalog.told(error)}`)
+    }
     while (Date.now() < until) {
         // the details of all before the pictures of any: they put the photos in their order, and say which album is which
         const claimed = step => (out.files = claim(step, away)).length

@@ -323,6 +323,8 @@ feature("a playlist file goes out and comes back, and what is not found is told 
             "somewhere/else.mp3",
             "#EXTINF:60,Ann Lee - Secret",
             "smith/Hidden.flac",
+            "#EXTINF:60,Rain live - Ann Lee",
+            "D:/Music/New/live/y.flac",
             "../../etc/passwd",
             "http://example.com/song.mp3"
         ].join("\r\n")
@@ -363,7 +365,7 @@ feature("a playlist file goes out and comes back, and what is not found is told 
         lines == [12, "#PLAYLIST:Drive", "#EXTINF:60,Ann Lee - Rain", "Ann/Blue/CD1/1.flac"]
         back == [5, "Rain,Fog,Rain,Four,Three"]
         guests == "Ann Lee/1-01 Rain.flac"
-        other == ["Snow,Fog,Three", "Ann Lee - Secret|../../etc/passwd|http://example.com/song.mp3"]
+        other == ["Snow,Fog,Three,Rain live", "Ann Lee - Secret|../../etc/passwd|http://example.com/song.mp3"]
         named == "Drive,Old phone"
         none == [null, "nothing.mp3"]
         perhaps == [null, "Maybe", "y.flac=Rain live", "Cy - Other=Rain", "Rain=Rain"]
@@ -429,16 +431,29 @@ feature("an undo has an album back with who has it, its cover and what people ma
             const row = itemCalled("Fins")
             return [row.mediaItemId === mediaItemId, row.coverFileId === cover, albums("DAN", {search: "fins"})].join()
         }
+        const hidden = []
         const given = [{albumTitle: "Party", albumArtistName: "Various artists"}, {albumTitle: "Scales"}].map(values => {
             const moved = correct("BOB", ids, values)
             const without = [albums("BOB", {search: "fins"}), albums("DAN", {search: "fins"})].join()
+            // nor is it in a list of shares, or to be shared anew
+            const {outgoingList} = ask("BOB", "MediaAccessServices.get#MediaShares")
+            hidden.push(
+                Array.from(outgoingList).some(row => row.mediaItemId === mediaItemId),
+                code(ask("BOB", "MediaAccessServices.share#Media", {mediaItemId, userId: id("CAROL")}))
+            )
             undo(moved)
             return [without, stateOf()].join("|")
         })
-        return {given, marked: albums("BOB", {isFavorite: true, search: "fins"}), scales: albums("BOB", {search: "scales"})}
+        return {
+            given,
+            hidden,
+            marked: albums("BOB", {isFavorite: true, search: "fins"}),
+            scales: albums("BOB", {search: "scales"})
+        }
     },
-    then({given, marked, scales}) {
+    then({given, hidden, marked, scales}) {
         given == [",|true,true,Fins/Gil/2", ",|true,true,Fins/Gil/2"]
+        hidden == [false, "RECORD_UNAVAILABLE", false, "RECORD_UNAVAILABLE"]
         marked == "Fins/Gil/2"
         scales == ""
     }
@@ -456,7 +471,7 @@ feature(
             both("North", "South", 60)
             scan()
             const north = itemCalled("North").mediaItemId
-            system(() => share({mediaItemId: north}, "DAN"))
+            at.northShare = system(() => share({mediaItemId: north}, "DAN"))
             both("South", "North", 61)
             // a new one of the album that has the title now
             write("Eve/c/3.flac", tags("Oak 3", "South"))
@@ -498,3 +513,28 @@ feature(
         }
     }
 )
+
+feature("who may not share with guests says of no song that a guest is to have it, and with the share the question ends", {
+    when() {
+        write("Eve/a/5.flac", {TITLE: "Oak 5", ARTIST: "Eve", ALBUM: "South"})
+        scan()
+        system(() => share(libraryOf("HOUSE"), "CAROL", "Manage"))
+        const listed = who =>
+            Array.from(
+                ask(who, "MediaItemServices.get#MediaProblems", {...libraryOf("HOUSE"), problemKind: "unclear"}).problemList
+            )
+        const texts = ["CAROL", "BOB"].map(who => listed(who)[0].keptText)
+        const refused = code(ask("CAROL", "MediaItemServices.settle#MediaFile", {shownList: listed("CAROL"), isSame: true}))
+        const before = songs("DAN", {search: "eve"})
+        const ended = ask("BOB", "MediaAccessServices.end#MediaShare", {mediaShareId: at.northShare})
+        read()
+        return {texts, refused, before, ended: ended.error, left: listed("BOB").length, own: albums("BOB", {search: "south"})}
+    },
+    then({texts, refused, before, ended, left, own}) {
+        texts[0].startsWith("A guest has the album") && texts[0].includes("BOB") && texts[1] == null
+        refused == "PERMISSION_DENIED"
+        before == "Oak 1,Oak 2,Oak 3"
+        !ended && left == 0
+        own == "South/Eve/4,South/Eve/1"
+    }
+})

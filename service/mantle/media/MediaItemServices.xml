@@ -351,7 +351,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="limit" type="Integer" default="100"><description>Of each kind, 500 at the most</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="problemList" type="List"><description>{problemKind, mediaFileId, mediaSourceId, mediaItemId, title, path, fileSize, contentTag, statusId, itemTypeEnumId, isWholeMissing (nothing else of the item is there)}, with missingDate, message and nextWorkDate, or candidateList (of unclear: the files that it may be) with isReplaced and a message when it is in the place of a photo or video that is shared, or with isForAlbum and a message when it is a song whose tags name an album that others are shown;
+            <parameter name="problemList" type="List"><description>{problemKind, mediaFileId, mediaSourceId, mediaItemId, title, path, fileSize, contentTag, statusId, itemTypeEnumId, isWholeMissing (nothing else of the item is there)}, with missingDate, message and nextWorkDate, or candidateList (of unclear: the files that it may be) with isReplaced and a message when it is in the place of a photo or video that is shared, or with isForAlbum, albumId and a message when it is a song whose tags name an album that others are shown, and keptText, why the user may not say that it belongs there and who may;
                 of duplicate {problemKind, fileSize, fileList}, of files that are there now, each with isAlone (its item has no other file)</description></parameter>
             <parameter name="unreadList" type="List"><description>{mediaSourceId, path, isFolder, isEmpty, reason} of what the last scans could not read, where nothing is taken for deleted. isEmpty: a folder that is there with none of its files, which confirm#EmptySource settles</description></parameter>
         </out-parameters>
@@ -376,7 +376,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="knownMediaFileId"/>
             <parameter name="shownList" type="List"><description>What the page showed, {mediaFileId, contentTag, statusId} of each. With mediaFileId of the files that are asked of, and it is
                 refused when one is another now. Without it of those that the answer is for, 1000 at the most; one with another content since, or that was answered, is left out</description></parameter>
-            <parameter name="isSame" type="Boolean"><description>With the list: true when each is the one whose place it has, edited, which keeps its shares and albums, or a song of that album, which who has the album hears from then on; false when each is a new one, or on an album of that title that others are not shown</description></parameter>
+            <parameter name="isSame" type="Boolean"><description>With the list: true when each is the one whose place it has, edited, which keeps its shares and albums, or a song of that album, which who has the album hears from then on, and where a guest has it takes MEDIA_SHARE_OUTSIDE; false when each is a new one, or on an album of that title that others are not shown</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="mediaItemId"/>

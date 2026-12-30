@@ -69,20 +69,51 @@ const livesIn = (organizationPartyId, userId) => LIVES_THERE.includes(kindIn(org
 // The rule of a guest (design §8, 3): to share with one or as one, and to put one's own where one has it or as one, takes MEDIA_SHARE_OUTSIDE in the household. What
 // others had put into a collection a guest sees where these may share outside too, which MediaAccess.js says as it is read (hiddenBy), and contentOf says for a page
 const mayShareOutside = home => Access.hasIn("MEDIA_SHARE_OUTSIDE", home)
+// Why the user puts nothing of their own where these have it, in a sentence, or null
+function whyNotSend(home, {hasGuest, hasAny}) {
+    const isFromOutside = !livesIn(home, ec.user.userId) && hasAny
+    if ((!hasGuest && !isFromOutside) || mayShareOutside(home)) return null
+    return L(
+        hasGuest
+            ? "A guest sees what is in it. An organizer of the household says who may share with a guest"
+            : "You are a guest of the household. An organizer of it says who may share as a guest"
+    )
+}
 // Asked as somebody puts into a collection what they may show others
 function maySend(row, ask) {
     const home = row.organizationPartyId || ask.mode?.householdPartyId || null
     const {hasGuest, hasOthers, withHousehold, personList} = readersOf(row, ask)
-    const isFromOutside = !livesIn(home, ec.user.userId) && (withHousehold || hasOthers || personList.length > 0)
-    if ((!hasGuest && !isFromOutside) || mayShareOutside(home)) return
-    denied(
-        "PERMISSION_DENIED",
-        L(
-            hasGuest
-                ? "A guest sees what is in it. An organizer of the household says who may share with a guest"
-                : "You are a guest of the household. An organizer of it says who may share as a guest"
+    const kept = whyNotSend(home, {hasGuest, hasAny: withHousehold || hasOthers || personList.length > 0})
+    if (kept) denied("PERMISSION_DENIED", kept)
+}
+// The same of songs that come into albums that are shared: by the id of each album that the user may not add to, the sentence, with who may where somebody else who manages the
+// library does
+function keptAlbums(albumIds, ask) {
+    const kept = new Map()
+    for (const row of rowsIn(KINDS.item.entity, "mediaItemId", unique(albumIds.filter(Boolean)))) {
+        const {mediaItemId, mediaLibraryId} = row
+        const library = one(KINDS.library.entity, {mediaLibraryId})
+        const {organizationPartyId, ownerUserId} = library
+        const home = organizationPartyId || ask.mode?.householdPartyId || null
+        const shares = currentShares({mediaItemId}).filter(
+            share => ask.contributes(share.createdByUserId, library) && ![ec.user.userId, ownerUserId].includes(share.userId)
         )
-    )
+        const hasGuest = shares.some(({userId}) => userId && (!home || !livesIn(home, userId)))
+        const why = whyNotSend(home, {hasGuest, hasAny: shares.length > 0})
+        if (!why) continue
+        const managers = organizationPartyId ? managersOf(mediaLibraryId, organizationPartyId) : []
+        const others = Access.heldIn(managers, "MEDIA_SHARE_OUTSIDE", home).filter(userId => userId !== ec.user.userId)
+        const names = Array.from(namesOf(others).values()).join(", ")
+        kept.set(
+            mediaItemId,
+            names
+                ? says(L("A guest has the album, so who may share with guests says whether the song belongs there: ${names}"), {
+                      names
+                  })
+                : why
+        )
+    }
+    return kept
 }
 // What others see in a collection, of what the user sees of it: viewOf(userId), as that person has it by the collection, or with none as who lives in its household
 // does: {itemCount, sharerCount: of how many a share of the user's gives files and places too, as those are of libraries that they contribute to, giverList, the
@@ -176,6 +207,8 @@ function share(parameters) {
     const ask = media.reader()
     const target = shareable(parameters, ask)
     const {kind, row, id, field} = target
+    // an album without songs is there for an undo alone
+    if (row.emptiedDate) missing()
     const permissionEnumId = text(parameters.permissionEnumId) || PERMISSIONS[VIEW]
     const level = levelOf(permissionEnumId)
     if (!level) denied("PERMISSION_UNKNOWN", L("Say what they may do with it"))
@@ -410,14 +443,17 @@ function list(parameters) {
         .flat()
         .filter(row => ask.takes(row, {organizationPartyId: householdOfTarget(row)}))
     const newest = (a, b) => toMillis(b.fromDate) - toMillis(a.fromDate) || (a.mediaShareId < b.mediaShareId ? 1 : -1)
+    const isEmptied = ({mediaItemId}) => !!mediaItemId && !!one(KINDS.item.entity, {mediaItemId})?.emptiedDate
     const isHere = row => {
         const {entity, field, organizationOf} = KINDS[kindOf(row)]
         const target = one(entity, {[field]: row[field]})
-        return !!target && !target.deletedDate && ask.reaches(organizationOf(target))
+        return !!target && !target.deletedDate && !target.emptiedDate && ask.reaches(organizationOf(target))
     }
     return {
         shareList: [],
-        incomingList: described(given.filter(row => row.createdByUserId !== ec.user.userId).sort(newest), {withTarget: true}),
+        incomingList: described(given.filter(row => row.createdByUserId !== ec.user.userId && !isEmptied(row)).sort(newest), {
+            withTarget: true
+        }),
         outgoingList: described(currentShares({createdByUserId: ec.user.userId}).filter(isHere).sort(newest), {withTarget: true})
     }
 }
@@ -708,4 +744,19 @@ function fileSharesOf(places) {
     })
 }
 
-;({share, end, list, audience, choices, readersOfAll, maySend, tellShared, KINDS, kindOf, currentShares, endRow, managersOf})
+;({
+    share,
+    end,
+    list,
+    audience,
+    choices,
+    readersOfAll,
+    maySend,
+    keptAlbums,
+    tellShared,
+    KINDS,
+    kindOf,
+    currentShares,
+    endRow,
+    managersOf
+})

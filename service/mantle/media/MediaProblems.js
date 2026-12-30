@@ -8,7 +8,8 @@ const names = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
 const albums = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAlbums.js")
-const {MANAGE} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
+const {MANAGE, reader} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
+const {keptAlbums} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
 const {libraryFor} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLibraries.js")
 const {filesOf, fileFor, placesOf, groupBy, missing, asShown, mustBeAsShown} = ec.resource.script(
     "component://mr-mantle/service/mantle/media/MediaItems.js"
@@ -23,7 +24,7 @@ function problems({mediaLibraryId, problemKind, limit}) {
     const kinds = text(problemKind) ? [text(problemKind)] : Object.keys(PROBLEMS)
     if (!kinds.every(kind => Object.hasOwn(PROBLEMS, kind))) denied("KIND_UNKNOWN", L("There is no such list"))
     const most = Math.min(Math.max(1, Math.floor(Number(limit) || 100)), 500)
-    return asSystem(() => {
+    const found = asSystem(() => {
         const sources = rows(SOURCE, {mediaLibraryId: library.mediaLibraryId}).filter(row => row.statusId !== "MsoDisconnected")
         const ids = sources.map(row => row.mediaSourceId)
         const problemList = ids.length ? kinds.flatMap(kind => PROBLEMS[kind](ids, most, library)) : []
@@ -38,6 +39,16 @@ function problems({mediaLibraryId, problemKind, limit}) {
         )
         return {problemList, unreadList: unreadList.slice(0, most)}
     })
+    // asked as the user, whose right it is
+    const forAlbum = found.problemList.filter(row => row.isForAlbum)
+    const kept = forAlbum.length
+        ? keptAlbums(
+              forAlbum.map(row => row.albumId),
+              reader()
+          )
+        : new Map()
+    for (const row of forAlbum) row.keptText = kept.get(row.albumId) || null
+    return found
 }
 const ofSources = (ids, conditions) => find(FILE, conditions).condition("mediaSourceId", "in", ids)
 // What a problem says of files: with their item, for who manages the library, who sees every path in it
@@ -117,7 +128,7 @@ const unclearQuery = ids =>
     ])
 function unclearFiles(ids, most) {
     const files = listOf(unclearQuery(ids).orderByKey(), most)
-    const asked = new Map(files.filter(albums.isAskedSong).map(file => [file.mediaFileId, JSON.parse(file.albumSaid)]))
+    const asked = new Map(files.filter(albums.isAskedSong).map(file => [file.mediaFileId, albums.saidOf(file) || {}]))
     const titles = new Map(
         readIn(
             ITEM,
@@ -131,7 +142,7 @@ function unclearFiles(ids, most) {
             const message = ec.resource.expand("By its tags it is on ${title}, which others are shown", "", {
                 title: titles.get(said.albumId) || said.album
             })
-            return {isReplaced: false, isForAlbum: true, message, candidateList: []}
+            return {isReplaced: false, isForAlbum: true, albumId: said.albumId ?? null, message, candidateList: []}
         }
         const candidateList = told("missing", candidatesOf(file, ids), ({missingDate}) => ({missingDate}))
         if (!moves.insteadOf(file)) return {isReplaced: false, message: null, candidateList}
@@ -328,6 +339,7 @@ function settle({mediaFileId, knownMediaFileId, shownList, isSame}) {
 function settleReplaced(shownList, isSame) {
     if (isSame == null) denied("ANSWER_REQUIRED", L("Say whether they are the same, or new ones"))
     const places = shownPlaces(shownList)
+    const albumIds = isSame ? albumsFor(shownList) : []
     return asSystem(() => {
         const {files, changedCount} = asShown(shownList)
         const bySource = groupBy(files, file => file.mediaSourceId)
@@ -335,7 +347,7 @@ function settleReplaced(shownList, isSame) {
         for (const place of places) {
             // those that nobody answered meanwhile
             const its = bySource.get(place.source.mediaSourceId) || []
-            settledCount += albums.sayAlbum(its, !!isSame)
+            settledCount += albums.sayAlbum(its, !!isSame, albumIds)
             const open = its.filter(file => moves.isBare(file) && file.workStepEnumId === "MwsUnclear" && moves.insteadOf(file))
             if (isSame) settledCount += moves.edited(place, open, true)
             else if (open.length) {
@@ -345,6 +357,16 @@ function settleReplaced(shownList, isSame) {
         }
         return {settledCount, changedCount}
     })
+}
+// The albums that songs of these files may come into, once the user may add to each of them: by the rule of a guest, as with a playlist
+function albumsFor(shownList) {
+    const ids = Array.from(shownList || [], row => text(row.mediaFileId)).filter(Boolean)
+    const asked = readIn(FILE, "mediaFileId", ids).filter(albums.isAskedSong)
+    const albumIds = unique(asked.map(file => albums.saidOf(file)?.albumId).filter(Boolean))
+    if (!albumIds.length) return []
+    const [why] = keptAlbums(albumIds, reader()).values()
+    if (why) denied("PERMISSION_DENIED", why)
+    return albumIds
 }
 // Whether two rows are known to have one content
 const isAlike = (left, right) =>
