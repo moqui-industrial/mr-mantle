@@ -355,7 +355,8 @@ file, else the one in the EPUB, else the first page of the PDF, drawn by `get#De
 
 **Which files are one book**: those of one folder with one title, unless they name different authors. As with the versions of a film, a new file joins only while the book's own file still has that name and nobody corrected which book it is (title, authors, series or year) or said what belongs to it.
 Nothing else is joined by itself, nor is a file ever put into a book that others are shown. Two books of one title and
-first author in different folders are asked about (`get#MediaProblems` `bookList`); `settle#MediaBooks` answers for pairs of them that they are the same, which joins them, or two books, which is kept. To join what a guest has takes
+first author in different folders are asked about (`get#MediaProblems` `bookList`); `settle#MediaBooks` answers for pairs of them that they are the same, which joins them, or two books, which is kept. The first of two that are joined keeps its series, authors and title, and has of the other what it says nothing of itself; the editions
+that came keep what both books were (`joinedText`, `MediaBookJoins.js`), so `separate#MediaEdition` has each as it was, but for corrections since, and with `isUndo` it takes the join back whole. Stars and favorites stay with the first. To join what a guest has takes
 `MEDIA_SHARE_OUTSIDE`, for photos and videos too.
 
 - `update#BookItems` corrects books, 1000 at the most, as `update#MusicItems` does songs, with `fileFieldList`, `undoList` and `backList`. The files are not changed.

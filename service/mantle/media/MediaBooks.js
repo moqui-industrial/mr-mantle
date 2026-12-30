@@ -75,6 +75,8 @@ function listOf({mediaLibraryId, author, series, genre, language, kind, state, m
     const wheres = [{itemTypeEnumId: BOOK, removedDate: null}]
     if (closed.length) wheres.push({mediaLibraryId: closed, _comp: "not-in"})
     if (text(mediaLibraryId)) wheres.push({mediaLibraryId: text(mediaLibraryId)})
+    // what the person read, began or marked is told to them alone, so an agent that asks for it finds nothing
+    if ((yes(isFavorite) || text(state)) && !progress.mine()) wheres.push({mediaItemId: []})
     if (yes(isFavorite)) wheres.push(linked("MediaItemUser", {userId: ec.user.userId, isFavorite: "Y"}))
     if (text(author))
         wheres.push(linked("MediaItemCreator", {mediaCreatorId: authorIds(author, ask), roleEnumId: ["McroAuthor", "McroNarrator"]}))
@@ -102,7 +104,7 @@ function listOf({mediaLibraryId, author, series, genre, language, kind, state, m
         const isTheirs = ask.collections().get(shelf)?.row.collectionTypeEnumId === "MctBookshelf"
         conditions.push(conditionOf(isTheirs ? linked("MediaCollectionItem", {mediaCollectionId: shelf}) : {mediaItemId: []}))
     }
-    const words = text(search) ? searched(text(search), ask) : null
+    const words = text(search) ? searched(text(search)) : null
     if (words) conditions.push(words)
     return {ask, narrow: query => conditions.reduce((found, condition) => found.condition(condition), query)}
 }
@@ -115,16 +117,24 @@ function begunIds() {
     )
     return unique(editions.map(edition => edition.mediaItemId))
 }
-// By every word in the title, the author or the series, as it is typed or without its accents
+// By every word in the title, the series or the name of any of its authors, as it is typed or without its accents
 function searched(words) {
     const factory = ec.entity.conditionFactory
     const digits = words.replace(/[-\s]/g, "")
-    const parts = [
-        factory.makeContains(["title", "authorName", "seriesName"], words),
-        factory.makeContains(["sortTitle", "authorSortName"], names.plain(words)),
-        /^(97[89])?\d{9}[\dxX]$/.test(digits) ? conditionOf(linked("MediaEdition", {identifier: digits.toUpperCase()})) : null
-    ].filter(Boolean)
-    return parts.length ? factory.makeCondition(parts, "or") : null
+    const any = parts => factory.makeCondition(parts.filter(Boolean), "or")
+    const byAuthor = word => {
+        const named = any([factory.makeContains("creatorName", word), factory.makeContains("sortName", names.plain(word))])
+        const creator = factory.makeConditionExists(M + "MediaCreator", {mediaCreatorId: "mediaCreatorId"}, named)
+        const link = factory.makeCondition([where("roleEnumId", "equals", "McroAuthor"), creator], "and")
+        return factory.makeConditionExists(M + "MediaItemCreator", {mediaItemId: "mediaItemId"}, link)
+    }
+    const byWord = words
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 10)
+        .map(word => any([factory.makeContains(["title", "seriesName"], word), factory.makeContains("sortTitle", names.plain(word)), byAuthor(word)]))
+    const isNumber = /^(97[89])?\d{9}[\dxX]$/.test(digits)
+    return any([factory.makeCondition(byWord, "and"), isNumber ? conditionOf(linked("MediaEdition", {identifier: digits.toUpperCase()})) : null])
 }
 // A page of a find, and with the first how many there are
 function page(query, {from, count}) {
@@ -277,7 +287,7 @@ function shown(rows, ask) {
     const byItem = Map.groupBy(editions, edition => edition.mediaItemId)
     const places = placesIn(editions)
     const marks = new Map(
-        (ids.length ? readIn(MARK, "mediaItemId", ids, {userId: ec.user.userId}) : []).map(row => [row.mediaItemId, row])
+        (ids.length && progress.mine() ? readIn(MARK, "mediaItemId", ids, {userId: ec.user.userId}) : []).map(row => [row.mediaItemId, row])
     )
     return rows.map(row => {
         const authorList = creatorOf(row.mediaItemId, "McroAuthor")

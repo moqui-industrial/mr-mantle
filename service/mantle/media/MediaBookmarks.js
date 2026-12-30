@@ -139,7 +139,8 @@ function record() {
     const bare = row => ({edition: {mediaEditionId: row.mediaEditionId}})
     const told = (row, show) => {
         const values = show(row, found.get(row.mediaEditionId) || bare(row))
-        return {title: titleOf(row), ...values, ...(found.has(row.mediaEditionId) ? {} : NO_PLACE)}
+        const mediaItemId = found.get(row.mediaEditionId)?.item.mediaItemId ?? null
+        return {title: titleOf(row), mediaItemId, ...values, ...(found.has(row.mediaEditionId) ? {} : NO_PLACE)}
     }
     const ask = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js").reader()
     const items = rowsIn(

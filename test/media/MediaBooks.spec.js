@@ -2,7 +2,7 @@
 // and a book by its parts. Bob manages HOUSE, the household's, to which Carol adds and which Sam sees; SMITHS is of another household. Run: ./moq test mr-mantle --spec MediaBooks
 const prefix = "MBK"
 const made = ec.resource.script("component://mr-mantle/test/media/MediaFixture.js").fixture({prefix, call, login})
-const {HOME, OTHER, GROUP, by, id, system, people, library, share, source, libraryOf} = made
+const {HOME, OTHER, GROUP, as, by, id, system, people, library, share, source, libraryOf} = made
 const {epub, pdf} = ec.resource.script("component://mr-mantle/test/media/MadeBooks.js")
 const DISK = "runtime://tmp/spec-media-books"
 const S = "MediaBookServices."
@@ -220,6 +220,8 @@ feature("a book is read by its parts by who sees it, and saved whole by who may 
             parts: [
                 whole("DAN", pages, {range: "bytes=0-65535"}),
                 whole("DAN", pages, {range: "bytes=0-"}),
+                whole("DAN", pages, {range: "bytes=9-5"}),
+                whole("DAN", pages, {range: "bytes=0-9, bytes=0-9"}),
                 whole("DAN", pages, {range: "bytes=0-9,20-29"}),
                 whole("DAN", pages, {range: "bytes=0-99999999"}),
                 whole("DAN", text, {range: "bytes=0-65535"})
@@ -233,7 +235,7 @@ feature("a book is read by its parts by who sees it, and saved whole by who may 
         pdf == "notFound"
         bob == ["sent", "sent", "sent"]
         saved == ["notFound", "notFound", "notFound"]
-        parts == ["sent", "notFound", "notFound", "notFound", "notFound"]
+        parts == ["sent", "notFound", "notFound", "notFound", "notFound", "notFound", "notFound"]
     }
 })
 
@@ -256,6 +258,7 @@ feature("stars and a place are of one person alone, and a shelf is of books", {
             collectionName: "To read",
             mediaItemIdList: [at["The Water"]]
         })
+        at.toRead = mediaCollectionId
         return {
             rated: [first, again, code(rate("BOB", 6)), code(rate("ERIN", 3))],
             mine: [mine("BOB"), mine("CAROL")],
@@ -268,6 +271,54 @@ feature("stars and a place are of one person alone, and a shelf is of books", {
         mine == ["5,MpsInProgress,0.4", ",,"]
         state == ["The Lane", "Gate,Gate,The Water", ""]
         shelf == ["The Water", ""]
+    }
+})
+
+feature("two books that are joined are one book with one series and one author, and an Undo gives both back", {
+    when() {
+        const [gate] = books("BOB", {search: "roe"})
+        const water = at["The Water"]
+        ask("BOB", S + "update#BookItems", {mediaItemIdList: [water], description: "Of water", releaseYear: "2003"})
+        const said = (search = "gate") =>
+            books("BOB", {search}).map(row =>
+                [row.title, row.authorName, row.seriesName, row.seriesText, row.releaseYear, Array.from(row.editionTypeList).join("+")].join("/")
+            )
+        const before = [said("roe"), said("water")]
+        const {joinedEditionId} = ask("BOB", "MediaItemServices.join#MediaEditions", {mediaItemId: gate.mediaItemId, fromMediaItemId: water})
+        read()
+        const {description} = ask("BOB", S + "get#Book", {mediaItemId: gate.mediaItemId}).book
+        const joined = {all: titles("BOB"), one: said("roe"), other: said("water"), description}
+        const {mediaItemId} = ask("BOB", "MediaItemServices.separate#MediaEdition", {mediaEditionId: joinedEditionId, isUndo: true})
+        read()
+        at["The Water"] = mediaItemId
+        return {before, joined, after: [said("roe"), said("water")], shelf: titles("CAROL", {mediaCollectionId: at.toRead})}
+    },
+    then({before, joined, after, shelf}) {
+        joined.all == "Gate,Gate,The Lane"
+        joined.one == ["Gate/Di Roe/Lanes/2/2003/MetEpub+MetPdf"] && joined.other == []
+        joined.description == "Of water"
+        before == [["Gate/Di Roe////MetPdf"], ["The Water/Ann Lee/Lanes/2/2003/MetEpub+MetPdf"]]
+        after == before
+        shelf == "The Water"
+    }
+})
+
+feature("an agent that works for somebody is not told what they read, marked or like", {
+    when() {
+        ask("BOB", "MediaItemServices.set#MediaItemUser", {mediaItemIdList: [at["The Lane"]], isFavorite: true})
+        const asked = parameters => call("mantle.media." + S + "find#Books", parameters).bookList
+        const told = narrowed =>
+            as("BOB", HOME, () => {
+                const find = parameters => Array.from(narrowed ? withWithheld({tools: ["spec"]}, () => asked(parameters)) : asked(parameters))
+                const titled = parameters => find(parameters).map(row => row.title).join()
+                const lane = find({search: "moe lane"}).map(row => [row.title, row.rating, row.isFavorite, row.stateEnumId, row.fraction].join())
+                return [titled({state: "reading"}), titled({state: "new"}) !== "", titled({isFavorite: true}), lane.join()]
+            })
+        return {own: told(false), agent: told(true)}
+    },
+    then({own, agent}) {
+        own == ["The Lane", true, "The Lane", "The Lane,5,true,MpsInProgress,0.4"]
+        agent == ["", false, "", "The Lane,,false,,"]
     }
 })
 

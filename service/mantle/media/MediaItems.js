@@ -3,7 +3,7 @@
 // library does all of it, and who adds to it takes away, moves and joins what they added themselves. Each service asks that itself, whatever the
 // authorization, and an item that somebody may not see is not there for them. What Files does is done as the system then, as the drives of libraries have no
 // member. CC0 plus patent grant.
-const {text, toMillis, unique, rowsIn, uncheckedCall} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, toMillis, unique, rowsIn, uncheckedCall, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {find, one, rows, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
@@ -339,6 +339,24 @@ function deleteOriginal({mediaItemIdList, trashIdList}) {
 
 // ----- editions -----
 const JOINED = ["MitBook", "MitVideo", "MitPhoto"]
+const bookJoins = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaBookJoins.js")
+// What a book says of itself that this one does not, and nobody held empty
+function lacking(item, other) {
+    const held = catalog.heldOf(item)
+    const names = ["description", "releaseYear", "coverFileId"].filter(name => item[name] == null && other[name] != null && !held.has(name))
+    const values = Object.fromEntries(names.map(name => [name, other[name]]))
+    return names.includes("coverFileId") ? {...values, placeholder: other.placeholder ?? null} : values
+}
+// The files of these editions are read again for what they say
+function readAgain(editions) {
+    const files = readIn(
+        FILE,
+        "mediaEditionId",
+        editions.map(edition => edition.mediaEditionId),
+        {fileRoleEnumId: "MfrContent", statusId: "MfilPresent"}
+    )
+    for (const file of files) file.setAll(catalog.withWork("MwsDetails")).update()
+}
 // join#MediaEditions: the other item's editions, with everybody's place in them, are editions of this one. holds false: for who takes back a separate#MediaEdition, where nothing
 // was held before it
 function joinEditions({mediaItemId, fromMediaItemId, holds}) {
@@ -362,16 +380,21 @@ function joinEditions({mediaItemId, fromMediaItemId, holds}) {
             const {mediaItemId, mediaLibraryId} = from
             grouping.setSeries({mediaItemId, mediaLibraryId, heldFields: null}, {seriesName: null})
         }
+        const isBook = kept.itemTypeEnumId === "MitBook"
+        const [first] = isBook ? rows(EDITION, {mediaItemId: from.mediaItemId}) : []
+        const joinedEditionId = first?.mediaEditionId ?? null
+        if (isBook) bookJoins().keep(kept, from)
         const endedShareCount = catalog.mergeItem(from.mediaItemId, kept.mediaItemId)
         const row = one(ITEM, {mediaItemId: kept.mediaItemId})
+        if (isBook) catalog.write(row, lacking(row, from))
         const others = Array.from(catalog.heldOf(row)).filter(name => name !== "editions")
         row.setAll({heldFields: holds === false ? others.join() || null : catalog.holding(row, "editions")}).update()
-        return {endedShareCount}
+        return {endedShareCount, joinedEditionId}
     })
 }
 const TYPES = {photo: "MitPhoto", raw: "MitPhoto", video: "MitVideo", audio: "MitBook", audiobook: "MitBook", book: "MitBook"}
-// separate#MediaEdition: an edition is an item of its own
-function separateEdition({mediaEditionId}) {
+// separate#MediaEdition: an edition is an item of its own. One that came by a join#MediaEditions of books is what its book was. isUndo: the join is taken back, with all editions that it brought
+function separateEdition({mediaEditionId, isUndo}) {
     const edition = text(mediaEditionId) ? one(EDITION, {mediaEditionId: text(mediaEditionId)}) : null
     if (!edition) missing()
     const [item] = itemsFor([edition.mediaItemId], {withTracks: false})
@@ -379,13 +402,19 @@ function separateEdition({mediaEditionId}) {
         const editions = rows(EDITION, {mediaItemId: item.mediaItemId}).sort(
             (a, b) => (Number(a.sequenceNum) || 0) - (Number(b.sequenceNum) || 0)
         )
+        const {joinOf, restore, settleCover, giveCollections} = bookJoins()
+        const joined = joinOf(edition)
+        if (yes(isUndo) && !joined) denied("NOT_JOINED", L(CHANGED))
+        const came = joined ? editions.filter(row => joinOf(row)?.key === joined.key) : []
+        const going = yes(isUndo) ? came : editions.filter(row => row.mediaEditionId === edition.mediaEditionId)
+        const left = editions.filter(row => !going.includes(row))
         const files = rows(FILE, {mediaEditionId: edition.mediaEditionId, fileRoleEnumId: "MfrContent"})
         const type = files.length ? TYPES[names.typeOf(files[0].path)?.kind] : null
-        if (editions.length < 2 || !type) denied("ONE_EDITION", L("There is only this one"))
+        if (!left.length || !type) denied("ONE_EDITION", L("There is only this one"))
         const place = catalog.placeOf(one(SOURCE, {mediaSourceId: files[0].mediaSourceId}))
         const said = type === "MitVideo" ? grouping.wordOf(files[0], files[0].path) : null
         const stem = names.stemOf(names.nameOf(files[0].path))
-        const title = type === "MitBook" ? item.title : said ? titleBeside(said, item, edition) : stem
+        const title = type === "MitBook" ? (joined?.from.title ?? item.title) : said ? titleBeside(said, item, edition) : stem
         const work = {place, addedByUserId: item.addedByUserId}
         const day = type === "MitBook" ? {} : grouping.dayAt(place, files[0])
         const own = grouping.addItem(work, files[0], type, title, {
@@ -397,22 +426,39 @@ function separateEdition({mediaEditionId}) {
         if (type === "MitBook")
             for (const link of rows(M + "MediaItemCreator", {mediaItemId: item.mediaItemId})) {
                 const {mediaCreatorId, roleEnumId, sequenceNum} = link
-                if (link.mediaEditionId === edition.mediaEditionId) link.setAll({mediaItemId: own.mediaItemId}).update()
-                else if (!link.mediaEditionId)
+                if (going.some(row => row.mediaEditionId === link.mediaEditionId)) link.setAll({mediaItemId: own.mediaItemId}).update()
+                else if (!link.mediaEditionId && !joined)
                     catalog.make(M + "MediaItemCreator", {mediaItemId: own.mediaItemId, mediaCreatorId, roleEnumId, sequenceNum})
             }
         const isPlain = ["MetAlternate", "MetEdited", "MetMotion", "MetOriginal"].includes(edition.editionTypeEnumId)
-        edition
-            .setAll({mediaItemId: own.mediaItemId, sequenceNum: 1, ...(isPlain ? {editionTypeEnumId: "MetOriginal"} : {})})
-            .update()
-        const left = editions.filter(row => row !== edition)
+        for (const [index, row] of going.entries())
+            row.setAll({
+                mediaItemId: own.mediaItemId,
+                sequenceNum: index + 1,
+                joinedText: joined ? joined.before : row.joinedText,
+                ...(isPlain ? {editionTypeEnumId: "MetOriginal"} : {})
+            }).update()
         if (edition.editionTypeEnumId && isPlain && !left.some(row => row.editionTypeEnumId === "MetOriginal"))
             left[0].setAll({editionTypeEnumId: "MetOriginal", sequenceNum: 1}).update()
         const cover = item.coverFileId && one(FILE, {mediaFileId: item.coverFileId})
-        const isCover = cover && cover.mediaEditionId === edition.mediaEditionId
+        const isCover = cover && going.some(row => row.mediaEditionId === cover.mediaEditionId)
         const wasHeld = catalog.heldOf(item).has("editions")
-        item.setAll({heldFields: catalog.holding(item, "editions"), ...(isCover ? {coverFileId: null} : {})}).update()
-        for (const file of files) if (file.statusId === "MfilPresent") file.setAll(catalog.withWork("MwsDetails")).update()
+        const isWhole = !!joined && came.every(row => going.includes(row))
+        const held = catalog.holding(item, "editions")
+        item.setAll({heldFields: held, ...(isCover ? {coverFileId: null} : {})}).update()
+        if (joined) {
+            restore(own, joined.from)
+            if (isWhole) {
+                restore(item, joined.kept)
+                giveCollections(joined, own, item.mediaItemId)
+            }
+            const isAlone = isWhole && !left.some(joinOf) && !catalog.heldOf(joined.kept).has("editions")
+            const heldNow = Array.from(catalog.heldOf(item)).filter(name => name !== "editions" || !yes(isUndo) || !isAlone)
+            item.setAll({heldFields: heldNow.join() || null}).update()
+            own.setAll({heldFields: yes(isUndo) ? joined.from.heldFields : catalog.holding(joined.from, "editions")}).update()
+            for (const book of [item, own]) settleCover(book)
+        }
+        if (!yes(isUndo)) readAgain(joined ? [...going, ...left] : going)
         catalog.settleItems([item.mediaItemId, own.mediaItemId])
         return {mediaItemId: own.mediaItemId, wasHeld}
     })

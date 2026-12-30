@@ -149,7 +149,8 @@ function original({file, location, inline, range}, found) {
 const MOST_PART = 4 * 1024 * 1024
 function isPart(range) {
     const [, from, to] = /^bytes=(\d{1,15})-(\d{1,15})$/.exec(text(range)) || []
-    return from !== undefined && Number(to) - Number(from) < MOST_PART
+    // one that ends before it begins is none, and answered with all of the file
+    return from !== undefined && Number(from) <= Number(to) && Number(to) - Number(from) < MOST_PART
 }
 
 function isPublished({mediaSourceId}) {

@@ -24,10 +24,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="genre"><description>As get#BookChoices names it</description></parameter>
             <parameter name="language"><description>As get#BookChoices names it: en, of an edition in any of its forms</description></parameter>
             <parameter name="kind"><description>read, for those with an EPUB or a PDF, or listen, for those with an audiobook</description></parameter>
-            <parameter name="state"><description>Of the user's own place: reading, finished or new (not begun)</description></parameter>
+            <parameter name="state"><description>Of the user's own place: reading, finished or new (not begun). An agent for them finds nothing by it, nor by isFavorite, and is told no rating, favorite or place</description></parameter>
             <parameter name="mediaCollectionId"><description>A bookshelf that the user has</description></parameter>
             <parameter name="isFavorite" type="Boolean"/>
-            <parameter name="search"><description>Words that are all in the title, the author or the series, or an ISBN</description></parameter>
+            <parameter name="search"><description>Words that are all in the title, the series or the name of any author, or an ISBN</description></parameter>
             <parameter name="orderBy"><description>title (the default), author, series, year (the newest first) or added (the last first)</description></parameter>
             <parameter name="from" type="Integer"/>
             <parameter name="count" type="Integer" default="100"><description>500 at the most</description></parameter>

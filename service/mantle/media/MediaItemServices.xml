@@ -331,7 +331,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="join" noun="MediaEditions" allow-remote="false">
         <description>Make two books, two videos or two photos of one library one item, for who manages their library, or who added them and may add to it still: the editions of the second, with everybody's places in them, its collections
-            and its tags go to the first. The shares of the second end, since they would open more than they did. Scans leave it so.</description>
+            and its tags go to the first. A book has one series and its own authors then: those of the first, and what the second says of itself only where the first says nothing. The shares of the second end, since they would open more than they did. Scans leave it so.</description>
         <in-parameters>
             <parameter name="mediaItemId" required="true"/>
             <parameter name="fromMediaItemId" required="true"/>
@@ -339,13 +339,17 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="endedShareCount" type="Integer"/>
+            <parameter name="joinedEditionId"><description>Of two books one of the editions that came, for an Undo by separate#MediaEdition with isUndo</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaItems.js').joinEditions(context))</script></actions>
     </service>
     <service verb="separate" noun="MediaEdition" allow-remote="false">
-        <description>Make an edition of an item an item of its own, for who manages their library, or who added them and may add to it still. Everybody's places in it stay. Scans leave it so.</description>
+        <description>Make an edition of an item an item of its own, for who manages their library, or who added them and may add to it still. Everybody's places in it stay. Scans leave it so.
+            An edition that came by join#MediaEditions of two books has the title, authors, series, words and collections of its book again, and the other book its own, but for what
+            somebody corrected since; stars and favorites stay with the first, and shares that ended stay ended.</description>
         <in-parameters>
             <parameter name="mediaEditionId" required="true"/>
+            <parameter name="isUndo" type="Boolean" default-value="false"><description>To take that join back: with all editions that it brought, and scans may add to both as before</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="mediaItemId"/>

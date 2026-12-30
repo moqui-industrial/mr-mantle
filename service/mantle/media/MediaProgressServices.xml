@@ -200,7 +200,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>All that Media keeps of the user's own reading, hearing and watching, as data for them. What they do not see any more has no title, no place and no words of the content.</description>
         <out-parameters>
             <parameter name="progressList" type="List"><description>As get#MediaProgress, with title</description></parameter>
-            <parameter name="bookmarkList" type="List"><description>As find#MediaBookmarks, with title</description></parameter>
+            <parameter name="bookmarkList" type="List"><description>As find#MediaBookmarks, with title and mediaItemId</description></parameter>
             <parameter name="keptList" type="List"><description>Places in what was removed for good within a year, which nothing names: {hasPlace, offsetMs, fraction, savedDate, stateEnumId, startedDate, finishedDate, finishedCount, keptDate}</description></parameter>
             <parameter name="markList" type="List"><description>{mediaItemId, title, isFavorite, rating, playCount, lastOpenedDate}</description></parameter>
         </out-parameters>
