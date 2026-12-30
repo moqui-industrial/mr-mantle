@@ -2178,6 +2178,14 @@ enumerations, statuses and the permissions `MEDIA_LIBRARY_ADD`, `MEDIA_SOURCE_US
 - **New fields.** `MediaItem` has `takenLocal`, `placeholder`, `groupKey`, `fromItemId` and `missingDate`, `MediaFile` has `nameHash`, `trashId`, `insteadOfFileId` and `keptDate`, and `MediaSource` has the scan's claim and problems, and `emptyPaths`. The index
   `MEDIA_ITEM_TAKEN` is on `takenLocal` in place of `takenDate`, and `MEDIA_FILE_WORK` on the step and the file's date: on a database with the earlier ones drop both, and the table check makes them again.
 
+## Renewals stop where a gateway may not be used (December 2026)
+
+A renewal of a shop subscription is no longer charged through a payment gateway that is disabled for the organization or whose
+binding (`PaymentGatewayOrganization`) has ended, nor through one that the organization has no binding for and none of its stores
+names. The subscription is then Renewal payment due and the customer is asked for another card. Before the upgrade, look for contracts
+in effect whose card (`PaymentMethod.paymentGatewayConfigId`) is kept at such a gateway, and permit it again in Admin, Connections, if
+their renewals are to go on. Once a gateway is permitted again, staff retry each waiting renewal in Commerce.
+
 ## The limit on release files is the namespace's (December 2026)
 
 The files of releases count over all the repositories of an account or a group, against its Git LFS limit; they counted for each

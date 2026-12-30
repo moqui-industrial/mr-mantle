@@ -35,6 +35,7 @@ const CONFIG = "mantle.account.method.PaymentGatewayConfig"
 const BINDING = "mantle.account.method.PaymentGatewayOrganization"
 const METHOD = "mantle.account.method.PaymentMethod"
 const STORE = "mantle.product.store.ProductStore"
+const RENEWAL = "mantle.product.subscription.StoreRenewalOccurrence"
 const STORE_GATEWAY = "mantle.product.store.ProductStorePaymentGateway"
 const SHIPPING = "mantle.shipment.carrier.ShippingGatewayConfig"
 const TAX = "mantle.other.tax.TaxGatewayConfig"
@@ -811,7 +812,8 @@ function storePaymentGatewayOrganization(p) {
                     )
     }
     const after = map(one(BINDING, key))
-    const stillNamed = inUse && !(after.disabled !== "Y" && current(after, now + 1))
+    const active = after.disabled !== "Y" && current(after, now + 1)
+    const stillNamed = inUse && !active
     return out({
         applied: true,
         reasonCode: null,
@@ -826,8 +828,11 @@ function storePaymentGatewayOrganization(p) {
         fromDate: iso(after.fromDate),
         thruDate: iso(after.thruDate),
         isEnabled: after.disabled !== "Y",
-        active: after.disabled !== "Y" && current(after, now + 1),
-        endedProspectively
+        active,
+        endedProspectively,
+        // no job charges these: the customer chooses a card, or staff retry each (ShopSubscriptions.js waitForCustomer)
+        waitingRenewalCount:
+            active && !wasActive ? count(RENEWAL, {organizationPartyId, statusId: "SrsActionRequired"}) : null
     })
 }
 
