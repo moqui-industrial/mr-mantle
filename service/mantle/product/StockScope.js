@@ -65,13 +65,25 @@ function requireWork(userScope, workEffortId) {
     if (!effort || (effort.organizationPartyId && !ownerAllowed(userScope, effort.organizationPartyId)))
         unavailable("Work effort", workEffortId)
 }
-// A file of an asset is added by who sees the asset; who changes, replaces or removes one, their own too, needs what changing the
-// asset itself asks (update#AssetMetadata): STOCK_ADJUST, and the asset of the user's organizations.
-const changesFiles = assetId => access.has("STOCK_ADJUST") && assetAllowed(scope(), one("mantle.product.asset.Asset", {assetId}))
+// A file of an asset is added by who sees the asset; who replaces one, their own too, needs what changing the asset itself asks.
+// For stock, an asset with no type too, that is STOCK_ADJUST and an asset of the user's organizations (update#AssetMetadata);
+// for equipment it is the maintenance resource edit and the user's maintenance scope (MaintenanceResources.js requirePersonAsset).
+function fileRule(assetId) {
+    const resources = ec.resource.script("component://mr-mantle/service/mantle/product/MaintenanceResources.js")
+    const asset = one("mantle.product.asset.Asset", {assetId})
+    const equipment = !!asset?.assetTypeEnumId && !resources.stockTypes.includes(asset.assetTypeEnumId)
+    return {asset, equipment, resources}
+}
+function changesFiles(assetId) {
+    const {asset, equipment, resources} = fileRule(assetId)
+    return equipment ? resources.changesAsset(assetId) : access.has("STOCK_ADJUST") && assetAllowed(scope(), asset)
+}
 function requirePersonFileChange(assetId) {
     if (!lib.personCall()) return
+    const {asset, equipment, resources} = fileRule(assetId)
+    if (equipment) return resources.requirePersonAsset(assetId)
     requirePermission("STOCK_ADJUST")
-    if (!changesFiles(assetId)) unavailable("Asset", assetId)
+    if (!assetAllowed(scope(), asset)) unavailable("Asset", assetId)
 }
 // receive#Asset's check for a person's call (a screen, REST, an app's service; EntityLib.personCall), asked when the owner is
 // known and before anything is written: STOCK_RECEIVE; the facility, and the asset, the container and the work effort when

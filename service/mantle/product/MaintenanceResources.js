@@ -172,7 +172,8 @@ function equipmentOf(userScope, assetId, lock = false) {
 function requirePersonAsset(assetId) {
     if (lib.personCall()) maintenanceAccess.requireAsset(scopeWith("resourceEdit"), assetId)
 }
-// Whether the user may, for a page that offers it: the change of a maintenance record's file is asked the same (AssetMaintenanceContent)
+// Whether the user may, for a page that offers it: the change of a file of the equipment (StockScope.js changesFiles) or
+// of its maintenance record (AssetMaintenanceContent) is asked the same
 function changesAsset(assetId) {
     try {
         maintenanceAccess.requireAsset(scopeWith("resourceEdit"), assetId)

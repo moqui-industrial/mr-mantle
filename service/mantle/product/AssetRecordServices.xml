@@ -239,8 +239,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="save" noun="AssetContentFile">
-        <description>Replace a file of an asset. A person's call needs STOCK_ADJUST (PERMISSION_DENIED) and an asset of their
-            organizations (RECORD_UNAVAILABLE), for a file they added too.</description>
+        <description>Replace a file of an asset. A person's call needs the right to change the asset, for a file they added
+            too: STOCK_ADJUST and an asset of their organizations for stock, MAINTENANCE_RESOURCE_EDIT and an asset of their
+            maintenance scope for equipment (PERMISSION_DENIED, RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
             <parameter name="assetContentId" required="true"/>

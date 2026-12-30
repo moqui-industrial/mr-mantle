@@ -228,7 +228,9 @@ spec({
             ],
             [org]
         )
-        user("FGW_KEEPER", ["STOCK_ADJUST", "MAINTENANCE_RESOURCE_VIEW", "MAINTENANCE_RESOURCE_EDIT"], REPLACE, [org])
+        user("FGW_KEEPER", ["STOCK_ADJUST"], REPLACE, [org])
+        // the maintenance edit counts for who has its view
+        user("FGW_MECHANIC", ["MAINTENANCE_RESOURCE_VIEW", "MAINTENANCE_RESOURCE_EDIT"], REPLACE, [org])
         // a customer's: My Account's grant has no organization filter
         user("FGW_CLIENT", ["EXTERNAL_USER"], [], [])
         grants.services("FGW_CLIENT", [REQUESTS + "create#RequestContent", REQUESTS + "update#RequestContent"], [])
@@ -479,9 +481,17 @@ feature("a photograph goes on a sister company's asset at our facility and on it
     }
 })
 
-// SEC-BAP-246, SEC-BAP-247: who sees an asset or a maintenance record adds a file to it; one who may change it replaces the file
-feature("a file of an asset and of a maintenance record is added by who sees them and replaced by who may change them", {
+// SEC-BAP-246, SEC-BAP-247: who sees an asset or a maintenance record adds a file to it; one who may change it replaces the file,
+// stock with STOCK_ADJUST and equipment with MAINTENANCE_RESOURCE_EDIT
+feature("a file of stock, of equipment and of a maintenance record is added by who sees them and replaced by who may change them", {
     when() {
+        // stock of no product, which no order here takes
+        const {assetId: stockId} = call("create#mantle.product.asset.Asset", {
+            assetTypeEnumId: "AstTpInventory",
+            assetName: "Our pallet",
+            facilityId: sharedFacilityId,
+            ownerPartyId: org
+        })
         const {assetId} = call("create#mantle.product.asset.Asset", {
             assetTypeEnumId: "AstTpEquipment",
             assetName: "Our press",
@@ -494,10 +504,13 @@ feature("a file of an asset and of a maintenance record is added by who sees the
             statusId: "AsMntInProcess",
             description: "Yearly service"
         })
-        const {assetContentId} = as("FGW_WORKER", "mantle.product.AssetRecordServices.create#AssetContent", {
-            assetId,
-            contentFile: uploadedFile("press.txt", "the press")
-        })
+        const add = (id, name) =>
+            as("FGW_WORKER", "mantle.product.AssetRecordServices.create#AssetContent", {
+                assetId: id,
+                contentFile: uploadedFile(name, "as delivered")
+            }).assetContentId
+        const pallet = {assetId: stockId, assetContentId: add(stockId, "pallet.txt")}
+        const press = {assetId, assetContentId: add(assetId, "press.txt")}
         const {recordContentId} = as("FGW_WORKER", "mantle.product.EquipmentServices.create#AssetMaintenanceContent", {
             assetMaintenanceId,
             contentFile: uploadedFile("report.txt", "all in order")
@@ -509,11 +522,13 @@ feature("a file of an asset and of a maintenance record is added by who sees the
                 return ""
             } catch (error) {
                 ec.message.clearErrors()
-                return String(error.message || error)
+                const text = String(error.message || error)
+                return text.includes("PERMISSION_DENIED") ? "PERMISSION_DENIED" : text
             }
         }
         const changes = username => [
-            answer(username, saveAsset, {assetId, assetContentId, contentFile: uploadedFile("press2.txt", "the new press")}),
+            answer(username, saveAsset, {...pallet, contentFile: uploadedFile("pallet2.txt", "the new pallet")}),
+            answer(username, saveAsset, {...press, contentFile: uploadedFile("press2.txt", "the new press")}),
             answer(username, change, {assetMaintenanceId, recordContentId, description: "By " + username}),
             answer(username, saveReport, {
                 assetMaintenanceId,
@@ -522,16 +537,24 @@ feature("a file of an asset and of a maintenance record is added by who sees the
             })
         ]
         const names = () =>
-            [files("mantle.product.asset.Asset", assetId), files("mantle.product.maintenance.AssetMaintenance", assetMaintenanceId)].map(
-                ([row]) => [String(row.contentLocation).split("/").pop(), row.description, row.userId]
-            )
-        return {worker: changes("FGW_WORKER"), kept: names(), keeper: changes("FGW_KEEPER"), replaced: names()}
+            [
+                files("mantle.product.asset.Asset", stockId),
+                files("mantle.product.asset.Asset", assetId),
+                files("mantle.product.maintenance.AssetMaintenance", assetMaintenanceId)
+            ].map(([row]) => [String(row.contentLocation).split("/").pop(), row.description, row.userId])
+        const worker = changes("FGW_WORKER"),
+            kept = names()
+        return {worker, kept, keeper: changes("FGW_KEEPER"), stock: names(), mechanic: changes("FGW_MECHANIC"), all: names()}
     },
-    then({worker, kept, keeper, replaced}) {
-        worker.filter(text => text.includes("PERMISSION_DENIED")).length == 3
-        kept == [["press.txt", null, "FGW_WORKER"], ["report.txt", null, "FGW_WORKER"]]
-        keeper == ["", "", ""]
-        replaced == [["press2.txt", null, "FGW_WORKER"], ["report2.txt", "By FGW_KEEPER", "FGW_WORKER"]]
+    then({worker, kept, keeper, stock, mechanic, all}) {
+        const no = "PERMISSION_DENIED"
+        const names = (...list) => list.map(([name, description = null]) => [name, description, "FGW_WORKER"])
+        worker == [no, no, no, no]
+        kept == names(["pallet.txt"], ["press.txt"], ["report.txt"])
+        keeper == ["", no, no, no]
+        stock == names(["pallet2.txt"], ["press.txt"], ["report.txt"])
+        mechanic == [no, "", "", ""]
+        all == names(["pallet2.txt"], ["press2.txt"], ["report2.txt", "By FGW_MECHANIC"])
     }
 })
 
