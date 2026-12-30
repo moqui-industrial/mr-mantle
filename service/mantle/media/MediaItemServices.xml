@@ -24,12 +24,13 @@ along with this software (see the LICENSE.md file). If not, see
             was taken has a copy without its metadata, and so of a video or a sound: that copy is made by the media helper at the first ask, in some seconds for a
             film, while the answer is busy. The title, artist, album and track of music stay in it, as the catalog shows them. noCopy says that the file is
             theirs to play but that none can be made (no helper, a file too large or of a kind that no copy is made of), or that it is a text, as subtitles,
-            in a library that takes photos (MlkPhotos or MlkMixed), where a camera or a drone may have written the place into it, which a page may tell. A PDF or an EPUB is sent as it is. The caller sends the location with authorization disabled.</description>
+            in a library that takes photos (MlkPhotos or MlkMixed), where a camera or a drone may have written the place into it, which a page may tell. A PDF or an EPUB is sent as it is, to who may save it. The caller sends the location with authorization disabled.</description>
         <in-parameters>
             <parameter name="mediaFileId"/>
             <parameter name="revision"/>
             <parameter name="size" type="Integer"/>
             <parameter name="download" type="Boolean" default="false"/>
+            <parameter name="range"><description>The Range that the request asks for. A PDF goes by one part of at most 4 MB at a time to who may look and not save, and an EPUB not at all, which they read by its parts (MediaBookServices.xml)</description></parameter>
             <parameter name="playable" type="Boolean" default="false"><description>For a sound or a film that the browser did not play: a copy that browsers do, made once by
                 the media helper. The answer is busy while it is made, and notPlayable when none can be</description></parameter>
         </in-parameters>
@@ -43,7 +44,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <!-- size by its name: context.size is a method of the map -->
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaBytes.js')
-            .open({mediaFileId, revision, size, download, playable}))</script></actions>
+            .open({mediaFileId, revision, size, download, playable, range}))</script></actions>
     </service>
     <service verb="get" noun="MediaPlaces" allow-remote="false" read-only="true">
         <description>Where the photos and videos of a list of items were taken, of those alone whose place the current user may see in this request. An
@@ -353,6 +354,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="problemList" type="List"><description>{problemKind, mediaFileId, mediaSourceId, mediaItemId, title, path, fileSize, revision (of its address), contentTag, statusId, itemTypeEnumId, isWholeMissing (nothing else of the item is there)}, with missingDate, message and nextWorkDate, or candidateList (of unclear: the files that it may be) with isReplaced and a message when it is in the place of a photo or video that is shared, or with isForAlbum, albumId and a message when it is a song whose tags name an album that others are shown, and keptText, why the user may not say that it belongs there and who may;
                 of duplicate {problemKind, fileSize, fileList}, of files that are there now, each with isAlone (its item has no other file)</description></parameter>
+            <parameter name="bookList" type="List"><description>With unclear, books that may be one of several kinds, which settle#MediaBooks settles: {book, other}, each of the two {mediaItemId, title, authorName, editionTypeList, path, isShown (others than those of the library have it)}</description></parameter>
             <parameter name="unreadList" type="List"><description>{mediaSourceId, path, isFolder, isEmpty, reason} of what the last scans could not read, where nothing is taken for deleted. isEmpty: a folder that is there with none of its files, which confirm#EmptySource settles</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaProblems.js').problems(context))</script></actions>

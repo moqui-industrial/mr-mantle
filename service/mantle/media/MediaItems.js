@@ -346,6 +346,10 @@ function joinEditions({mediaItemId, fromMediaItemId}) {
     if (kept.mediaLibraryId !== from.mediaLibraryId) denied("OTHER_LIBRARY", L("Only what is in one library can be joined"))
     if (kept.itemTypeEnumId !== from.itemTypeEnumId || !JOINED.includes(kept.itemTypeEnumId))
         denied("OTHER_KIND", L("Only two books, two videos or two photos can be joined"))
+    // a guest who has the one that stays would have the files of the other too
+    const {keptAlbums} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
+    if (keptAlbums([kept.mediaItemId], media.reader()).size)
+        denied("PERMISSION_DENIED", L("A guest has one of the two, so who may share with guests says that they are one"))
     return asSystem(() => {
         for (const edition of rows(EDITION, {mediaItemId: from.mediaItemId, editionTypeEnumId: "MetOriginal"}))
             edition

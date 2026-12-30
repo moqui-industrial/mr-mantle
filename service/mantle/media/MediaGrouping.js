@@ -375,8 +375,12 @@ function addBook(work, row) {
     const type = extensionOf(row.path) === "pdf" ? "MetPdf" : "MetEpub"
     const key = bookKey(row.path, title)
     const book = bookBy(work.place, key)
-    // two files of one kind and title are two books
-    const isFree = book && !rows(EDITION, {mediaItemId: book.mediaItemId, editionTypeEnumId: type}).length
+    // two files of one kind and title are two books, as are those of two authors, and none comes into a book that others are shown
+    const isFree =
+        book &&
+        !rows(EDITION, {mediaItemId: book.mediaItemId, editionTypeEnumId: type}).length &&
+        !isByOther(book, author) &&
+        !catalog.shownBeside([book.mediaItemId]).size
     if (isFree) {
         notAllOf(book, null)
         return attach(row, addEdition(book.mediaItemId, type, {sequenceNum: 2}))
@@ -384,6 +388,18 @@ function addBook(work, row) {
     const made = added(work, addItem(work, row, "MitBook", title, {groupKey: book ? null : key}), type)
     if (author) setCreators(made.item, "McroAuthor", [author])
     attach(row, made.mediaEditionId)
+}
+// Whether a book names an author and none who has a word of this name
+function isByOther({mediaItemId}, author) {
+    const links = rows(M + "MediaItemCreator", {mediaItemId, roleEnumId: "McroAuthor"})
+    const known = readIn(
+        M + "MediaCreator",
+        "mediaCreatorId",
+        links.map(link => link.mediaCreatorId)
+    )
+    const wordsOf = name => plain(name).split(" ").filter(word => word.length > 1)
+    const all = new Set(known.flatMap(row => wordsOf(row.creatorName)))
+    return !!author && all.size > 0 && !wordsOf(author).some(word => all.has(word))
 }
 // A sound file of a book: a file of its own (.m4b), with others whose names say that they are its parts, or one of a folder that is a book
 function addPart(work, row) {
@@ -494,7 +510,10 @@ function giveCover(item, cover) {
     if (!editions.length) return
     cover.setAll({mediaEditionId: editions[0].mediaEditionId, ...withWork("MwsPictures")}).update()
     const [row] = rowsIn(ITEM, "mediaItemId", [item.mediaItemId])
-    if (!row.coverFileId && !heldOf(row).has("coverFileId")) row.setAll({coverFileId: cover.mediaFileId}).update()
+    // before the cover that is in a book, or the first page of a PDF
+    const [known] = row.itemTypeEnumId === "MitBook" ? readIn(FILE, "mediaFileId", [row.coverFileId]) : []
+    const isOpen = !row.coverFileId || known?.fileRoleEnumId === "MfrContent"
+    if (isOpen && !heldOf(row).has("coverFileId")) row.setAll({coverFileId: cover.mediaFileId}).update()
 }
 // Covers that wait: of the one film or book in their folder. That of an album waits until a song's tags name it. In a library of everything one beside
 // photos alone is a photo

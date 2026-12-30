@@ -310,6 +310,27 @@ A new share tells each person that it gives something to, but who shares, by the
 `MediaShared`, whose message has ids and no name. While one of the same person's of the last hour is unread there is no other in that household. What is
 added to an album later is told to nobody.
 
+## Books
+
+`service/mantle/media/MediaBooks.js` (`MediaBookServices.xml`) answers what a page of books asks, by the one condition of each find as music does: books, authors and series of all that the user has,
+one book with its editions, and books by their ids. An item is a book, and an **edition** is one form of it: an EPUB, a PDF or an audiobook, each with its own file, language and place.
+
+**What is known of a book** (`MediaBookDetails.js`) is read from its files: an EPUB's title, authors, series and number, language, ISBN, publisher, year, subjects and words about it (as plain text), and of a PDF
+its title, author, language and pages, by the browser that prints for this server (up to 25 MB). What an EPUB says goes before what a PDF says, whose title is taken only where there is no EPUB and it looks like
+one. Else the names of the file and its folders say it (`Author/Title.epub`, `Author - Title.pdf`). A PDF that no browser can read here keeps the title by its name, and is asked for again by `clean#MediaCatalog`. The cover is a picture beside the
+file, else the one in the EPUB, else the first page of the PDF, drawn by `get#DerivedPicture` as the pictures of photos are.
+
+**Which files are one book**: those of one folder with one title, unless they name different authors. Nothing else is joined by itself, nor is a file ever put into a book that others are shown. Two books of one title and
+first author in different folders are asked about (`get#MediaProblems` `bookList`); `settle#MediaBooks` answers for pairs of them that they are the same, which joins them, or two books, which is kept. To join what a guest has takes
+`MEDIA_SHARE_OUTSIDE`, for photos and videos too.
+
+- `update#BookItems` corrects books, 1000 at the most, as `update#MusicItems` does songs, with `fileFieldList`, `undoList` and `backList`. The files are not changed.
+- `read#BookPackage`, `get#BookMember` and `search#Book` give the parts of an EPUB that a reader needs, cleaned ([Books](https://github.com/moqui/mr-moqui/blob/master/docs/interfaces/Books.md)), for the revision that the page has; another one is
+  answered `changed`. A PDF is read by ranges of `open#MediaFile`. Who may not save a file has no whole EPUB or PDF from any of them, and of a PDF parts of 4 MB at the most.
+- `rate#Book` keeps the stars that a person gives a book. They are the person's alone, as their place, bookmarks and finished books are ([A person's place](#a-persons-place)): there is no average and no count.
+
+A **shelf** is a `MediaCollection` of the type `MctBookshelf`, with books alone, in the order that a person gives it, by title or by when they were added. All else is as for albums.
+
 ## Search
 
 `MediaSearchServices.search#Media` finds photos and videos by their title, words and tags, the albums they are in, a day, month or year,

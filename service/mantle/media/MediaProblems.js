@@ -7,6 +7,7 @@ const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/M
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
+const books = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBookDetails.js")
 const albums = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAlbums.js")
 const {revisionOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBytes.js")
 const {MANAGE, reader} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
@@ -38,7 +39,8 @@ function problems({mediaLibraryId, problemKind, limit}) {
                 reason: isEmpty ? L(reason) : reason
             }))
         )
-        return {problemList, unreadList: unreadList.slice(0, most)}
+        const bookList = kinds.includes("unclear") ? books.asked(library).slice(0, most) : []
+        return {problemList, unreadList: unreadList.slice(0, most), bookList}
     })
     // asked as the user, whose right it is
     const forAlbum = found.problemList.filter(row => row.isForAlbum)
@@ -252,12 +254,12 @@ function libraryFiles({mediaLibraryId, term, mediaFileId}) {
     })
 }
 // How many files of these sources wait for an answer, for a page of many libraries: without the ones that are the same, which harm nothing
-function counts(sources) {
+function counts(sources, library) {
     const ids = sources.map(row => row.mediaSourceId)
     const count = query => (ids.length ? query(ids).count() : 0)
     return {
         missingCount: count(missingQuery),
-        unclearCount: count(unclearQuery),
+        unclearCount: count(unclearQuery) + (ids.length ? books.doubted(library).length : 0),
         unreadableCount:
             count(unreadableQuery) +
             sources.reduce((sum, {scanProblems}) => sum + (scanProblems ? JSON.parse(scanProblems).length : 0), 0)

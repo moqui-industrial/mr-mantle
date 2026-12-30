@@ -6,6 +6,7 @@
 const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
+const books = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBookDetails.js")
 const albums = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAlbums.js")
 const times = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
 const moves = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMoves.js")
@@ -26,7 +27,8 @@ const CANNOT = {
     video: "This video could not be read",
     audio: "This sound file could not be read",
     audiobook: "This audiobook could not be read",
-    book: "This book could not be read"
+    book: "This book could not be read",
+    lockedBook: "This book is locked with a password or a copy protection"
 }
 
 // ----- the queue -----
@@ -227,6 +229,7 @@ function pictures(place, row) {
     if (out.reasonCode === "busy") return keepWork(row, {nextWorkDate: later(2 * MINUTE)}, "waiting")
     if (times.NOT_NOW.includes(out.reasonCode)) return notNow(row, kind)
     if (out.reasonCode === "notAvailable") return keepWork(row, {nextWorkDate: null}, "waiting")
+    if (out.reasonCode && kind === "book") books.noCover(row)
     // a photo that cannot be drawn cannot be read; of a film or a book it is only its picture that there is not
     if (out.reasonCode && ["photo", "cover"].includes(kind) && out.reasonCode !== "unsupported") return failed(row, kind)
     keepWork(row, {...catalog.withWork("MwsDone"), nextWorkDate: null}, "done")
@@ -248,17 +251,17 @@ function pictures(place, row) {
 const lockItem = mediaItemId => find(ITEM, {mediaItemId}).forUpdate(true).one()
 
 // ----- details -----
-const READERS = {photo: ofPhoto, raw: ofPhoto, video: ofVideo, audio: ofSound, audiobook: ofSound, book: () => ({})}
+const ofBook = work => books.ofBook(work, setDetails)
+const READERS = {photo: ofPhoto, raw: ofPhoto, video: ofVideo, audio: ofSound, audiobook: ofSound, book: ofBook}
 function details(place, row) {
     const type = names.typeOf(row.path)
     const kind = type?.kind
     const reader = READERS[kind]
     if (!reader || !row.mediaEditionId) return keepWork(row, {...catalog.withWork("MwsDone"), nextWorkDate: null}, "done")
-    const hasDetails = kind !== "book"
-    const out = hasDetails ? said(kind, place, row) : {}
+    const out = said(kind, place, row)
     if (times.NOT_NOW.includes(out.reasonCode)) return notNow(row, kind)
     // written while it was read
-    if (hasDetails && !catalog.isAsKnown(place, row)) return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "changed")
+    if (!catalog.isAsKnown(place, row)) return keepWork(row, {nextWorkDate: later(60 * MINUTE)}, "changed")
     const isWaiting = out.reasonCode === "notAvailable"
     // a camera's raw file that nothing here reads is no fault of the file
     const isFailed = !!out.reasonCode && !isWaiting && !(kind === "raw" && out.reasonCode === "unsupported")
@@ -270,7 +273,7 @@ function details(place, row) {
         ...(isRetry(row) ? {workFailCount: row.workFailCount ?? 0, workMessage: row.workMessage} : {})
     }
     const next = isFailed
-        ? failure(row, kind)
+        ? failure(row, books.isLocked(out) ? "lockedBook" : kind)
         : isWaiting
           ? {nextWorkDate: null}
           : isPictured
@@ -298,6 +301,7 @@ function details(place, row) {
 function said(kind, place, row) {
     if (["photo", "raw"].includes(kind)) return times.ask("read#ImageInfo", place, row)
     if (kind === "video") return times.ask("probe#Media", place, row)
+    if (kind === "book") return books.said(place, row)
     const own = times.ask("read#SoundInfo", place, row)
     if (times.NOT_NOW.includes(own.reasonCode)) return own
     const known = own.reasonCode ? null : {durationMs: own.durationMs ?? null, info: own}
@@ -503,15 +507,16 @@ function keepChapters(file, out) {
 }
 
 // ----- by day -----
-// Files that wait for the media helper, once this server has one
+// Files that wait for the media helper, once this server has one. A PDF waits for the browser that prints, of which nothing says that it is there: it is asked again each time
 function requeueWaiting() {
     const status = uncheckedProbe("org.moqui.media.MediaServices.get#MediaStatus", {})?.status
-    if (status?.state !== "ready") return 0
+    const isReady = status?.state === "ready"
     let count = 0
     for (;;) {
         const list = Array.from(
             find(FILE, {statusId: "MfilPresent", nextWorkDate: null})
                 .condition("workStepEnumId", "in", ["MwsDetails", "MwsPictures"])
+                .condition(isReady ? {} : {contentType: "application/pdf"})
                 .orderByKey()
                 .limit(500)
                 .list()
