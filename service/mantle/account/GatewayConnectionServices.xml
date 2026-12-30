@@ -43,7 +43,8 @@ along with this software (see the LICENSE.md file). If not, see
             writes it): permitted from fromDate (now for a new binding) until thruDate, enabled or not, at the revision read
             (expectedRevision as get#Connection's organizationList gives it, empty for a new binding). remove ends the
             binding now: it is never deleted, and one that payment methods or stores of the organization still name is ended
-            from now on at the earliest (endedProspectively), so what they started keeps its gateway for reconciliation
+            from now on at the earliest (endedProspectively), so the payments they started keep their gateway for
+            reconciliation, no later renewal of a subscription is charged through it (nor through one that is not enabled),
             and the reason says who still names it. Enabling a binding that had ended starts a new period now. Refused, with
             the reason: a stale revision (STALE_REVISION), an end before the start (DATES_INVALID), a later start for a
             binding in use (IN_USE), removing what is not bound (NOT_BOUND), and permitting a gateway that another

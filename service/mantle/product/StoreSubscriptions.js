@@ -223,6 +223,7 @@ function getStoreSubscription(p) {
     const term = shop().termOf(contract.productId, contract.subscriptionResourceId)
     const renews = contract.autoRenew === "Y" && shop().renewableStates.includes(contract.statusId)
     const consented = shop().consentHolds(contract)
+    const chargeable = !shop().chargeRefusal(contract)
     const renewals = Array.from(
         find(OCC, {storeRecurringContractId: contract.storeRecurringContractId, organizationPartyId: contract.organizationPartyId}).orderBy("-periodStartDate").limit(limits.detail).list()
     ).map(row => occurrenceRow(contract, row))
@@ -269,13 +270,17 @@ function getStoreSubscription(p) {
                         dateText(contract.consentDate) +
                         " for this card (terms " +
                         (contract.consentTermsVersion || "1") +
-                        ")"
+                        ")" +
+                        (chargeable
+                            ? ""
+                            : "; the organization takes no new payments through the card's gateway: the customer chooses " +
+                              "another card in Shop, or the gateway is enabled for the organization again")
                       : "Not recorded" +
                         (contract.consentEndedReason ? " (" + contract.consentEndedReason + ")" : "") +
                         ": the customer chooses a card in Shop",
             consentHolds: consented,
             canCancel: s.canManage && renews && !inFlight,
-            canRetry: s.canManage && renews && consented && !inFlight && renewals.some(row => row.retryable),
+            canRetry: s.canManage && renews && chargeable && !inFlight && renewals.some(row => row.retryable),
             inFlight
         }),
         renewals,
@@ -305,7 +310,7 @@ function cancelRecurringContract(p) {
 // tried again) tried again now through the coordinator, which charges the same occurrence once with the recorded consent;
 // keyed by its operation (a retry of the request answers the first result); refused while a renewal payment is in flight
 // (PAYMENT_UNRESOLVED: it is looked up by the job, never charged again), without the customer's recorded consent
-// (CONSENT_REQUIRED) and when nothing can be tried again (NOTHING_TO_RETRY).
+// (CONSENT_REQUIRED), with a card of a gateway disabled or ended for the organization (GATEWAY_NOT_ENABLED) and when nothing can be tried again (NOTHING_TO_RETRY).
 function retryRenewal(p) {
     const s = scope("manage")
     const contract = contractOf(s, p.contractId)
@@ -331,6 +336,8 @@ function retryRenewal(p) {
     if (!target) denied("NOTHING_TO_RETRY", "Subscription " + contract.storeRecurringContractId + " has no renewal to try again")
     if (!shop().consentHolds(contract))
         denied("CONSENT_REQUIRED", "The customer has no recorded consent for a card; they choose one in Shop")
+    const refusal = shop().chargeRefusal(contract)
+    if (refusal) denied(refusal.failureCode, refusal.failureMessage + "; the customer chooses another card in Shop")
     // each step in its own transaction, this one holding no lock (Shop P7 review R3)
     shop().resumeWaiting(contract.storeRecurringContractId, target.storeRenewalOccurrenceId)
     const after = one(OCC, {storeRenewalOccurrenceId: target.storeRenewalOccurrenceId})

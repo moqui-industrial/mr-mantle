@@ -33,8 +33,8 @@ along with this software (see the LICENSE.md file). If not, see
     <trigger>The next period of a subscription that renews is due.</trigger>
     <step id="tket9"><text>Claim the period once, so that no period is ordered or charged twice.</text></step>
     <step id="t971h"><text>Copy the subscription's order for it, without its payment.</text></step>
-    <step id="tczaf"><text>Charge the way of payment the subscriber agreed to for renewals; with no such consent,
-        charge nothing.</text></step>
+    <step id="tczaf"><text>Charge the way of payment the subscriber agreed to for renewals; with no such consent, or
+        when the organization takes no more payments through its gateway, charge nothing and wait for the subscriber.</text></step>
     <step id="txl8f"><text>Place the order; its approval gives the access for the period.</text></step>
     <step id="tahu6"><text>If the charge fails, try again on the days the offer says, then wait for the subscriber
         to pay another way.</text></step>

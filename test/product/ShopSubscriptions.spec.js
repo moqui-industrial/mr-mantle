@@ -1172,6 +1172,82 @@ feature(
     }
 )
 
+feature("SEC-PSS-214: a renewal is not charged through a gateway disabled or ended for the organization; it waits, and goes on once the gateway is back", {
+    when() {
+        const contractId = state.second
+        const binding = fields =>
+            system(() =>
+                call("update#mantle.account.method.PaymentGatewayOrganization", {
+                    organizationPartyId: ids.org,
+                    paymentGatewayConfigId: ids.hosted,
+                    ...fields
+                })
+            )
+        const current = () => {
+            const row = occurrences(contractId).sort((a, b) => Number(b.periodStartDate) - Number(a.periodStartDate))[0]
+            return {...row.getMap(), payments: list("mantle.account.payment.Payment", {orderId: row.orderId})}
+        }
+        const resume = () => {
+            const out = op(ids.buyer, R + "resume#Renewal", {contractId})
+            assert(ec.factory.waitWorkerPoolEmpty(50), "Worker pool did not drain")
+            return out
+        }
+        const run = () => system(() => call(R + "run#Renewals", {}))
+        const stepOf = (step, occurrenceId) => system(() => call(R + "run#RenewalStep", {input: {step, occurrenceId, contractId}}).result)
+        // disabled before the period is due
+        binding({disabled: "Y"})
+        dueNow(contractId)
+        run()
+        const disabled = {
+            occurrence: current(),
+            contract: second(),
+            buyer: op(ids.buyer, R + "get#Subscription", {contractId}).result.subscription,
+            resumed: resume(),
+            staff: asStaff(staffIds.operator, R + "get#StoreSubscription", {contractId}),
+            retried: asStaff(staffIds.operator, R + "retry#Renewal", {contractId, operationKey: prefix + "-G1"})
+        }
+        // its use ended in place of disabled: the same
+        binding({disabled: "N", thruDate: new Date(Number(ec.user.nowTimestamp) - 1000)})
+        const ended = resume()
+        binding({thruDate: null})
+        const back = {resumed: resume(), occurrence: current()}
+        // the next period's payment is made and not sent yet when the gateway is disabled
+        dueNow(contractId)
+        const {occurrenceId} = stepOf("claim")
+        stepOf("prepare", occurrenceId)
+        stepOf("pay", occurrenceId)
+        const made = current()
+        binding({disabled: "Y"})
+        run()
+        const withdrawn = current()
+        binding({disabled: "N"})
+        return {disabled, ended, back, made, withdrawn, again: resume(), last: current(), after: second()}
+    },
+    then(r) {
+        r.disabled.occurrence.statusId == "SrsActionRequired"
+        r.disabled.occurrence.failureCode == "GATEWAY_NOT_ENABLED"
+        r.disabled.occurrence.payments.length == 0
+        r.disabled.contract.statusId == "ScsPastDue"
+        // the buyer is told that another card is needed, and the stopped gateway's is not offered
+        r.disabled.buyer.cardStopped == true && r.disabled.buyer.actionNeeded == true
+        r.disabled.buyer.consentText.includes("choose another card")
+        r.disabled.buyer.methods == []
+        code(r.disabled.resumed) == "GATEWAY_NOT_ENABLED"
+        r.disabled.staff.subscription.canRetry == false && r.disabled.staff.subscription.canCancel == true
+        r.disabled.staff.subscription.consentText.includes("the card's gateway")
+        code(r.disabled.retried) == "GATEWAY_NOT_ENABLED"
+        code(r.ended) == "GATEWAY_NOT_ENABLED"
+        r.back.resumed.error == null && r.back.resumed.result.subscription.cardStopped == false
+        r.back.occurrence.statusId == "SrsActivated" && r.back.occurrence.payments.length == 1
+        r.made.statusId == "SrsCharging" && r.made.payments.map(payment => payment.statusId) == ["PmntPromised"]
+        r.withdrawn.statusId == "SrsActionRequired" && r.withdrawn.failureCode == "GATEWAY_NOT_ENABLED"
+        r.withdrawn.payments.map(payment => payment.statusId) == ["PmntCancelled"] && r.withdrawn.attemptCount == 0
+        r.again.error == null
+        r.last.statusId == "SrsActivated" && r.last.payments.length == 2
+        r.after.statusId == "ScsActive"
+    }
+})
+
 feature("P12 (F112): refunding an automatic contract's latest term ends its renewal at the new paid-through; nothing renews", {
     when() {
         const before = second()

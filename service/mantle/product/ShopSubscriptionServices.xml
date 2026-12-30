@@ -52,7 +52,7 @@
     </service>
     <!-- hemp: mr-mantle:process/RenewSubscription -->
     <service verb="resume" noun="Renewal" authenticate="anonymous-all" allow-remote="false">
-        <description>resumeRenewal (ResolveRenewal): a renewal waiting for the customer or a retry, or the current period's renewal whose retries ran out (the customer's recovery), charged again now with the subscription's card (a payment in flight is looked up, never charged again under a new key). Refuses without a recorded consent for the card (CONSENT_REQUIRED).</description>
+        <description>resumeRenewal (ResolveRenewal): a renewal waiting for the customer or a retry, or the current period's renewal whose retries ran out (the customer's recovery), charged again now with the subscription's card (a payment in flight is looked up, never charged again under a new key). Refuses without a recorded consent for the card (CONSENT_REQUIRED) and with a card of a gateway that is disabled or ended for the store's organization (GATEWAY_NOT_ENABLED).</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>
@@ -199,7 +199,7 @@
     </service>
     <!-- hemp: mr-mantle:process/RenewSubscription -->
     <service verb="retry" noun="Renewal" allow-remote="false">
-        <description>RetryRenewal: the contract's failed or waiting renewal (the occurrence given, or the one that can be tried again) tried again now through the coordinator, which charges the same occurrence once with the customer's recorded consent; keyed by operationKey (a retry of the request answers the first result, alreadyApplied). Refused while a renewal payment is in flight (PAYMENT_UNRESOLVED: the job looks it up, it is never charged again), without a recorded consent (CONSENT_REQUIRED: staff never enter a card), with nothing to try again (NOTHING_TO_RETRY) and for a contract that does not renew (NOT_RENEWING). COMMERCE_SUBSCRIPTION_MANAGE.</description>
+        <description>RetryRenewal: the contract's failed or waiting renewal (the occurrence given, or the one that can be tried again) tried again now through the coordinator, which charges the same occurrence once with the customer's recorded consent; keyed by operationKey (a retry of the request answers the first result, alreadyApplied). Refused while a renewal payment is in flight (PAYMENT_UNRESOLVED: the job looks it up, it is never charged again), without a recorded consent (CONSENT_REQUIRED: staff never enter a card), with a card of a gateway disabled or ended for the organization (GATEWAY_NOT_ENABLED), with nothing to try again (NOTHING_TO_RETRY) and for a contract that does not renew (NOT_RENEWING). COMMERCE_SUBSCRIPTION_MANAGE.</description>
         <in-parameters>
             <parameter name="contractId" required="true"/>
             <parameter name="occurrenceId"/>
