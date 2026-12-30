@@ -2190,5 +2190,6 @@ their renewals are to go on. Once a gateway is permitted again, staff retry each
 
 The files of releases count over all the repositories of an account or a group, against its Git LFS limit; they counted for each
 repository alone. Nothing stored is removed: a namespace that is over the limit adds no release file until some are removed or its limit
-is raised. Its usage page shows what they take. A deleted repository now takes the files of its releases with it. Those of
-repositories deleted earlier stay stored, and count nowhere.
+is raised. Its usage page shows what they take. A deleted repository now takes the files of its releases with it. Where the
+database has the foreign key from `SmithyReleaseAsset` to `SmithyRepository`, such a deletion was refused before, so nothing was left;
+where it does not, the files of repositories deleted earlier stay stored, and count nowhere.

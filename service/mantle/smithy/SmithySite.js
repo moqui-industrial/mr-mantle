@@ -1120,17 +1120,21 @@ kit => {
                 .runOnCommit()
     }
     kit.dropAssets = dropAssets
-    /* remove#ReleaseAssetFiles: the files of assets that are gone. One that is not removed is logged, and the others go. */
+    /* remove#ReleaseAssetFiles: the files of assets that are gone, each in a transaction of its own. One that is not removed is
+       logged, and the others go. */
     function removeAssetFiles(fileList) {
         for (const {siteId, contentLocation} of Array.from(fileList || [])) {
             const location = text(contentLocation)
+            const root = assetRoot(siteId) + "/"
+            // its asset's id and its name (addReleaseAsset)
+            const assetId = location.startsWith(root) ? /^(?!\.)([^\/]+)\/[^\/.][^\/]*$/.exec(location.slice(root.length))?.[1] : null
             try {
                 // only a file this site keeps under the content root is removed, never another stored location (SEC-PFS-82)
-                if (!location.startsWith(assetRoot(siteId) + "/") || /\/\.{1,2}(\/|$)/.test(location))
-                    throw new Error("it is not under the site's folder of release files")
-                if (find(M + "SmithyReleaseAsset", {contentLocation: location}).count() > 0)
-                    throw new Error("a release has it")
-                ec.resource.getLocationReference(location).delete()
+                if (!assetId) throw new Error("it is not a file of the site's folder of release files")
+                ec.transaction.runRequireNew(null, "A release file was not removed", () => {
+                    if (one(M + "SmithyReleaseAsset", {smithyReleaseAssetId: assetId})) throw new Error("a release has it")
+                    ec.resource.getLocationReference(location).delete()
+                })
             } catch (error) {
                 ec.message.clearErrors()
                 ec.logger.warn("The release file " + location + " was not removed: " + (error?.message || error))

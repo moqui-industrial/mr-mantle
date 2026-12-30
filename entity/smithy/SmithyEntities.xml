@@ -477,6 +477,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="UploadedBy" related="mantle.party.Party">
             <key-map field-name="uploadedByPartyId" related="partyId"/></relationship>
         <index name="SMITHY_ASSET_TAG"><index-field name="repositoryId"/><index-field name="tagName"/></index>
+        <index name="SMITHY_ASSET_ARTIFACT"><index-field name="gitRunArtifactId"/></index>
     </entity>
 
     <entity entity-name="SmithyRedirect" package="mantle.smithy">
