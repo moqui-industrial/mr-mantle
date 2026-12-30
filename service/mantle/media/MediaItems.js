@@ -383,12 +383,13 @@ function joinEditions({mediaItemId, fromMediaItemId, holds}) {
         const isBook = kept.itemTypeEnumId === "MitBook"
         const [first] = isBook ? rows(EDITION, {mediaItemId: from.mediaItemId}) : []
         const joinedEditionId = first?.mediaEditionId ?? null
-        if (isBook) bookJoins().keep(kept, from)
+        bookJoins().keep(kept, from)
         const endedShareCount = catalog.mergeItem(from.mediaItemId, kept.mediaItemId)
         const row = one(ITEM, {mediaItemId: kept.mediaItemId})
         if (isBook) catalog.write(row, lacking(row, from))
         const others = Array.from(catalog.heldOf(row)).filter(name => name !== "editions")
         row.setAll({heldFields: holds === false ? others.join() || null : catalog.holding(row, "editions")}).update()
+        if (isBook) bookJoins().keepAfter(kept, from)
         return {endedShareCount, joinedEditionId}
     })
 }
@@ -402,8 +403,8 @@ function separateEdition({mediaEditionId, isUndo}) {
         const editions = rows(EDITION, {mediaItemId: item.mediaItemId}).sort(
             (a, b) => (Number(a.sequenceNum) || 0) - (Number(b.sequenceNum) || 0)
         )
-        const {joinOf, restore, settleCover, giveCollections} = bookJoins()
-        const joined = joinOf(edition)
+        const {joinOf, broughtBy, giverOf, restore, settleCover, giveCollections} = bookJoins()
+        const joined = item.itemTypeEnumId === "MitBook" ? joinOf(edition) : null
         if (yes(isUndo) && !joined) denied("NOT_JOINED", L(CHANGED))
         const came = joined ? editions.filter(row => joinOf(row)?.key === joined.key) : []
         const going = yes(isUndo) ? came : editions.filter(row => row.mediaEditionId === edition.mediaEditionId)
@@ -415,11 +416,15 @@ function separateEdition({mediaEditionId, isUndo}) {
         const said = type === "MitVideo" ? grouping.wordOf(files[0], files[0].path) : null
         const stem = names.stemOf(names.nameOf(files[0].path))
         const title = type === "MitBook" ? (joined?.from.title ?? item.title) : said ? titleBeside(said, item, edition) : stem
-        const work = {place, addedByUserId: item.addedByUserId}
+        // each is of who added it, and so is the one that stays when all that is left of it came by a join
+        const giver = joined ? giverOf(joined.from) : broughtBy(edition)
+        const leftBy = left.every(joinOf) ? broughtBy(left[0]) : null
+        const work = {place, addedByUserId: (giver || item).addedByUserId}
         const day = type === "MitBook" ? {} : grouping.dayAt(place, files[0])
         const own = grouping.addItem(work, files[0], type, title, {
             ...day,
             ...(said ? {releaseYear: said.releaseYear} : {}),
+            ...giver,
             heldFields: "editions"
         })
         if (said?.seriesName) grouping.setSeries(own, said)
@@ -435,7 +440,7 @@ function separateEdition({mediaEditionId, isUndo}) {
             row.setAll({
                 mediaItemId: own.mediaItemId,
                 sequenceNum: index + 1,
-                joinedText: joined ? joined.before : row.joinedText,
+                joinedText: joinOf(row)?.before ?? null,
                 ...(isPlain ? {editionTypeEnumId: "MetOriginal"} : {})
             }).update()
         if (edition.editionTypeEnumId && isPlain && !left.some(row => row.editionTypeEnumId === "MetOriginal"))
@@ -445,11 +450,11 @@ function separateEdition({mediaEditionId, isUndo}) {
         const wasHeld = catalog.heldOf(item).has("editions")
         const isWhole = !!joined && came.every(row => going.includes(row))
         const held = catalog.holding(item, "editions")
-        item.setAll({heldFields: held, ...(isCover ? {coverFileId: null} : {})}).update()
+        item.setAll({heldFields: held, ...(isCover ? {coverFileId: null} : {}), ...leftBy}).update()
         if (joined) {
             restore(own, joined.from)
             if (isWhole) {
-                restore(item, joined.kept)
+                restore(item, joined.kept, joined.after)
                 giveCollections(joined, own, item.mediaItemId)
             }
             const isAlone = isWhole && !left.some(joinOf) && !catalog.heldOf(joined.kept).has("editions")

@@ -268,7 +268,8 @@ told nothing. No change of these rows is in the audit log.
 - A video is finished in its last 5 percent, an audiobook at the end of its last part, and a book with `isEnd` or by hand (`finish#MediaProgress`). It stays so until
   `restart#MediaProgress`. `forget#MediaProgress` removes one place.
 - `find#MediaBookmarks`, `save#MediaBookmark`, `remove#MediaBookmark`: bookmarks, highlights (`color`) and notes. A new one has the device's own `clientRef` and is one however
-  often it is sent. One that was taken away can come back for a day.
+  often it is sent. A change says what the device knew the note and the color as (`wasList`): when they were changed elsewhere since, nothing is replaced and `isChangedElsewhere` says so, and the device
+  keeps its own as another bookmark. One that was taken away can come back for a day.
 - `clear#MediaHistory` forgets every place, what was finished, and how often and when something was opened. Favorites, ratings, bookmarks and notes stay.
   `export#MediaRecord` answers all of it as data for its person; no page calls it yet.
 
@@ -356,7 +357,7 @@ file, else the one in the EPUB, else the first page of the PDF, drawn by `get#De
 **Which files are one book**: those of one folder with one title, unless they name different authors. As with the versions of a film, a new file joins only while the book's own file still has that name and nobody corrected which book it is (title, authors, series or year) or said what belongs to it.
 Nothing else is joined by itself, nor is a file ever put into a book that others are shown. Two books of one title and
 first author in different folders are asked about (`get#MediaProblems` `bookList`); `settle#MediaBooks` answers for pairs of them that they are the same, which joins them, or two books, which is kept. The first of two that are joined keeps its series, authors and title, and has of the other what it says nothing of itself; the editions
-that came keep what both books were (`joinedText`, `MediaBookJoins.js`), so `separate#MediaEdition` has each as it was, but for corrections since, and with `isUndo` it takes the join back whole. Stars and favorites stay with the first. To join what a guest has takes
+that came keep what both books were (`joinedText`, `MediaBookJoins.js`), so `separate#MediaEdition` has each as it was, but for corrections since the join, and with `isUndo` it takes the join back whole. Each is then again of the person who added it, films and photos too. Stars and favorites stay with the first. To join what a guest has takes
 `MEDIA_SHARE_OUTSIDE`, for photos and videos too.
 
 - `update#BookItems` corrects books, 1000 at the most, as `update#MusicItems` does songs, with `fileFieldList`, `undoList` and `backList`. The files are not changed.

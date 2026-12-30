@@ -31,7 +31,9 @@ function statesOf(items) {
     const ids = items.map(item => item.mediaItemId)
     const linksOf = (entityName, link, key, field, conditions = {}) => {
         const links = readIn(M + link, "mediaItemId", ids)
-        links.sort((left, right) => (Number(left.sequenceNum) || 0) - (Number(right.sequenceNum) || 0))
+        // that of a series is a decimal, 2.5
+        const placeOf = row => Number(String(row.sequenceNum ?? "")) || 0
+        links.sort((left, right) => placeOf(left) - placeOf(right))
         const ownNames = new Map(
             readIn(
                 M + entityName,

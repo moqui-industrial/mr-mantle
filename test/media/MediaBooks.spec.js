@@ -198,6 +198,32 @@ feature("what a person corrects stays when the files are read again, and is take
     }
 })
 
+feature("two books of one series, 1 and 2.5, are corrected at once, and taken back", {
+    when() {
+        const [lane, water] = [at["The Lane"], at["The Water"]]
+        const update = (ids, values) => ask("BOB", S + "update#BookItems", {mediaItemIdList: ids, ...values})
+        const said = () =>
+            ["The Lane", "The Water"].map(title => {
+                const {book} = get("BOB", title)
+                return [book.seriesName, book.seriesText, Array.from(book.genreList).join()].join("/")
+            })
+        const placed = update([water], {seriesText: "2.5"})
+        const before = said()
+        const out = update([lane, water], {genre: "Rain", seriesName: "Roads"})
+        const both = said()
+        ask("BOB", S + "update#BookItems", {backList: out.undoList})
+        const after = said()
+        ask("BOB", S + "update#BookItems", {backList: placed.undoList})
+        return {error: out.error || null, before, both, after}
+    },
+    then({error, before, both, after}) {
+        error == null
+        before == ["Lanes/1/Walks", "Lanes/2.5/"]
+        both == ["Roads/1/Rain", "Roads/2.5/Rain"]
+        after == before
+    }
+})
+
 feature("a book is read by its parts by who sees it, and saved whole by who may save it", {
     when() {
         const editions = Array.from(get("BOB", "The Lane").editionList)
@@ -300,6 +326,47 @@ feature("two books that are joined are one book with one series and one author, 
         before == [["Gate/Di Roe////MetPdf"], ["The Water/Ann Lee/Lanes/2/2003/MetEpub+MetPdf"]]
         after == before
         shelf == "The Water"
+    }
+})
+
+feature("a join that is taken back gives each book to who added it, with what was corrected since, and a book that was joined before stays so", {
+    when() {
+        const [gate, other] = books("BOB", {search: "gate"}).filter(row => row.title === "Gate")
+        const water = at["The Water"]
+        const row = mediaItemId => ec.entity.find("mantle.media.MediaItem").condition({mediaItemId}).one()
+        const added = new Date(Date.UTC(2020, 0, 2))
+        system(() => {
+            row(gate.mediaItemId).setAll({addedByUserId: id("CAROL")}).update()
+            row(water).setAll({addedByUserId: id("SAM"), addedDate: added}).update()
+        })
+        const correct = title => ask("BOB", S + "update#BookItems", {mediaItemIdList: [gate.mediaItemId], title})
+        const join = (mediaItemId, fromMediaItemId) =>
+            ask("BOB", "MediaItemServices.join#MediaEditions", {mediaItemId, fromMediaItemId}).joinedEditionId
+        const part = mediaEditionId =>
+            ask("BOB", "MediaItemServices.separate#MediaEdition", {mediaEditionId, isUndo: true}).mediaItemId
+        const said = mediaItemId => {
+            const {title, addedByUserId, addedDate} = system(() => row(mediaItemId))
+            const {editionTypeList} = books("BOB").find(one => one.mediaItemId === mediaItemId)
+            const isThen = Number(addedDate) === added.getTime()
+            return [title, ["SAM", "CAROL"].find(who => id(who) === addedByUserId) || addedByUserId, isThen, Array.from(editionTypeList).length].join()
+        }
+        correct("Gate One")
+        // the other Gate comes to The Water, and both to the first
+        const inner = join(water, other.mediaItemId)
+        const outer = join(gate.mediaItemId, water)
+        correct("Gate Two")
+        const joined = said(gate.mediaItemId)
+        at["The Water"] = part(outer)
+        const between = [said(gate.mediaItemId), said(at["The Water"])]
+        const last = part(inner)
+        const parted = [said(at["The Water"]), said(last)]
+        correct("Gate")
+        return {joined, between, parted}
+    },
+    then({joined, between, parted}) {
+        joined.startsWith("Gate Two,CAROL,false,")
+        between == ["Gate Two,CAROL,false,1", "The Water,SAM,true,2"]
+        parted == ["The Water,SAM,true,2", "Gate,,false,1"]
     }
 })
 
