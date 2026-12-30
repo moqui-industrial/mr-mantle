@@ -550,6 +550,53 @@ feature(
 )
 
 feature(
+    "a buyer chooses whom an order goes to among the addresses of the supplier and its current contacts; another one is named and nothing is sent (SEC-BAP-271)",
+    {
+        when() {
+            const orderId = state.approvedId
+            const contact = prefix + "_CONTACT"
+            call("create#mantle.party.Party", {partyId: contact, partyTypeEnumId: "PtyPerson"})
+            call("create#mantle.party.Person", {partyId: contact, firstName: "Rosa", lastName: "Supply"})
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtContact",
+                fromPartyId: contact,
+                toPartyId: supplier,
+                fromDate: since
+            })
+            email(contact, "rosa@order-spec.example.com", "EmailPrimary")
+            const send = toAddresses => {
+                capture.clear()
+                const out = run(state.buyer, O + "send#PurchaseOrder", {
+                    orderId,
+                    operationKey: key(),
+                    emailTemplateId: template,
+                    toAddresses
+                })
+                const count = capture.count()
+                return {out, count, to: count ? Array.from(capture.last().toList) : []}
+            }
+            const documents = ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrderDocuments.js")
+            return {
+                options: documents
+                    .recipientOptions(supplier)
+                    .map(option => option.value)
+                    .sort(),
+                other: send("rosa@order-spec.example.com, someone@elsewhere.example.com"),
+                chosen: send("Rosa@order-spec.example.com")
+            }
+        },
+        then({options, other, chosen}) {
+            options == ["info@order-spec.example.com", "orders@order-spec.example.com", "rosa@order-spec.example.com"]
+            other.out.error.includes("someone@elsewhere.example.com is not an address of Order Spec Supplier")
+            other.count == 0
+            chosen.out.error == ""
+            chosen.out.successCount == 1
+            chosen.to == ["rosa@order-spec.example.com"]
+        }
+    }
+)
+
+feature(
     "the commercial revision: a note keeps the revision where the flag is on and moves it where it is off (Mantle's default), while the issued PDF and Approved to Sent never move it; a send's retry still answers its first result",
     {
         when() {

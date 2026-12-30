@@ -935,11 +935,9 @@ function remindOne(orderId, p, occurrence, emailTemplateId) {
         denied("ALREADY_ACKNOWLEDGED", "Purchase order " + po.orderId + " revision " + revision + " is acknowledged")
     const recipients = blank(p.toAddresses)
         ? documents().recipientsOf(po.supplierPartyId)
-        : String(p.toAddresses)
-              .split(/[,;\n]+/)
-              .map(address => address.trim().toLowerCase())
-              .filter(Boolean)
+        : documents().givenAddresses(p.toAddresses)
     if (!recipients.length) denied("RECIPIENT_REQUIRED", partyName(po.supplierPartyId) + " has no order or primary email address")
+    if (!blank(p.toAddresses)) documents().requireSupplierAddresses(po.supplierPartyId, recipients)
     const fromName = partyName(po.organizationPartyId)
     const fromAddress = documents().senderOf(po.organizationPartyId, emailTemplateId)
     const sentText = lib.dateText(
