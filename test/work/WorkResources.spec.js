@@ -73,6 +73,10 @@ const approvalOf = (id) => WA().allocationApproval(id)
 const revision = (id) => WA().allocationRevision(one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: id }))
 const messagesOf = (topic, id) => all("moqui.security.user.NotificationMessage", { topic, recordEntityName: "mantle.work.effort.WorkEffortAllocation", recordId: id })
 
+// the requests of an allocation that wait unread for john
+const waitingFor = (id) => messagesOf("AllocationRequest", id).filter((notice) => all("moqui.security.user.NotificationMessageUser",
+    { notificationMessageId: notice.notificationMessageId, userId: "EX_JOHN_DOE" }).some((user) => user.viewedDate == null))
+
 feature("people's capacity: their own working hours, else the policy's week, less a holiday and leave; get#WeekDays reads it for a person", {
     when() {
         call(`${PROJECT}.create#Project`, { workEffortId: "RSW", workEffortName: "Resource walk", visibilityEnumId: "WevWorkGroup" })
@@ -136,13 +140,23 @@ feature("joe, the project's manager, requests a placeholder: it is Requested and
         made.placeholder = out.workEffortAllocationId
         const missingAssignee = errorOf(`${RS}.create#Allocation`, {workEffortId: "RSW", fromDate: "2027-02-01", thruDate: "2027-02-12", hoursPerWeek: 3})
         const joeApprove = as("joe.developer", () => errorOf(`${RS}.approve#Allocation`, { workEffortAllocationId: made.placeholder, recordRevision: revision(made.placeholder) }))
+        const first = waitingFor(made.placeholder)
+        // a comment alone is nothing to decide: no other notice; its hours are, and the notice at 20 hours is done with
+        as("joe.developer", () => call(`${RS}.update#Allocation`, { workEffortAllocationId: made.placeholder, comments: "The new screens of May" }))
+        const commented = waitingFor(made.placeholder)
         const joeChange = as("joe.developer", () => call(`${RS}.update#Allocation`, { workEffortAllocationId: made.placeholder, hoursPerWeek: 16 }))
         const bobSees = as("bob.developer", () => errorOf(`${RS}.get#AllocationAccess`, { workEffortAllocationId: made.placeholder, need: "view" }))
+        // a notice from before notices named the revision
+        const unnamed = errorOf(`${RS}.approve#AllocationNotice`, { recordId: made.placeholder, message: {} })
         const bobList = as("bob.developer", () => call(`${RS}.find#Allocations`, { list: "all", rootWorkEffortId: "RSW" }))
-        return { out, missingAssignee, joeApprove, joeChange, bobSees, bobList, row: one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: made.placeholder }),
+        return { out, missingAssignee, joeApprove, joeChange, bobSees, bobList, first, commented, unnamed, waiting: waitingFor(made.placeholder), row: one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: made.placeholder }),
             approval: approvalOf(made.placeholder), notices: messagesOf("AllocationRequest", made.placeholder) }
     },
-    then({ out, missingAssignee, joeApprove, joeChange, bobSees, bobList, row, approval, notices }) {
+    then({ out, missingAssignee, joeApprove, joeChange, bobSees, bobList, first, commented, unnamed, waiting, row, approval, notices }) {
+        first.length == 1 && first[0].titleText.includes("20 h")
+        commented.map((notice) => notice.notificationMessageId) == [first[0].notificationMessageId]
+        waiting.length == 1 && waiting[0].titleText.includes("16 h")
+        unnamed.includes("Open it to decide") && !unnamed.includes("changed since")
         missingAssignee.includes("Name a person, or the role or skill")
         out.statusId == "WealRequested"
         row.statusId == "WealRequested"
@@ -156,7 +170,7 @@ feature("joe, the project's manager, requests a placeholder: it is Requested and
         joeChange.message == "Allocation changed"
         bobSees.includes("not available")
         bobList.rowList.length == 0
-        notices.length == 1
+        notices.length == 2
         usersOf(notices[0]).includes("EX_JOHN_DOE")
         !usersOf(notices[0]).includes("ORG_ZIZI_JD")
         notices[0].titleText.includes("Resource walk")
@@ -173,7 +187,9 @@ feature("the staffing candidates: Pat, who has the skill and the hours free in e
             limit: 1000 })
         // the requester names the person (it stays requested); john, who wrote none of it, approves it
         const staffed = as("joe.developer", () => call(`${RS}.staff#Allocation`, { workEffortAllocationId: made.placeholder, partyId: "RSW_PAT" }))
-        call(`${RS}.approve#Allocation`, { workEffortAllocationId: made.placeholder, recordRevision: revision(made.placeholder) })
+        // from the notice that asks at Pat's name
+        const asked = waitingFor(made.placeholder)
+        call("org.moqui.ui.NotificationServices.approve#NotificationMessage", { notificationMessageId: asked[0].notificationMessageId })
         // john changes joe's request: he wrote it, and does not approve it (WakAllocation's contributor)
         const changed = as("joe.developer", () => call(`${RS}.create#Allocation`, { workEffortId: "RSW", partyId: "RSW_PAT", fromDate: "2027-06-07",
             thruDate: "2027-06-11", hoursPerWeek: 2 })).workEffortAllocationId
@@ -181,12 +197,12 @@ feature("the staffing candidates: Pat, who has the skill and the hours free in e
         const changedApprove = errorOf(`${RS}.approve#Allocation`, { workEffortAllocationId: changed, recordRevision: revision(changed) })
         const changedStatus = one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: changed }).statusId
         call(`${RS}.cancel#Allocation`, { workEffortAllocationId: changed })
-        return { found, byFields, unfiltered, staffed, changedApprove, changedStatus,
+        return { found, byFields, unfiltered, staffed, asked, changedApprove, changedStatus,
             row: one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: made.placeholder }),
             approval: approvalOf(made.placeholder), request: messagesOf("AllocationRequest", made.placeholder),
             decision: messagesOf("AllocationDecision", made.placeholder) }
     },
-    then({ found, byFields, unfiltered, staffed, changedApprove, changedStatus, row, approval, request, decision }) {
+    then({ found, byFields, unfiltered, staffed, asked, changedApprove, changedStatus, row, approval, request, decision }) {
         unfiltered.candidateList.some(one => one.partyId == "RSW_PAT")
         found.candidateList[0].partyId == "RSW_PAT"
         found.candidateList[0].hasSkill == true
@@ -201,11 +217,13 @@ feature("the staffing candidates: Pat, who has the skill and the hours free in e
         pat.fits == false
         pat.shortWeeks == 2
         staffed.statusId == "WealRequested"
+        asked.length == 1 && asked[0].titleText.includes("Pat")
         changedApprove.includes("may not decide your own request") && changedStatus == "WealRequested"
         row.partyId == "RSW_PAT"
         row.statusId == "WealAllocated"
         approval.reviewedByUserId == "EX_JOHN_DOE" && approval.statusId == "ApvApproved"
-        all("moqui.security.user.NotificationMessageUser", { notificationMessageId: request[0].notificationMessageId }).every((user) => user.viewedDate != null)
+        request.flatMap((notice) => all("moqui.security.user.NotificationMessageUser", { notificationMessageId: notice.notificationMessageId }))
+            .every((user) => user.viewedDate != null)
         decision.length == 1
         usersOf(decision[0]).includes("ORG_ZIZI_JD")
     },

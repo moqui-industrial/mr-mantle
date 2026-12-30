@@ -604,6 +604,8 @@ weekHours = {}
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             if (ec.message.hasError()) return
+            // the approvers of a request waiting are told of its new terms, not of a comment alone
+            if (current.statusId === 'WealRequested') approvals.askAgain(workEffortAllocationId, approvals.allocationRevision(current))
             if (widens && statusId === 'WealRequested') {
                 ec.service.sync().name('mantle.work.ResourceServices.notify#Allocation').parameters({workEffortAllocationId: workEffortAllocationId, change: 'requested'}).call()
                 message = ec.l10n.localize('Allocation changed and requested again: another approver decides it')
@@ -666,6 +668,8 @@ weekHours = {}
             ec.service.sync().name('mantle.work.ResourceServices.add#AllocationMember').parameters({workEffortAllocationId: workEffortAllocationId}).call()
             if (statusId === 'WealAllocated' && current.statusId === 'WealRequested') ec.service.sync().name('mantle.work.ResourceServices.notify#Allocation')
                     .parameters({workEffortAllocationId: workEffortAllocationId, change: 'approved'}).call()
+            // it still waits, of the person named now: its approvers are told
+            else if (current.statusId === 'WealRequested') approvals.askAgain(workEffortAllocationId, approvals.allocationRevision(current))
             const person = ec.entity.find('mantle.party.PartyDetail').condition('partyId', partyId).disableAuthz().one()
             const name = person ? [person.firstName, person.lastName].filter((part) => part).join(' ') || partyId : partyId
             message = statusId === 'WealAllocated' && current.statusId === 'WealRequested' ? ec.resource.expand('${name} staffed and allocated', '', {name})
@@ -796,8 +800,9 @@ weekHours = {}
     <service verb="notify" noun="Allocation" allow-remote="false">
         <description>The notices of a change (requested: AllocationRequest to the users who hold ALLOCATION_APPROVE, not the
             requester; approved, rejected and cancelled: AllocationDecision to the requester and the person, not the one deciding),
-            with whoText, projectName, hoursText, periodText, requesterName, actorName, decision and reasonSuffix; a decision marks
-            the open approval notices of the allocation decided. A failure is logged and the change stays.</description>
+            with whoText, projectName, hoursText, periodText, requesterName, actorName, decision and reasonSuffix; the open approval
+            notices of the allocation are done with first, by a decision or by a request at its new terms. A failure is logged and
+            the change stays.</description>
         <in-parameters>
             <parameter name="workEffortAllocationId" required="true"/>
             <parameter name="change" required="true"/>
@@ -812,13 +817,12 @@ userIdList = []
             try {
                 const row = ec.entity.find('mantle.work.effort.WorkEffortAllocation').condition('workEffortAllocationId', workEffortAllocationId).one()
                 if (!row) return
-                if (change !== 'requested') {
-                    const messageIds = Array.from(ec.entity.find('moqui.security.user.NotificationMessage').condition('topic', 'AllocationRequest')
-                            .condition('recordEntityName', 'mantle.work.effort.WorkEffortAllocation').condition('recordId', workEffortAllocationId)
-                            .selectField('notificationMessageId').list()).map((one) => one.notificationMessageId)
-                    if (messageIds.length) for (const user of ec.entity.find('moqui.security.user.NotificationMessageUser').condition('notificationMessageId', 'in', messageIds)
-                            .condition('viewedDate', 'is-null', null).list()) { user.viewedDate = ec.user.nowTimestamp; user.update() }
-                }
+                // decided, or asked again at other terms: what the notices sent before ask is no longer to be decided
+                const messageIds = Array.from(ec.entity.find('moqui.security.user.NotificationMessage').condition('topic', 'AllocationRequest')
+                        .condition('recordEntityName', 'mantle.work.effort.WorkEffortAllocation').condition('recordId', workEffortAllocationId)
+                        .selectField('notificationMessageId').list()).map((one) => one.notificationMessageId)
+                if (messageIds.length) for (const user of ec.entity.find('moqui.security.user.NotificationMessageUser').condition('notificationMessageId', 'in', messageIds)
+                        .condition('viewedDate', 'is-null', null).list()) { user.viewedDate = ec.user.nowTimestamp; user.update() }
                 const nameOf = (partyId) => {
                     const party = partyId ? ec.entity.find('mantle.party.PartyDetail').condition('partyId', partyId).one() : null
                     return party ? (party.organizationName || [party.firstName, party.lastName].filter((part) => part).join(' ') || partyId) : (partyId || '')

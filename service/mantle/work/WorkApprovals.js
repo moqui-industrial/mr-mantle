@@ -487,6 +487,16 @@ function requireAllocationRead(workEffortAllocationId, recordRevision, statusId)
         row?.statusId === statusId ? allocationRevision(row) : null
     )
 }
+// A request that waits, changed since beforeRevision in what its approver decides: the approvers are told of it as it is now (a
+// notice names the revision), and the notices of its terms before are done with.
+function askAgain(workEffortAllocationId, beforeRevision) {
+    if (allocationRevision(one(ALLOCATION, {workEffortAllocationId})) === beforeRevision) return
+    ec.service
+        .sync()
+        .name("mantle.work.ResourceServices.notify#Allocation")
+        .parameters({workEffortAllocationId, change: "requested"})
+        .call()
+}
 // Whether the user asked for the allocation, or wrote it (its ApprovalContributor): another approver decides what they widen.
 function allocationAuthor(workEffortAllocationId) {
     const userId = ec.user.userId
@@ -517,6 +527,7 @@ function allocationWidens(current, fields) {
     allocationAuthor,
     allocationRevision,
     requireAllocationRead,
+    askAgain,
     allocationWidens,
     allocationApproval,
     allocationApprovals,
