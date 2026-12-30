@@ -11,9 +11,9 @@ const ITEM = "mantle.media.MediaItem"
 const either = (...parts) => ({_join: "or", _list: parts})
 
 // The items that a share of theirs gives, or the collection they are in, where who shared or added them may contribute to their library: a map for
-// each of these people, of the items themselves and of the tracks of an album that was not removed. listed: the items of a collection by id, for a
-// find's own condition, which has no map with _exists
-function besides(ask, listed) {
+// each of these people, of the items themselves and of the tracks of an album that was not removed. The items of a collection are named by its rows and not
+// by their ids, of which there may be many thousands
+function besides(ask) {
     const parts = []
     const ids = (entityName, field, where) =>
         unique(
@@ -45,15 +45,10 @@ function besides(ask, listed) {
     const named = (field, _exists, _where) => ({_exists, _on: {[field]: "mediaItemId"}, _where})
     for (const addedByUserId of ids(COLLECTION_ITEM, "addedByUserId", {mediaCollectionId})) {
         const _where = {mediaCollectionId, addedByUserId}
-        const held = listed ? ids(COLLECTION_ITEM, "mediaItemId", _where) : null
-        give(addedByUserId, field =>
-            listed
-                ? byId(field, held)
-                : {
-                      ...named(field, COLLECTION_ITEM, _where),
-                      _list: field === "parentItemId" ? [named(field, ITEM, {removedDate: null})] : []
-                  }
-        )
+        give(addedByUserId, field => ({
+            ...named(field, COLLECTION_ITEM, _where),
+            _list: field === "parentItemId" ? [named(field, ITEM, {removedDate: null})] : []
+        }))
     }
     return parts
 }
@@ -65,14 +60,14 @@ const nameOf = (link, key) => ask =>
         {
             _exists: "mantle.media." + link,
             _on: {[key]: key},
-            _where: {_exists: ITEM, _on: {mediaItemId: "mediaItemId"}, _where: maps.MediaItem(ask, false)}
+            _where: {_exists: ITEM, _on: {mediaItemId: "mediaItemId"}, _where: maps.MediaItem(ask)}
         }
     )
 const maps = {
     MediaLibrary: ask => ({mediaLibraryId: ask.libraryIds()}),
     // one that was removed from the library is there for who may put it back, and one of a source that does not count for who manages the library
-    MediaItem: (ask, listed) => {
-        const beside = besides(ask, listed)
+    MediaItem: ask => {
+        const beside = besides(ask)
         const lost = ask.lost(ask.libraryIds(VIEW, CONTRIBUTE).concat(beside.flatMap(part => part.mediaLibraryId)))
         const there = lost.length ? [either({mediaSourceId: null}, {mediaSourceId: lost, _comp: "not-in"})] : []
         return either(
@@ -123,7 +118,7 @@ const KEYS = {
 // name: the entity's, without its package
 function filterMap(name) {
     const ask = reader()
-    return ask ? maps[name](ask, false) : {[KEYS[name]]: []}
+    return ask ? maps[name](ask) : {[KEYS[name]]: []}
 }
 // What a user may create, which no list of ids has yet: a library and a collection of their own, and an item where they contribute. A household's
 // library, and a share, are the services' alone to make
@@ -140,7 +135,7 @@ function writeMap(name) {
 }
 // The same for a service's find of libraries, items or collections with authorization off, and of what is joined to items by the fields of the item
 function condition(name, ask = reader()) {
-    return households.conditionOf(ask ? maps[name](ask, true) : {[KEYS[name]]: []})
+    return households.conditionOf(ask ? maps[name](ask) : {[KEYS[name]]: []})
 }
 // What a person did with an item is found by them alone
 const ownRows = () => ({userId: ec.user.userId || []})

@@ -29,15 +29,20 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="title" type="text-medium"/>
         <field name="sortTitle" type="text-medium"/>
         <field name="description" type="text-long"/>
-        <field name="takenDate" type="date-time"><description>The instant, when the zone is known.</description></field>
+        <field name="takenDate" type="date-time"><description>The instant, when the zone is known, or when the camera said the instant alone: then takenZone is
+            empty, and takenLocal is by a zone that was assumed.</description></field>
         <field name="takenDay" type="date"><description>The day where it was taken, which the timeline groups by.</description></field>
         <field name="takenLocal" type="text-short"><description>The clock's time there, 2026-07-04T18:30:05, by which the photos of a day are in their
             order: a text, as many cameras say no zone. Empty when the day alone is known.</description></field>
         <field name="takenZone" type="text-short"><description>The offset from UTC there, as +02:00.</description></field>
         <field name="takenSourceEnumId" type="id"/>
+        <field name="unreadableCount" type="number-integer"><description>How many of its files could not be read; empty for none.</description></field>
         <field name="durationMs" type="number-integer"/>
         <field name="width" type="number-integer"/>
         <field name="height" type="number-integer"/>
+        <field name="cameraName" type="text-medium"><description>The camera of a photo, by its make and model.</description></field>
+        <field name="lensName" type="text-medium"/>
+        <field name="exposureText" type="text-medium"><description>How it was taken, as f/1.8, 1/250 s, ISO 100, 24 mm.</description></field>
         <field name="discNum" type="number-integer"/>
         <field name="trackNum" type="number-integer"/>
         <field name="releaseYear" type="number-integer"/>
@@ -160,6 +165,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contentType" type="text-medium"/>
         <field name="fileSize" type="number-integer"/>
         <field name="modifiedDate" type="date-time"/>
+        <field name="clockZone" type="text-medium"><description>The time zone of the person who added the file from a page, by which times in it
+            that say no zone are told. Empty for the zone of the library's owner or household.</description></field>
         <field name="versionName" type="text-medium"><description>The version that was read, where the storage keeps versions: the location is
             path#versionName.</description></field>
         <field name="contentTag" type="text-medium"><description>What the storage names that content by (the tag of
@@ -233,6 +240,15 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
     <!-- For the services of mantle.media alone, which count with authorization disabled -->
+    <view-entity entity-name="MediaItemDay" package="mantle.media" generic-access="none">
+        <description>Photos and videos by the day they were taken, for the services of mantle.media alone: how many there are, and when one of them was changed
+            last. stampParts is the sum of the microseconds of all these times, which says of a change that was made before another one and committed after it.</description>
+        <member-entity entity-alias="ITM" entity-name="mantle.media.MediaItem"/>
+        <alias-all entity-alias="ITM"/>
+        <alias name="itemCount" entity-alias="ITM" field="mediaItemId" function="count" type="number-integer"/>
+        <alias name="lastStamp" entity-alias="ITM" field="lastUpdatedStamp" function="max"/>
+        <alias name="stampParts" function="sum" type="number-integer"><complex-alias expression="EXTRACT(MICROSECOND FROM ITM.LAST_UPDATED_STAMP)"/></alias>
+    </view-entity>
     <view-entity entity-name="MediaFolderCount" package="mantle.media" generic-access="none">
         <description>The files of a source by folder, which a scan compares with what it saw. onePath is of one of them, to tell the folder by.</description>
         <member-entity entity-alias="FIL" entity-name="mantle.media.MediaFile"/>

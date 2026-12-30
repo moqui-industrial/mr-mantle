@@ -44,6 +44,8 @@ const locationOf = ({driveId, path}) => {
     const root = one("moqui.resource.ResourceDrive", {driveId})?.rootLocation
     return root ? root.replace(/\/+$/, "") + "/" + path : null
 }
+// For the log, with no name of a file (MediaCatalog.js, which an answer needs for nothing else)
+const told = error => ec.resource.script("component://mr-mantle/service/mantle/media/MediaCatalog.js").told(error)
 // What the storage has there now: a reason to send nothing, or null for the content that the catalog has. Storage that keeps versions is asked for the
 // version alone
 function changeOf({mediaFileId, contentTag, versionName}, location) {
@@ -52,7 +54,7 @@ function changeOf({mediaFileId, contentTag, versionName}, location) {
         if (!now || (!versionName && now.kind !== "file-time")) return NOT_THERE
         return now.tag === contentTag ? null : CHANGED
     } catch (error) {
-        ec.logger.warn(`Media file ${mediaFileId} could not be read: ${error.message}`)
+        ec.logger.warn(`Media file ${mediaFileId} could not be read: ${told(error)}`)
         return NOT_THERE
     }
 }
@@ -173,7 +175,7 @@ function withoutMetadata({file, location, inline}) {
         else changes.move(part, `${key}.${extension}`)
         const {failures} = changes.commit(null)
         if (failures.length)
-            ec.logger.warn(`Copy without metadata of media file ${file.mediaFileId} not kept: ${failures[0].error}`)
+            ec.logger.warn(`Copy without metadata of media file ${file.mediaFileId} not kept: ${told(failures[0].error)}`)
         return change
     }
 }
@@ -181,7 +183,7 @@ function attempt(work, file) {
     try {
         return work()
     } catch (error) {
-        ec.logger.warn(`Media file ${file.mediaFileId} could not be drawn: ${error.message}`)
+        ec.logger.warn(`Media file ${file.mediaFileId} could not be drawn: ${told(error)}`)
         return null
     }
 }

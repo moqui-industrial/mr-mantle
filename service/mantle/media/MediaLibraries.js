@@ -31,8 +31,8 @@ const isGiven = (parameters, name) => parameters[name] !== undefined && paramete
 
 // ----- who may -----
 // The library of an id for who may do at least this with it; for who sees it alone a refusal, and for anybody else it is not there
-function libraryFor(mediaLibraryId, least = MANAGE) {
-    const ask = media.reader()
+function libraryFor(mediaLibraryId, least = MANAGE, everywhere = false) {
+    const ask = media.reader({everywhere})
     const row = ask && text(mediaLibraryId) ? one(LIBRARY, {mediaLibraryId: text(mediaLibraryId)}) : null
     const {level} = row ? ask.library(row) : media.NOTHING
     if (level < VIEW) missing()
