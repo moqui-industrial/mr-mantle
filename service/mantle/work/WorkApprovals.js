@@ -73,7 +73,11 @@ function lastApprovedDate(approvalKindEnumId, recordEntityName, recordId) {
     )[0]
     return approval?.closedDate || null
 }
+// An allocation's revision, what its approval is bound to and its approver's decision names: the person, role, skill, days and hours.
 const allocationFields = ["partyId", "roleTypeId", "skillTypeEnumId", "fromDate", "thruDate", "hoursPerWeek", "allocationPercent"]
+const allocationRevision = row =>
+    "v1:" +
+    ec.resource.digestText(JSON.stringify(allocationFields.map(field => (row[field] == null ? null : String(row[field])))), "sha256")
 
 // Each kind: its records' organization, revision, words and the organization's self-approval answer.
 const kinds = {
@@ -163,14 +167,7 @@ const kinds = {
         },
         revision: id => {
             const row = one(ALLOCATION, {workEffortAllocationId: id})
-            if (!row) return "0"
-            return (
-                "v1:" +
-                ec.resource.digestText(
-                    JSON.stringify(allocationFields.map(field => (row[field] == null ? null : String(row[field])))),
-                    "sha256"
-                )
-            )
+            return row ? allocationRevision(row) : "0"
         },
         describe: id => {
             const row = one(ALLOCATION, {workEffortAllocationId: id})
@@ -480,6 +477,16 @@ function allocationsRequestedBy(userId) {
 function keepAllocationWaiting(workEffortAllocationId, work) {
     return engine().keepWaiting("WakAllocation", [text(workEffortAllocationId)], work)
 }
+// An allocation is decided, or changed, as the caller read it (its revision and status): it is locked for the transaction and one
+// changed since is refused. Check the caller's right first.
+function requireAllocationRead(workEffortAllocationId, recordRevision, statusId) {
+    const row = find(ALLOCATION, {workEffortAllocationId}).forUpdate(true).one()
+    lib.requireRevision(
+        "This allocation changed since it was read; open it again",
+        recordRevision,
+        row?.statusId === statusId ? allocationRevision(row) : null
+    )
+}
 // Whether the user asked for the allocation, or wrote it (its ApprovalContributor): another approver decides what they widen.
 function allocationAuthor(workEffortAllocationId) {
     const userId = ec.user.userId
@@ -508,6 +515,8 @@ function allocationWidens(current, fields) {
 ;({
     answerKind,
     allocationAuthor,
+    allocationRevision,
+    requireAllocationRead,
     allocationWidens,
     allocationApproval,
     allocationApprovals,

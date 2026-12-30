@@ -563,6 +563,8 @@ weekHours = {}
                 need: 'change'}).call() || {}
             if (ec.message.hasError()) return
             const current = access.allocation
+            const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
+            approvals.requireAllocationRead(workEffortAllocationId, approvals.allocationRevision(current), current.statusId)
             statusId = current.statusId
             let widens = false
             const usePercent = allocationPercent != null || (hoursPerWeek == null && current.allocationPercent != null)
@@ -580,7 +582,6 @@ weekHours = {}
             const wasDisabled = ec.artifactExecution.disableAuthz()
             // a request waiting is asked of its new terms; who changed them wrote it, and does not approve it (its ApprovalContributor)
             try {
-                const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
                 const allocated = current.statusId === 'WealAllocated'
                 const isAuthor = approvals.allocationAuthor(workEffortAllocationId)
                 widens = allocated && isAuthor && approvals.allocationWidens(current, fields)
@@ -620,6 +621,8 @@ weekHours = {}
             <parameter name="workEffortAllocationId" required="true"/>
             <parameter name="partyId" required="true"/>
             <parameter name="approve" type="Boolean" default="true"/>
+            <parameter name="recordRevision"><description>The revision reviewed (find#Allocations, get#TeamPlan); required of an
+                approver whose staffing allocates it</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="statusId"/><parameter name="message"/></out-parameters>
         <actions><script><![CDATA[
@@ -634,6 +637,10 @@ weekHours = {}
             if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProjectParty(current.rootWorkEffortId, partyId)) return
             statusId = current.statusId
             const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
+            // an approver who allocates it with the person decides its other terms as they read them
+            const decides = access.canApprove && approve && current.statusId === 'WealRequested'
+            approvals.requireAllocationRead(workEffortAllocationId, decides || recordRevision ? recordRevision : approvals.allocationRevision(current),
+                current.statusId)
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 // the person named, the request waiting asked of them; then an approver's decision of it (never of their own request,
@@ -643,7 +650,7 @@ weekHours = {}
                         .parameters({workEffortAllocationId: workEffortAllocationId, partyId: partyId}).disableAuthz().call())
                 // who named the person wrote the allocation, and does not approve it (its ApprovalContributor)
                 if (!ec.message.hasError()) approvals.contribute('mantle.work.effort.WorkEffortAllocation', workEffortAllocationId)
-                if (!ec.message.hasError() && access.canApprove && approve && current.statusId === 'WealRequested') {
+                if (!ec.message.hasError() && decides) {
                     let decided = null
                     try { decided = approvals.decide('WakAllocation', workEffortAllocationId, 'approve') }
                     catch (error) { if (!error?.moquiRefusal) throw error }
@@ -670,14 +677,20 @@ weekHours = {}
     <service verb="approve" noun="Allocation">
         <description>Allocates a requested allocation (an approver, never the one who asked unless a rule of the organization allows
             it: the decision of its approval, kind WakAllocation); its requester and person get AllocationDecision, and its approval
-            notices are marked decided.</description>
-        <in-parameters><parameter name="workEffortAllocationId" required="true"/></in-parameters>
+            notices are marked decided. A decision that names no revision is REVISION_REQUIRED, and one of an allocation whose
+            person, role, skill, days or hours changed since it was read REVISION_CHANGED.</description>
+        <in-parameters>
+            <parameter name="workEffortAllocationId" required="true"/>
+            <parameter name="recordRevision"><description>The revision reviewed (find#Allocations, get#TeamPlan);
+                required</description></parameter>
+        </in-parameters>
         <out-parameters><parameter name="message"/></out-parameters>
         <actions><script><![CDATA[
             const access = ec.service.sync().name('mantle.work.ResourceServices.get#AllocationAccess').parameters({workEffortAllocationId: workEffortAllocationId,
                 need: 'approve'}).call() || {}
             if (ec.message.hasError()) return
             if (access.allocation.statusId !== 'WealRequested') { ec.message.addError(ec.l10n.localize('Only a requested allocation is approved')); return }
+            ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').requireAllocationRead(workEffortAllocationId, recordRevision, 'WealRequested')
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 // the decision of its approval (WakAllocation): never by the one who asked unless a rule of the organization allows it
@@ -700,9 +713,10 @@ weekHours = {}
     </service>
     <service verb="reject" noun="Allocation">
         <description>Rejects a requested allocation with a reason (an approver); the requester and the person get AllocationDecision
-            with the reason.</description>
+            with the reason. It names the revision reviewed, as approve#Allocation.</description>
         <in-parameters>
             <parameter name="workEffortAllocationId" required="true"/>
+            <parameter name="recordRevision"/>
             <parameter name="reason"/>
         </in-parameters>
         <out-parameters><parameter name="message"/></out-parameters>
@@ -714,6 +728,7 @@ weekHours = {}
                 need: 'approve'}).call() || {}
             if (ec.message.hasError()) return
             if (access.allocation.statusId !== 'WealRequested') { ec.message.addError(L('Only a requested allocation is rejected')); return }
+            ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').requireAllocationRead(workEffortAllocationId, recordRevision, 'WealRequested')
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 // the refusal of its approval (WakAllocation), with the reason
@@ -762,7 +777,7 @@ weekHours = {}
         </in-parameters>
         <out-parameters><parameter name="decision"/></out-parameters>
         <actions>
-            <service-call name="mantle.work.ResourceServices.approve#Allocation" in-map="{workEffortAllocationId:recordId}"/>
+            <service-call name="mantle.work.ResourceServices.approve#Allocation" in-map="{workEffortAllocationId:recordId, recordRevision:message?.recordRevision}"/>
             <set field="decision" value="approved"/>
         </actions>
     </service>
@@ -773,7 +788,7 @@ weekHours = {}
         </in-parameters>
         <out-parameters><parameter name="decision"/></out-parameters>
         <actions>
-            <service-call name="mantle.work.ResourceServices.reject#Allocation" in-map="{workEffortAllocationId:recordId, reason:reason}"/>
+            <service-call name="mantle.work.ResourceServices.reject#Allocation" in-map="{workEffortAllocationId:recordId, recordRevision:message?.recordRevision, reason:reason}"/>
             <set field="decision" value="rejected"/>
         </actions>
     </service>
@@ -825,6 +840,8 @@ userIdList = []
                 let topic, userIds = []
                 if (change === 'requested') {
                     topic = 'AllocationRequest'
+                    // the terms as they were asked, which a decision from the notice names
+                    message.recordRevision = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').allocationRevision(row)
                     const groupIds = Array.from(ec.entity.find('moqui.security.UserGroupPermission').condition('userPermissionId', 'ALLOCATION_APPROVE')
                             .conditionDate('fromDate', 'thruDate', null).list()).map((one) => one.userGroupId)
                     userIds = groupIds.length ? Array.from(new Set(Array.from(ec.entity.find('moqui.security.UserGroupMember').condition('userGroupId', 'in', groupIds)
@@ -885,7 +902,7 @@ userIdList = []
             allocated, all (every status); the find: rootWorkEffortId, partyId, statusId, and fromDate with thruDate (days; those
             overlapping). Ordered by first day then project. A row: the allocation's fields with projectName, personName (null for a
             placeholder), roleText, skillText, statusLabel, fromDay, thruDay, hoursText, requestedByName, reviewedByName, isPlaceholder,
-            canApprove, canChange (get#AllocationAccess's rules). counts: each list's count (withCounts).
+            canApprove, canChange (get#AllocationAccess's rules), recordRevision (of one requested, which its decision names). counts: each list's count (withCounts).
         </description>
         <in-parameters>
             <parameter name="list" default-value="all"/>
@@ -972,6 +989,7 @@ rowList = []; counts = {}
                         hoursText: row.allocationPercent != null ? ec.l10n.format(row.allocationPercent, '#,##0.#') + ' %' : ec.l10n.format(row.hoursPerWeek, '#,##0.##') + ' h',
                         requestedByName: entry.requestedByUserId ? userName(entry.requestedByUserId) : '', reviewedByName: entry.reviewedByUserId ? userName(entry.reviewedByUserId) : '',
                         canApprove: isApprover && row.statusId === 'WealRequested' && entry.requestedByUserId !== ec.user.userId,
+                        recordRevision: row.statusId === 'WealRequested' ? approvals.allocationRevision(row) : null,
                         canChange: isOpen && (isApprover || (row.statusId === 'WealRequested' && entry.requestedByUserId === ec.user.userId && manages))}))
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
@@ -1124,7 +1142,8 @@ const L = (text) => ec.l10n.localize(text)
                     capacity: capacity}).call()?.weekHours || {}
                 const usedProjects = new Set()
                 // who asked for each allocation (its approval's requester, kind WakAllocation)
-                const askedBy = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').allocationApprovals(allocRows.map((row) => row.workEffortAllocationId))
+                const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
+                const askedBy = approvals.allocationApprovals(allocRows.map((row) => row.workEffortAllocationId))
                 const allocEntry = (row, capacity) => {
                     const shown = sees(row.rootWorkEffortId)
                     if (shown) usedProjects.add(row.rootWorkEffortId)
@@ -1135,7 +1154,8 @@ const L = (text) => ec.l10n.localize(text)
                         skillTypeEnumId: row.skillTypeEnumId || null, skillText: enumText(row.skillTypeEnumId), fromDay: dayOf(row.fromDate),
                         thruDay: dayOf(row.thruDate), hoursPerWeek: row.hoursPerWeek != null ? Number(String(row.hoursPerWeek)) : null,
                         allocationPercent: row.allocationPercent != null ? Number(String(row.allocationPercent)) : null, statusId: row.statusId,
-                        requestedByUserId: askedBy[row.workEffortAllocationId]?.requestedByUserId || null, comments: row.comments || '', weekHours: weekHoursOf(row, capacity), hidden: false}
+                        requestedByUserId: askedBy[row.workEffortAllocationId]?.requestedByUserId || null, comments: row.comments || '', weekHours: weekHoursOf(row, capacity), hidden: false,
+                        recordRevision: row.statusId === 'WealRequested' ? approvals.allocationRevision(row) : null}
                         : {hidden: true, rootWorkEffortId: null, projectName: L('Other projects'), statusId: row.statusId, fromDay: dayOf(row.fromDate),
                             thruDay: dayOf(row.thruDate), weekHours: weekHoursOf(row, capacity)}
                 }
