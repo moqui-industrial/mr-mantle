@@ -198,6 +198,13 @@
         "MediaCatalog.js alone reads it, past the filters, for the items of a library whose source counts no more": [
             "mantle.media.MediaItemFile"
         ],
+        "MediaMap.js alone reads it, past the filters, for the photos that MediaScope.js gives its user": [
+            "mantle.media.MediaItemCell", "mantle.media.MediaItemSpot"
+        ],
+        "MediaMusic.js alone reads it, past the filters, for the songs that MediaScope.js gives its user": [
+            "mantle.media.MediaAlbumArtist", "mantle.media.MediaCreatorCount", "mantle.media.MediaTagCount",
+            "mantle.media.MediaTrackArtist"
+        ],
         "MediaPeople.js alone reads it, past the filters, for what is shared of its user's own libraries": [
             "mantle.media.MediaItemShare"
         ]
