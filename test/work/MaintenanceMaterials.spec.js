@@ -357,6 +357,45 @@ feature("an administrator of Maintenance issues and returns the parts of another
     }
 })
 
+feature(
+    "an administrator of Warehouse with STOCK_ISSUE takes a part that their work's organization keeps in another's warehouse",
+    {
+        when() {
+            const kept = stock(prefix + "_BELT", 3, 30, prefix + "_WH_B", orgA)
+            const admin = user("WH_ADMIN", ["MAINTENANCE_VIEW", "MAINTENANCE_SUPERVISE", "STOCK_ISSUE"])
+            ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(admin, "WAREHOUSE")
+            const held = (service, parameters) =>
+                ec.resource
+                    .script("component://mr-mantle/test/ServiceGrants.js")
+                    .held(admin, X + service, parameters, ["MANTLE_ACTIVE_ORG"])
+            const work = as(state.planner, S + "create#MaintenanceWorkOrder", {
+                assetId: prefix + "_PUMP",
+                workEffortName: "Belt kept elsewhere",
+                operationKey: prefix + "-wh-admin"
+            }).workEffortId
+            as(state.planner, X + "store#MaintenanceMaterial", {
+                workEffortId: work,
+                productId: prefix + "_BELT",
+                estimatedQuantity: 1
+            })
+            const read = held("get#MaintenanceMaterials", {workEffortId: work, withStock: true})
+            const issued = held("issue#MaintenanceMaterial", {
+                operationKey: "whadm-1",
+                workEffortId: work,
+                assetId: kept,
+                quantity: 1
+            })
+            return {kept, read, issued, after: n(asset(kept).quantityOnHandTotal)}
+        },
+        then({kept, read, issued, after}) {
+            read.error == ""
+            read.plannedList.some(row => row.stockOptions.some(option => option.value == kept)) == true
+            issued.error == ""
+            after == 2
+        }
+    }
+)
+
 feature("an issue is refused with no expense mapping in books that are the parent's, by a technician with no part in the parent", {
     when() {
         const parent = prefix + "_PARENT"

@@ -614,7 +614,8 @@ const inspectionFields = [
     "comments",
     "reinspectQualityInspectionId"
 ]
-function createInspection(userScope, given, gate = null) {
+// run: the work order that a person's call names, of the organization whose stock is inspected
+function createInspection(userScope, given, gate = null, run = null) {
     // a plain copy of the fields read here (the caller may pass the service context)
     let p = Object.fromEntries(inspectionFields.map(field => [field, given[field] ?? null]))
     let asset = null,
@@ -701,6 +702,11 @@ function createInspection(userScope, given, gate = null) {
                 ? "QicProduction"
                 : "QicReceipt")
     const organizationPartyId = facility.ownerPartyId
+    if (run && run.organizationPartyId !== organizationPartyId)
+        denied(
+            "VALUE_INVALID",
+            "Work order " + run.workEffortId + " is not of the organization of facility " + facility.facilityId
+        )
     // a production gate's inspection reads the gate's template as of the run's release (impl-manufacturing P8)
     const asOf = gate?.templateAsOfDate || now()
     let template = null
@@ -1731,9 +1737,9 @@ const operations = {
         requireAny(["QUALITY_INSPECT"])
         const userScope = scope()
         // a run given is one of the user's (the output guard and a production gate have checked theirs)
-        if (!blank(p.workEffortId))
-            ec.resource.script("component://mr-mantle/service/mantle/work/Production.js").runOf(userScope, p.workEffortId)
-        return createInspection(userScope, p)
+        const production = ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
+        const run = blank(p.workEffortId) ? null : production.runOf(userScope, p.workEffortId)
+        return createInspection(userScope, p, null, run)
     }
 }
 ;({

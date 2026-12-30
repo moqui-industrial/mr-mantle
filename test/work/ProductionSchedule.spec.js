@@ -880,6 +880,8 @@ feature("another organization's operation at a center is not listed, and still t
         read.operationList.concat(read.unscheduledList).some(row => row.workEffortId == otherOperation) == false
         beside.error == ""
         codes(beside.result.conflicts).includes("CAPACITY")
+        beside.result.conflicts.find(row => row.code == "CAPACITY").message.includes("would run 2 operations at once (1 slot)")
+        beside.result.conflicts.some(row => row.message.includes(otherOperation)) == false
         offline.error == ""
         offline.result.affectedList.some(row => row.workEffortId == mine.assemble) == true
         offline.result.affectedList.some(row => row.workEffortId == otherOperation) == false

@@ -218,14 +218,19 @@ function evaluate(ctx, userScope, operation, run, target) {
         .filter(item => item.interval && item.interval[0] < target.thruMs && item.interval[1] > target.fromMs)
     const points = [target.fromMs, ...others.map(item => item.interval[0]).filter(at => at > target.fromMs && at < target.thruMs)]
     let most = 0,
-        mostIds = []
+        busiest = []
     for (const at of points) {
         const busy = others.filter(item => item.interval[0] <= at && item.interval[1] > at)
         if (busy.length > most) {
             most = busy.length
-            mostIds = busy.map(item => item.row.workEffortId)
+            busiest = busy
         }
     }
+    // all are counted, and those of the user's organizations named
+    const named = busiest
+        .map(item => item.row)
+        .filter(row => facilityScope.owns(userScope, time.runOfOperation(ctx, row).organizationPartyId))
+        .map(row => row.workEffortId)
     if (most + 1 > center.parallelSlots)
         conflicts.push(
             conflict(
@@ -237,8 +242,8 @@ function evaluate(ctx, userScope, operation, run, target) {
                     center.parallelSlots +
                     " " +
                     (center.parallelSlots === 1 ? "slot" : "slots") +
-                    "): with " +
-                    mostIds.join(", ")
+                    ")" +
+                    (named.length ? ": with " + named.join(", ") : "")
             )
         )
     // predecessors and successors of the run
@@ -288,14 +293,22 @@ function evaluate(ctx, userScope, operation, run, target) {
                 .list()
         ).find(row => row.thruDate == null || ms(row.thruDate) > target.fromMs)
         if (outage) conflicts.push(conflict("EQUIPMENT", label + " is out of service from " + wall(ms(outage.fromDate))))
+        let clashRun = null
         const clash = rows(ASSIGN, {assetId: asset.assetId}).find(row => {
             if (row.workEffortId === run.workEffortId) return false
             if (row.statusId === "WeaaRequestDenied" || (row.thruDate != null && ms(row.fromDate) >= ms(row.thruDate))) return false
             if ((ms(row.fromDate) ?? -Infinity) >= target.thruMs || (ms(row.thruDate) ?? Infinity) <= target.fromMs) return false
-            const other = one(RUN_WORK, {workEffortId: row.workEffortId})
-            return other?.purposeEnumId === "WepProductionRun" && openRunStatuses.concat("WeInPlanning").includes(other.statusId)
+            clashRun = one(RUN_WORK, {workEffortId: row.workEffortId})
+            return (
+                clashRun?.purposeEnumId === "WepProductionRun" &&
+                openRunStatuses.concat("WeInPlanning").includes(clashRun.statusId)
+            )
         })
-        if (clash) conflicts.push(conflict("EQUIPMENT", label + " is assigned to work order " + clash.workEffortId + " then"))
+        if (clash) {
+            const seen = facilityScope.owns(userScope, clashRun.organizationPartyId || clashRun.ownerPartyId)
+            const name = seen ? "work order " + clash.workEffortId : "another work order"
+            conflicts.push(conflict("EQUIPMENT", label + " is assigned to " + name + " then"))
+        }
     }
     // skills: an operator of the run with the operation's skills, when it has operators
     const {routingOperation} = compOf(ctx, operation, run)
@@ -823,7 +836,10 @@ function scheduleRead(p) {
         }
     }
     const centerIds = laneList.map(row => row.facilityId)
-    const found = time.openOperations(ctx, centerIds, fromMs, thruMs, true)
+    // another organization's is not shown; evaluate still counts it at its center
+    const found = time
+        .openOperations(ctx, centerIds, fromMs, thruMs, true)
+        .filter(operation => facilityScope.owns(userScope, time.runOfOperation(ctx, operation).organizationPartyId))
     const truncated = found.length > operationLimit
     const schedule = canSchedule()
     const operationList = []
@@ -831,8 +847,6 @@ function scheduleRead(p) {
     for (const operation of found.slice(0, operationLimit)) {
         try {
             const run = time.runOfOperation(ctx, operation)
-            // another organization's is not shown; evaluate still counts it at its center
-            if (!facilityScope.owns(userScope, run.organizationPartyId)) continue
             const hours = hoursOf(ctx, operation, run)
             const interval = time.intervalOf(operation, hours)
             const locked = lockReason(operation, run)

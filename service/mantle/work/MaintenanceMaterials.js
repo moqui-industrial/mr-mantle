@@ -158,11 +158,11 @@ function suggestionsOf(order, plannedProductIds) {
         quantity: qty(row.quantity ?? 1)
     }))
 }
-// The stock a line may be issued from: available inventory of the product owned by the work's organization, in a facility of
-// the caller's (the posting guard's scope), the line's source facility first.
+// The stock a line may be issued from: available inventory of the product owned by the work's organization, in a facility that
+// the posting reaches (stockScope), the line's source facility first.
 function stockOptionsFor(products, organizationPartyId, sourceFacilities) {
     if (!products.length) return {}
-    const stockScope = facilityScope.scope("MAINTENANCE")
+    const stockScope = posting.stockScope("MAINTENANCE")
     const assets = Array.from(
         find(ASSET)
             .condition("productId", "in", products)

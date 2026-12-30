@@ -389,3 +389,46 @@ feature(
         }
     }
 )
+
+feature(
+    "an administrator of Manufacturing with the resource right names the holidays of any organization's work center calendar",
+    {
+        when() {
+            const {calendarId} = call("create#mantle.work.calendar.Calendar", {
+                calendarName: "Spec second line calendar",
+                calendarKindEnumId: "CalkResource",
+                ownerPartyId: org,
+                timeZone: zone
+            })
+            const facilityId = prefix + "_LINE_2"
+            call("create#mantle.facility.Facility", {facilityId, facilityName: "Spec second line", ownerPartyId: org})
+            call("create#mantle.work.production.WorkCenter", {facilityId, calendarId})
+            const administrator = (id, area) => {
+                const userId = person(prefix + id, false)
+                call("create#moqui.security.UserGroup", {userGroupId: userId, description: "Spec administrator of " + area})
+                call("create#moqui.security.UserGroupPermission", {
+                    userGroupId: userId,
+                    userPermissionId: "METHOD_RESOURCES",
+                    fromDate: since
+                })
+                call("create#moqui.security.UserGroupMember", {userGroupId: userId, userId, fromDate: since})
+                ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(userId, area)
+                return userId
+            }
+            const name = username =>
+                ec.resource
+                    .script("component://mr-mantle/test/ServiceGrants.js")
+                    .held(username, C + "store#CalendarHolidays", {calendarId, holidayCategoryId: state.holidays}, [
+                        "MANTLE_ACTIVE_ORG"
+                    ])
+            const byWarehouse = name(administrator("_WH_ADMIN", "WAREHOUSE"))
+            const byManufacturing = name(administrator("_MFG_ADMIN", "MANUFACTURING"))
+            return {byWarehouse, byManufacturing, calendar: call(C + "get#WorkingHours", {calendarId})}
+        },
+        then({byWarehouse, byManufacturing, calendar}) {
+            code(byWarehouse) == "PERMISSION_DENIED"
+            byManufacturing.error == ""
+            calendar.holidayCategoryId == state.holidays
+        }
+    }
+)
