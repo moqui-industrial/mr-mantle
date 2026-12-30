@@ -11,7 +11,8 @@
 // - a device is listed, registered and revoked only when its display account is in the caller's identity scope (Identity.js:
 //   the organization entity filters of the authorization the call runs under); another organization's display account, and
 //   its devices, are refused as not available and counted, never named; a display account that also shows an organization
-//   the caller does not administer needs ADMIN_IDENTITY_GLOBAL to register a device for;
+//   the caller does not administer needs ADMIN_IDENTITY_GLOBAL to register a device for and to issue a device's code, while
+//   each of its organizations' administrators may revoke a device;
 // - the site a device is at is a Facility the caller reads.
 // Permissions are the framework's: ADMIN_IDENTITY_MANAGE to make a display account (an account and an organization
 // membership are identity records), ADMIN_ACCESS_VIEW and ADMIN_ACCESS_MANAGE for devices (the framework's services check
@@ -56,6 +57,22 @@ function displayInScope(userId) {
         if (error.reason !== "RECORD_UNAVAILABLE") throw error
         return null
     }
+}
+
+// Why the caller may not register a device for a display account in their scope, nor issue its code, or null: one that also shows
+// an organization they do not administer takes ADMIN_IDENTITY_GLOBAL.
+function sharedRefusal(display) {
+    if (!identity.accountWideRefusal(display)) return null
+    return refused(
+        "IDENTITY_GLOBAL",
+        (display.account.userFullName || display.account.username) +
+            " also shows an organization you do not administer: registering a device for it, or a device's code, needs ADMIN_IDENTITY_GLOBAL"
+    )
+}
+
+function mayRegister(userId) {
+    const display = displayInScope(userId)
+    return !!display && !sharedRefusal(display)
 }
 
 // ===== create#DisplayAccount =====
@@ -110,6 +127,7 @@ function createDisplayAccount(p) {
 function findDisplayAccounts(p) {
     requireAny(["ADMIN_ACCESS_VIEW", "ADMIN_ACCESS_MANAGE", "ADMIN_IDENTITY_VIEW"])
     const {accounts, found} = scopedDisplays()
+    const canManage = access.has("ADMIN_ACCESS_MANAGE")
     const at = Date.now()
     const list = accounts
         .filter(account => found.has(account.userId))
@@ -128,6 +146,8 @@ function findDisplayAccounts(p) {
                 groups: groups.sort().join(", "),
                 usable: !unfit,
                 unusableReason: unfit || null,
+                // whether the caller may register a device for it and issue a device's code
+                canRegister: canManage && mayRegister(account.userId),
                 label: (account.userFullName || account.username) + (organizations.length ? " — " + organizations.map(partyName).join(", ") : "")
             }
         })
@@ -162,13 +182,8 @@ function registerSharedDevice(p) {
     requireAny(["ADMIN_ACCESS_MANAGE"])
     const display = displayInScope(p.displayUserId)
     if (!display) return refused("DISPLAY_ACCOUNT_UNAVAILABLE", "That display account is not available")
-    const shared = identity.accountWideRefusal(display)
-    if (shared)
-        return refused(
-            "IDENTITY_GLOBAL",
-            (display.account.userFullName || display.account.username) +
-                " also shows an organization you do not administer: registering a device for it needs ADMIN_IDENTITY_GLOBAL"
-        )
+    const shared = sharedRefusal(display)
+    if (shared) return shared
     const facilityId = text(p.facilityId)
     // a site the caller reads, under the organization filters of the call
     if (facilityId && !ec.entity.find("mantle.facility.Facility").condition("facilityId", facilityId).one())
@@ -193,8 +208,11 @@ function registerSharedDevice(p) {
 function revealSharedDeviceCode(p) {
     requireAny(["ADMIN_ACCESS_MANAGE"])
     const device = text(p.deviceId) ? one(DEVICE, {deviceCredentialId: text(p.deviceId)}) : null
-    if (!device || !scopedDisplays().found.has(device.displayUserId))
-        return refused("DEVICE_UNAVAILABLE", "That device is not available")
+    // whoever enters the code has the device, so it takes what registering one does
+    const display = device && displayInScope(device.displayUserId)
+    if (!display) return refused("DEVICE_UNAVAILABLE", "That device is not available")
+    const shared = sharedRefusal(display)
+    if (shared) return shared
     return callAuthorized(D + "issue#DeviceCode", {deviceId: device.deviceCredentialId, codeMinutes: p.codeMinutes})
 }
 
