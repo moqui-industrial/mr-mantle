@@ -3213,7 +3213,10 @@ along with this software (see the LICENSE.md file). If not, see
             })
             if (managers) {
                 const managed = all ? null : Array.from(vis.managedProjectIds || [])
-                const projects = () => {
+                // read once for the parts that go by them (again for the next part when the find failed)
+                let found = null
+                const projects = () => found ??= readProjects()
+                const readProjects = () => {
                     if (managed != null && !managed.length) return []
                     let find = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetProject').condition('statusId', 'not-in', open)
                     if (managed != null) find = find.condition('workEffortId', 'in', managed)
@@ -3223,7 +3226,7 @@ along with this software (see the LICENSE.md file). If not, see
                     for (const project of projects()) {
                         let risky = ['WehAtRisk', 'WehOffTrack'].includes(project.healthEnumId)
                         if (!risky) {
-                            const stats = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectStats').parameters({workEffort: project}).call() || {}
+                            const stats = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectStats').parameters({workEffort: project, withTaskCounts: false}).call() || {}
                             risky = !!(stats.projectWarning || stats.projectDanger)
                         }
                         if (risky) atRiskProjectIds.push(project.workEffortId)
