@@ -579,12 +579,13 @@ function ownPart({workEffortId, partyId, workEffortPartyId}) {
         .condition(Object.assign({workEffortId, partyId: self}, workEffortPartyId ? {workEffortPartyId} : {}))
     return own.conditionDate("fromDate", "thruDate", null).disableAuthz().count() > 0
 }
-/* whether a page of an event offers the user to put people on it and to change or end another's part, as requirePartyAdd says */
-function changesParties(workEffortId) {
+/* whether a page of an event offers the user to put people on it and to change or end another's part, or with isOwn their own
+ * part, as requirePartyAdd says */
+function changesParties(workEffortId, isOwn = false) {
     if (workRow(workEffortId)?.workEffortTypeEnumId === "WetProject") return false
     ec.message.pushErrors()
     try {
-        return requirePartyAdd({workEffortId})
+        return requirePartyAdd(isOwn ? {workEffortId, partyId: me()} : {workEffortId}, isOwn)
     } finally {
         ec.message.clearErrors()
         ec.message.popErrors()
