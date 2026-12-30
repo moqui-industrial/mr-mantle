@@ -146,7 +146,7 @@ a month of 100,000 photos costs what one of 1,000 does.
   libraries that the user has alone: who sees one shared photo does not learn whose it is by it.
 - `get#MediaTimelinePlace`: where one item is in that list, for a page that opens at it.
 
-`MediaEditing.js` has one item with its details, and what is done with up to 1000 at once: `set#MediaItemUser` for the user's own favorites
+`MediaEditing.js` has one item with its details, and what is done with up to 1000 at once: `set#MediaItemUser` for the user's own favorites (no list tells an agent that works for them which those are)
 and `update#MediaItem`, which writes the catalog and never the file. What a person corrects is held (`heldFields`); `fileFieldList` gives a
 field back to the file, which is read again after the commit, or by the job where they are many. All items are changed or none.
 

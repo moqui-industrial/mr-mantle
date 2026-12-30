@@ -12,6 +12,7 @@ const progress = ec.resource.script("component://mr-mantle/service/mantle/media/
 const {conditionOf} = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const {mayTakeOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaItems.js")
 const {coversOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaMusic.js")
+const {joinOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaBookJoins.js")
 const {M, ITEM, EDITION, FILE, LIBRARY, readIn, heldOf} = catalog
 const [BOOK, MARK, ORDER] = ["MitBook", M + "MediaItemUser", M + "MediaBookOrder"]
 const MOST_ITEMS = 500
@@ -356,12 +357,16 @@ function book({mediaItemId}) {
             nextBook: nextOf(row)
         },
         editionList: editions.map(edition => {
+            const joined = joinOf(edition)
             const own = files.filter(file => file.mediaEditionId === edition.mediaEditionId)
             const there = own.filter(file => file.statusId === "MfilPresent" && (grants.get(file.mediaFileId)?.level || 0) >= media.VIEW)
             const isOne = edition.editionTypeEnumId !== "MetAudiobook"
             return {
                 mediaEditionId: edition.mediaEditionId,
                 editionTypeEnumId: edition.editionTypeEnumId,
+                // of one that was another book before they were joined, what that was called
+                editionName: edition.editionName || joined?.from.title || null,
+                fileName: isOne && there.length && grants.get(there[0].mediaFileId).seesPlace ? names.nameOf(there[0].path) : null,
                 languageTag: edition.languageTag ?? null,
                 publisher: edition.publisher ?? null,
                 publishedYear: number(edition.publishedYear),

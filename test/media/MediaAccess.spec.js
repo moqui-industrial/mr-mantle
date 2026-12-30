@@ -41,6 +41,8 @@ spec({
                 item(name, "FAMILY")
                 file(name, "FAMILY", drives.FAMILY, "2026/" + name + ".jpg")
             }
+            item("GATE", "FAMILY", {itemTypeEnumId: "MitBook"})
+            file("GATE", "FAMILY", drives.FAMILY, "books/gate.epub", {contentType: "application/epub+zip"})
             item("CAROLS1", "CAROLS")
         })
     },
@@ -173,9 +175,16 @@ feature("a share opens the file at its path in the drive when it gives the origi
             asked: system(() => call(DRIVE_ACCESS, {driveId: drives.FAMILY, path: at("LAKE"), userId: id("DAN")}).level)
         }
         by("BOB", HOME, "MediaAccessServices.end#MediaShare", {mediaShareId})
-        return {hidden, open, ...others, ended: paths("DAN")}
+        // a book to read, and not to save
+        const book = [{showLocation: true}, {showLocation: true, mayDownload: true}].map(more => {
+            const share = give("BOB", itemOf("GATE"), {userId: id("DAN"), ...more})
+            const found = level("DAN", HOME, "books/gate.epub")
+            by("BOB", HOME, "MediaAccessServices.end#MediaShare", {mediaShareId: share.mediaShareId})
+            return found
+        })
+        return {hidden, open, ...others, book, ended: paths("DAN")}
     },
-    then({hidden, open, business, folder, trash, manager, elsewhere, asked, ended}) {
+    then({hidden, open, book, business, folder, trash, manager, elsewhere, asked, ended}) {
         hidden == ["0,false,false", "0,false,false"]
         open == ["1,false,true", "0,false,false"]
         business == "1,false,true"
@@ -185,6 +194,7 @@ feature("a share opens the file at its path in the drive when it gives the origi
         manager == "1,false,true"
         elsewhere == "0,false,false"
         asked == 1
+        book == ["0,false,false", "1,false,true"]
         ended == ["0,false,false", "0,false,false"]
     }
 })
