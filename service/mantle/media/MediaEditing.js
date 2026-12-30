@@ -123,7 +123,7 @@ function idsOf(mediaItemIdList) {
 
 // ----- set#MediaItemUser -----
 // Favorites of the user, of items that they see. changedIdList: those that were not as they are now, for who takes it back; then isUndo leaves out what the user
-// does not see any more, and says how many (leftCount)
+// does not see any more, and says how many (leftCount). Nobody but the person is told what was a favorite before, as their agent: for that one all that were asked for are answered
 function mark({mediaItemIdList, isFavorite, isUndo}) {
     const asked = idsOf(mediaItemIdList)
     const ask = media.reader()
@@ -138,7 +138,8 @@ function mark({mediaItemIdList, isFavorite, isUndo}) {
     for (const mediaItemId of changed.sort())
         // two presses at once make one row
         uncheckedCall("store#" + MARK, {userId, mediaItemId, isFavorite: value})
-    return {changedIdList: changed, leftCount: asked.length - ids.length}
+    const {mine} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaProgress.js")
+    return {changedIdList: mine() ? changed : asked, leftCount: asked.length - ids.length}
 }
 
 // ----- update#MediaItem -----

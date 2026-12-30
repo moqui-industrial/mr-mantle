@@ -117,6 +117,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="formerText" type="text-very-long"><description>JSON: heldFields and nowHeld (those that it had right after), groupKey, coverFileId, placeholder, creators and
             genres; of an album files (the edition of the song that each was of), removedIds and orderTags (the order of its songs' playlists), of a book shelfList.</description></field>
         <field name="turnedDate" type="date-time" not-null="true"/>
+        <field name="isUndone" type="text-indicator"><description>Y: what was said was taken back, so there is nothing more to take back.</description></field>
         <relationship type="one-nofk" related="mantle.media.MediaItem" filter-through="all"/>
     </entity>
     <entity entity-name="MediaEdition" package="mantle.media" generic-access="none">
@@ -178,6 +179,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="mediaEditionId" type="id"><description>Empty for one that a scan found and has not yet made part of an item.</description></field>
         <field name="fileRoleEnumId" type="id"/>
         <field name="partNum" type="number-integer"/>
+        <field name="trackOrder" type="number-integer"><description>Of a part of an audiobook what its tags say of its place, or what was said of the song that it was: the disc
+            times 100000, and the track. Empty for none. By it the parts are in order where all have one (MediaGrouping.js orderParts).</description></field>
         <field name="contentType" type="text-medium"/>
         <field name="fileSize" type="number-integer"/>
         <field name="modifiedDate" type="date-time"/>

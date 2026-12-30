@@ -2,7 +2,7 @@
 //
 // The item is the same one before and after, so its shares, its favorites and its cover stay, and who had the songs by the album has the parts. Its songs are kept for a day as an album without songs is
 // (emptiedDate, removed): with their places in playlists, their shares, tags and marks, all of which show nothing meanwhile. What else was another before is in MediaItemFormer for that
-// day (remember). Turning it the other way within the day takes all of that again (turn), whether by the undo or by the other answer; after it songs are made anew from the
+// day (remember), also once that was taken back (isUndone). Turning it the other way within the day takes all of that again (turn), whether by the undo or by the other answer; after it songs are made anew from the
 // parts, and the song that a playlist had is in it no more.
 //
 // What somebody did meanwhile stays: the title, fields that were corrected, and in a playlist that is another since the songs are at its end. People's places and bookmarks in a book stay
@@ -13,7 +13,7 @@ const catalog = ec.resource.script("component://mr-mantle/service/mantle/media/M
 const grouping = ec.resource.script("component://mr-mantle/service/mantle/media/MediaGrouping.js")
 const names = ec.resource.script("component://mr-mantle/service/mantle/media/MediaNames.js")
 const keptPlaces = ec.resource.script("component://mr-mantle/service/mantle/media/MediaKeptPlaces.js")
-const {partsOf, lengthsOf, contentsOf, libraryOf} = ec.resource.script(
+const {partsOf, structureOf, contentsOf, libraryOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/media/MediaAudiobooks.js"
 )
 const {counters} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaCollections.js")
@@ -156,6 +156,7 @@ function formerOf({mediaItemId, itemTypeEnumId}) {
     const [row] = rows(FORMER, {mediaItemId})
     return row && row.itemTypeEnumId !== itemTypeEnumId ? json(row.formerText) : null
 }
+const isUndone = ({mediaItemId}) => rows(FORMER, {mediaItemId})[0]?.isUndone === "Y"
 // The item as it was, but for what a person said of it since
 function asBefore(item, former) {
     const since = Array.from(heldOf(item)).filter(name => !former.nowHeld.includes(name))
@@ -195,12 +196,18 @@ function toBook(album, former) {
     const [own] = rows(EDITION, {mediaItemId})
     const edition = own || catalog.make(EDITION, {mediaItemId, sequenceNum: 1, editionTypeEnumId: SPOKEN})
     const {mediaEditionId} = edition
+    // the songs' order, that of the names where not all say one. What a person said of it stays, whatever the tags say as the files are read again
+    const isSaid = song => ["trackNum", "discNum"].some(name => heldOf(song).has(name))
+    const isOrdered = songs.some(isSaid)
     const hasChapters = new Set(rows(CHAPTER, {mediaEditionId}).map(row => row.mediaFileId))
     for (const file of files) {
-        const {title, durationMs} = ofEdition.get(file.mediaEditionId)
+        const song = ofEdition.get(file.mediaEditionId)
+        const {title, durationMs} = song
         const {mediaFileId} = file
+        // that of a book that was music for a while is there still
+        const trackOrder = former && !isOrdered ? file.trackOrder : grouping.trackOrder(song)
         // its file is read again, for the chapters in it; until then the part is one
-        file.setAll({mediaEditionId, ...catalog.withWork("MwsDetails")}).update()
+        file.setAll({mediaEditionId, partNum: null, trackOrder, ...catalog.withWork("MwsDetails")}).update()
         if (hasChapters.has(mediaFileId)) continue
         const values = {mediaEditionId, chapterSeqId: mediaFileId + "_0001", title, depth: 1, mediaFileId}
         ec.entity
@@ -226,7 +233,8 @@ function toBook(album, former) {
         setAllCreators(album, [{roleEnumId: AUTHOR, mediaEditionId: null, creatorNames: authors}])
         grouping.setTags(free(album), "MttGenre", genres)
     }
-    catalog.write(rows(EDITION, {mediaEditionId})[0], {editionTypeEnumId: SPOKEN, ...lengthsOf(partsOf({mediaEditionId}))})
+    if (isOrdered) catalog.write(itemNow(album), {heldFields: catalog.holding(itemNow(album), "partOrder")})
+    catalog.write(rows(EDITION, {mediaEditionId})[0], {editionTypeEnumId: SPOKEN, ...structureOf(partsOf({mediaEditionId}))})
     catalog.settleItems([mediaItemId])
     done()
     return new Map()
@@ -301,7 +309,7 @@ function toMusic(book, former, isSaid) {
         for (const song of readIn(ITEM, "mediaItemId", former.removedIds || []))
             if (isGone(song) && !song.parentItemId) song.setAll({parentItemId: mediaItemId}).update()
     } else {
-        const held = Array.from(heldOf(book)).filter(name => name !== "editions")
+        const held = Array.from(heldOf(book)).filter(name => !["editions", "partOrder"].includes(name))
         catalog.write(itemNow(book), {groupKey: null, heldFields: held.join(",") || null})
         setAllCreators(book, [{roleEnumId: ALBUM_ARTIST, mediaEditionId: null, creatorNames: authors}])
         grouping.setTags(free(book), "MttGenre", [])
@@ -364,11 +372,12 @@ function restore({mediaLibraryId, mediaItemIdList}) {
         const {ids, items} = itemsOf(library, mediaItemIdList)
         const atEnd = []
         const back = items.filter(item => {
-            if (formerOf(item)) {
+            if (formerOf(item) && !isUndone(item)) {
                 const out = turn(item, false)
                 if (!out) return false
                 atEnd.push(out)
-                forget(itemNow(item))
+                // it is kept for the day, as whoever says the same again takes what was there
+                find(FORMER, {mediaItemId: item.mediaItemId}).updateAll({isUndone: "Y"})
                 return true
             }
             const held = heldOf(item)

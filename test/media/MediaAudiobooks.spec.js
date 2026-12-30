@@ -138,6 +138,20 @@ feature(
                 return [place.isChanged, place.isFound, place.wholeMs, place.chapterTitle, place.fraction].join()
             }
             const same = placeNow()
+            // what is known of its length is less than the place, and then more than was known as it was saved
+            const lengthIs = durationMs =>
+                system(() => {
+                    const file = fileAt("Ann Lee/The sea/2.flac")
+                    file.setAll({streamsSaid: JSON.stringify({durationMs, contentTag: file.contentTag})}).update()
+                })
+            const saveAt = (offsetMs, baseRevision) =>
+                ask("CAROL", P + "save#MediaProgress", {mediaFileId, offsetMs, fraction: 0.5, deviceKey: "phone", baseRevision})
+            const {revision} = saveAt(500000, open("CAROL", "The sea").revision)
+            const past = open("CAROL", "The sea").place
+            lengthIs(620000)
+            const longer = placeNow()
+            lengthIs(90000)
+            saveAt(30000, revision)
             write("books/Ann Lee/The sea/0.flac", {TITLE: "Before", ALBUM: "The sea", ARTIST: "Ann Lee"}, {seconds: 10})
             scanBooks()
             const more = placeNow()
@@ -147,10 +161,12 @@ feature(
                     .condition({mediaFileId})
                     .deleteAll()
             )
-            return {same, more, gone: placeNow(), again: placeNow()}
+            return {same, past: [past.isChanged, past.isFound, past.offsetMs], longer, more, gone: placeNow(), again: placeNow()}
         },
-        then({same, more, gone, again}) {
+        then({same, past, longer, more, gone, again}) {
             same == "false,true,91000,Wind,0.5"
+            past == [true, true, 500000]
+            longer == "false,true,561000,Rain,0.5"
             more == "true,true,101000,Wind,0.5"
             gone == "true,false,,,0.5"
             again == gone
@@ -295,3 +311,46 @@ feature("a book that was taken for one is music, and with everybody's places and
         music == ""
     }
 })
+
+feature(
+    "the songs of a book are in the order of their tracks, what is added takes its place there, and who thinks again twice has them all",
+    {
+        when() {
+            const add = (name, TRACKNUMBER, ALBUM = "Tale") =>
+                write(`house/Tale/${name}.flac`, {TITLE: name, ALBUM, ARTIST: "Eve", TRACKNUMBER})
+            for (const [index, name] of ["Opening", "One", "Two", "Three"].entries()) add(name, String(index))
+            scan()
+            const {mediaCollectionId} = ask("CAROL", C + "create#MediaCollection", {
+                collectionTypeEnumId: "MctPlaylist",
+                collectionName: "Eve"
+            })
+            ask("CAROL", "MediaPlaylistServices.add#PlaylistItems", {
+                mediaCollectionId,
+                mediaItemIdList: [songCalled("Opening").mediaItemId]
+            })
+            const {mediaItemId} = albumCalled("Tale")
+            const order = () => Array.from(open("CAROL", "Tale").chapterList, row => row.title).join()
+            settle("Tale", true)
+            const first = order()
+            read()
+            turns("settle#PossibleAudiobooks", mediaItemId, {isBook: false})
+            turns("restore#PossibleAudiobooks", mediaItemId)
+            const again = order()
+            turns("settle#PossibleAudiobooks", mediaItemId, {isBook: false})
+            const inList = inPlaylist("CAROL", mediaCollectionId)
+            settle("Tale", true)
+            add("Before Three", "2")
+            add("After", "4")
+            add("Other", "1", "Another tale")
+            scan()
+            return {first, again, inList, more: order(), albums: albums("CAROL", {search: "tale"})}
+        },
+        then({first, again, inList, more, albums}) {
+            first == "Opening,One,Two,Three"
+            again == first
+            inList == "Opening"
+            more == "Opening,One,Before Three,Two,Three,After"
+            albums == "Another tale/Eve/1"
+        }
+    }
+)

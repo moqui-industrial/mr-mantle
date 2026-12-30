@@ -7,8 +7,8 @@
 // without a count of its frames), so the media helper measures the parts as the book is opened, once for each content (measure): MediaFile.streamsSaid has
 // what it said, with the contentTag that it was of. Without a helper the header's lengths stand, and isMeasured is false.
 //
-// The structureTag of the edition is of the parts and their lengths. It is kept here, as the book is opened: a place that was saved with another one is of
-// a book that changed since. Whose book it is, is the condition of each find (MediaScope.js). CC0 plus patent grant.
+// The structureTag of the edition is of the parts in their order and what is in them, not of their lengths, which may be measured later. It is kept here, as the book is opened: a place that was
+// saved with another one is of a book that changed since. Whose book it is, is the condition of each find (MediaScope.js). CC0 plus patent grant.
 const {find, json, rows, text, unique, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {call, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
@@ -73,16 +73,20 @@ function chaptersOf(parts) {
     }))
     return {chapterSourceCode, chapterList}
 }
-// The lengths of parts that no helper measured yet, for a while. No helper, or one that is busy: another time
-function measure(parts) {
+// The lengths of parts that no helper measured yet, for a while. No helper, or one that is busy: another time. theirs: the person's, whose part is first, and is measured again when that is past
+// its length
+const isPast = ({mediaFileId, offsetMs}, {file, durationMs}) => file.mediaFileId === mediaFileId && offsetMs > durationMs
+function measure(parts, theirs) {
     const until = Date.now() + MEASURE_MS
     const formats = ec.resource.script("component://mr-mantle/service/mantle/media/MediaFormats.js")
     const times = ec.resource.script("component://mr-mantle/service/mantle/media/MediaTimes.js")
     const places = new Map()
     let isNew = false
-    for (const {file, isMeasured, durationMs} of parts) {
+    const isTheirs = part => Number(part.file.mediaFileId === theirs?.mediaFileId)
+    for (const part of parts.toSorted((left, right) => isTheirs(right) - isTheirs(left))) {
+        const {file, durationMs} = part
         if (Date.now() > until) break
-        if (isMeasured || file.statusId !== "MfilPresent") continue
+        if ((part.isMeasured && !(theirs && isPast(theirs, part))) || file.statusId !== "MfilPresent") continue
         const {mediaSourceId, mediaFileId, contentTag} = file
         if (!places.has(mediaSourceId)) places.set(mediaSourceId, catalog.placeOf(rows(SOURCE, {mediaSourceId})[0]))
         const place = places.get(mediaSourceId)
@@ -90,9 +94,9 @@ function measure(parts) {
         const out = times.ask("probe#Media", place, file)
         if (["notAvailable", ...times.NOT_NOW].includes(out.reasonCode)) break
         const said = out.durationMs ? json(formats.saidOf(out)) : null
-        if (!said) continue
+        if (!said || isGuess(out)) continue
         const length = number(out.durationMs)
-        // the helper counted what the header does not say (an MP3 without a count of its frames), and browsers guess as the header's reader does
+        // the helper counted what the header does not say, or not right (an MP3 without a count of its frames, or two in one file), and browsers go by the header
         const isUncounted = durationMs > 0 && Math.abs(durationMs - length) > length * 0.02
         catalog.apart(() => {
             const [held] = Array.from(find(FILE, {mediaFileId}).forUpdate(true).list())
@@ -103,15 +107,18 @@ function measure(parts) {
     }
     return isNew
 }
-// What the edition says of its parts, once they are another
-function lengthsOf(parts) {
+// Of an MP3 or ADTS whose frames were too many to count in time the sound has no length, and that of the file is a guess
+const isGuess = ({info}) =>
+    ["mp3", "aac"].includes(info?.container) &&
+    !Array.from(info.streams || []).some(stream => stream.kind === "audio" && stream.durationMs > 0)
+// What the edition says of its parts, once they are another. Of the same files that were added again it is the same
+function structureOf(parts) {
     const durationMs = parts.reduce((sum, part) => sum + part.durationMs, 0)
-    // to the second: two that measure one file may differ by less
-    const lengths = parts.map(part => Math.round(part.durationMs / 1000))
-    return {durationMs, structureTag: catalog.digest(["audiobook", ...lengths].join("\n"))}
+    const contents = parts.map(({file}) => file.quickTag || file.contentTag)
+    return {durationMs, structureTag: catalog.digest(["audiobook", ...contents].join("\n"))}
 }
 function settleEdition(edition, parts) {
-    const {durationMs, structureTag} = lengthsOf(parts)
+    const {durationMs, structureTag} = structureOf(parts)
     if (edition.structureTag === structureTag && number(edition.durationMs) === durationMs) return edition
     const {mediaEditionId} = edition
     catalog.apart(() => {
@@ -232,10 +239,12 @@ function audiobookFor({mediaItemId, mediaEditionId, mediaFileId}) {
 function open(parameters) {
     const {item, edition: known, ask} = audiobookFor(parameters)
     let parts = partsOf(known)
-    if (catalog.asSystem(() => measure(parts))) parts = partsOf(known)
-    const edition = catalog.asSystem(() => settleEdition(known, parts))
-    const {mediaEditionId, structureTag} = edition
+    const {mediaEditionId} = known
+    // first, as the place is told by it whether the book is another
+    catalog.asSystem(() => settleEdition(known, parts))
     const {progress, revision} = call("mantle.media.MediaProgressServices.open#MediaProgress", {mediaEditionId})
+    if (catalog.asSystem(() => measure(parts, progress?.hasPlace ? progress : null))) parts = partsOf(known)
+    const {structureTag} = catalog.asSystem(() => settleEdition(known, parts))
     const grants = ask.files(parts.map(part => part.file))
     const isTheirs = ({file}) => (grants.get(file.mediaFileId) || media.NOTHING).level > 0
     const {chapterSourceCode, chapterList} = chaptersOf(parts)
@@ -260,12 +269,14 @@ function open(parameters) {
         place: progress?.hasPlace ? placeIn(progress, parts) : null
     }
 }
-// Where a place is in the book as it is now. In one that changed since the same part is looked for; of one that is gone only how far the person was is known (isFound: false)
+// Where a place is in the book as it is now. In one that changed since the same part is looked for; of one that is gone only how far the person was is known (isFound: false). A place
+// past the length of its part, as that is known, is told as it is, and that the book is another: nobody goes on elsewhere for it
 function placeIn({mediaFileId, offsetMs, fraction, isChanged, chapterNum, chapterTitle}, parts) {
     const part = parts.find(({file}) => file.mediaFileId === mediaFileId)
     if (!part) return {isFound: false, isChanged: true, mediaFileId: null, offsetMs: null, wholeMs: null, fraction}
-    const at = part.durationMs ? Math.min(offsetMs, part.durationMs) : offsetMs
-    return {isFound: true, isChanged, mediaFileId, offsetMs: at, wholeMs: part.offsetMs + at, fraction, chapterNum, chapterTitle}
+    const isOver = part.durationMs > 0 && isPast({mediaFileId, offsetMs}, part)
+    const wholeMs = part.offsetMs + (isOver ? part.durationMs : offsetMs)
+    return {isFound: true, isChanged: isChanged || isOver, mediaFileId, offsetMs, wholeMs, fraction, chapterNum, chapterTitle}
 }
 
 // ----- music that may be a book -----
@@ -274,44 +285,53 @@ const GENRE = /audio ?(book|livre|libro|knih)|livres? audio|hor(buch|spiel)|luis
 // Every song of it is this long on the average, and there are two at least: no album is, but a mix or a symphony may be
 const LONG_MS = 20 * 60000
 const MOST_DOUBTS = 500
-const isOpen = album => album.itemTypeEnumId === ALBUM && !album.removedDate && !heldOf(album).has("kind")
+// Songs on albums of which nobody said yet what they are, in a find of songs
+const ofOpen = () =>
+    conditionOf({
+        _exists: ITEM,
+        _on: {parentItemId: "mediaItemId"},
+        _where: {
+            itemTypeEnumId: ALBUM,
+            removedDate: null,
+            _list: [{_join: "or", heldFields: null, _list: [{heldFields: "%kind%", _comp: "not-like"}]}]
+        }
+    })
 // The albums of a library that nobody spoke of yet and that may be audiobooks: a map of the id to "genre" or "long". Read anew each time, so that no question outlives its reason
 function doubted({mediaLibraryId, mediaKindEnumId, closedDate}) {
     if (closedDate || !["MlkMusic", "MlkMixed"].includes(mediaKindEnumId)) return new Map()
     const tags = rows(M + "MediaTag", {mediaLibraryId, tagTypeEnumId: "MttGenre"}).filter(row =>
         GENRE.test(names.plain(row.tagName))
     )
-    const songs = () =>
-        find(ITEM, {mediaLibraryId, itemTypeEnumId: TRACK, removedDate: null}).condition("parentItemId", "is-not-null", null)
-    const albumsOf = query =>
-        Array.from(query.selectField("parentItemId").distinct(true).limit(MOST_DOUBTS).list(), row => row.parentItemId)
+    // all that decides is in the finds, so that what was answered takes no place of the most
+    const songs = entityName =>
+        find(entityName, {mediaLibraryId, itemTypeEnumId: TRACK, removedDate: null})
+            .condition(ofOpen())
+            .selectField("parentItemId")
+            .orderBy("parentItemId")
+            .limit(MOST_DOUBTS)
     const spoken = tags.length
-        ? albumsOf(
-              songs().condition(
+        ? songs(ITEM)
+              .condition(
                   conditionOf({
                       _exists: M + "MediaItemTag",
                       _on: {mediaItemId: "mediaItemId"},
                       _where: {mediaTagId: tags.map(row => row.mediaTagId)}
                   })
               )
-          )
-        : []
-    const long = albumsOf(songs().condition("durationMs", "greater-equals", LONG_MS)).filter(id => !spoken.includes(id))
-    const counts = long.length
-        ? find(M + "MediaTrackCount", {itemTypeEnumId: TRACK, removedDate: null})
-              .condition("parentItemId", "in", long)
-              .selectField("parentItemId,trackCount,lengthMs")
+              .distinct(true)
               .list()
         : []
-    const isLong = row => Number(row.trackCount) > 1 && number(row.lengthMs) >= LONG_MS * Number(row.trackCount)
-    const reasons = new Map(spoken.map(id => [id, "genre"]))
-    for (const row of counts) if (isLong(row)) reasons.set(row.parentItemId, "long")
-    const open = new Set(
-        readIn(ITEM, "mediaItemId", Array.from(reasons.keys()))
-            .filter(isOpen)
-            .map(row => row.mediaItemId)
+    const {makeCondition} = ec.entity.conditionFactory
+    const long = songs(M + "MediaTrackCount")
+        .havingCondition(makeCondition("trackCount", "greater", 1))
+        .havingCondition(makeCondition("averageMs", "greater-equals", LONG_MS))
+        .list()
+    const idsIn = found => Array.from(found, row => row.parentItemId)
+    return new Map(
+        idsIn(long)
+            .map(id => [id, "long"])
+            .concat(idsIn(spoken).map(id => [id, "genre"]))
     )
-    return new Map(Array.from(reasons).filter(([id]) => open.has(id)))
 }
 const contentsOf = mediaItemIds =>
     readIn(
@@ -352,4 +372,4 @@ function possible({mediaLibraryId, limit}) {
         return {albumList, itemCount: reasons.size}
     })
 }
-;({list, open, possible, doubted, partsOf, lengthsOf, contentsOf, libraryOf})
+;({list, open, possible, doubted, partsOf, structureOf, contentsOf, libraryOf})
