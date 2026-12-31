@@ -546,7 +546,7 @@ feature("a phone that sends no tag is never refused: it reads again what is not 
     }
 })
 
-feature("an old copy without a tag: Done and Skip count, and what somebody else changed since stays", {
+feature("without a tag Done and Skip count, what an old copy says beside them does not undo a change, and an edit alone counts", {
     when() {
         const [trash, vacuum, lamp] = opened(...["Trash", "Vacuum", "Lamp"].map(name => [name, one("SAM")]))
         const texts = on("SAM", () => [trash, vacuum, lamp].map(each => read(each).data))
@@ -562,7 +562,8 @@ feature("an old copy without a tag: Done and Skip count, and what somebody else 
         const later = NOON + 50 * MINUTE
         const stateOf = each => [how(each), task(each).workEffortName, task(each).description, due(each)]
         return on("SAM", () => ({
-            snoozed: [put(trash, edited(texts[0], {"X-MOZ-SNOOZE-TIME": utc(NOON), "LAST-MODIFIED": utc(later)})), due(trash)],
+            // an edit alone, after Bob's: the day that it was before is what Sam says now
+            back: [put(trash, edited(texts[0], {"LAST-MODIFIED": utc(later)})), due(trash)],
             // the note is Sam's own
             done: [put(vacuum, edited(texts[1], {...done(later), DESCRIPTION: "Bag is full"})), ...stateOf(vacuum)],
             // a name from before that of Bob, and one from after it
@@ -574,8 +575,8 @@ feature("an old copy without a tag: Done and Skip count, and what somebody else 
             ]
         }))
     },
-    then({snoozed, done, named}) {
-        snoozed == ["204", "01-08 00:00"]
+    then({back, done, named}) {
+        back == ["204 tag", "01-06 00:00"]
         done == ["204", "WeComplete,ChoDone,SAM,01-06 12:50", "Vacuum the stairs", "Bag is full", "01-08 00:00"]
         named.slice(0, 2) == ["204", "The lamp"]
         named.slice(2) == ["204 tag", "WeCancelled,ChoSkipped,SAM,01-06 12:50", "Light", null, "01-06 00:00"]

@@ -194,7 +194,7 @@ function edit({work, isRead}, todo, options) {
     let changes = changesOf(todo, work, options)
     // of one that somebody looks at these are refused, and nothing is said of how far it is
     if (asksLook) changes = pick(changes, ["workEffortName", "description", "estimatedCompletionDate"])
-    if (!isRead && Object.keys(changes).length) changes = !asksLook && mayEdit(workEffortId) ? newsOf(changes, work, todo) : {}
+    if (!isRead && Object.keys(changes).length) changes = !asksLook && mayEdit(workEffortId) ? newsOf(changes, work, todo, options) : {}
     if (Object.keys(changes).length)
         uncheckedCall("mantle.work.TaskServices.update#Task", {workEffortId, ...changes, ...(timeUomId ? {timeUomId} : {})})
 }
@@ -202,9 +202,10 @@ function mayEdit(workEffortId) {
     const {work, time} = times.hold(workEffortId)
     return chores.mayWith(work, {}, time).move
 }
-// Of the changes that a phone with no tag says, those that are its person's: not of a field that somebody else changed after the phone wrote this, nor
-// one that only says again what the field was before that. By the log of the task's fields (WorkHistory.js record)
-function newsOf(changes, {workEffortId}, {lastModified}) {
+// Of the changes that a phone with no tag says, those that are its person's: not of a field that somebody else changed after the phone wrote this. Beside
+// a Done, a Skip or an Undo nor one that only says again what the field was before that, as a copy that was not read again does; sent alone (isOpen) it
+// is what was edited, and may be a change back. By the log of the task's fields (WorkHistory.js record)
+function newsOf(changes, {workEffortId}, {lastModified}, {isOpen = false} = {}) {
     const fields = Object.keys(changes)
     const log = Array.from(
         find(AUDIT, {changedEntityName: WORK, pkPrimaryValue: workEffortId})
@@ -217,7 +218,7 @@ function newsOf(changes, {workEffortId}, {lastModified}) {
         const all = log.filter(row => row.changedFieldName === field)
         const at = all.findIndex(row => row.changedByUserId !== ec.user.userId)
         if (at < 0) return true
-        const isOld = all.slice(at).some(({oldValueText}) => isValue(field, oldValueText, changes[field]))
+        const isOld = !isOpen && all.slice(at).some(({oldValueText}) => isValue(field, oldValueText, changes[field]))
         return !isOld && ms(lastModified) > ms(all[at].changedDate)
     }
     return pick(changes, fields.filter(isNews))
