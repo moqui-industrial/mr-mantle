@@ -292,8 +292,10 @@ function findSchedules(p) {
     if (teamIds.length) reach.push(factory.makeCondition("workingScheduleId", "in", teamIds))
     if (!reach.length) return Object.assign(lib.pageList([], p, "schedules"), {schedules: []})
     // with an HR reader's own rights; the filters know neither a team's schedules nor who reads the directory alone
-    const start = hrEmployers(userScope).length && !teamIds.length ? checkedFind : find
-    let query = start(SCHEDULE).condition(factory.makeCondition(reach, "or"))
+    const isStaffList = hrEmployers(userScope).length && !teamIds.length
+    let query = (isStaffList ? people.listFind(userScope, SCHEDULE) : find(SCHEDULE)).condition(
+        factory.makeCondition(reach, "or")
+    )
     if (p.organizationPartyId) query = query.condition("organizationPartyId", p.organizationPartyId)
     if (!truthy(p.includeEnded))
         query = query.condition(

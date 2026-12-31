@@ -286,6 +286,18 @@ feature(
             const names = ({schedules}) => Array.from(schedules || [], row => row.scheduleName).join(",")
             out.filtered = ["hr", "reader", "uMgr"].map(kind => names(held(state[kind], S + "find#Schedules", {})))
             out.unfiltered = ["hr", "reader", "uMgr"].map(kind => names(run(state[kind], S + "find#Schedules", {})))
+            // an administrator who selected an employer they do not work for
+            const select = organizationPartyId => {
+                login("john.doe")
+                ec.user.setPreference("ACTIVE_ORGANIZATION", organizationPartyId)
+            }
+            select(orgA)
+            try {
+                out.selected = names(held("john.doe", S + "find#Schedules", {}, ["MANTLE_HR_ORG", "MANTLE_ACTIVE_ORG"]))
+            } finally {
+                select(null)
+                ec.artifactExecution.disableAuthz()
+            }
             return out
         },
         then(out) {
@@ -312,6 +324,7 @@ feature(
             out.mgrNight === "RECORD_UNAVAILABLE"
             out.filtered == ["Four-day week,Night shift", "Four-day week,Night shift", "Four-day week"]
             out.filtered == out.unfiltered
+            out.selected === "Four-day week,Night shift"
         }
     }
 )

@@ -42,7 +42,7 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/humanres
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 // The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
 // of the organization's people find it, and the request's own check answers for it first.
-const {checkedFind, find, one, oneWith, rows, denied, uncheckedCall, dateText} = lib
+const {find, one, oneWith, rows, denied, uncheckedCall, dateText} = lib
 const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const POLICY = "mantle.humanres.leave.LeavePolicy"
@@ -336,7 +336,7 @@ function findPolicies(p) {
     if (!employers.length) return Object.assign(lib.pageList([], p, "policies"), {policies: []})
     const at = p.asOfDate ? people.asOfMillis(p.asOfDate) : nowMs()
     const factory = ec.entity.conditionFactory
-    let query = checkedFind(POLICY).condition("organizationPartyId", "in", employers)
+    let query = people.listFind(userScope, POLICY).condition("organizationPartyId", "in", employers)
     if (text(p.leaveTypeEnumId)) query = query.condition("leaveTypeEnumId", text(p.leaveTypeEnumId))
     if (!truthy(p.includeEnded)) query = query.condition(liveCondition(at))
     const term = text(p.term)
