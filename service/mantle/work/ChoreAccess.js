@@ -41,6 +41,7 @@ const me = () => ec.user.userAccount?.partyId || null
 //   isStarted      somebody is working on it
 //   isWaiting      it is said to be ready, and waits for the look
 //   mayLook        they may give that look, as ChoreLooks.js has it
+//   isAlone        nobody else could look at it once they have a part in it
 // A guest has no CHORE_VIEW, so what they do is with the chores that name them.
 function may({
     isHere,
@@ -59,7 +60,8 @@ function may({
     asksLook,
     isStarted,
     isWaiting,
-    mayLook
+    mayLook,
+    isAlone
 }) {
     const sees = !!isHere && !!(hasView || isNamed || isAssignee)
     const does = sees && !!(isAssignee || hasDo)
@@ -70,10 +72,10 @@ function may({
         sees,
         // anything at all
         works: does || arranges,
-        start: does && !!isOpen,
+        start: does && !!isOpen && !isAlone,
         // of somebody else's it is "I did it"
         done: does && closes && !asksLook,
-        ready: does && !!isOpen && !!asksLook && !!isStarted && !isWaiting,
+        ready: does && !!isOpen && !!asksLook && !!isStarted && !isWaiting && !isAlone,
         look: sees && !!isOpen && !!isWaiting && !!mayLook,
         take: sees && !!hasDo && !!isForAnyone && !!isOpen,
         move: arranges && !!isOpen,
@@ -112,7 +114,7 @@ const assigneesOf = workEffortId =>
         .filter(row => active(row) && isOn(row))
         .map(row => row.partyId)
 // What the values of an occurrence are for the user. work: the task; occurrence: its row, null for none; namedIds and assigneeIds: the people on the
-// chore and those who have this one; rights: as rightsIn answers; look: {asksLook, isWaiting, mayLook}, none for one that asks for none. The three that
+// chore and those who have this one; rights: as rightsIn answers; look: {asksLook, isWaiting, mayLook, isAlone}, none for one that asks for none. The three that
 // nothing here knows are the asker's own: isHere, isPressedInTime, isUndoTime
 function valuesOf({work, occurrence, namedIds, assigneeIds, rights, look = {}}) {
     const mine = me()
@@ -129,7 +131,7 @@ function valuesOf({work, occurrence, namedIds, assigneeIds, rights, look = {}}) 
         isCloser: !!mine && occurrence?.closedByPartyId === mine
     }
 }
-// The same of a look, for one task, without who gives it, which the lists and the answer to its question ask for themselves (ChoreLooks.js mayAnswer)
+// The same of a look, for one task, without who gives it, which the lists, a start and the question ask for themselves (ChoreLooks.js lookersOf)
 function lookAt({workEffortId, statusId}) {
     const asksLook = !!looks().reasonOf(workEffortId)
     return {asksLook, isWaiting: asksLook && statusId === "WeInProgress" && !!looks().waitingOf(workEffortId)}

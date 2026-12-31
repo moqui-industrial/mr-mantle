@@ -133,10 +133,11 @@ along with this software (see the LICENSE.md file). If not, see
             ones whose chore has another now</description></field>
         <field name="turnPartyId" type="id"><description>Whose turn it is, whoever does it</description></field>
         <field name="outcomeEnumId" type="id"/>
-        <field name="doneByPartyId" type="id"><description>Who did it, or skipped it</description></field>
+        <field name="doneByPartyId" type="id" enable-audit-log="true"><description>Who did it, or skipped it; of one that waits for a look, who is said to
+            have done it. The log keeps those of before, who do not look at it (ChoreLooks.js)</description></field>
         <field name="closedByPartyId" type="id"><description>Who closed it, for themself or for doneByPartyId, or by saying that it looks good: who may
             undo that</description></field>
-        <field name="doneDate" type="date-time"/>
+        <field name="doneDate" type="date-time"><description>When it was done or skipped, or its day ended; with a look, when it was said to be ready</description></field>
         <field name="outcomeNote" type="text-medium"/>
         <field name="coveredCount" type="number-integer"><description>The dates of the schedule that passed while it was open</description></field>
         <field name="lookedByPartyId" type="id"/>

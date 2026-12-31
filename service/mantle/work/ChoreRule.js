@@ -3,8 +3,9 @@
 // the end (dueDate). ChoreTimes.js reads the values and writes what these answer.
 //
 //   schedule   {scheduleEnumId, rrule, intervalQuantity, intervalUomId, firstDueDate}, as a chore has them
-//   last       the time that closed last: {scheduledDay, closedDay, isDone}. scheduledDay: where the schedule put it, whatever it was moved to;
-//              closedDay: the day it was done or skipped, or the day that passed; isDone: by Done, and not by a skip or because its day passed
+//   last       the time that closed last: {scheduledDay, closedDay, lookedDay, isDone}. scheduledDay: where the schedule put it, whatever it was moved to;
+//              closedDay: the day it was done or skipped, or the day that passed; lookedDay: when somebody looked at it, before which none comes;
+//              isDone: by Done, and not by a skip or because its day passed
 //   usedDays   the days that a closed time of the chore has already. One that was withdrawn does not count: it is opened again
 const {calendarDateText, addDays, ms} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
@@ -82,7 +83,7 @@ function next({schedule, last, today, movesOn = false, usedDays = []}) {
             day = firstOf(schedule, today)
         }
     } else if (schedule.scheduleEnumId === AFTER_DONE) {
-        day = afterDone(schedule, last)
+        day = later(afterDone(schedule, last), last.lookedDay)
         for (; movesOn && day < today; coveredCount++) day = plus(day, schedule)
     } else return {day, coveredCount, isEnded: false}
     day = unused(schedule, day, usedDays)

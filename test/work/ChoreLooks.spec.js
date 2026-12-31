@@ -1,15 +1,18 @@
 // A chore that asks for a look before it is done (service/mantle/work/ChoreLooks.js; mr-home plan/design-home-auto.md §4.6): its way from Start to "Looks
 // good", that no other service of tasks goes past the look, that nobody looks at their own work and none waits for somebody who cannot come, that a time
-// which waits does not pass with its day, and a look beside a Skip. Bob arranges the chores of Jones Household and may look, Carol may look too, Sam and
+// which waits does not pass with its day, and a look beside a Skip and beside another. Bob arranges the chores of Jones Household and may look, Carol may look too, Sam and
 // Kit are children who do them, Lee sees them alone, Dan is a guest, Gran has no account and Finn is of another household. It is Wednesday, January 6,
 // 2049, noon in Chicago, as in ChoreActs.spec.js.
 // Run: ./moq test mr-mantle --spec ChoreLooks
 const prefix = "CHL"
 const [HOME, OTHER, BUSINESS] = [prefix + "_HOME", prefix + "_HOME2", prefix + "_BUS"]
 const AT_WORK = "at work"
-const {id, system, make, organization, person, member, allow, as, grant} = ec.resource
+// A sign-in is what costs time here, so nobody signs in again after each act: what is read between the acts asks no rights, and system() signs in itself
+const signIn = name => name !== "john.doe" && login(name)
+const {id, make, organization, person, member, allow, as, grant, ...fixture} = ec.resource
     .script("component://mr-mantle/test/party/HouseholdFixture.js")
-    .fixture({prefix, artifact: "mantle.spec.ChoreLooks", call, login})
+    .fixture({prefix, artifact: "mantle.spec.ChoreLooks", call, login: signIn})
+const system = action => (login("john.doe"), fixture.system(action))
 const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const [C, T, W] = ["Chore", "Task", "WorkEffort"].map(name => "mantle.work." + name + "Services.")
 const WORK = "mantle.work.effort.WorkEffort"
@@ -31,6 +34,7 @@ const codeOf = error => String(error || "").replace(/^(?:Error: )*([A-Z_]+): [^]
 let current = null
 function session(name, action, household = HOME) {
     current = name + "|" + household
+    if (name === "john.doe") login(name)
     try {
         return as(name, household === AT_WORK ? undefined : household, action)
     } finally {
@@ -180,7 +184,6 @@ feature("it is started, said to be ready and looked at by somebody else, and is 
         const generically = () =>
             doing("john.doe", T + "set#TaskStatus", {workEffortId: first, statusId: "WeInProgress"}, {household: AT_WORK})
         const others = {
-            viewer: session("LEE", () => [did(act("LEE", "start", first)), did(ready("LEE", first)), may("LEE")]),
             elsewhere: [
                 did(act("FINN", "start", first, {}, OTHER)),
                 did(ready("BOB", first, {}, AT_WORK)),
@@ -220,7 +223,10 @@ feature("it is started, said to be ready and looked at by somebody else, and is 
             did(answer("CAROL", workHelpRequestId, false)),
             did(answer("CAROL", workHelpRequestId, false, {answerText: "Tie the ladder"}))
         ])
-        const kit = listed("KIT", first).lookNote
+        others.viewer = session("LEE", () => [
+            ...[did(act("LEE", "start", first)), did(ready("LEE", first)), may("LEE")],
+            listed("LEE", first).lookNote
+        ])
         const [again, ...after] = session("SAM", () => {
             const {state, isReady, lookNote} = listed("SAM", first)
             at(NOON + 60000)
@@ -252,15 +258,15 @@ feature("it is started, said to be ready and looked at by somebody else, and is 
             return [...done, did(act("DAN", "release", next)), listed("DAN", next).isReady, task(next).statusId]
         })
         const undo = listed("BOB", first).may.undo
-        return {before, seenBy, others, working, toAnyone, waiting, more, after, kit, over, good, late, record, guest, undo}
+        return {before, seenBy, others, working, toAnyone, waiting, more, after, over, good, late, record, guest, undo}
     },
-    then({before, seenBy, others, working, toAnyone, waiting, more, after, kit, over, good, late, record, guest, undo}) {
+    then({before, seenBy, others, working, toAnyone, waiting, more, after, over, good, late, record, guest, undo}) {
         before == [REASON, false, "start", "LOOK_REQUIRED", "NOT_STARTED"]
         // a guest is told of nobody who is not on the chore
         seenBy == ["BOB+CAROL", ""]
         others ==
             {
-                viewer: ["PERMISSION_DENIED", "PERMISSION_DENIED", ""],
+                viewer: ["PERMISSION_DENIED", "PERMISSION_DENIED", "", null],
                 elsewhere: [...Array(3).fill("RECORD_UNAVAILABLE"), "Task # is not available"]
             }
         working == [true, "start,ready", "LOOK_REQUIRED"]
@@ -276,7 +282,6 @@ feature("it is started, said to be ready and looked at by somebody else, and is 
             }
         more == ["start,look", true, "TEXT_REQUIRED", true]
         after == ["started", false, "Tie the ladder"]
-        kit == null
         over == true
         // done when it was ready; the next date and Undo count from the look
         good == [true, "done", "BOB Household mode", "2049-01-08", REASON, "01-08 23:59", true, "LOOK_REQUIRED"]
@@ -289,10 +294,10 @@ feature("it is started, said to be ready and looked at by somebody else, and is 
 
 feature("no other service of tasks, no phone and no row written past the services starts it, finishes it or takes it back", {
     when() {
-        const [first, plain] = [
+        const [first, plain] = session("BOB", () => [
             openOf(add("Clean the gutters", look(one("SAM")))),
             openOf(add("Dishes", {...daily, ...one("SAM")}))
-        ]
+        ])
         const task1 = {workEffortId: first}
         const to = statusId => ({...task1, statusId})
         const generic = (name, household) =>
@@ -401,7 +406,7 @@ feature("no other service of tasks, no phone and no row written past the service
         it.rows == ["MANAGED_WORK", "MANAGED_WORK", "PERMISSION_DENIED"]
         // refused without an error, as this phone sends no tag (ChoreDav.spec.js)
         it.phone == [false, false, null]
-        it.text.includes("Somebody looks at this chore") && !it.text.includes("Maintenance")
+        it.text.includes("Somebody looks at this chore") && !it.text.includes("Maintenance") && !it.text.includes("/")
         it.files == [false, false]
         it.noted == undefined
         it.untouched == ["WeInPlanning", null]
@@ -416,13 +421,12 @@ feature("nobody looks at their own work, however they came to it, and nobody wai
     when() {
         const BOB = {lookPartyId: id("BOB")}
         const anyone = {assignmentEnumId: "ChaAnyone"}
-        const [named, his, helped, others, begun, swapped, grans, asked, away] = opened([
+        const [named, his, helped, others, begun, grans, asked, away] = opened([
             {...one("SAM"), ...BOB},
             {...turns("BOB", "SAM"), ...BOB},
             {...one("SAM"), ...BOB},
             one("SAM"),
             {...one("SAM"), ...BOB},
-            one("SAM"),
             one("GRAN"),
             one("SAM"),
             {...turns("SAM", "BOB"), ...BOB}
@@ -434,13 +438,12 @@ feature("nobody looks at their own work, however they came to it, and nobody wai
         }
         const toWhom = requestId => nameOf(question(requestId).askedPartyId) || "anyone"
         const says = (name, requestId) => did(answer(name, requestId, false, {answerText: "Once more"}))
-        const [chooses, namedId, helpId, swapWith, askedId] = session("SAM", () => {
-            for (const each of [named, helped, swapped]) act("SAM", "start", each)
+        const [chooses, namedId, helpId, askedId] = session("SAM", () => {
+            for (const each of [named, helped]) act("SAM", "start", each)
             return [
                 did(ready("SAM", named, {askedPartyId: id("CAROL")})),
                 ready("SAM", named).workHelpRequestId,
                 ask("SAM", helped, "WhkHelp", id("BOB")).workHelpRequestId,
-                ask("SAM", swapped, "WhkSwap", id("CAROL")).workHelpRequestId,
                 go("SAM", asked, {askedPartyId: id("BOB")})
             ]
         })
@@ -457,26 +460,23 @@ feature("nobody looks at their own work, however they came to it, and nobody wai
             })
             return go("BOB", his)
         })
-        // "I did it" for somebody else, one that she has by a swap, and one for somebody who has no account
-        const [othersId, swapId, granId] = session("CAROL", () => {
-            answer("CAROL", swapWith)
-            return [go("CAROL", others), go("CAROL", swapped), go("CAROL", grans, {doneByPartyId: id("GRAN")})]
-        })
+        // "I did it" for somebody else, and one for somebody who has no account
+        const [othersId, granId] = session("CAROL", () => [go("CAROL", others), go("CAROL", grans, {doneByPartyId: id("GRAN")})])
         const [helpedId, begunId, awayId, already, ...seen] = session("SAM", () => [
             ...[helped, begun, away].map(each => go("SAM", each)),
             did(ready("SAM", others)),
-            ...[his, helped, others, begun, swapped].map(each => lookers("SAM", each))
+            ...[his, helped, others, begun].map(each => lookers("SAM", each))
         ])
-        const asks = [namedId, hisId, helpedId, othersId, begunId, swapId, granId, awayId]
+        const asks = [namedId, hisId, helpedId, othersId, begunId, granId, awayId]
         const names = asks.map(toWhom)
         const notices = rows("moqui.security.user.NotificationMessageByUser", {topic: "WorkHelpAsked", userId: id("BOB")})
         const told = [notices.length, notices.some(row => /gutters|SAM/i.test(row.titleText))]
-        const carol = session("CAROL", () => [namedId, hisId, othersId, swapId, granId, askedId].map(each => says("CAROL", each)))
+        const carol = session("CAROL", () => [namedId, hisId, othersId, granId, askedId].map(each => says("CAROL", each)))
         const bob = session("BOB", () => [
             ...[hisId, helpedId, begunId].map(each => says("BOB", each)),
-            ...[othersId, swapId, granId].map(each => did(answer("BOB", each)))
+            ...[othersId, granId].map(each => did(answer("BOB", each)))
         ])
-        const doneBy = [others, swapped, grans].map(each => how(each)[2])
+        const doneBy = [others, grans].map(each => how(each)[2])
         // the one asked leaves: the look goes on to anyone, and is none of his when he is back
         const place = thruDate =>
             system(() =>
@@ -490,19 +490,20 @@ feature("nobody looks at their own work, however they came to it, and nobody wai
         const between = lookers("SAM", asked)
         system(() => ec.transaction.runRequireNew(60, "Not ended", () => endOfPerson(HOME, id("BOB"))))
         const left = [between, toWhom(askedId), question(askedId).thruDate, toWhom(namedId)]
-        const list = session("CAROL", () =>
-            Array.from(doing("CAROL", "mantle.work.HelpServices.find#WorkHelp", {recordId: asked}).requestList).map(
-                row => row.mayAnswer
-            )
+        left.push(
+            ...session("CAROL", () => {
+                const found = doing("CAROL", "mantle.work.HelpServices.find#WorkHelp", {recordId: asked}).requestList
+                return [Array.from(found).map(row => row.mayAnswer), did(answer("CAROL", askedId))]
+            })
         )
-        left.push(list, did(answer("CAROL", askedId)))
         // with nobody left who may look it is not said to be ready, and what waits is passed by
         const next = openOf(time(asked).choreId)
-        const {stayOpen} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
-        const stays = () => stayOpen([time(named)], NOON + DAY).size
+        const {staysOpen} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
+        const [chore] = rows(chores.CHORE, {choreId: time(named).choreId})
+        const stays = () => staysOpen({chore, work: task(named), time: time(named)}, NOON + DAY)
         const staying = [stays()]
         system(() => call("update#mantle.party.HouseholdMember", {householdMemberId: id("CAROL") + "_" + HOME, thruDate: NOON}))
-        const none = session("SAM", () => [lookers("SAM", named), did(act("SAM", "start", next)), did(ready("SAM", next))])
+        const none = session("SAM", () => [lookers("SAM", named), did(act("SAM", "start", next))])
         staying.push(stays())
         system(() => call("update#mantle.party.HouseholdMember", {householdMemberId: id("CAROL") + "_" + HOME, thruDate: null}))
         place(null)
@@ -515,26 +516,166 @@ feature("nobody looks at their own work, however they came to it, and nobody wai
             return error || !!choreId
         }
         system(() => only.set("thruDate", NOON).update())
-        const made = [makes(turns("BOB", "SAM")), makes(one("SAM")), makes(anyone)]
-        system(() => only.set("thruDate", null).update())
-        return {chooses, already, seen, names, told, carol, bob, doneBy, left, none, staying, made}
+        // nor does a guest who may look count, but for a chore that they are on
+        system(() => allow("DAN", HOME, "CHORE_ACCEPT"))
+        const made = session("BOB", () => [
+            ...[turns("BOB", "SAM"), turns("BOB", "DAN"), one("SAM"), {...one("SAM"), lookPartyId: id("DAN")}].map(makes),
+            doing("BOB", C + "store#ChoreParticipants", {
+                choreId: time(asked).choreId,
+                expectedRevision: Number(rows(chores.CHORE, {choreId: time(asked).choreId})[0].revision),
+                participantList: [{partyId: id("BOB")}]
+            }).error
+        ])
+        // of one for anyone he who alone may look is told so before the work, and not after it
+        const [free, ...alone] = session("BOB", () => {
+            const free = openOf(add("Clean the gutters", look(anyone)))
+            const {may, lookProblem} = listed("BOB", free)
+            const {error, text} = act("BOB", "start", free)
+            return [
+                free,
+                may.start,
+                error,
+                text.includes(lookProblem) && lookProblem.includes("Somebody else can do it"),
+                task(free).statusId
+            ]
+        })
+        alone.push(
+            ...session("SAM", () => [
+                listed("SAM", free).lookProblem,
+                did(act("SAM", "start", free)),
+                listed("SAM", free).may.ready
+            ])
+        )
+        system(() => {
+            only.set("thruDate", null).update()
+            rows("mantle.party.OrganizationPermission", {userId: id("DAN"), userPermissionId: "CHORE_ACCEPT"})[0].delete()
+        })
+        return {chooses, already, seen, names, told, carol, bob, doneBy, left, none, staying, made, alone}
     },
-    then({chooses, already, seen, names, told, carol, bob, doneBy, left, none, staying, made}) {
+    then({chooses, already, seen, names, told, carol, bob, doneBy, left, none, staying, made, alone}) {
         // the one that the chore names is asked by name and told, and nobody else is chosen or answers
         chooses == "PERSON_UNAVAILABLE"
         already == "This waits for a look already"
-        // his, one that he helped with, one that she did, one that he began, and hers
-        seen == ["CAROL", "CAROL", "BOB", "CAROL", "BOB"]
-        names == ["BOB", "anyone", "anyone", "anyone", "anyone", "anyone", "anyone", "anyone"]
+        // his, one that he helped with, one that she did and one that he began
+        seen == ["CAROL", "CAROL", "BOB", "CAROL"]
+        names == ["BOB", ...Array(6).fill("anyone")]
         // for the two looks and the help
         told == [3, false]
-        carol == ["PERMISSION_DENIED", true, "PERMISSION_DENIED", "PERMISSION_DENIED", "PERMISSION_DENIED", "PERMISSION_DENIED"]
-        bob == ["PERMISSION_DENIED", "PERMISSION_DENIED", "PERMISSION_DENIED", true, true, true]
-        doneBy == ["CAROL", "CAROL", "GRAN"]
+        carol == ["PERMISSION_DENIED", true, "PERMISSION_DENIED", "PERMISSION_DENIED", "PERMISSION_DENIED"]
+        bob == ["PERMISSION_DENIED", "PERMISSION_DENIED", "PERMISSION_DENIED", true, true]
+        doneBy == ["CAROL", "GRAN"]
         left == ["CAROL", "anyone", null, "anyone", [true], true]
-        none == ["", true, "LOOK_NOBODY"]
-        staying == [1, 0]
-        made == ["LOOK_NOBODY", true, true]
+        none == ["", "LOOK_NOBODY"]
+        staying == [true, false]
+        made == ["LOOK_NOBODY", true, true, "PARTY_UNAVAILABLE", "LOOK_NOBODY"]
+        alone == [false, "LOOK_NOBODY", true, "WeInPlanning", null, true, true]
+    }
+})
+
+feature("who had a part in the work has it until the time is closed, and who asked opens the look to anyone", {
+    when() {
+        const HOUR = 3600000
+        const BOB = {lookPartyId: id("BOB")}
+        const [again, back, said, gaveUp, swapped, before, undone, named, lost, other] = opened([
+            ...[one("SAM"), one("SAM"), one("SAM"), {assignmentEnumId: "ChaAnyone"}, one("CAROL"), one("CAROL"), one("SAM")],
+            ...[
+                {...one("SAM"), ...BOB},
+                {...one("SAM"), ...BOB},
+                {...one("SAM"), ...BOB}
+            ]
+        ])
+        const more = {answerText: "Once more"}
+        const go = (name, workEffortId, values) => {
+            act(name, "start", workEffortId)
+            return ready(name, workEffortId, values).workHelpRequestId
+        }
+        // a child who may look too, here alone
+        system(() => allow("KIT", HOME, "CHORE_ACCEPT"))
+        // begun by neither who has it or says that it is ready
+        session("SAM", () => [said, swapped].forEach(each => act("SAM", "start", each)))
+        const [againId, undoneId, swapId, laterId] = session("CAROL", () => {
+            const [first, second, third] = [again, undone, back].map(each => go("CAROL", each))
+            doing("CAROL", "mantle.work.HelpServices.withdraw#WorkHelp", {workHelpRequestId: third})
+            return [first, second, ...[swapped, before].map(each => ask("CAROL", each, "WhkSwap", id("SAM")).workHelpRequestId)]
+        })
+        const saidId = session("BOB", () => {
+            act("BOB", "start", gaveUp)
+            answer("BOB", undoneId)
+            return go("BOB", said, {doneByPartyId: id("CAROL")})
+        })
+        // who looks is told who is said to have done it, and nobody else is
+        const doer = name => nameOf(listed(name, said).doneByPartyId)
+        at(NOON + HOUR)
+        const [otherId, ...toldOf] = session("SAM", () => {
+            for (const each of [swapId, laterId]) answer("SAM", each)
+            return [go("SAM", other), doer("SAM")]
+        })
+        toldOf.push(
+            ...session("KIT", () => {
+                const found = [lookers("KIT", said), doer("KIT")]
+                answer("KIT", saidId, false, more)
+                return found
+            })
+        )
+        session("BOB", () => {
+            act("BOB", "release", gaveUp)
+            act("BOB", "reopen", undone)
+            answer("BOB", againId, false, more)
+            // the chore names somebody else since he was asked
+            change(time(other).choreId, {lookPartyId: id("CAROL")})
+        })
+        at(NOON + 2 * HOUR)
+        const {early, namedId, lostId, seen, waits} = session("SAM", () => {
+            // pressed without a network, before there was one more thing, and after it
+            const early = ready("SAM", again, {pressedDate: NOON + HOUR / 2}).message
+            ready("SAM", again, {pressedDate: NOON + 1.5 * HOUR})
+            for (const each of [back, said, gaveUp, swapped, before, undone]) go("SAM", each)
+            const [namedId, lostId] = [named, lost].map(each => go("SAM", each))
+            const seen = [again, back, said, gaveUp, swapped, before, undone, named].map(each => lookers("SAM", each))
+            const {may, isLookForAnyone} = listed("SAM", named)
+            return {early, namedId, lostId, seen, waits: [may.swap, may.help, isLookForAnyone]}
+        })
+        const carols = session("CAROL", () => [did(answer("CAROL", namedId)), did(answer("CAROL", otherId, false, more))])
+        // to anyone, at once, by who asked. Said again it stays so, and the one named finds it still
+        const opens = session("SAM", () => {
+            const {isChanged, workHelpRequestId} = ready("SAM", named, {isForAnyone: true})
+            const twice = did(ready("SAM", named))
+            const {isLookForAnyone} = listed("SAM", named)
+            return [isChanged, workHelpRequestId === namedId, twice, isLookForAnyone, lookers("SAM", named)]
+        })
+        opens.push(
+            session("BOB", () => {
+                answer("BOB", rows(HELP, {recordId: again, thruDate: null})[0].workHelpRequestId)
+                return listed("BOB", named).may.look
+            })
+        )
+        // the one asked by name may look no more
+        const right = rows("mantle.party.OrganizationPermission", {userId: id("BOB"), userPermissionId: "CHORE_ACCEPT"})[0]
+        system(() => right.set("thruDate", NOON).update())
+        carols.push(...session("CAROL", () => [did(answer("CAROL", lostId, false, more)), did(answer("CAROL", namedId))]))
+        // the one more thing is of who had it then
+        const notes = session("SAM", () => {
+            const note = listed("SAM", lost).lookNote
+            act("SAM", "release", lost)
+            act("SAM", "take", lost)
+            return [note, listed("SAM", lost).lookNote]
+        })
+        system(() => {
+            right.set("thruDate", null).update()
+            rows("mantle.party.OrganizationPermission", {userId: id("KIT"), userPermissionId: "CHORE_ACCEPT"})[0].delete()
+        })
+        return {toldOf, early, seen, waits, carols, opens, notes, done: how(again)}
+    },
+    then({toldOf, early, seen, waits, carols, opens, notes, done}) {
+        toldOf == [null, "KIT", "CAROL"]
+        early == "There is one more thing to do first"
+        // she said so and there was one more thing, took it back, was said to have done it by him; he gave it up, she gave it on after it was begun, and before; Undo
+        seen == ["BOB+KIT", "BOB+KIT", "KIT", "CAROL+KIT", "BOB+KIT", "BOB+CAROL+KIT", "BOB+CAROL+KIT", "BOB"]
+        waits == [false, false, false]
+        carols == ["PERMISSION_DENIED", true, true, true]
+        opens == [true, true, "This waits for a look already", true, "BOB+CAROL+KIT", true]
+        notes == ["Once more", null]
+        done == ["WeComplete", "ChoDone", "SAM", "BOB", "BOB", "01-06 13:30"]
     }
 })
 
@@ -546,12 +687,15 @@ feature(
             const more = {...one("SAM"), ...movesOn}
             const [waits, sentBack, goneOn, started, given, off] = opened([more, more, more, more, more, one("SAM")])
             const plain = openOf(add("Dishes", {...daily, ...one("SAM")}))
+            // it comes round some days after it was done, and not after the look, but never before that
+            const every = {scheduleEnumId: "ChsAfterDone", rrule: null, intervalUomId: "TF_day", firstDueDate: "2049-01-06"}
+            const [soon, sooner] = opened([5, 1].map(intervalQuantity => ({...every, intervalQuantity, ...one("SAM")})))
             const go = workEffortId => (act("SAM", "start", workEffortId), ready("SAM", workEffortId).workHelpRequestId)
-            const [waitsId, sentBackId, , offId, skipped] = session("SAM", () => {
+            const [waitsId, sentBackId, , offId, skipped, soonId, soonerId] = session("SAM", () => {
                 const ids = [waits, sentBack, goneOn, off].map(go)
                 act("SAM", "start", started)
                 const requestId = go(given)
-                return [...ids, [did(act("SAM", "skip", given)), !!question(requestId).thruDate]]
+                return [...ids, [did(act("SAM", "skip", given)), !!question(requestId).thruDate], go(soon), go(sooner)]
             })
             // what is turned on or off, and for what reason, holds from the next time on
             const [offChore, onChore] = [off, plain].map(workEffortId => time(workEffortId).choreId)
@@ -564,17 +708,16 @@ feature(
                 act("SAM", "complete", plain)
                 return found
             })
-            const next = session("BOB", () => {
-                answer("BOB", offId)
-                return [offChore, onChore].map(choreId => listed("BOB", openOf(choreId)).lookReason)
-            })
             // one opened again after a pause is a next time too, and one that is taken back is the same
             const state = verb => {
                 const {revision} = rows(chores.CHORE, {choreId: onChore})[0]
                 doing("BOB", C + verb + "#Chore", {choreId: onChore, expectedRevision: Number(revision)})
             }
-            const again = openOf(onChore)
+            const next = []
             const undone = session("BOB", () => {
+                answer("BOB", offId)
+                next.push(...[offChore, onChore].map(choreId => listed("BOB", openOf(choreId)).lookReason))
+                const again = openOf(onChore)
                 state("pause")
                 change(onChore, {lookRequired: "N"})
                 state("resume")
@@ -602,8 +745,11 @@ feature(
                 did(act("SAM", "complete", goneOn, {pressedDate: NOON + 60000})),
                 nameOf(time(goneOn).doneByPartyId)
             ])
-            const looked = [did(answer("BOB", waitsId)), ...how(waits).slice(1), openOf(time(waits).choreId)]
-            looked.push(wall(task(looked.pop()).estimatedCompletionDate))
+            const comes = workEffortId => wall(task(openOf(time(workEffortId).choreId)).estimatedCompletionDate)
+            const looked = session("BOB", () => {
+                for (const requestId of [soonId, soonerId]) answer("BOB", requestId)
+                return [did(answer("BOB", waitsId)), ...how(waits).slice(1), ...[waits, soon, sooner].map(comes)]
+            })
             return {still, next, undone, skipped, passed, late, looked}
         },
         then({still, next, undone, skipped, passed, late, looked}) {
@@ -618,7 +764,7 @@ feature(
                     [null, "ChoPassed", "ChoPassed", "ChoPassed"]
                 ]
             late == ["The day for this is over", "The day for this is over", null]
-            looked == [true, "ChoDone", "SAM", "BOB", "BOB", "01-06 12:00", "01-09 00:00"]
+            looked == [true, "ChoDone", "SAM", "BOB", "BOB", "01-06 12:00", "01-09 00:00", "01-11 00:00", "01-08 00:00"]
         }
     }
 )
@@ -670,10 +816,11 @@ const atOnce = (choreId, calls) =>
         {timeout: 30, transaction: false}
     )
 
-feature("a look beside a Skip at the same moment: the second finds what the first did", {
+feature("a look beside a Skip, and two looks, at the same moment: the second finds what the first did", {
     when() {
+        const three = opened([one("SAM"), one("SAM"), one("SAM")])
         const both = callsOf => {
-            const [first] = opened([one("SAM")])
+            const first = three.pop()
             const {workHelpRequestId} = session("SAM", () => (act("SAM", "start", first), ready("SAM", first)))
             const good = name => [C + "answer#ChoreQuestion", {workHelpRequestId, isAgreed: true}, id(name)]
             const skip = [C + "skip#ChoreOccurrence", {workEffortId: first}, id("SAM")]
@@ -683,11 +830,13 @@ feature("a look beside a Skip at the same moment: the second finds what the firs
         }
         return {
             looked: both((good, skip) => [good("BOB"), skip]),
-            skipped: both((good, skip) => [skip, good("BOB")])
+            skipped: both((good, skip) => [skip, good("BOB")]),
+            twice: both(good => [good("BOB"), good("CAROL")])
         }
     },
-    then({looked, skipped}) {
+    then({looked, skipped, twice}) {
         looked == ["true,You have done this already", "ChoDone", "SAM", "BOB", "BOB", "01-07 00:00"]
         skipped == ["true,QUESTION_ENDED", "ChoSkipped", "SAM", "SAM", null, "01-07 00:00"]
+        twice == ["true,ANSWERED_ALREADY", "ChoDone", "SAM", "BOB", "BOB", "01-07 00:00"]
     }
 })

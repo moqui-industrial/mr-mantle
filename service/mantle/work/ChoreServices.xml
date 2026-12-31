@@ -168,8 +168,9 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="occurrenceList" type="List"><description>{workEffortId, choreId, choreName, placeName, thingName, helpNote, lookReason (why
                 somebody looks at it before it is done; empty where nobody does), lookPersonList (who can, {partyId, name, isMe}; those whom the user may know of), isReady (it waits for the
-                look), lookRequestId (the question, for who asked and for who may answer it), lookNote (the one more thing, for who did it), state (todo, started, done, skipped, passed), dueDate, dueTime,
-                isMoved, isLate, personList ({partyId, name, isMe}), isMine, isForAnyone, turnPartyId, turnName, doneByPartyId, doneByName, doneDay (when it was said to be ready where somebody looked), outcomeNote, coveredCount, lookedByName, may
+                look), lookRequestId (the question, which answer#ChoreQuestion and withdraw#WorkHelp take, for who asked and for who may answer it), isLookForAnyone (it is asked of nobody by name; while it is not, who asked may open it to anyone), lookProblem (why the user can neither start it nor say that it is ready: nobody else could look),
+                lookNote (the one more thing, for who did it), state (todo, started, done, skipped, passed), dueDate, dueTime,
+                isMoved, isLate, personList ({partyId, name, isMe}), isMine, isForAnyone, turnPartyId, turnName, doneByPartyId, doneByName (while it waits for a look: who is said to have done it, for who asked and for who may look), doneDay (when it was said to be ready where somebody looked), outcomeNote, coveredCount, lookedByName, may
                 (what the user may do with it, ChoreAccess.js), undoThruDate (until when the user may take it back, while may.undo), revision}</description></parameter>
             <parameter name="occurrenceListCount" type="Integer"/>
             <parameter name="occurrenceListPageIndex" type="Integer"/>
@@ -204,7 +205,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
     </service>
     <service verb="start" noun="ChoreOccurrence">
-        <description>Working on it, by who has it, or who does chores in the household. One that nobody has is theirs then.</description>
+        <description>Working on it, by who has it, or who does chores in the household. One that nobody has is theirs then. One that somebody looks at
+            is refused where nobody else could look at what the user does (LOOK_NOBODY), before the work and not after it.</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
             <parameter name="pressedDate"><description>When the person pressed it, for one that waited for a network or comes from a phone; now when empty, and
@@ -273,12 +275,16 @@ along with this software (see the LICENSE.md file). If not, see
             WhkReview is "Ready to look at", for a time that somebody looks at (KIND_INVALID for any other), by whoever may say Done, once it is started (NOT_STARTED). Of who may look,
             with CHORE_ACCEPT and no part in the work, the one that the chore names is asked, else askedPartyId or anyone; with nobody it is refused (LOOK_NOBODY). It ends
             what was asked about help and a swap, and while it is open neither is asked (LOOK_WAITS). Said again to somebody else it goes to them. Its time does not pass
-            with its day meanwhile.</description>
+            with its day meanwhile. Who said it opens it to anyone who may look by isForAnyone, at once, when the one asked does not come. What the pages send: doneByPartyId with every
+            Ready, as after one more thing nobody is known to have done it; the look itself is found by lookRequestId of find#ChoreOccurrences.</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
             <parameter name="helpKindEnumId" required="true"><description>WhkSwap, WhkHelp or WhkReview</description></parameter>
-            <parameter name="askedPartyId"><description>Empty for anyone, of which nobody is told</description></parameter>
+            <parameter name="askedPartyId"><description>Empty for anyone, of which nobody is told; for a look, for the one that the chore names, where it names one</description></parameter>
+            <parameter name="isForAnyone"><description>For a look that waits, by who asked for it: Y opens it to anyone who may look, the one asked too</description></parameter>
             <parameter name="doneByPartyId"><description>For a look: who did it, as complete#ChoreOccurrence has it</description></parameter>
+            <parameter name="pressedDate"><description>For a look: when it was said to be ready, as complete#ChoreOccurrence has it. One that was pressed before
+                somebody said that there is one more thing changes nothing</description></parameter>
             <parameter name="message" allow-html="any"><text-length max="2000"/></parameter>
         </in-parameters>
         <out-parameters>

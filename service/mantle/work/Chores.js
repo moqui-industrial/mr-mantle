@@ -191,17 +191,13 @@ function lookOf(values, row, {hasEdit}, organizationPartyId, partyIds, before = 
     if (!isSame && !hasEdit) refuse("PERMISSION_DENIED", "Who arranges the chores says whether somebody looks at the work")
     if (isAsked && !look.lookReason) refuse("REASON_REQUIRED", "Say why somebody looks at the work")
     requireOther(look.lookPartyId, partyIds)
-    if (look.lookPartyId && look.lookPartyId !== row?.lookPartyId) requireMayLook(look.lookPartyId, organizationPartyId)
+    if (look.lookPartyId && look.lookPartyId !== row?.lookPartyId) requireMayLook(look.lookPartyId, organizationPartyId, partyIds)
     if (isAsked && !(isSame && isSamePeople(partyIds, before))) requireLookers(organizationPartyId, partyIds)
     return look
 }
-function requireMayLook(partyId, organizationPartyId) {
-    const accounts = Array.from(find("moqui.security.UserAccount", {partyId}).list(), account => account.userId)
-    if (
-        !households.membershipOf(organizationPartyId, partyId) ||
-        !access.heldIn(accounts, "CHORE_ACCEPT", organizationPartyId).length
-    )
-        refuse("PARTY_UNAVAILABLE", "Choose somebody who may look over the work of others")
+function requireMayLook(partyId, organizationPartyId, partyIds) {
+    if (!looks.mayLookAt(looks.people(organizationPartyId), partyIds).includes(partyId))
+        refuse("PARTY_UNAVAILABLE", "Choose somebody who may look over the work of others and sees this chore")
 }
 // Who looks at the work (none: null) is not the only one who does it
 function requireOther(lookPartyId, partyIds) {
@@ -211,8 +207,8 @@ function requireOther(lookPartyId, partyIds) {
 const isSamePeople = (partyIds, before) => partyIds.length === before.length && partyIds.every(id => before.includes(id))
 // For each of those who do it there is somebody else who may look at it, or it would wait for nobody
 function requireLookers(organizationPartyId, partyIds) {
-    const {accepting} = looks.people(organizationPartyId)
-    if (!accepting.length || (accepting.length === 1 && partyIds.includes(accepting[0])))
+    const may = looks.mayLookAt(looks.people(organizationPartyId), partyIds)
+    if (!may.length || (may.length === 1 && partyIds.includes(may[0])))
         refuse("LOOK_NOBODY", "Nobody else here may look at what one of them does: choose other people, or leave the look out")
 }
 // The fields of a chore as p has them, those that p does not name as the row has them
