@@ -12,7 +12,7 @@
 // production policy allows self-approval (S3); a supervisor's correction asks again for the new row and closes the old one's.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-const {find, one, rows, call, denied, access, dateText, ms} = lib
+const {checkedFind, find, one, rows, call, denied, access, dateText, ms} = lib
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionApprovals.js")
 const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 const KIND = "WakDowntime"
@@ -507,7 +507,7 @@ function findDowntime(p) {
     const factory = ec.entity.conditionFactory
     const at = nowMs()
     const build = () => {
-        let query = find(DOWNTIME).orderBy("-fromDate").orderBy("-productionDowntimeId")
+        let query = checkedFind(DOWNTIME).orderBy("-fromDate").orderBy("-productionDowntimeId")
         if (userScope.organizationPartyIds) query = query.condition("organizationPartyId", "in", userScope.organizationPartyIds)
         if (!blank(p.productionDowntimeId)) query = query.condition("productionDowntimeId", p.productionDowntimeId)
         if (!blank(p.facilityId)) query = query.condition("facilityId", "in", facilityAndChildren(p.facilityId))

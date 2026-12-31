@@ -1,5 +1,6 @@
 // Shared Manufacturing method policy. Organization membership and grants are checked even for internal callbacks.
 const {
+    checkedFind,
     find,
     one,
     rows,
@@ -203,6 +204,7 @@ function execute(op, p) {
     capture,
     atAudit,
     fingerprint,
+    checkedFind,
     find,
     one,
     rows,

@@ -212,7 +212,7 @@ function detail(p) {
 }
 function list(p) {
     const s = policy().scope(p)
-    let query = find(W, {organizationPartyId: s.organizationPartyId, purposeEnumId: "WepRouting"})
+    let query = policy().checkedFind(W, {organizationPartyId: s.organizationPartyId, purposeEnumId: "WepRouting"})
     // Manufacturing's Routings list (P2): its text search, by id and name ignoring case
     const text = String(p.text || "").trim()
     if (text) {
