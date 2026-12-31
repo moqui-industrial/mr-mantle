@@ -20,7 +20,7 @@
 // hemp: mr-mantle:process/PutAwayStock
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-const {checkedRows, find, one, rows, denied, call, ms, dateText} = lib
+const {find, one, rows, denied, call, ms, dateText} = lib
 
 const RULE = "mantle.facility.PutawayRule",
     LOCATION = "mantle.facility.FacilityLocation",
@@ -830,7 +830,7 @@ function list(p) {
     const userScope = readScope()
     const facility = facilityOf(userScope, p.facilityId)
     const now = ms(ec.user.nowTimestamp)
-    const all = checkedRows(RULE, {facilityId: facility.facilityId}).filter(
+    const all = rows(RULE, {facilityId: facility.facilityId}).filter(
         row => yes(p.includeHistory) || row.thruDate == null || ms(row.thruDate) > now
     )
     all.sort(
