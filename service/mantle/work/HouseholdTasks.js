@@ -142,8 +142,10 @@ function makingFor(home, parent, p) {
 }
 // The rule of a task's row, whatever writes it, after OrganizationScope.js has given it its organization
 function guard(row, original) {
-    if (!isTask(row) || !ec.user.userId || !(households.mode() || households.ids().length)) return
+    if (!ec.user.userId || !(households.mode() || households.ids().length)) return
+    // before its kind is asked, which a write may change too
     if (chores.isChore(row) || (original && chores.isChore(original))) return chores.guard(row, original)
+    if (!isTask(row)) return
     if (original) {
         const joins = !original.organizationPartyId && households.isHousehold(row.organizationPartyId)
         if (joins) denied("AUDIENCE_FIXED", L(FIXED))

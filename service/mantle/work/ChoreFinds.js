@@ -94,6 +94,12 @@ const resourcesOf = ({facilityId, assetId}, {places, things, seesResources}) => 
     thingName: things.get(assetId) || null,
     ...(seesResources ? {facilityId: facilityId || null, assetId: assetId || null} : {})
 })
+// The id and the name of somebody whom a row tells of, by these names of the fields. Who does not see all chores is told of nobody who is neither on the
+// chore nor has this time of it (knownIds)
+function told(partyId, [idField, nameField], {rights, knownIds, nameOf}) {
+    const isTold = rights.hasView || knownIds.includes(partyId)
+    return {...(idField ? {[idField]: isTold ? partyId : null} : {}), [nameField]: isTold ? nameOf(partyId) : null}
+}
 const personsOf = (partyIds, nameOf) => partyIds.map(partyId => ({partyId, name: nameOf(partyId), isMe: partyId === me()}))
 // find#Chores
 function findChores(p) {
@@ -123,21 +129,15 @@ function dressed(chores, {organizationPartyId, rights}) {
         const own = people.find(each => each.partyId === me())
         const zone = definitions.zoneOf(row)
         const time = next.get(row.choreId)
+        const assigneeIds = assigned.get(time?.workEffortId) || []
+        const knownIds = [...people.map(each => each.partyId), ...assigneeIds]
         return {
             ...lib.pick(row, ["choreId", "choreName", "instructions", "statusId", "scheduleEnumId", "rrule", "intervalUomId"]),
-            ...lib.pick(row, [
-                "dueTime",
-                "timeZone",
-                "assignmentEnumId",
-                "passedEnumId",
-                "helpNote",
-                "lookReason",
-                "lookPartyId"
-            ]),
+            ...lib.pick(row, ["dueTime", "timeZone", "assignmentEnumId", "passedEnumId", "helpNote", "lookReason"]),
             intervalQuantity: row.intervalQuantity == null ? null : Number(row.intervalQuantity),
             firstDueDate: dayText(row.firstDueDate),
             lookRequired: yes(row.lookRequired),
-            lookName: about.nameOf(row.lookPartyId),
+            ...told(row.lookPartyId, ["lookPartyId", "lookName"], {rights, knownIds, nameOf: about.nameOf}),
             ...resourcesOf(row, about),
             personList: people.map(each => ({
                 partyId: each.partyId,
@@ -159,7 +159,7 @@ function dressed(chores, {organizationPartyId, rights}) {
                       ...dueOf(time, row, zone),
                       workEffortId: time.workEffortId,
                       isStarted: time.statusId === "WeInProgress",
-                      personList: personsOf(assigned.get(time.workEffortId) || [], about.nameOf)
+                      personList: personsOf(assigneeIds, about.nameOf)
                   }
                 : null,
             mayEdit: definitions.mayEdit(
@@ -202,6 +202,7 @@ function timesOf(rows, {organizationPartyId, rights}) {
         const namedIds = (about.people.get(row.choreId) || []).map(each => each.partyId)
         const values = rules.valuesOf({work: row, occurrence: row, namedIds, assigneeIds, rights})
         const isOpen = values.isOpen
+        const known = {rights, knownIds: [...namedIds, ...assigneeIds], nameOf: about.nameOf}
         return {
             workEffortId: row.workEffortId,
             choreId: row.choreId,
@@ -218,15 +219,13 @@ function timesOf(rows, {organizationPartyId, rights}) {
             personList: personsOf(assigneeIds, about.nameOf),
             isMine: values.isAssignee,
             isForAnyone: isOpen && values.isForAnyone,
-            turnPartyId: row.turnPartyId,
-            turnName: about.nameOf(row.turnPartyId),
-            doneByPartyId: row.doneByPartyId,
-            doneByName: about.nameOf(row.doneByPartyId),
+            ...told(row.turnPartyId, ["turnPartyId", "turnName"], known),
+            ...told(row.doneByPartyId, ["doneByPartyId", "doneByName"], known),
             // the day and never the time of day
             doneDay: zones.dayIn(row.doneDate, zone) || null,
             outcomeNote: row.outcomeNote,
             coveredCount: Number(row.coveredCount || 0),
-            lookedByName: about.nameOf(row.lookedByPartyId),
+            ...told(row.lookedByPartyId, [null, "lookedByName"], known),
             may: rules.may({...values, isHere: true}),
             revision: Number(row.revision)
         }

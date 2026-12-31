@@ -33,7 +33,7 @@ const me = () => ec.user.userAccount?.partyId || null
 //   isWithdrawn    it was closed by Undo or a pause, and not by a person's Done or Skip
 //   isPassed       it was closed because its day passed
 //   isPressedInTime   what is asked was pressed before that, and only comes now
-//   isCloser       they closed it
+//   isCloser       they closed it, whoever did it
 //   isUndoTime     it may still be taken back: nobody has done anything with the next one, and the day after has not ended
 // A guest has no CHORE_VIEW, so what they do is with the chores that name them. Who is asked to look at a chore's work is not of this table.
 function may({
@@ -105,7 +105,7 @@ function valuesOf({work, occurrence, namedIds, assigneeIds, rights}) {
         isOpen: !CLOSED.includes(work.statusId),
         isWithdrawn: occurrence?.outcomeEnumId === "ChoWithdrawn",
         isPassed: occurrence?.outcomeEnumId === "ChoPassed",
-        isCloser: !!mine && occurrence?.doneByPartyId === mine
+        isCloser: !!mine && occurrence?.closedByPartyId === mine
     }
 }
 // The household whose request it is; null in a business's and in HOME with none
@@ -121,6 +121,22 @@ function mayWith(work, asked = {}) {
         rights: rightsIn(work.organizationPartyId)
     })
     return may({...values, isHere: homeHere() === work.organizationPartyId, ...asked})
+}
+// The task of a chore that the user sees in this request; null for any other. It is read past their filters, which find everything of the household
+// for its people and for a guest nothing but what they have themself
+function seenTask(workEffortId) {
+    const row = homeHere() ? one(WORK, {workEffortId}) : null
+    return row && isChore(row) && mayWith(row).sees ? row : null
+}
+// The tasks (ids) of a household's chores that a person is on, whoever has them
+function namedTasks(partyId, organizationPartyId) {
+    const on = Array.from(find(PARTICIPANT, {partyId}).useCache(false).list()).filter(row => active(row))
+    if (!on.length) return []
+    const choreIds = on.map(row => row.choreId)
+    const times = find(OCCURRENCE + "Detail", {organizationPartyId})
+        .condition("choreId", "in", choreIds)
+        .selectField("workEffortId")
+    return Array.from(times.useCache(false).list(), row => row.workEffortId)
 }
 // Whether the user sees a chore (its row) in this request: any of the household's, or one they are on or have a time of to do
 function sees(chore) {
@@ -148,24 +164,17 @@ function own(body) {
         shared[OWN] = before
     }
 }
-const KEPT = [
-    "workEffortTypeEnumId",
-    "purposeEnumId",
-    "statusFlowId",
-    "visibilityEnumId",
-    "organizationPartyId",
-    "ownerPartyId",
-    "rootWorkEffortId",
-    "parentWorkEffortId",
-    "facilityId"
-]
-// What a change of the status writes with it, or a rule of the entity after it, when the chore is closed already
+// What any other service changes of a chore's task: this, and WITH_STATUS
+const GIVEN = ["workEffortName", "description", "priority", "estimatedStartDate", "estimatedCompletionDate"]
+// What a change of the status writes with it, or a rule of the entity after it, when the chore is closed already and the field was empty
 const WITH_STATUS = ["statusId", "resolutionEnumId", "percentComplete", "actualStartDate", "actualCompletionDate"]
 const MOVES = {WeInPlanning: "start", WeInProgress: "start", WeComplete: "done", WeCancelled: "skip"}
 const plain = value => String((value instanceof Date ? value.getTime() : value) ?? "")
+// The services of tasks write the unit of its hours with everything they store, which says nothing of a chore
+const UNSAID = ["lastUpdatedStamp", "timeUomId"]
 function changedFields(row, original) {
     const [now, before] = [row.getMap(), original.getMap()]
-    return Object.keys(now).filter(field => field !== "lastUpdatedStamp" && plain(now[field]) !== plain(before[field]))
+    return Object.keys(now).filter(field => !UNSAID.includes(field) && plain(now[field]) !== plain(before[field]))
 }
 // The rule of a chore's task as it is written by any other service, by an entity's own service or by a phone (HouseholdTasks.js guard). Who writes is
 // asked by whether they are in the household now: the service has asked for its request, and a phone's request names none.
@@ -174,13 +183,15 @@ function guard(row, original) {
     if (!original || !isChore(original)) denied("CHORES_ONLY", L(ONLY_THERE))
     const changed = changedFields(row, original)
     if (!changed.length) return
-    if (changed.some(field => KEPT.includes(field))) denied("CHORES_ONLY", L(ONLY_THERE))
+    if (!changed.every(field => GIVEN.includes(field) || WITH_STATUS.includes(field))) denied("CHORES_ONLY", L(ONLY_THERE))
     const closed = CLOSED.includes(original.statusId)
     if (changed.includes("statusId") && closed) denied("NOT_UNDONE_HERE", L("This is taken back where it was done"))
     const can = mayWith(original, {isHere: !!households.membershipOf(original.organizationPartyId, me())})
-    const needs = new Set(changed.map(field => (WITH_STATUS.includes(field) ? "works" : "move")))
-    if (changed.includes("statusId")) needs.add(MOVES[row.statusId])
-    // a name, a note or a date is changed for this one time, as Move is
+    const isStatus = changed.includes("statusId")
+    const follows = field => WITH_STATUS.includes(field) && (isStatus || !plain(original[field]))
+    // a name, a note or a date is changed for this one time, as Move is, and so is what was written of its start or its end
+    const needs = new Set(changed.map(field => (follows(field) ? "works" : "move")))
+    if (isStatus) needs.add(MOVES[row.statusId])
     if (Array.from(needs).some(need => !can[need]))
         denied("PERMISSION_DENIED", L("That is for who has the chore, or for who arranges the chores"))
 }
@@ -202,6 +213,8 @@ function guard(row, original) {
     peopleOf,
     assigneesOf,
     sees,
+    seenTask,
+    namedTasks,
     own,
     isOwn,
     guard

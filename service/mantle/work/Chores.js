@@ -119,8 +119,12 @@ function ruleOf(value, {firstDueDate, zone}) {
         .toUpperCase()
     if (!rule) refuse("SCHEDULE_REQUIRED", "Say on which days it comes round")
     const bad = () => refuse("SCHEDULE_INVALID", "That is not a schedule of days")
+    // as text it would name a part that is asked for below in another way
+    const parts = rule.split(";").map(part => part.split("=")[0])
     if (
         rule.length > 255 ||
+        /\s/.test(rule) ||
+        new Set(parts).size !== parts.length ||
         !/(^|;)FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;|$)/.test(rule) ||
         /(^|;)BY(HOUR|MINUTE|SECOND)=/.test(rule)
     )
@@ -172,6 +176,7 @@ function lookOf(values, row, {hasEdit}, organizationPartyId, partyIds) {
     const isSame = LOOK.every(field => look[field] === (row?.[field] || (field === "lookRequired" ? "N" : null)))
     if (!isSame && !hasEdit) refuse("PERMISSION_DENIED", "Who arranges the chores says whether somebody looks at the work")
     if (isAsked && !look.lookReason) refuse("REASON_REQUIRED", "Say why somebody looks at the work")
+    requireOther(look.lookPartyId, partyIds)
     if (!look.lookPartyId || look.lookPartyId === row?.lookPartyId) return look
     const accounts = Array.from(find("moqui.security.UserAccount", {partyId: look.lookPartyId}).list(), account => account.userId)
     if (
@@ -179,9 +184,12 @@ function lookOf(values, row, {hasEdit}, organizationPartyId, partyIds) {
         !access.heldIn(accounts, "CHORE_ACCEPT", organizationPartyId).length
     )
         refuse("PARTY_UNAVAILABLE", "Choose somebody who may look over the work of others")
-    if (partyIds.length === 1 && partyIds[0] === look.lookPartyId)
-        refuse("PARTY_UNAVAILABLE", "Somebody else than who does it looks at the work")
     return look
+}
+// Who looks at the work (none: null) is not the only one who does it
+function requireOther(lookPartyId, partyIds) {
+    if (lookPartyId && partyIds.length === 1 && partyIds[0] === lookPartyId)
+        refuse("PARTY_UNAVAILABLE", "Somebody else than who does it looks at the work")
 }
 // The fields of a chore as p has them, those that p does not name as the row has them
 function definition(p, row, organizationPartyId) {
@@ -317,8 +325,10 @@ function storeParticipants(p) {
     const awayBy = new Map(asked.map(each => [each.partyId, each.awayThruDate]))
     const ids = before.map(each => each.partyId)
     if (mayEdit(row, ids, rights)) {
-        const partyIds = asked.map(each => each.partyId)
-        storePeople(choreId, peopleFor(partyIds, row.assignmentEnumId, {before: ids, rights, organizationPartyId}), awayBy)
+        const named = asked.map(each => each.partyId)
+        const partyIds = peopleFor(named, row.assignmentEnumId, {before: ids, rights, organizationPartyId})
+        requireOther(row.lookPartyId, partyIds)
+        storePeople(choreId, partyIds, awayBy)
     } else {
         const mine = me()
         const [own] = asked
@@ -352,6 +362,30 @@ function storeReminder(p) {
     })
     return {choreId}
 }
+// Two parties that are one person (DuplicateServices merge#Parties, which has asked who may): the kept one is on the chores of the merged one, looks at
+// them and has their turns and what they did. Who is on a chore as both keeps the place of the kept one. A chore keeps who added it.
+function mergeParties(toPartyId, fromPartyId) {
+    const now = ec.user.nowTimestamp
+    for (const row of Array.from(find(PARTICIPANT, {partyId: fromPartyId}).useCache(false).list())) {
+        const isTwice = lib.active(row) && idsOn(row.choreId).includes(toPartyId)
+        const moved = row.cloneValue()
+        moved.set("partyId", toPartyId)
+        if (isTwice) moved.set("thruDate", now)
+        row.delete()
+        if (!one(PARTICIPANT, moved.getPrimaryKeys())) moved.create()
+    }
+    for (const [entity, key, fields] of [
+        [CHORE, "choreId", ["lookPartyId"]],
+        [chores.OCCURRENCE, "workEffortId", ["turnPartyId", "doneByPartyId", "closedByPartyId", "lookedByPartyId"]]
+    ])
+        for (const field of fields)
+            for (const row of Array.from(
+                find(entity, {[field]: fromPartyId})
+                    .useCache(false)
+                    .list()
+            ))
+                uncheckedCall("update#" + entity, {[key]: row[key], [field]: toPartyId})
+}
 // The rules of the chore's record link (RecordLinkType), each an answer and no error
 const visible = ({recordId}) => {
     const row = one(CHORE, {choreId: text(recordId)})
@@ -361,4 +395,4 @@ const editable = ({recordId}) => {
     const row = one(CHORE, {choreId: text(recordId)})
     return !!row && chores.sees(row) && mayEdit(row, idsOn(row.choreId), rightsIn(row.organizationPartyId))
 }
-;({store, storeParticipants, storeReminder, visible, editable, home, mayEdit, zoneOf, RESOURCES})
+;({store, storeParticipants, storeReminder, mergeParties, visible, editable, home, mayEdit, zoneOf, RESOURCES})

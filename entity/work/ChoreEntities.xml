@@ -130,7 +130,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="movedTime" type="text-short"><description>HH:mm</description></field>
         <field name="turnPartyId" type="id"><description>Whose turn it is, whoever does it</description></field>
         <field name="outcomeEnumId" type="id"/>
-        <field name="doneByPartyId" type="id"/>
+        <field name="doneByPartyId" type="id"><description>Who did it, or skipped it</description></field>
+        <field name="closedByPartyId" type="id"><description>Who closed it, for themself or for doneByPartyId, or by saying that it looks good: who may
+            undo that</description></field>
         <field name="doneDate" type="date-time"/>
         <field name="outcomeNote" type="text-medium"/>
         <field name="coveredCount" type="number-integer"><description>The dates of the schedule that passed while it was open</description></field>
@@ -145,6 +147,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="outcomeEnumId" related="enumId"/></relationship>
         <relationship type="one" title="DoneBy" related="mantle.party.Party" short-alias="doneByParty">
             <key-map field-name="doneByPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="ClosedBy" related="mantle.party.Party" short-alias="closedByParty">
+            <key-map field-name="closedByPartyId" related="partyId"/></relationship>
         <relationship type="one" title="LookedBy" related="mantle.party.Party" short-alias="lookedByParty">
             <key-map field-name="lookedByPartyId" related="partyId"/></relationship>
         <index name="CHORE_OCC_KEY" unique="true"><index-field name="choreId"/><index-field name="occurrenceKey"/></index>
