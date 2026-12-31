@@ -26,7 +26,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 // The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
 // of the organization's people find it, and each service answers for the employer or the change first (hrScope, templateIn,
 // appliedChange).
-const {find, one, rows, denied, uncheckedCall, dateText} = lib
+const {checkedFind, find, one, rows, denied, uncheckedCall, dateText} = lib
 const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const WORK = "mantle.work.effort.WorkEffort"
@@ -106,7 +106,7 @@ function findChecklists(p) {
         orgIds = [text(p.organizationPartyId)]
     }
     const at = nowMs()
-    let query = find(TEMPLATE).condition("organizationPartyId", "in", orgIds.length ? orgIds : ["_NA_"])
+    let query = checkedFind(TEMPLATE).condition("organizationPartyId", "in", orgIds.length ? orgIds : ["_NA_"])
     if (text(p.lifecycleKindEnumId)) query = query.condition("lifecycleKindEnumId", text(p.lifecycleKindEnumId))
     const templates = Array.from(query.list()).filter(row => truthy(p.includeEnded) || (ms(row.thruDate) ?? Infinity) > at)
     if (!templates.length) return {checklists: [], canEdit: !!userScope.capabilities.hrEdit}

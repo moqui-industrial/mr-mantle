@@ -34,7 +34,7 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/humanres
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 // The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
 // of the organization's people find it, and canEditCalendar answers for the holiday's calendar first.
-const {find, one, rows, denied, uncheckedCall, dateText} = lib
+const {checkedFind, find, one, rows, denied, uncheckedCall, dateText} = lib
 const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 // P14: the shift roster (Shifts.js), whose published shifts take their days' planned hours
 const shifts = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Shifts.js")
@@ -291,7 +291,9 @@ function findSchedules(p) {
     const teamIds = teamScheduleIds(userScope)
     if (teamIds.length) reach.push(factory.makeCondition("workingScheduleId", "in", teamIds))
     if (!reach.length) return Object.assign(lib.pageList([], p, "schedules"), {schedules: []})
-    let query = find(SCHEDULE).condition(factory.makeCondition(reach, "or"))
+    // with an HR reader's own rights; the filters know neither a team's schedules nor who reads the directory alone
+    const start = hrEmployers(userScope).length && !teamIds.length ? checkedFind : find
+    let query = start(SCHEDULE).condition(factory.makeCondition(reach, "or"))
     if (p.organizationPartyId) query = query.condition("organizationPartyId", p.organizationPartyId)
     if (!truthy(p.includeEnded))
         query = query.condition(
@@ -635,7 +637,7 @@ function getHolidays(p) {
     const factory = ec.entity.conditionFactory
     const owners = staffEmployers(userScope).filter(id => !p.organizationPartyId || id === p.organizationPartyId)
     const calendars = Array.from(
-        find(CATEGORY)
+        checkedFind(CATEGORY)
             .condition("categoryTypeEnumId", "WcatHoliday")
             .condition(
                 factory.makeCondition(
