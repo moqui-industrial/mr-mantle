@@ -202,7 +202,7 @@ function requireMayLook(partyId, organizationPartyId, partyIds) {
 // Who looks at the work (none: null) is not the only one who does it
 function requireOther(lookPartyId, partyIds) {
     if (lookPartyId && partyIds.length === 1 && partyIds[0] === lookPartyId)
-        refuse("PARTY_UNAVAILABLE", "Somebody else than who does it looks at the work")
+        refuse("PARTY_UNAVAILABLE", "Choose somebody other than who does it to look at the work")
 }
 const isSamePeople = (partyIds, before) => partyIds.length === before.length && partyIds.every(id => before.includes(id))
 // For each of those who do it there is somebody else who may look at it, or it would wait for nobody
