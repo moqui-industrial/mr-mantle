@@ -147,9 +147,10 @@ function endQuestions(workEffortId, isOver) {
 // ===== reminders =====
 // The reminders of a time, copied from those on the chore who have it now: each their own, by the due date as it is, which Mantle's job sends
 // (EventServices.xml send#DueReminders). After every change of who has it, of its date and of a reminder. One whose moment is over already is written
-// as sent, or it would be sent at once; when the date is moved on it is sent then. A time with no date has none, nor has one so long before a time of
-// day that is there no more
-function remind(chore, workEffortId) {
+// as sent, or it would be sent at once: one that is new, one whose moment another moved (wasDue: when the time was due before that), and each of a time
+// that is to do again (isAgain). One that is just due and stays where it was is left for the job to send. When the date is moved on it is sent then. A
+// time with no date has none, nor has one so long before a time of day that is there no more
+function remind(chore, workEffortId, {wasDue, isAgain = false} = {}) {
     const time = one(OCCURRENCE, {workEffortId})
     const [zone, now] = [zoneOf(chore), ms(ec.user.nowTimestamp)]
     const [day, due] = [dueDayOf(time), ms(dueOf(chore, time, zone))]
@@ -164,8 +165,11 @@ function remind(chore, workEffortId) {
         const before = had.get(partyId)
         had.delete(partyId)
         const fields = {offsetMinutes: Math.round((due - at) / 60000), methodEnumId}
-        if (before && Number(before.offsetMinutes) === fields.offsetMinutes && before.methodEnumId === methodEnumId) continue
-        if (at <= now && !before?.sentDate) fields.sentDate = new Date(now)
+        const wasAt = before && (ms(wasDue) ?? due) - Number(before.offsetMinutes) * 60000
+        if (at <= now && (wasAt !== at || isAgain) && !(ms(before?.sentDate) >= at))
+            Object.assign(fields, {sentDate: new Date(now), snoozedThruDate: null})
+        const isSame = before && Number(before.offsetMinutes) === fields.offsetMinutes && before.methodEnumId === methodEnumId
+        if (isSame && !fields.sentDate) continue
         uncheckedCall((before ? "update#" : "create#") + REMINDER, {workEffortId, partyId, reminderSeqId: COPIED, ...fields})
     }
     for (const partyId of had.keys()) uncheckedCall("delete#" + REMINDER, {workEffortId, partyId, reminderSeqId: COPIED})
@@ -206,7 +210,7 @@ function open({chore, day, about, before, turnPartyId, due, occurrenceKey}) {
         write(time, {...EMPTY, movedDate: null, movedTime: null, turnPartyId, timeZone: about.zone})
         take(assignees(workEffortId), about.now)
         if (turnPartyId) give(workEffortId, turnPartyId)
-        remind(chore, workEffortId)
+        remind(chore, workEffortId, {isAgain: true})
         return workEffortId
     }
     const {workEffortId} = uncheckedCall("create#" + WORK, {
@@ -279,14 +283,16 @@ function withdrawOpen(choreId) {
 // ===== the open time after a chore, its people or its zone changed =====
 // Brings the open time of an active chore, which is held, in step with it, and makes one where there is none. before: the chore as it was, null where it
 // did not change. A new schedule moves the open one while it is to do and nobody moved it, and else counts from the next. Its day and its time of day
-// stay the same in another zone. Answers {workEffortId}, or {isEnded} for a schedule that has no day left, with nothing changed
-function settle(choreId, {before = null, now = ec.user.nowTimestamp} = {}) {
+// stay the same in another zone. isAgain: it is to do again just now. Answers {workEffortId}, or {isEnded} for a schedule that has no day left, with
+// nothing changed
+function settle(choreId, {before = null, now = ec.user.nowTimestamp, isAgain = false} = {}) {
     const chore = holdChore(choreId)
     if (chore.statusId !== "ChoreActive") return {}
     const about = around(chore, now)
     const isChanged = !!before && SCHEDULE.some(field => plain(before[field]) !== plain(chore[field]))
     const openId = openOf(choreId)
     let held = openId ? hold(openId) : null
+    const wasDue = before && held?.work.estimatedCompletionDate
     if (!held || (isChanged && held.work.statusId === "WeInPlanning" && !held.time.movedDate)) {
         const {day, isEnded} = openingOf(chore, about, isChanged)
         if (isEnded) return {isEnded}
@@ -304,7 +310,7 @@ function settle(choreId, {before = null, now = ec.user.nowTimestamp} = {}) {
     words(chore, held.work, before)
     seat(chore, held, about)
     putDue(chore, openId, about)
-    remind(chore, openId)
+    remind(chore, openId, {wasDue, isAgain})
     return {workEffortId: openId}
 }
 const plain = value => String((value instanceof Date ? dayText(value) : value) ?? "")
@@ -445,14 +451,14 @@ function isUntouched(chore, workEffortId, closedDate) {
     return [
         [WORK + "CommEventDetail", {workEffortId}, "entryDate"],
         [WORK + "Content", {workEffortId}, "contentDate"],
-        ["mantle.record.RecordContent", about, "contentDate"],
         [HELP, about, "fromDate"]
     ].every(([entity, conditions, field]) => !find(entity, conditions).condition(field, "greater-equals", closedDate).count())
 }
-// Takes the closing of a time back: the next one that it made is withdrawn, the chore that it ended is active again, and the time is to do as it was,
-// with its move and whoever had it, in step with the chore as it is now; who has it only for having done it has it no more. It is To do, never
-// Working on it, whatever it was before. A service calls this inside apart(), after it asked who may and undoOf(), holding both times: whatever is open
-// is withdrawn. A chore that moves on and whose day is over since is closed by the job, on that day. Answers {withdrawnWorkEffortId}
+// Takes the closing of a time back: the next one that it made is withdrawn, the chore that it ended is active again, and the time is to do as it
+// was, with its move and whoever had it, in step with the chore as it is now; who has it only for having done it has it no more, nor has who left
+// the household since, so that it is for whose turn it is, or for anyone. It is To do, never Working on it, whatever it was before. A service calls
+// this inside apart(), after it asked who may and undoOf(), holding both times: whatever is open is withdrawn. A chore that moves on and whose day
+// is over since is closed by the job, on that day. Answers {withdrawnWorkEffortId}
 function takeBack(workEffortId) {
     return own(() => {
         const held = hold(workEffortId)
@@ -463,11 +469,12 @@ function takeBack(workEffortId) {
         const withdrawnWorkEffortId = withdrawOpen(chore.choreId)
         if (chore.statusId === "ChoreEnded") writeChore(chore, {statusId: "ChoreActive"})
         openAgain(work)
-        const isForDoing = row => row.expectationEnumId === DID
-        take(assignees(workEffortId).filter(isForDoing), now)
+        const hasLeft = row => !households.membershipOf(chore.organizationPartyId, row.partyId)
+        const isOff = row => row.expectationEnumId === DID || hasLeft(row)
+        take(assignees(workEffortId).filter(isOff), now)
         write(time, EMPTY)
         // the time of day, the zone or who is away may have changed since
-        settle(chore.choreId)
+        settle(chore.choreId, {isAgain: true})
         return {withdrawnWorkEffortId}
     })
 }

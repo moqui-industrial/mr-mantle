@@ -210,7 +210,7 @@ function guard(row, original) {
     if (closed) return
     const move = changed.includes("estimatedCompletionDate") ? times().moved(row, held) : null
     times().write(held.time, move || {})
-    if (move) times().remind(held.chore, row.workEffortId)
+    if (move) times().remind(held.chore, row.workEffortId, {wasDue: original.estimatedCompletionDate})
 }
 ;({
     CHORE,

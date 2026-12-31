@@ -180,7 +180,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="act" noun="ChoreOccurrence" type="interface">
         <description>What the acts on one time of a chore take and answer. Of two people at once the second changes nothing and is told what became of it (message), with no error.
             An act with the same operationKey sent again does nothing and answers as before. A time that was withdrawn, by Undo or a pause, is refused (NOT_TO_DO), and
-            one of a chore that the user does not see is not available (RECORD_UNAVAILABLE).</description>
+            one of a chore that the user does not see is not available (RECORD_UNAVAILABLE).
+            A page makes a new operationKey for each press and shows occurrence.state, not isChanged: a Done sent again after an Undo answers isChanged as it did then, with the
+            state todo. The day of an Undo (undoThruDate) counts from when Done or Skip was pressed, not from when it arrived, so one that waited long may have none.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="organizationPartyId"/>
@@ -200,8 +202,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Working on it, by who has it, or who does chores in the household. One that nobody has is theirs then.</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
-            <parameter name="pressedDate"><description>When the person pressed it, for one that waited for a network or comes from a phone; now when empty. It is held between the
-                making of this time, or the closing of the one before it, and now</description></parameter>
+            <parameter name="pressedDate"><description>When the person pressed it, for one that waited for a network or comes from a phone; now when empty, and
+                one that cannot be read is refused (DATE_INVALID). It is held between the making of this time, or the closing of the one before it, and now</description></parameter>
         </in-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreActs.js').start(context))</script></actions>
     </service>
@@ -210,8 +212,8 @@ along with this software (see the LICENSE.md file). If not, see
             time is made. One that closed because its day passed takes a Done that was pressed before that, and the next one stays as it is.</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
-            <parameter name="pressedDate"><description>When the person pressed it, for one that waited for a network or comes from a phone; now when empty. It is held between the
-                making of this time, or the closing of the one before it, and now</description></parameter>
+            <parameter name="pressedDate"><description>When the person pressed it, for one that waited for a network or comes from a phone; now when empty, and
+                one that cannot be read is refused (DATE_INVALID). It is held between the making of this time, or the closing of the one before it, and now</description></parameter>
             <parameter name="doneByPartyId"><description>Who did it, when not the user: somebody of the household with no account, or by CHORE_EDIT anybody of it</description></parameter>
             <parameter name="outcomeNote" allow-html="any"><description>How it went; text as written, 255 characters at the most</description></parameter>
         </in-parameters>
@@ -221,8 +223,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Not this time, by who has it or CHORE_EDIT. The turn is used and the next time is made. A day that passed takes it as complete# says.</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
-            <parameter name="pressedDate"><description>When the person pressed it, for one that waited for a network or comes from a phone; now when empty. It is held between the
-                making of this time, or the closing of the one before it, and now</description></parameter>
+            <parameter name="pressedDate"><description>When the person pressed it, for one that waited for a network or comes from a phone; now when empty, and
+                one that cannot be read is refused (DATE_INVALID). It is held between the making of this time, or the closing of the one before it, and now</description></parameter>
             <parameter name="outcomeNote" allow-html="any"><description>Why; text as written, 255 characters at the most</description></parameter>
         </in-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreActs.js').skip(context))</script></actions>

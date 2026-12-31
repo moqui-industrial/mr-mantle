@@ -127,8 +127,11 @@ function ofTasks(asked) {
 // ===== a question =====
 const current = conditions => find(HELP, {...conditions, thruDate: null}).useCache(false)
 // The record's own row until the end of the transaction, so that of two questions about it, or a question and its closing, the
-// second sees the first
+// second sees the first. One time of a chore is held after its chore, as everywhere (ChoreTimes.js hold), which asks for one by
+// the task's purpose, so that nothing of chores is read for a plain task
 function lockRecord({recordEntityName, recordId}) {
+    if (recordEntityName === WORK)
+        ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js").holdChoreOf(recordId)
     const [key] = Array.from(ec.entity.getEntityDefinition(recordEntityName).pkFieldNames)
     return find(recordEntityName, {[key]: recordId})
         .useCache(false)
