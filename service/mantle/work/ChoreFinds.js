@@ -14,6 +14,7 @@ const zones = ec.resource.script("component://mr-mantle/service/mantle/party/Tim
 const rules = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const definitions = ec.resource.script("component://mr-mantle/service/mantle/work/Chores.js")
 const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
+const people = ec.resource.script("component://mr-mantle/service/mantle/work/ChorePeople.js")
 const {undoOf} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
 const {CHORE, PARTICIPANT, OCCURRENCE, CLOSED, rightsIn, isOn} = rules
 const DETAIL = "mantle.work.chore.ChoreOccurrenceDetail"
@@ -201,6 +202,7 @@ function timesOf(rows, {organizationPartyId, rights}) {
         ...(looked.get(row.workEffortId)?.who || [])
     ])
     const about = around(Array.from(chores.values()), organizationPartyId, [...others, ...Array.from(assigned.values()).flat()])
+    const doersOf = people.doers(organizationPartyId, rights)
     return rows.map(row => {
         const chore = chores.get(row.choreId)
         const zone = definitions.zoneOf(chore)
@@ -260,6 +262,8 @@ function timesOf(rows, {organizationPartyId, rights}) {
             coveredCount: Number(row.coveredCount || 0),
             ...told(row.lookedByPartyId, [null, "lookedByName"], known),
             may,
+            // the page asks find#ChorePeople who that may be
+            mayNameDoer: (may.done || may.ready) && doersOf(knownIds).length > 0,
             undoThruDate,
             revision: Number(row.revision)
         }
@@ -323,6 +327,10 @@ function findTimes(p) {
         )
     )
     if (choreId) query.condition("choreId", choreId)
+    if (p.workEffortIdList) {
+        const ids = Array.from(p.workEffortIdList, text)
+        query.condition("workEffortId", "in", ids.length ? ids : [null])
+    }
     if (facilityId) query.condition("facilityId", facilityId)
     if (partyId) query.condition("workEffortId", "in", assignedTo(partyId))
     for (const [field, operator] of [

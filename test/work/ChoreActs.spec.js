@@ -361,7 +361,10 @@ feature("Undo gives it back to do, until the next day ends or somebody has done 
         const sams = {...daily, ...one("SAM")}
         const [done, before, first, second, theirs, taken, others, helped] = opened([
             ...["Vacuum", "Renamed", "Long ago", "Yesterday"].map(name => [name, sams]),
-            ...[turns("CAROL", "SAM"), anyone, turns("SAM", "CAROL"), turns("CAROL", "BOB")].map(people => ["Left", {...daily, ...people}])
+            ...[turns("CAROL", "SAM"), anyone, turns("SAM", "CAROL"), turns("CAROL", "BOB")].map(people => [
+                "Left",
+                {...daily, ...people}
+            ])
         ])
         const next = act("SAM", "complete", done).next.workEffortId
         soon()
@@ -912,6 +915,142 @@ function beside() {
     const about = {choreId, workEffortId, HOME, now: NOON, people}
     return Array.from(parallel(2, work, about, {timeout: 30, transaction: false}))
 }
+
+feature("a page offers whom the services take: on a chore, to ask, and as who did it; and who did one is corrected", {
+    when() {
+        at(NOON)
+        const [mine, sams] = [add("Dishes offered", one("BOB")), add("Walk offered", {...daily, ...one("SAM")})]
+        const guests = add("Plants offered", one("DAN"))
+        const [bobs, samsTime, guestTime] = [mine, sams, guests].map(openOf)
+        const names = list => (list ? Array.from(list, row => nameOf(row.partyId)).join() : null)
+        const people = (name, workEffortId, household = HOME) =>
+            session(
+                name,
+                () => {
+                    const workEffortIdList = workEffortId ? [workEffortId] : null
+                    const {nameList, lookList, timeList} = doing(name, C + "find#ChorePeople", {workEffortIdList}, household)
+                    return workEffortId
+                        ? Array.from(timeList).flatMap(({askList, doerList}) => [askList, doerList].map(names))
+                        : [nameList, lookList].map(names)
+                },
+                household
+            )
+        const offered = {
+            bob: people("BOB"),
+            sam: people("SAM"),
+            guest: people("DAN"),
+            finn: people("FINN", undefined, OTHER).slice(0, 1),
+            asBob: people("BOB", bobs),
+            asSam: people("SAM", samsTime),
+            // of somebody else's nobody is asked
+            samOfBob: people("SAM", bobs),
+            asGuest: people("DAN", guestTime),
+            hidden: [people("DAN", samsTime), people("FINN", samsTime, OTHER)]
+        }
+        const shown = session("SAM", () =>
+            Array.from(
+                doing("SAM", C + "find#ChoreOccurrences", {workEffortIdList: [samsTime, bobs]}).occurrenceList,
+                row => row.mayNameDoer
+            )
+        )
+        const alone = session("DAN", () =>
+            Array.from(
+                doing("DAN", C + "find#ChoreOccurrences", {workEffortIdList: [guestTime, samsTime]}).occurrenceList,
+                row => [row.workEffortId === guestTime, row.mayNameDoer]
+            )
+        )
+        const early = doneBy("BOB", "correct", samsTime, {doneByPartyId: id("SAM")})
+        act("SAM", "complete", samsTime)
+        const correct = (name, doer) => doneBy(name, "correct", samsTime, {doneByPartyId: id(doer)})
+        const refused = [correct("SAM", "GRAN"), correct("BOB", "FINN"), correct("BOB", "SAM")]
+        const corrected = correct("BOB", "GRAN")
+        return {offered, shown, alone, early, refused, corrected, how: how(samsTime), who: who(samsTime), next: now(sams)}
+    },
+    then({offered, shown, alone, early, refused, corrected, how, who, next}) {
+        offered.bob == ["BOB,CAROL,DAN,GRAN,LEE,SAM", ""]
+        offered.sam == ["SAM", ""]
+        offered.guest == ["", ""]
+        offered.finn == ["FINN"]
+        offered.asBob == ["CAROL,SAM", "BOB,CAROL,DAN,GRAN,LEE,SAM"]
+        offered.asSam == ["BOB,CAROL", "SAM,GRAN"]
+        offered.samOfBob == ["", "SAM,GRAN"]
+        offered.asGuest == ["", "DAN"]
+        offered.hidden == [[], []]
+        shown == [true, true]
+        alone == [[true, false]]
+        early == "NOT_DONE"
+        refused == ["PERMISSION_DENIED", "PARTY_UNAVAILABLE", null]
+        corrected == true
+        how == ["WeComplete", "ChoDone", "GRAN", "SAM", "01-06 12:00"]
+        who == "SAM"
+        next == "01-07 00:00 SAM"
+    }
+})
+
+feature("the next days of a schedule are told before it is saved, and a chore of which nothing was done can be taken away", {
+    when() {
+        at(NOON)
+        const weekly = {scheduleEnumId: "ChsDays", rrule: "FREQ=WEEKLY;BYDAY=SA"}
+        const [plain, started, used] = [
+            ["Swept", weekly],
+            ["Mopped", weekly],
+            ["Dusted", {...weekly, rrule: "FREQ=DAILY"}]
+        ].map(given => add(...given))
+        act("BOB", "start", openOf(started))
+        const dates = (name, p, household = HOME) => {
+            const {error, dateList, isFromNext} = doing(name, C + "find#ChoreDates", p, household)
+            return error || Array.from(dateList).join() + (isFromNext ? " from next" : "")
+        }
+        const other = {scheduleEnumId: "ChsDays", rrule: "FREQ=WEEKLY;BYDAY=MO"}
+        const told = session("BOB", () => [
+            dates("BOB", weekly),
+            dates("BOB", {scheduleEnumId: "ChsDays", rrule: "FREQ=MONTHLY;BYMONTHDAY=-1", dateCount: 4}),
+            dates("BOB", {
+                scheduleEnumId: "ChsAfterDone",
+                intervalQuantity: 3,
+                intervalUomId: "TF_wk",
+                firstDueDate: "2049-01-20"
+            }),
+            dates("BOB", {scheduleEnumId: "ChsWhenever"}),
+            dates("BOB", {scheduleEnumId: "ChsDays", rrule: ""}),
+            dates("BOB", {choreId: plain}),
+            dates("BOB", {choreId: plain, ...other}),
+            dates("BOB", {choreId: started, ...other})
+        ])
+        const hidden = dates("FINN", {choreId: plain}, OTHER)
+        const remove = (name, choreId) =>
+            doing(name, C + "delete#Chore", {choreId, expectedRevision: chore(choreId).revision}).error || "gone"
+        const [timeOfPlain] = [openOf(plain)]
+        const refused = [remove("SAM", plain), remove("DAN", plain)]
+        doing("BOB", C + "pause#Chore", {choreId: plain, expectedRevision: chore(plain).revision})
+        doing("BOB", C + "resume#Chore", {choreId: plain, expectedRevision: chore(plain).revision})
+        const removed = remove("BOB", plain)
+        act("BOB", "skip", openOf(used))
+        const kept = remove("BOB", used)
+        const left = [chores.CHORE, chores.PARTICIPANT, chores.OCCURRENCE].map(entity => rows(entity, {choreId: plain}).length)
+        const tasks = [WORK, WORK + "Party"].map(entity => rows(entity, {workEffortId: timeOfPlain}).length)
+        return {told, hidden, refused, removed, kept, left, tasks}
+    },
+    then({told, hidden, refused, removed, kept, left, tasks}) {
+        told ==
+            [
+                "2049-01-09,2049-01-16,2049-01-23",
+                "2049-01-31,2049-02-28,2049-03-31,2049-04-30",
+                "2049-01-20,2049-02-10,2049-03-03",
+                "",
+                "SCHEDULE_REQUIRED",
+                "2049-01-09,2049-01-16,2049-01-23",
+                "2049-01-11,2049-01-18,2049-01-25",
+                "2049-01-11,2049-01-18,2049-01-25 from next"
+            ]
+        hidden == "RECORD_UNAVAILABLE"
+        refused == ["PERMISSION_DENIED", "RECORD_UNAVAILABLE"]
+        removed == "gone"
+        kept == "CHORE_DONE"
+        left == [0, 0, 0]
+        tasks == [0, 0]
+    }
+})
 
 feature("two at the same moment: the second finds what the first did, and one time is open", {
     when() {

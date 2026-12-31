@@ -367,6 +367,46 @@ function putDue(chore, workEffortId, {zone}) {
     if (time.timeZone !== zone) write(time, {timeZone: zone})
 }
 
+// ===== what a schedule gives =====
+// The next days of a chore whose schedule is this, each as if the one before is done on its day, for a form that shows them before it is saved:
+// {days, isFromNext}. chore: its fields, and before: the chore as it is stored, null for a new one, whose open time counts too. isFromNext: the schedule is
+// another one and that time stays where it is, as somebody has begun with it or moved it: the days are those after it. No days for a chore with no dates, or
+// whose schedule has none left
+function ahead(chore, before, count) {
+    if (chore.scheduleEnumId === "ChsWhenever") return {days: [], isFromNext: false}
+    const about = around(chore, ec.user.nowTimestamp)
+    const openId = before ? openOf(before.choreId) : null
+    const time = openId ? one(OCCURRENCE, {workEffortId: openId}) : null
+    const said = (row, field) => (field === "firstDueDate" ? dayText(row[field]) : plain(row[field]))
+    const isChanged = !!before && SCHEDULE.some(field => said(before, field) !== said(chore, field))
+    const stays = !!time && (!isChanged || !!time.movedDate || one(WORK, {workEffortId: openId}).statusId !== "WeInPlanning")
+    const after = day => {
+        const closedDay = day > about.today ? day : about.today
+        return rule.next({schedule: chore, last: {scheduledDay: day, closedDay, isDone: true}, today: about.today}).day
+    }
+    const openDay = stays ? dueDayOf(time) || about.today : null
+    const days = []
+    let day = !stays ? openingOf(chore, about, isChanged).day : isChanged ? after(openDay) : openDay
+    for (; day && days.length < count; day = after(day)) days.push(day)
+    return {days, isFromNext: stays && isChanged}
+}
+
+// ===== a chore that is taken away =====
+// Takes a chore, which is held, away with its times, of which none was done, skipped or passed (Chores.js remove). false, with nothing said, where somebody has
+// written something about one of them: the caller refuses it then, and the transaction is rolled back
+function remove(choreId) {
+    for (const {workEffortId} of Array.from(find(OCCURRENCE, {choreId}).orderBy("workEffortId").useCache(false).list())) {
+        const {work, time} = hold(workEffortId)
+        for (const entity of [PARTY, REMINDER, WORK + "ProcessPolicy"])
+            for (const row of Array.from(find(entity, {workEffortId}).useCache(false).list())) row.delete()
+        help().remove(WORK, workEffortId)
+        time.delete()
+        if (work.findRelatedFk([WORK]).length) return false
+        work.delete()
+    }
+    return true
+}
+
 // ===== a time closed =====
 // advance#ChoreOccurrence, by the rule of the task's service (WorkEffort.secas.xml): a time that somebody closed is written so, where its closer has not
 // done that already, and the next one is made, in the transaction of the closing. A next one that cannot be worked out is logged and leaves the closing as
@@ -626,6 +666,7 @@ function alone(choreId, body) {
     giveDoer,
     take,
     HELPS,
+    DID,
     OFF_LIST,
     endQuestions,
     remind,
@@ -634,6 +675,8 @@ function alone(choreId, body) {
     around,
     settle,
     withdrawOpen,
+    ahead,
+    remove,
     closed,
     undoOf,
     takeBack,

@@ -22,6 +22,7 @@ const times = ec.resource.script("component://mr-mantle/service/mantle/work/Chor
 const rule = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreRule.js")
 const definitions = ec.resource.script("component://mr-mantle/service/mantle/work/Chores.js")
 const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
+const people = ec.resource.script("component://mr-mantle/service/mantle/work/ChorePeople.js")
 const finds = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreFinds.js")
 const {OCCURRENCE, CLOSED, rightsIn, mayWith} = chores
 const {HELPS} = times
@@ -84,6 +85,7 @@ function answerOf(verb, {chore, work}, result) {
 function messageOf(verb, {workEffortId, state, doneByPartyId, doneByName: personName, personList, isMine, isReady}) {
     const by = (mine, theirs, anybodys) =>
         doneByPartyId === me() && doneByPartyId ? says(mine) : personName ? says(theirs, {personName}) : says(anybodys)
+    if (verb === "correct") return null
     if (state === "done") return by("You have done this already", "${personName} did this", "This is done already")
     if (state === "skipped") return by("You have skipped this already", "${personName} skipped this", "This was skipped already")
     if (state === "passed") return says("The day for this is over")
@@ -195,19 +197,14 @@ function noteOf({outcomeNote}) {
     if (note && note.length > 255) refuse("TEXT_TOO_LONG", "That text is too long")
     return note
 }
-// Who did it: the one who presses it, or whom they choose: somebody with no account, who cannot say so themself, or by who arranges the chores anybody
-// of the household
+// Who did it: the one who presses it, or whom they choose (ChorePeople.js doing)
 function doerOf(p, {chore, work}) {
     const {organizationPartyId, choreId} = chore
-    const mine = me()
-    const partyId = text(p.doneByPartyId) || mine
-    if (partyId === mine) return mine
-    const {hasView, hasEdit} = rightsIn(organizationPartyId)
-    const known = () => [...chores.peopleOf(choreId).map(row => row.partyId), ...chores.assigneesOf(work.workEffortId)]
-    if (!households.membershipOf(organizationPartyId, partyId) || !(hasView || known().includes(partyId)))
-        refuse("PARTY_UNAVAILABLE", "Choose somebody of the household")
-    if (!hasEdit && accountsOf(partyId).length)
-        refuse("PERMISSION_DENIED", "They say so themself. You may choose somebody who has no account")
+    const partyId = text(p.doneByPartyId) || me()
+    if (partyId === me()) return partyId
+    const knownIds = [...chores.peopleOf(choreId).map(row => row.partyId), ...chores.assigneesOf(work.workEffortId)]
+    const no = people.doing(organizationPartyId, rightsIn(organizationPartyId))(partyId, knownIds)
+    if (no) refuse(...no)
     return partyId
 }
 const accountsOf = partyId => rows("moqui.security.UserAccount", {partyId}).filter(account => !isAccountClosed(account))
@@ -301,6 +298,30 @@ const reopen = p =>
         if (!mayWith(work, {isUndoTime: true}, time).undo) missing()
         requireRead(p, time)
         times.apart(() => times.takeBack(work.workEffortId))
+        return true
+    })
+
+// correct#ChoreOccurrence: who did one that is done, by who arranges the chores. Nothing else of it changes: whose turn it was, when it was done and who closed
+// it stay, and nobody is told
+const correct = p =>
+    acting("correct", p, held => {
+        const {chore, work, time} = held
+        const {workEffortId} = work
+        if (!rightsIn(chore.organizationPartyId).hasEdit)
+            refuse("PERMISSION_DENIED", "Who arranges the chores corrects who did one")
+        if (time.outcomeEnumId !== DONE) refuse("NOT_DONE", "This one is not done")
+        requireRead(p, time)
+        const doneByPartyId = doerOf(p, held)
+        if (doneByPartyId === time.doneByPartyId) return false
+        if (doneByPartyId === time.lookedByPartyId)
+            refuse("PARTY_UNAVAILABLE", "They looked at this one, and nobody looks at their own work")
+        times.apart(() => {
+            times.write(time, {doneByPartyId})
+            // who has it only for having done it
+            const did = times.assignees(workEffortId).filter(row => row.expectationEnumId === times.DID)
+            times.take(did, ec.user.nowTimestamp)
+            if (did.length) times.giveDoer(workEffortId, {doneByPartyId})
+        })
         return true
     })
 
@@ -492,4 +513,4 @@ function agreed(held, {workHelpRequestId, askedByPartyId, isSwap}) {
         reminded(held)
     })
 }
-;({start, complete, skip, move, take, release, reopen, ask, answer, ofChores})
+;({start, complete, skip, move, take, release, reopen, correct, ask, answer, ofChores})

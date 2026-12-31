@@ -14,6 +14,7 @@ const chores = ec.resource.script("component://mr-mantle/service/mantle/work/Cho
 const times = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
 const rule = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreRule.js")
 const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
+const people = ec.resource.script("component://mr-mantle/service/mantle/work/ChorePeople.js")
 const {CHORE, PARTICIPANT, rightsIn, peopleOf} = chores
 const {zoneOf} = times
 const RESOURCES = "MAINTENANCE_RESOURCE_VIEW"
@@ -247,14 +248,11 @@ function peopleFor(asked, assignmentEnumId, {before, rights, organizationPartyId
     if (assignmentEnumId === "ChaOne" && partyIds.length !== 1) refuse("PEOPLE_REQUIRED", "Choose the one person who does it")
     if (assignmentEnumId === "ChaTurns" && partyIds.length < 2)
         refuse("PEOPLE_REQUIRED", "Choose at least two people to take turns")
-    if (!rights.hasEdit && partyIds.some(id => id !== mine))
-        refuse("PERMISSION_DENIED", "Add it for yourself or for anyone: who arranges the chores names other people")
-    const isChild = partyId => households.membershipOf(organizationPartyId, partyId)?.memberKindEnumId === "HmkChild"
-    for (const partyId of partyIds.filter(id => !(before || []).includes(id))) {
-        if (!households.membershipOf(organizationPartyId, partyId))
-            refuse("PARTY_UNAVAILABLE", "Choose somebody of the household")
-        if (partyId !== mine && isChild(mine) && isChild(partyId))
-            refuse("PERMISSION_DENIED", "Add it for anyone, or ask: a child puts no other child on a chore")
+    // who does not arrange the chores leaves nobody else on it either
+    const refusal = people.naming(organizationPartyId, rights)
+    for (const partyId of partyIds.filter(id => !rights.hasEdit || !(before || []).includes(id))) {
+        const no = refusal(partyId)
+        if (no) refuse(...no)
     }
     return partyIds
 }
@@ -377,6 +375,42 @@ function changeState(p, statusId, from) {
 const pause = p => changeState(p, "ChorePaused", ["ChoreActive"])
 const resume = p => changeState(p, "ChoreActive", ["ChorePaused"])
 const end = p => changeState(p, "ChoreEnded", ["ChoreActive", "ChorePaused"])
+// delete#Chore: one of which nothing was ever done, with its files, by who changes it. Any other is ended, and keeps its history
+function remove(p) {
+    const organizationPartyId = openHome(p.organizationPartyId)
+    const {choreId, choreName} = seen(p.choreId, organizationPartyId)
+    const row = lib.lockRevision(CHORE, {choreId}, p.expectedRevision, choreName, chore => String(chore.revision))
+    requireEdit(row, rightsIn(organizationPartyId))
+    if (!isUnused(choreId)) refuse("CHORE_DONE", "This chore was done before, or skipped: end it, and its history stays")
+    times.apart(() => {
+        if (!times.remove(choreId)) refuse("CHORE_IN_USE", "Somebody has added something to this chore: end it instead")
+        for (const file of Array.from(files().find(CHORE, choreId, true).list())) files().remove(file)
+        for (const each of Array.from(find(PARTICIPANT, {choreId}).useCache(false).list())) each.delete()
+        uncheckedCall("delete#" + CHORE, {choreId})
+    })
+    return {choreId}
+}
+const files = () => ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+// create#ChoreContent
+function addFile({choreId, contentTypeEnumId, description, contentFile}) {
+    const row = seen(choreId, openHome())
+    if (!editable({recordId: row.choreId})) refuse("PERMISSION_DENIED", "Who changes the chore adds files to it")
+    if (!contentFile) refuse("FILE_REQUIRED", "Choose a file to add")
+    return files().create(CHORE, row.choreId, {contentTypeEnumId, description, contentFile})
+}
+const isUnused = choreId => !times.closedOf(choreId).count()
+// find#ChoreDates: the next days of a schedule as a form has it, for a chore (choreId) or a new one, checked as store#Chore checks it
+const DATES = ["scheduleEnumId", "rrule", "intervalQuantity", "intervalUomId", "firstDueDate", "dueTime", "timeZone"]
+function findDates(p) {
+    const row = text(p.choreId) ? seen(p.choreId, p.organizationPartyId) : null
+    const organizationPartyId = home(p.organizationPartyId)
+    const values = Object.fromEntries([...DATES, "facilityId"].map(field => [field, given(p, field) ? p[field] : row?.[field]]))
+    const fields = {...scheduleOf(values, organizationPartyId), timeZone: textOrNull(values.timeZone)}
+    const chore = {...fields, facilityId: values.facilityId || null, organizationPartyId, choreId: row?.choreId || null}
+    const count = Math.min(12, Math.max(1, Number(text(p.dateCount)) || 3))
+    const {days, isFromNext} = times.ahead(chore, row, count)
+    return {dateList: days, isFromNext}
+}
 // store#ChoreReminder: the user's own, which nobody sets for another and nobody else is told of
 function storeReminder(p) {
     const {choreId, dueTime} = seen(p.choreId, openHome(p.organizationPartyId))
@@ -425,13 +459,10 @@ function mergeParties(toPartyId, fromPartyId) {
                 uncheckedCall("update#" + entity, {[key]: row[key], [field]: toPartyId})
 }
 // The rules of the chore's record link (RecordLinkType), each an answer and no error
-const visible = ({recordId}) => {
-    const row = one(CHORE, {choreId: text(recordId)})
-    return !!row && chores.sees(row)
-}
+const visible = ({recordId}) => !!chores.seenChore(text(recordId))
 const editable = ({recordId}) => {
-    const row = one(CHORE, {choreId: text(recordId)})
-    return !!row && chores.sees(row) && mayEdit(row, idsOn(row.choreId), rightsIn(row.organizationPartyId))
+    const row = chores.seenChore(text(recordId))
+    return !!row && mayEdit(row, idsOn(row.choreId), rightsIn(row.organizationPartyId))
 }
 ;({
     store,
@@ -440,6 +471,9 @@ const editable = ({recordId}) => {
     pause,
     resume,
     end,
+    remove,
+    findDates,
+    addFile,
     mergeParties,
     visible,
     editable,
