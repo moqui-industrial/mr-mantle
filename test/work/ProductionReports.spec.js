@@ -386,13 +386,17 @@ feature("OEE for a work center shows its three factors from its downtime and cou
         // read now, near the setup: the 2 hours of the period still to come are not planned time yet
         const now = report("prr_reader", "OperationPerformanceReport", Object.assign({facilityId: plant}, period()))
         const nowCenter = (now.centerRows || []).find(row => row.facilityId === plant) || {}
-        return {out, center, nowCenter}
+        return {out, center, now, nowCenter}
     },
-    then({out, center, nowCenter}) {
+    then({out, center, now, nowCenter}) {
         out.error == ""
         // now: the 6 hours up to the setup less the changeover, the same run time
         nowCenter.plannedHours >= 5 && nowCenter.plannedHours < 5.1
         close(nowCenter.runHours, 3.5)
+        // the planned time goes on until the period is over, the machine's run is recorded with its end
+        Array.from(nowCenter.runsOn) == ["plannedHours", "availability", "oee"]
+        Array.from(now.totals.runsOn) == ["availability", "oee"]
+        Array.from(center.runsOn) == []
         // planned: 8 hours less the planned changeover; downtime: the two stops unioned (1.5 hours, not 2)
         close(center.plannedHours, 7)
         close(center.plannedStopHours, 1)

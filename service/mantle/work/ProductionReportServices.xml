@@ -201,9 +201,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="complete" type="Boolean"/>
             <parameter name="financialRead" type="Boolean"/>
             <parameter name="withheldText"/>
-            <parameter name="totals" type="Map"/>
-            <parameter name="downtimeRows" type="List"/>
-            <parameter name="centerRows" type="List"/>
+            <parameter name="totals" type="Map"><description>recordedKey is another when what is recorded of the time or the
+                units is; runsOn as in centerRows</description></parameter>
+            <parameter name="downtimeRows" type="List"><description>runsOn: true while a stop of the reason goes on</description>
+            </parameter>
+            <parameter name="centerRows" type="List"><description>runsOn: the names of the figures worked out from now, which are
+                others each moment</description></parameter>
             <parameter name="centerRowsCount" type="Integer"/>
             <parameter name="centerRowsPageIndex" type="Integer"/>
             <parameter name="centerRowsPageSize" type="Integer"/>

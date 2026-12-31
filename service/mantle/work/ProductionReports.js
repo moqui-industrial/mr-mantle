@@ -766,9 +766,14 @@ function laborOf(report, centerIds) {
     }
     return out
 }
-// One center's OEE over the period, with its hours, counts, factors and what made a factor not calculable.
+// One center's OEE over the period, with its hours, counts, factors and what made a factor not calculable. runsOn names the figures
+// that are another each moment, as they are worked out from now: those of a stop or a machine still going, and of the work time while
+// the period is not over.
 function centerOee(report, ctx, facility, credits, centerNotes, runtime, labor, downtimeRows) {
     const {fromMs, thruMs} = report.period
+    const nowMs = ms(report.now)
+    const untilNow = blank(report.p.thruDate) || thruMs > nowMs
+    const going = intervals => untilNow && intervals.some(([, thru]) => thru >= nowMs)
     // the hours counted end at now: the work hours still to come in a period that ends later are not planned time yet,
     // as its run time and downtime stop at now
     const endMs = Math.max(fromMs, Math.min(thruMs, ms(report.now)))
@@ -785,8 +790,8 @@ function centerOee(report, ctx, facility, credits, centerNotes, runtime, labor, 
     const down = time.intersect(planned, time.merge(unplanned.map(row => [row.fromMs, row.thruMs])))
     const slots = center.parallelSlots
     const plannedHours = intervalHours(planned) * slots
-    const plannedStopHours =
-        intervalHours(time.intersect(work, time.merge(plannedOffline.map(row => [row.fromMs, row.thruMs])))) * slots
+    const plannedStops = time.intersect(work, time.merge(plannedOffline.map(row => [row.fromMs, row.thruMs])))
+    const plannedStopHours = intervalHours(plannedStops) * slots
     const downtimeHours = intervalHours(down) * slots
     if (offline.some(row => row.open)) notes.push("A stop or outage is still open: counted until now")
     if (offline.some(row => row.awaitingApproval)) notes.push("Stops awaiting approval are counted as downtime")
@@ -809,21 +814,42 @@ function centerOee(report, ctx, facility, credits, centerNotes, runtime, labor, 
             sourceId: row.sourceId,
             fromText: dateText(new Date(row.fromMs)),
             thruText: row.open ? "Open" : dateText(new Date(row.thruMs)),
-            open: !!row.open
+            open: !!row.open,
+            runsOn: untilNow && row.thruMs >= nowMs
         })
     }
     // run time: the machines' runtime (P10) within the planned time and outside the downtime, else planned less downtime
     const machine = runtime ? runtime.get(facility.facilityId) : null
     let machineHours = null
+    let machineGoing = false
     if (runtime) {
         machineHours = 0
         if (machine)
-            for (const intervals of machine.machines.values())
-                machineHours += intervalHours(time.subtract(time.intersect(time.merge(intervals), planned), down))
+            for (const intervals of machine.machines.values()) {
+                const ran = time.subtract(time.intersect(time.merge(intervals), planned), down)
+                machineHours += intervalHours(ran)
+                machineGoing ||= going(ran)
+            }
     }
     const runFromMachines = machineHours != null && machineHours > 0
     if (!runFromMachines) notes.push("Run time is the planned time less the downtime: no machine runtime is recorded")
     const runHours = runFromMachines ? machineHours : Math.max(0, plannedHours - downtimeHours)
+    const plannedGoing = going(planned)
+    const downGoing = going(down)
+    const runGoing = runFromMachines ? machineGoing : plannedGoing && !downGoing
+    const runsOn = Object.entries({
+        plannedHours: plannedGoing,
+        plannedStopHours: going(plannedStops),
+        downtimeHours: downGoing,
+        runHours: runGoing,
+        machineHours: machineGoing,
+        availability: plannedGoing || runGoing,
+        performance: runGoing,
+        // the run time is in two of its factors and goes out
+        oee: plannedGoing
+    })
+        .filter(([, isGoing]) => isGoing)
+        .map(([name]) => name)
     // the units counted, each once, and their ideal hours
     const units = new Set(credits.map(credit => credit.uomId))
     const goodQuantity = credits.reduce((sum, credit) => sum + credit.good, 0)
@@ -831,6 +857,19 @@ function centerOee(report, ctx, facility, credits, centerNotes, runtime, labor, 
     const withStandards = credits.every(credit => credit.ideal != null)
     const idealTotalHours = withStandards ? credits.reduce((sum, credit) => sum + credit.ideal * credit.total, 0) : null
     const idealGoodHours = withStandards ? credits.reduce((sum, credit) => sum + credit.ideal * credit.good, 0) : null
+    // what the figures are worked out from, without the moment it is read
+    const at = moment => (moment >= nowMs && untilNow ? "now" : moment)
+    report.recorded.push([
+        facility.facilityId,
+        slots,
+        calendar.work.map(([from, thru]) => [from, at(thru)]),
+        offline.map(row => [row.sourceId, row.kind, row.kindText, row.fromMs, row.open ? "open" : row.thruMs]),
+        machine
+            ? Array.from(machine.machines, ([key, intervals]) => [key, intervals.map(([from, thru]) => [from, at(thru)])])
+            : null,
+        idealTotalHours,
+        idealGoodHours
+    ])
     const reasons = {}
     const availability = plannedHours > 0 ? runHours / plannedHours : null
     if (availability == null) reasons.availability = "No planned production time in the period"
@@ -875,6 +914,7 @@ function centerOee(report, ctx, facility, credits, centerNotes, runtime, labor, 
             .filter((value, index, list) => list.indexOf(value) === index)
             .join("; "),
         notesText: unique(notes).join("; "),
+        runsOn,
         // for the totals: the unit-free sums of a center whose figures are all known
         sums: {plannedHours, runHours, idealTotalHours, idealGoodHours, calculable: oee != null}
     }
@@ -882,6 +922,7 @@ function centerOee(report, ctx, facility, credits, centerNotes, runtime, labor, 
 function oeeReport(p) {
     const report = begin(p, {days: 7})
     const ctx = time.forCall()
+    report.recorded = []
     const centers = centersOf(report)
     const centerIds = centers.map(facility => facility.facilityId)
     const counted = partition(report, "Quantities", () => creditsOf(report, ctx, centerIds))
@@ -927,17 +968,17 @@ function oeeReport(p) {
         known.length === centerRows.length
             ? ""
             : centerRows.length - known.length + " of " + centerRows.length + " work centers are not calculable and are left out"
+    totals.runsOn = ["availability", "performance", "oee"].filter(name => known.some(row => row.runsOn.includes(name)))
+    totals.recordedKey = lib.hash(JSON.stringify(report.recorded))
     for (const row of centerRows) delete row.sums
-    const downtimeByReason = totalsBy(
-        downtimeRows,
-        row => row.facilityId + "|" + row.reasonText + "|" + row.planned,
-        ["hours"],
-        row => ({
-            facilityName: row.facilityName,
-            reasonText: row.reasonText,
-            kindText: row.planned ? "Planned (excluded)" : row.kindText
-        })
-    ).map(row => Object.assign(row, {stopCount: row.rowCount}))
+    const reasonKey = row => row.facilityId + "|" + row.reasonText + "|" + row.planned
+    const goingReasons = new Set(downtimeRows.filter(row => row.runsOn).map(reasonKey))
+    const downtimeByReason = totalsBy(downtimeRows, reasonKey, ["hours"], row => ({
+        runsOn: goingReasons.has(reasonKey(row)),
+        facilityName: row.facilityName,
+        reasonText: row.reasonText,
+        kindText: row.planned ? "Planned (excluded)" : row.kindText
+    })).map(row => Object.assign(row, {stopCount: row.rowCount}))
     return finish(report, Object.assign({totals, downtimeRows: downtimeByReason}, pagedOf(report, centerRows, "centerRows")))
 }
 
@@ -1006,7 +1047,8 @@ function lossReport(p) {
                 rowsIn(COST_EVENT, "assetIssuanceId", Array.from(issuanceLoss.keys()), {costEventTypeEnumId: "PcetOutputScrap"})
             )
             for (const event of events) {
-                const lossId = event.sourceRecordEntityName === LOSS ? event.sourceRecordId : issuanceLoss.get(event.assetIssuanceId)
+                const lossId =
+                    event.sourceRecordEntityName === LOSS ? event.sourceRecordId : issuanceLoss.get(event.assetIssuanceId)
                 if (!byLoss.has(lossId)) byLoss.set(lossId, [])
                 byLoss.get(lossId).push(event)
             }
@@ -1792,7 +1834,11 @@ function dashboard(p) {
             if (!totals.length) {
                 const openCount = cost.costRowsCount || 0
                 return openCount
-                    ? {value: 0, valueText: openCount + " open, nothing costed yet", detail: "Open work orders with no cost recorded"}
+                    ? {
+                          value: 0,
+                          valueText: openCount + " open, nothing costed yet",
+                          detail: "Open work orders with no cost recorded"
+                      }
                     : {value: 0, valueText: "No open work", detail: ""}
             }
             return {
