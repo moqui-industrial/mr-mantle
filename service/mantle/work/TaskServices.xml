@@ -102,10 +102,12 @@ along with this software (see the LICENSE.md file). If not, see
             // a maintenance work order and its steps (managed work, impl-maintenance P3) are no task here: they are worked from
             // their work order in Maintenance, and the generic task services refuse them (MANAGED_WORK)
             if (ec.resource.script('component://mr-mantle/service/mantle/work/WorkProcesses.js').managedIds([workEffortId]).length) {
-                // in a household by the policy's own words, with no address, as a time of a chore has no page yet; in a business from its work order
+                // in a household by the policy's own words, with the page of the chore for who has Chores; in a business from its work order
                 if (need !== 'check' && householdPartyId) {
                     const reason = ec.resource.script('component://mr-mantle/service/mantle/work/WorkProcesses.js').managedReason([workEffortId])
-                    ec.message.addError('MANAGED_WORK: ' + reason)
+                    const {url} = ec.resource.script('component://mr-mantle/service/mantle/record/RecordRoutes.js')
+                        .recordRoute({recordEntityName: 'mantle.work.effort.WorkEffort', recordId: workEffortId})
+                    ec.message.addError('MANAGED_WORK: ' + reason + (url ? ' (' + url + ')' : ''))
                 } else if (need !== 'check') ec.message.addError(ec.resource.expand('MANAGED_WORK: Work ${workEffortId} is a maintenance work order\'s; open it in Maintenance (/qapps/Maintenance/WorkOrders/WorkOrderDetail?workEffortId=${rootId})', '',
                         {workEffortId: workEffortId, rootId: row.rootWorkEffortId || workEffortId}))
                 return

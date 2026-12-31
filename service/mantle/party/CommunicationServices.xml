@@ -2742,8 +2742,11 @@ along with this software (see the LICENSE.md file). If not, see
                     const row = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').find(entityName).condition(keyField, id).one()
                     if (row && (entityName === TIMESHEET || (row.workEffortTypeEnumId === 'WetEvent' && row.purposeEnumId !== 'WepProductionRun'))) value = row
                 }
-                const chores = entityName === WORK_EFFORT ? ec.resource.script('component://mr-mantle/service/mantle/work/ChoreAccess.js') : null
-                if (!value && chores) value = chores.seenTask(id)
+                // One time of a chore, which the filters of a guest whom it names do not find; and a chore by its own rule alone, as the filters find it
+                // for somebody of the household who has no Chores too
+                const chores = [WORK_EFFORT, 'mantle.work.chore.Chore'].includes(entityName)
+                        ? ec.resource.script('component://mr-mantle/service/mantle/work/ChoreAccess.js') : null
+                if (chores) value = entityName === WORK_EFFORT ? value || chores.seenTask(id) : chores.seenChore(id)
                 // A site's record is its members' (siteField, below), of whatever organization, where the filters find it for the
                 // organization that owns the site.
                 if (!value && registrations[entityName]?.siteField && !ec.resource.script('component://mr-mantle/service/mantle/party/RecordLinkTypes.js')

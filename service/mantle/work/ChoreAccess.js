@@ -172,6 +172,11 @@ function sees(chore) {
     if (homeHere() !== chore.organizationPartyId) return false
     return rightsIn(chore.organizationPartyId).hasView || isOnIt(chore.choreId)
 }
+// The chore (its row) that the user sees in this request, read past their filters as seenTask() reads a time; null for any other
+function seenChore(choreId) {
+    const row = choreId ? one(CHORE, {choreId}) : null
+    return row && sees(row) ? row : null
+}
 function isOnIt(choreId) {
     const mine = me()
     if (!mine) return false
@@ -257,6 +262,7 @@ function guard(row, original) {
     peopleOf,
     assigneesOf,
     sees,
+    seenChore,
     seenTask,
     namedTasks,
     own,
