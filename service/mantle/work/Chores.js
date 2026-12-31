@@ -1,0 +1,398 @@
+// The chores of a household as they are written (ChoreServices.xml; mr-home plan/design-home-auto.md §4.1, §4.8, §10.3): what a chore is, its people and
+// each person's own reminder. A person with CHORE_EDIT changes any of the household; one with CHORE_DO adds a chore for themself or for anyone, and
+// changes one that only they are on, or one for anyone that they added. A guest adds and changes none, and sets a reminder of their own. Each is asked of
+// the household whose request it is, whatever page asks. What is done with one time of a chore is not written here. ChoreFinds.js reads them.
+//
+// Not inert: whose request it is counts at each call. CC0 plus patent grant.
+const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, uncheckedCall, denied, given} = lib
+const {text, textOrNull, unique, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
+const {CHORE, PARTICIPANT, rightsIn, peopleOf} = chores
+const RESOURCES = "MAINTENANCE_RESOURCE_VIEW"
+const PEOPLE = 50
+const YEAR_MS = 366 * 86400000
+const L = value => ec.l10n.localize(value)
+const refuse = (reason, message) => denied(reason, L(message))
+const missing = () => refuse("RECORD_UNAVAILABLE", "That chore is not available")
+const me = () => ec.user.userAccount?.partyId || null
+
+// ===== the household and the right =====
+// The household in use; organizationPartyId: the one that a form was opened in, which must be it
+function home(organizationPartyId) {
+    const here = chores.homeHere()
+    if (!here || (text(organizationPartyId) && text(organizationPartyId) !== here)) missing()
+    return here
+}
+// The household for a change
+function openHome(organizationPartyId) {
+    const here = home(organizationPartyId)
+    if (one("mantle.party.HouseholdProfile", {organizationPartyId: here})?.closedDate)
+        refuse("HOUSEHOLD_CLOSED", "This household is closed and can only be read")
+    return here
+}
+// A chore that the user sees in this request
+function seen(choreId, organizationPartyId) {
+    const row = text(choreId) ? one(CHORE, {choreId: text(choreId)}) : null
+    if (!row || row.organizationPartyId !== home(organizationPartyId) || !chores.sees(row)) missing()
+    return row
+}
+// Whether somebody with these rights changes a chore (its row) whose people are these (ids)
+function mayEdit(row, partyIds, {hasDo, hasEdit}) {
+    if (!households.mode() || !households.inside(households.mode())) return false
+    if (hasEdit) return true
+    const mine = me()
+    return hasDo && !!mine && (partyIds.length ? partyIds.every(id => id === mine) : row.createdByPartyId === mine)
+}
+const idsOn = choreId => peopleOf(choreId).map(row => row.partyId)
+function requireEdit(row, rights) {
+    if (!mayEdit(row, idsOn(row.choreId), rights))
+        refuse("PERMISSION_DENIED", "Somebody else is on this chore: who arranges the chores changes it")
+}
+// The chore for a change of what it is, locked, as it was read by the user
+function forChange(p) {
+    const organizationPartyId = openHome(p.organizationPartyId)
+    const {choreId, choreName} = seen(p.choreId, organizationPartyId)
+    const row = lib.lockRevision(CHORE, {choreId}, p.expectedRevision, choreName, chore => String(chore.revision))
+    if (row.statusId === "ChoreEnded") refuse("CHORE_ENDED", "This chore has ended")
+    return {row, rights: rightsIn(organizationPartyId)}
+}
+
+// ===== what a chore is =====
+const FIELDS = [
+    "choreName",
+    "instructions",
+    "facilityId",
+    "assetId",
+    "scheduleEnumId",
+    "rrule",
+    "intervalQuantity",
+    "intervalUomId",
+    "firstDueDate",
+    "dueTime",
+    "timeZone",
+    "assignmentEnumId",
+    "passedEnumId",
+    "helpNote",
+    "lookRequired",
+    "lookReason",
+    "lookPartyId"
+]
+const LOOK = ["lookRequired", "lookReason", "lookPartyId"]
+const UNITS = ["TF_day", "TF_wk", "TF_mon", "TF_yr"]
+const isTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+function dayOf(value, message) {
+    const day = lib.calendarDateText(textOrNull(value))
+    if (day && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || lib.addDays(day, 0) !== day)) refuse("DATE_INVALID", message)
+    return day || null
+}
+function choice(value, enumTypeId, otherwise) {
+    const enumId = textOrNull(value) || otherwise
+    if (find("moqui.basic.Enumeration", {enumId}).useCache(true).one()?.enumTypeId !== enumTypeId)
+        refuse("CHOICE_UNAVAILABLE", "Choose one of those offered")
+    return enumId
+}
+// The time zone of a chore's days and times: its own, else that of the home it is at, else its household's
+const zoneOf = ({timeZone, facilityId, organizationPartyId}) =>
+    timeZone || zones.facilityChainZone(facilityId)?.timeZone || zones.organizationZone(organizationPartyId)
+
+// The place and the thing: of the household, chosen by who sees what it has. Those that a chore has already stay for anybody who changes it
+function checkResources(values, row, organizationPartyId) {
+    const kinds = [
+        ["facilityId", "mantle.facility.Facility", "closedDate", "Choose a place of the household"],
+        ["assetId", "mantle.product.asset.Asset", null, "Choose a thing of the household"]
+    ]
+    for (const [field, entity, endField, message] of kinds) {
+        if (!values[field] || values[field] === row?.[field]) continue
+        const found = access.hasIn(RESOURCES, organizationPartyId) ? one(entity, {[field]: values[field]}) : null
+        const isEnded = !!endField && lib.ms(found?.[endField]) != null && lib.ms(found[endField]) <= lib.ms(ec.user.nowTimestamp)
+        if (!found || found.ownerPartyId !== organizationPartyId || isEnded) refuse("RECORD_UNAVAILABLE", message)
+    }
+}
+// The rule of certain days: an RFC 5545 one that gives a day, with the time of day beside it
+function ruleOf(value, {firstDueDate, zone}) {
+    const rule = text(value)
+        .replace(/^RRULE:/i, "")
+        .toUpperCase()
+    if (!rule) refuse("SCHEDULE_REQUIRED", "Say on which days it comes round")
+    const bad = () => refuse("SCHEDULE_INVALID", "That is not a schedule of days")
+    // as text it would name a part that is asked for below in another way
+    const parts = rule.split(";").map(part => part.split("=")[0])
+    if (
+        rule.length > 255 ||
+        /\s/.test(rule) ||
+        new Set(parts).size !== parts.length ||
+        !/(^|;)FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;|$)/.test(rule) ||
+        /(^|;)BY(HOUR|MINUTE|SECOND)=/.test(rule)
+    )
+        bad()
+    const from = Number(zones.dayStart(firstDueDate, zone))
+    let days = []
+    try {
+        days = Array.from(ec.factory.getTool("ICalendar").expand(rule, from, zone, [], [], from, from + 5 * YEAR_MS) || [])
+    } catch (error) {
+        ec.logger.info("The schedule " + rule + " of a chore was refused: " + (error?.message || error))
+    }
+    if (!days.length) bad()
+    return rule
+}
+// The fields of when it comes round, with those of the other kinds of schedule empty
+function scheduleOf(values, organizationPartyId) {
+    const scheduleEnumId = choice(values.scheduleEnumId, "ChoreSchedule", "ChsWhenever")
+    const none = {rrule: null, intervalQuantity: null, intervalUomId: null, firstDueDate: null, dueTime: null}
+    // with no date there is none that passes
+    if (scheduleEnumId === "ChsWhenever") return {scheduleEnumId, ...none, passedEnumId: "ChpStays"}
+    const zone = zoneOf({...values, organizationPartyId})
+    const firstDueDate = dayOf(values.firstDueDate, "Give the first day as a date") || zones.dayIn(ec.user.nowTimestamp, zone)
+    const dueTime = textOrNull(values.dueTime)
+    if (dueTime && !isTime(dueTime)) refuse("TIME_INVALID", "Give the time of day as hours and minutes")
+    const when = {
+        ...none,
+        scheduleEnumId,
+        firstDueDate,
+        dueTime,
+        passedEnumId: choice(values.passedEnumId, "ChorePassed", "ChpStays")
+    }
+    if (scheduleEnumId === "ChsDays") return {...when, rrule: ruleOf(values.rrule, {firstDueDate, zone})}
+    const intervalQuantity = Number(text(values.intervalQuantity))
+    if (
+        !Number.isInteger(intervalQuantity) ||
+        intervalQuantity < 1 ||
+        intervalQuantity > 999 ||
+        !UNITS.includes(values.intervalUomId)
+    )
+        refuse("SCHEDULE_INVALID", "Say how many days, weeks, months or years after it was last done")
+    return {...when, intervalQuantity, intervalUomId: values.intervalUomId}
+}
+// Whether somebody looks at the work: set, changed and taken off by who arranges the chores, always with a reason that the person reads
+function lookOf(values, row, {hasEdit}, organizationPartyId, partyIds) {
+    const isAsked = yes(values.lookRequired)
+    const look = isAsked
+        ? {lookRequired: "Y", lookReason: textOrNull(values.lookReason), lookPartyId: textOrNull(values.lookPartyId)}
+        : {lookRequired: "N", lookReason: null, lookPartyId: null}
+    const isSame = LOOK.every(field => look[field] === (row?.[field] || (field === "lookRequired" ? "N" : null)))
+    if (!isSame && !hasEdit) refuse("PERMISSION_DENIED", "Who arranges the chores says whether somebody looks at the work")
+    if (isAsked && !look.lookReason) refuse("REASON_REQUIRED", "Say why somebody looks at the work")
+    requireOther(look.lookPartyId, partyIds)
+    if (!look.lookPartyId || look.lookPartyId === row?.lookPartyId) return look
+    const accounts = Array.from(find("moqui.security.UserAccount", {partyId: look.lookPartyId}).list(), account => account.userId)
+    if (
+        !households.membershipOf(organizationPartyId, look.lookPartyId) ||
+        !access.heldIn(accounts, "CHORE_ACCEPT", organizationPartyId).length
+    )
+        refuse("PARTY_UNAVAILABLE", "Choose somebody who may look over the work of others")
+    return look
+}
+// Who looks at the work (none: null) is not the only one who does it
+function requireOther(lookPartyId, partyIds) {
+    if (lookPartyId && partyIds.length === 1 && partyIds[0] === lookPartyId)
+        refuse("PARTY_UNAVAILABLE", "Somebody else than who does it looks at the work")
+}
+// The fields of a chore as p has them, those that p does not name as the row has them
+function definition(p, row, organizationPartyId) {
+    const values = Object.fromEntries(FIELDS.map(field => [field, given(p, field) ? p[field] : row ? row[field] : null]))
+    const words = {
+        choreName: textOrNull(values.choreName),
+        instructions: textOrNull(values.instructions),
+        helpNote: textOrNull(values.helpNote),
+        facilityId: textOrNull(values.facilityId),
+        assetId: textOrNull(values.assetId),
+        timeZone: textOrNull(values.timeZone)
+    }
+    if (!words.choreName) refuse("NAME_REQUIRED", "Give the chore a name")
+    if ([words.choreName, words.helpNote, textOrNull(values.lookReason)].some(value => value && value.length > 255))
+        refuse("TEXT_TOO_LONG", "That text is too long")
+    if (words.timeZone && !zones.isZone(words.timeZone)) refuse("TIME_ZONE_REQUIRED", "Choose a time zone")
+    checkResources(words, row, organizationPartyId)
+    return {
+        values,
+        fields: {
+            ...words,
+            ...scheduleOf({...values, ...words}, organizationPartyId),
+            assignmentEnumId: choice(values.assignmentEnumId, "ChoreAssignment", "ChaOne")
+        }
+    }
+}
+
+// ===== its people =====
+// Who is on it, in their order: what a change asks for (null: as it is), as its kind of assignment and the person's rights allow
+function peopleFor(asked, assignmentEnumId, {before, rights, organizationPartyId}) {
+    if (assignmentEnumId === "ChaAnyone") return []
+    const mine = me()
+    const partyIds = asked ? unique(Array.from(asked, text)) : before || [mine]
+    if (partyIds.length > PEOPLE) refuse("PEOPLE_TOO_MANY", "That is more people than a chore has")
+    if (assignmentEnumId === "ChaOne" && partyIds.length !== 1) refuse("PEOPLE_REQUIRED", "Choose the one person who does it")
+    if (assignmentEnumId === "ChaTurns" && partyIds.length < 2)
+        refuse("PEOPLE_REQUIRED", "Choose at least two people to take turns")
+    if (!rights.hasEdit && partyIds.some(id => id !== mine))
+        refuse("PERMISSION_DENIED", "Add it for yourself or for anyone: who arranges the chores names other people")
+    const isChild = partyId => households.membershipOf(organizationPartyId, partyId)?.memberKindEnumId === "HmkChild"
+    for (const partyId of partyIds.filter(id => !(before || []).includes(id))) {
+        if (!households.membershipOf(organizationPartyId, partyId))
+            refuse("PARTY_UNAVAILABLE", "Choose somebody of the household")
+        if (partyId !== mine && isChild(mine) && isChild(partyId))
+            refuse("PERMISSION_DENIED", "Add it for anyone, or ask: a child puts no other child on a chore")
+    }
+    return partyIds
+}
+// Writes the people of a chore in this order. awayBy: Map of the last day away by party, for those it has
+function storePeople(choreId, partyIds, awayBy = new Map()) {
+    const now = ec.user.nowTimestamp
+    const rows = new Map(peopleOf(choreId).map(row => [row.partyId, row]))
+    for (const [partyId, row] of rows)
+        if (!partyIds.includes(partyId))
+            uncheckedCall("update#" + PARTICIPANT, {choreId, partyId, fromDate: row.fromDate, thruDate: now})
+    partyIds.forEach((partyId, at) => {
+        const row = rows.get(partyId)
+        const fields = {choreId, partyId, sequenceNum: at + 1}
+        if (awayBy.has(partyId)) fields.awayThruDate = awayBy.get(partyId)
+        uncheckedCall((row ? "update#" : "create#") + PARTICIPANT, {...fields, fromDate: row?.fromDate || now})
+    })
+}
+// After a chore or its people are written. Its first open occurrence is made here, and the open one adjusted while it is to do and nobody moved it (mr-home
+// plan/design-home-auto.md §4.2, §4.8): none is made yet
+function stored(choreId) {
+    return {choreId, revision: Number(one(CHORE, {choreId}).revision)}
+}
+
+// ===== the services =====
+// store#Chore
+function store(p) {
+    return text(p.choreId) ? change(p) : create(p)
+}
+function create(p) {
+    const organizationPartyId = openHome(p.organizationPartyId)
+    const rights = rightsIn(organizationPartyId)
+    const mine = me()
+    if (!households.inside(households.mode()) || !(rights.hasDo || rights.hasEdit))
+        refuse("PERMISSION_DENIED", "An organizer of the household gives leave to add chores")
+    const operationKey = text(p.operationKey).slice(0, 255) || null
+    const earlier = operationKey ? one(CHORE, {operationKey}) : null
+    if (earlier) {
+        if (earlier.organizationPartyId !== organizationPartyId || earlier.createdByPartyId !== mine) missing()
+        return {...stored(earlier.choreId), alreadyApplied: true}
+    }
+    const {values, fields} = definition(p, null, organizationPartyId)
+    const partyIds = peopleFor(p.partyIdList, fields.assignmentEnumId, {before: null, rights, organizationPartyId})
+    const {choreId} = uncheckedCall("create#" + CHORE, {
+        ...fields,
+        ...lookOf(values, null, rights, organizationPartyId, partyIds),
+        organizationPartyId,
+        statusId: "ChoreActive",
+        createdByPartyId: mine,
+        createdDate: ec.user.nowTimestamp,
+        revision: 1,
+        operationKey
+    })
+    storePeople(choreId, partyIds)
+    return stored(choreId)
+}
+function change(p) {
+    const {row, rights} = forChange(p)
+    const {choreId, organizationPartyId} = row
+    requireEdit(row, rights)
+    const {values, fields} = definition(p, row, organizationPartyId)
+    const before = idsOn(choreId)
+    const asked = given(p, "partyIdList") ? p.partyIdList || [] : null
+    // one that was for anyone has nobody to go on with
+    const partyIds = peopleFor(asked, fields.assignmentEnumId, {
+        before: before.length ? before : null,
+        rights,
+        organizationPartyId
+    })
+    uncheckedCall("update#" + CHORE, {
+        choreId,
+        ...fields,
+        ...lookOf(values, row, rights, organizationPartyId, partyIds),
+        revision: Number(row.revision) + 1
+    })
+    storePeople(choreId, partyIds)
+    return stored(choreId)
+}
+// store#ChoreParticipants: the order of those who take turns, and who is away. Somebody on the chore who does not arrange it says when they are away
+// themself, and nothing else
+function storeParticipants(p) {
+    const {row, rights} = forChange(p)
+    const {choreId, organizationPartyId} = row
+    const before = peopleOf(choreId)
+    const asked = Array.from(p.participantList || [], ({partyId, awayThruDate}) => ({
+        partyId: text(partyId),
+        awayThruDate: dayOf(awayThruDate, "Give the last day away as a date")
+    }))
+    const awayBy = new Map(asked.map(each => [each.partyId, each.awayThruDate]))
+    const ids = before.map(each => each.partyId)
+    if (mayEdit(row, ids, rights)) {
+        const named = asked.map(each => each.partyId)
+        const partyIds = peopleFor(named, row.assignmentEnumId, {before: ids, rights, organizationPartyId})
+        requireOther(row.lookPartyId, partyIds)
+        storePeople(choreId, partyIds, awayBy)
+    } else {
+        const mine = me()
+        const [own] = asked
+        if (asked.length !== 1 || own.partyId !== mine || !ids.includes(mine))
+            refuse("PERMISSION_DENIED", "Who arranges the chores changes the order. You may say when you are away")
+        storePeople(choreId, ids, awayBy)
+    }
+    uncheckedCall("update#" + CHORE, {choreId, revision: Number(row.revision) + 1})
+    return stored(choreId)
+}
+// store#ChoreReminder: the user's own, which nobody sets for another and nobody else is told of
+function storeReminder(p) {
+    const {choreId, dueTime} = seen(p.choreId, openHome(p.organizationPartyId))
+    const own = peopleOf(choreId).find(row => row.partyId === me())
+    if (!own) refuse("NOT_ON_CHORE", "You are not on this chore")
+    const minutes = textOrNull(p.reminderMinutes)
+    const reminderTime = textOrNull(p.reminderTime)
+    if (minutes && reminderTime) refuse("REMINDER_INVALID", "Give a time of day, or how long before")
+    if (reminderTime && !isTime(reminderTime)) refuse("TIME_INVALID", "Give the time of day as hours and minutes")
+    if (minutes && !dueTime) refuse("REMINDER_INVALID", "This chore has no time of day: give the time of the reminder")
+    if (minutes && !(/^\d{1,5}$/.test(minutes) && Number(minutes) <= 10080))
+        refuse("REMINDER_INVALID", "A reminder is at most a week before")
+    const isSet = !!minutes || !!reminderTime
+    uncheckedCall("update#" + PARTICIPANT, {
+        choreId,
+        partyId: own.partyId,
+        fromDate: own.fromDate,
+        reminderMinutes: minutes ? Number(minutes) : null,
+        reminderTime,
+        reminderMethodEnumId: isSet ? choice(p.reminderMethodEnumId, "WorkEffortReminderMethod", "WermNotification") : null
+    })
+    return {choreId}
+}
+// Two parties that are one person (DuplicateServices merge#Parties, which has asked who may): the kept one is on the chores of the merged one, looks at
+// them and has their turns and what they did. Who is on a chore as both keeps the place of the kept one. A chore keeps who added it.
+function mergeParties(toPartyId, fromPartyId) {
+    const now = ec.user.nowTimestamp
+    for (const row of Array.from(find(PARTICIPANT, {partyId: fromPartyId}).useCache(false).list())) {
+        const isTwice = lib.active(row) && idsOn(row.choreId).includes(toPartyId)
+        const moved = row.cloneValue()
+        moved.set("partyId", toPartyId)
+        if (isTwice) moved.set("thruDate", now)
+        row.delete()
+        if (!one(PARTICIPANT, moved.getPrimaryKeys())) moved.create()
+    }
+    for (const [entity, key, fields] of [
+        [CHORE, "choreId", ["lookPartyId", "createdByPartyId"]],
+        [chores.OCCURRENCE, "workEffortId", ["turnPartyId", "doneByPartyId", "closedByPartyId", "lookedByPartyId"]]
+    ])
+        for (const field of fields)
+            for (const row of Array.from(
+                find(entity, {[field]: fromPartyId})
+                    .useCache(false)
+                    .list()
+            ))
+                uncheckedCall("update#" + entity, {[key]: row[key], [field]: toPartyId})
+}
+// The rules of the chore's record link (RecordLinkType), each an answer and no error
+const visible = ({recordId}) => {
+    const row = one(CHORE, {choreId: text(recordId)})
+    return !!row && chores.sees(row)
+}
+const editable = ({recordId}) => {
+    const row = one(CHORE, {choreId: text(recordId)})
+    return !!row && chores.sees(row) && mayEdit(row, idsOn(row.choreId), rightsIn(row.organizationPartyId))
+}
+;({store, storeParticipants, storeReminder, mergeParties, visible, editable, home, mayEdit, zoneOf, RESOURCES})

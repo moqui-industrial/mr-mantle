@@ -1,0 +1,306 @@
+// The chores of a household as they are read (ChoreServices.xml; mr-home plan/design-home-auto.md §4.8, §10.3). Who has CHORE_VIEW in the household whose
+// request it is finds all of its chores; anybody else, a guest too, the ones that name them or that they have now. A guest's organizations are none, so
+// every row is read past the filters, by the conditions here. Of a place or a thing its name alone is answered, but to who may see what it has. No answer
+// counts what a person did, or finds it by person: what was done is found by the chore and by the day.
+//
+// Not inert: whose request it is counts at each call. CC0 plus patent grant.
+const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, active, given} = lib
+const {text, textOrNull, unique, yes, rowsIn, likeText} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
+const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+const rules = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
+const definitions = ec.resource.script("component://mr-mantle/service/mantle/work/Chores.js")
+const {CHORE, PARTICIPANT, OCCURRENCE, CLOSED, rightsIn, isOn} = rules
+const DETAIL = "mantle.work.chore.ChoreOccurrenceDetail"
+const PARTY = "mantle.work.effort.WorkEffortParty"
+const FEW = 500
+const STATES = {ChoDone: "done", ChoSkipped: "skipped", ChoPassed: "passed"}
+
+const me = () => ec.user.userAccount?.partyId || null
+const is = () => ec.entity.conditionFactory
+const either = (...parts) => is().makeCondition(parts, "or")
+const dayText = value => lib.calendarDateText(value) || null
+const grouped = (rows, field) => {
+    const groups = new Map()
+    for (const row of rows) groups.set(row[field], (groups.get(row[field]) || []).concat(row))
+    return groups
+}
+const byKey = (rows, field) => new Map(rows.map(row => [row[field], row]))
+
+// What the user finds here: {organizationPartyId, rights, choreIds}, choreIds null for all of the household's
+function scope(p) {
+    const organizationPartyId = definitions.home(p.organizationPartyId)
+    const rights = rightsIn(organizationPartyId)
+    return {organizationPartyId, rights, choreIds: rights.hasView ? null : namedChores()}
+}
+function namedChores() {
+    const partyId = me()
+    if (!partyId) return []
+    const on = Array.from(find(PARTICIPANT, {partyId}).useCache(false).list()).filter(row => active(row))
+    return unique(
+        [...on, ...rowsIn(OCCURRENCE, "workEffortId", assignedTo(partyId), {outcomeEnumId: null})].map(row => row.choreId)
+    )
+}
+// The times of chores that somebody has now, open or closed
+function assignedTo(partyId) {
+    const rows = find("mantle.work.effort.WorkEffortAndParty", {partyId, roleTypeId: "Assignee", purposeEnumId: rules.PURPOSE})
+        .condition("statusId", "not-in", CLOSED)
+        .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+        .condition(
+            either(
+                is().makeCondition("partyStatusId", "is-null", null),
+                is().makeCondition("partyStatusId", "not-in", ["WeptDeclined", "WeptUnassigned"])
+            )
+        )
+        .selectField("workEffortId")
+        .useCache(false)
+        .list()
+    return unique(Array.from(rows, row => row.workEffortId))
+}
+const within = (query, {organizationPartyId, choreIds}) => {
+    query.condition("organizationPartyId", organizationPartyId)
+    if (choreIds) query.condition("choreId", "in", choreIds)
+    return query
+}
+
+// ===== a chore =====
+// What the rows of chores say besides themselves, each read once for all of them
+function around(chores, organizationPartyId, partyIds = []) {
+    const participants = Array.from(
+        rowsIn(
+            PARTICIPANT,
+            "choreId",
+            chores.map(row => row.choreId)
+        )
+    )
+        .filter(row => active(row))
+        .sort((a, b) => Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0))
+    const names = lib.partyNames([...partyIds, ...participants.map(row => row.partyId), ...chores.map(row => row.lookPartyId)])
+    const nameMap = (entity, key, name) =>
+        new Map(rowsIn(entity, key, unique(chores.map(row => row[key]))).map(row => [row[key], row[name] || row[key]]))
+    return {
+        people: grouped(participants, "choreId"),
+        nameOf: partyId => (partyId ? names[partyId] || ec.l10n.localize("Somebody") : null),
+        places: nameMap("mantle.facility.Facility", "facilityId", "facilityName"),
+        things: nameMap("mantle.product.asset.Asset", "assetId", "assetName"),
+        seesResources: access.hasIn(definitions.RESOURCES, organizationPartyId)
+    }
+}
+const resourcesOf = ({facilityId, assetId}, {places, things, seesResources}) => ({
+    placeName: places.get(facilityId) || null,
+    thingName: things.get(assetId) || null,
+    ...(seesResources ? {facilityId: facilityId || null, assetId: assetId || null} : {})
+})
+// The id and the name of somebody whom a row tells of, by these names of the fields. Who does not see all chores is told of nobody who is neither on the
+// chore nor has this time of it (knownIds)
+function told(partyId, [idField, nameField], {rights, knownIds, nameOf}) {
+    const isTold = rights.hasView || knownIds.includes(partyId)
+    return {...(idField ? {[idField]: isTold ? partyId : null} : {}), [nameField]: isTold ? nameOf(partyId) : null}
+}
+const personsOf = (partyIds, nameOf) => partyIds.map(partyId => ({partyId, name: nameOf(partyId), isMe: partyId === me()}))
+// find#Chores
+function findChores(p) {
+    const asked = scope(p)
+    const query = within(find(CHORE), asked).useCache(false).orderBy("choreName,choreId")
+    const [choreId, statusId, words] = [text(p.choreId), text(p.statusId), text(p.text)]
+    if (choreId) query.condition("choreId", choreId)
+    if (statusId) query.condition("statusId", statusId)
+    if (words) query.condition(is().makeCondition("choreName", "like", likeText(words)).ignoreCase())
+    const result = lib.page(query, p, "choreList", query.count(), {noLimitCap: FEW})
+    result.choreList = dressed(result.rows, asked)
+    delete result.rows
+    return result
+}
+function dressed(chores, {organizationPartyId, rights}) {
+    if (!chores.length) return []
+    const choreIds = chores.map(row => row.choreId)
+    const open = Array.from(
+        find(DETAIL).condition("choreId", "in", choreIds).condition("statusId", "not-in", CLOSED).useCache(false).list()
+    )
+    const next = byKey(open, "choreId")
+    const assigned = assignments(open.map(row => row.workEffortId))
+    const lastDone = byKey(rowsIn("mantle.work.chore.ChoreLastDone", "choreId", choreIds, {outcomeEnumId: "ChoDone"}), "choreId")
+    const about = around(chores, organizationPartyId, Array.from(assigned.values()).flat())
+    return chores.map(row => {
+        const people = about.people.get(row.choreId) || []
+        const own = people.find(each => each.partyId === me())
+        const zone = definitions.zoneOf(row)
+        const time = next.get(row.choreId)
+        const assigneeIds = assigned.get(time?.workEffortId) || []
+        const knownIds = [...people.map(each => each.partyId), ...assigneeIds]
+        return {
+            ...lib.pick(row, ["choreId", "choreName", "instructions", "statusId", "scheduleEnumId", "rrule", "intervalUomId"]),
+            ...lib.pick(row, ["dueTime", "timeZone", "assignmentEnumId", "passedEnumId", "helpNote", "lookReason"]),
+            intervalQuantity: row.intervalQuantity == null ? null : Number(row.intervalQuantity),
+            firstDueDate: dayText(row.firstDueDate),
+            lookRequired: yes(row.lookRequired),
+            ...told(row.lookPartyId, ["lookPartyId", "lookName"], {rights, knownIds, nameOf: about.nameOf}),
+            ...resourcesOf(row, about),
+            personList: people.map(each => ({
+                partyId: each.partyId,
+                name: about.nameOf(each.partyId),
+                isMe: each === own,
+                awayThruDate: dayText(each.awayThruDate)
+            })),
+            isMine: !!own,
+            reminder: own?.reminderMethodEnumId
+                ? {
+                      reminderMinutes: own.reminderMinutes == null ? null : Number(own.reminderMinutes),
+                      reminderTime: own.reminderTime,
+                      reminderMethodEnumId: own.reminderMethodEnumId
+                  }
+                : null,
+            lastDoneDay: zones.dayIn(lastDone.get(row.choreId)?.lastDoneDate, zone) || null,
+            next: time
+                ? {
+                      ...dueOf(time, row, zone),
+                      workEffortId: time.workEffortId,
+                      isStarted: time.statusId === "WeInProgress",
+                      personList: personsOf(assigneeIds, about.nameOf)
+                  }
+                : null,
+            mayEdit: definitions.mayEdit(
+                row,
+                people.map(each => each.partyId),
+                rights
+            ),
+            revision: Number(row.revision)
+        }
+    })
+}
+
+// ===== one time of a chore =====
+// Who has each of these tasks now: Map of workEffortId to party ids
+function assignments(workEffortIds) {
+    const rows = rowsIn(PARTY, "workEffortId", workEffortIds, {roleTypeId: "Assignee"}).filter(row => active(row) && isOn(row))
+    return new Map(Array.from(grouped(rows, "workEffortId"), ([id, list]) => [id, unique(list.map(row => row.partyId))]))
+}
+// When it is due, in the chore's zone: the day it was moved to, else the one the schedule gave it
+function dueOf(time, chore, zone) {
+    const dueDate = dayText(time.movedDate) || dayText(time.scheduledDate)
+    return {
+        dueDate,
+        dueTime: dueDate ? time.movedTime || chore.dueTime || null : null,
+        isMoved: !!time.movedDate,
+        isLate: !!dueDate && !time.outcomeEnumId && dueDate < zones.dayIn(ec.user.nowTimestamp, zone)
+    }
+}
+// The answers for rows of ChoreOccurrenceDetail, with what the user may do with each (ChoreAccess.js may)
+function timesOf(rows, {organizationPartyId, rights}) {
+    if (!rows.length) return []
+    const chores = byKey(rowsIn(CHORE, "choreId", unique(rows.map(row => row.choreId))), "choreId")
+    const assigned = assignments(rows.map(row => row.workEffortId))
+    const others = rows.flatMap(row => [row.turnPartyId, row.doneByPartyId, row.lookedByPartyId])
+    const about = around(Array.from(chores.values()), organizationPartyId, [...others, ...Array.from(assigned.values()).flat()])
+    return rows.map(row => {
+        const chore = chores.get(row.choreId)
+        const zone = definitions.zoneOf(chore)
+        const assigneeIds = assigned.get(row.workEffortId) || []
+        const namedIds = (about.people.get(row.choreId) || []).map(each => each.partyId)
+        const values = rules.valuesOf({work: row, occurrence: row, namedIds, assigneeIds, rights})
+        const isOpen = values.isOpen
+        const known = {rights, knownIds: [...namedIds, ...assigneeIds], nameOf: about.nameOf}
+        return {
+            workEffortId: row.workEffortId,
+            choreId: row.choreId,
+            choreName: row.workEffortName || chore.choreName,
+            ...resourcesOf(chore, about),
+            helpNote: chore.helpNote,
+            lookReason: yes(chore.lookRequired) ? chore.lookReason : null,
+            state: isOpen
+                ? row.statusId === "WeInProgress"
+                    ? "started"
+                    : "todo"
+                : STATES[row.outcomeEnumId] || (row.statusId === "WeCancelled" ? "skipped" : "done"),
+            ...dueOf(row, chore, zone),
+            personList: personsOf(assigneeIds, about.nameOf),
+            isMine: values.isAssignee,
+            isForAnyone: isOpen && values.isForAnyone,
+            ...told(row.turnPartyId, ["turnPartyId", "turnName"], known),
+            ...told(row.doneByPartyId, ["doneByPartyId", "doneByName"], known),
+            // the day and never the time of day
+            doneDay: zones.dayIn(row.doneDate, zone) || null,
+            outcomeNote: row.outcomeNote,
+            coveredCount: Number(row.coveredCount || 0),
+            ...told(row.lookedByPartyId, [null, "lookedByName"], known),
+            may: rules.may({...values, isHere: true}),
+            revision: Number(row.revision)
+        }
+    })
+}
+const byDue = (a, b) =>
+    String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")) ||
+    String(a.dueTime || "").localeCompare(String(b.dueTime || "")) ||
+    a.choreName.localeCompare(b.choreName)
+const openTimes = asked =>
+    within(find(DETAIL), asked).condition("purposeEnumId", rules.PURPOSE).condition("statusId", "not-in", CLOSED).useCache(false)
+
+// find#MyChores
+function findMine(p) {
+    const asked = scope(p)
+    const partyId = me()
+    const zone = zones.organizationZone(asked.organizationPartyId)
+    const today = zones.dayIn(ec.user.nowTimestamp, zone)
+    const last = lib.addDays(today, Math.min(31, Math.max(0, Number(text(p.daysAhead) || 7))))
+    const sectionOf = ({dueDate, isMine, isForAnyone}) => {
+        if (dueDate && dueDate > last) return null
+        if (isMine) return !dueDate ? "anytime" : dueDate <= today ? "todo" : "coming"
+        return isForAnyone ? "anyone" : null
+    }
+    const open = timesOf(Array.from(openTimes(asked).orderBy("scheduledDate,workEffortId").limit(FEW).list()), asked)
+        .map(time => ({...time, section: sectionOf(time)}))
+        .filter(time => time.section)
+    const closed = within(find(DETAIL, {doneByPartyId: partyId || []}), asked)
+        .condition("outcomeEnumId", "in", ["ChoDone", "ChoSkipped"])
+        .condition("doneDate", "greater-equals", zones.dayStart(today, zone))
+        .orderBy("-doneDate")
+        .limit(100)
+        .useCache(false)
+        .list()
+    return {
+        occurrenceList: [...open.sort(byDue), ...timesOf(Array.from(closed), asked).map(time => ({...time, section: "done"}))]
+    }
+}
+// find#ChoreOccurrences
+function findTimes(p) {
+    const asked = scope(p)
+    const [choreId, facilityId, partyId] = [text(p.choreId), textOrNull(p.facilityId), text(p.partyId)]
+    const isOpen = partyId ? true : given(p, "isOpen") && p.isOpen != null && p.isOpen !== "" ? yes(p.isOpen) : null
+    const query =
+        isOpen === true
+            ? openTimes(asked).orderBy("scheduledDate,workEffortId")
+            : within(find(DETAIL), asked).orderBy("-scheduledDate,-doneDate,workEffortId")
+    if (isOpen === false) query.condition("statusId", "in", CLOSED)
+    // one that was taken back or paused away was no time of it
+    query.condition(
+        either(
+            is().makeCondition("outcomeEnumId", "is-null", null),
+            is().makeCondition("outcomeEnumId", "not-equals", "ChoWithdrawn")
+        )
+    )
+    if (choreId) query.condition("choreId", choreId)
+    if (facilityId) query.condition("facilityId", facilityId)
+    if (partyId) query.condition("workEffortId", "in", assignedTo(partyId))
+    for (const [field, operator] of [
+        ["fromDate", "greater-equals"],
+        ["thruDate", "less-equals"]
+    ])
+        if (text(p[field])) {
+            const day = lib.calendarDateText(p[field])
+            const by = name => is().makeCondition(name, operator, day)
+            query.condition(
+                either(
+                    by("movedDate"),
+                    is().makeCondition([is().makeCondition("movedDate", "is-null", null), by("scheduledDate")], "and")
+                )
+            )
+        }
+    const result = lib.page(query.useCache(false), p, "occurrenceList", query.count(), {noLimitCap: FEW})
+    result.occurrenceList = timesOf(result.rows, asked)
+    delete result.rows
+    return result
+}
+;({findChores, findMine, findTimes})

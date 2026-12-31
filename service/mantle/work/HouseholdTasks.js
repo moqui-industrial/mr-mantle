@@ -7,12 +7,14 @@
 //
 // WorkAccess.js asks here for the services (requireCreate, takesOwner, get#TaskAccess, delete#WorkEffort), and the rules of the
 // entities (OrganizationScope.eecas.xml, WorkPeriods.eecas.xml) hold every other write to the same: a copy, the next one of a repeating
-// task, a sub-task, a message made into a task. A household's project and its items go by the rules of projects.
+// task, a sub-task, a message made into a task. A household's project and its items go by the rules of projects. A chore is a household's task too, and
+// who does what with it is said by ChoreAccess.js alone: it is asked here for such a task, and nobody makes, gives, moves or deletes one as a task.
 //
 // Not inert: whose request it is counts at each call. With no household on the server each answer is the one of a business's task.
 const {find, one, denied, active, partyName} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const access = () => ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const WORK = "mantle.work.effort.WorkEffort"
 const PARTY = "mantle.work.effort.WorkEffortParty"
 const ORGANIZER = "HOUSEHOLD_ACCESS_MANAGE"
@@ -39,12 +41,14 @@ const assignment = (workEffortId, partyId) =>
     Array.from(find(PARTY, {workEffortId, partyId, roleTypeId: "Assignee"}).useCache(false).list()).some(
         row => active(row) && !["WeptDeclined", "WeptUnassigned"].includes(row.statusId)
     )
-// Whether the user sees and changes a household's task in this request
+// Whether the user sees a household's task in this request, and changes it (a chore: as mayChange has it)
 function allows(row) {
     const now = households.mode()
     if (!now?.householdPartyId || now.householdPartyId !== row.organizationPartyId) return false
+    if (chores.isChore(row)) return chores.mayWith(row).sees
     return households.inside(now) || assignment(row.workEffortId, me())
 }
+const mayChange = row => (chores.isChore(row) ? chores.mayWith(row).works : allows(row))
 // Whether the user made a task. The next one of a repeating task has the maker of the first.
 function isMaker({workEffortId}) {
     const series = one(WORK + "RecurrenceInstance", {workEffortId})?.seriesWorkEffortId
@@ -60,8 +64,8 @@ function isMaker({workEffortId}) {
     )
     return made.some(({changedByUserId}) => changedByUserId === ec.user.userId)
 }
-// Whoever made a household's task, or an organizer, deletes it
-const mayDelete = row => allows(row) && (access().hasIn(ORGANIZER, row.organizationPartyId) || isMaker(row))
+// Whoever made a household's task, or an organizer, deletes it, and nobody one time of a chore
+const mayDelete = row => !chores.isChore(row) && allows(row) && (access().hasIn(ORGANIZER, row.organizationPartyId) || isMaker(row))
 // Whether a private task that no owner was written on, as a phone's once were, is the user's own: they made it, for themself
 const isOwnUnowned = row => isPrivate(row) && !row.ownerPartyId && assignment(row.workEffortId, me()) && isMaker(row)
 const isOfHousehold = (organizationPartyId, partyId) => !!households.membershipOf(organizationPartyId, String(partyId))
@@ -73,6 +77,7 @@ function isOutside(row, partyId) {
 // Why the user does not put a party on a task (a row); null when they may, and for every other task
 function partyRefusal(row, partyId) {
     if (isOutside(row, partyId)) return L(OUTSIDE)
+    if (chores.isChore(row) && !chores.isOwn()) return L(chores.ONLY_THERE)
     return isPrivate(row) && ![row.ownerPartyId, me()].includes(String(partyId)) ? L(ONLY_YOURS) : null
 }
 // The name of a person of the household in use, a guest too, and for its own people that of who left, as what they did keeps it; null for
@@ -118,6 +123,8 @@ function making(p, organizationPartyId) {
     const parent = p.parentWorkEffortId ? one(WORK, {workEffortId: String(p.parentWorkEffortId)}) : null
     if (p.rootWorkEffortId || (parent && inProject(parent))) return null
     const home = parent ? householdOf(parent) : households.isHousehold(organizationPartyId) ? String(organizationPartyId) : null
+    if ((home || households.mode()) && (chores.isChore(parent) || p.purposeEnumId === chores.PURPOSE))
+        return {refusal: "CHORES_ONLY: " + L(chores.ONLY_THERE)}
     if (home) return {refusal: makingFor(home, parent, p)}
     if (!households.mode() || organizationPartyId || parent?.organizationPartyId) return null
     const others = [p.ownerPartyId, p.assignToPartyId].some(id => id && String(id) !== me())
@@ -135,7 +142,10 @@ function makingFor(home, parent, p) {
 }
 // The rule of a task's row, whatever writes it, after OrganizationScope.js has given it its organization
 function guard(row, original) {
-    if (!isTask(row) || !ec.user.userId || !(households.mode() || households.ids().length)) return
+    if (!ec.user.userId || !(households.mode() || households.ids().length)) return
+    // before its kind is asked, which a write may change too
+    if (chores.isChore(row) || (original && chores.isChore(original))) return chores.guard(row, original)
+    if (!isTask(row)) return
     if (original) {
         const joins = !original.organizationPartyId && households.isHousehold(row.organizationPartyId)
         if (joins) denied("AUDIENCE_FIXED", L(FIXED))
@@ -173,6 +183,7 @@ function carrying(body) {
     householdOf,
     isPrivate,
     allows,
+    mayChange,
     isAssigned: assignment,
     mayDelete,
     isOwnUnowned,

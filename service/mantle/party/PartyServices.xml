@@ -282,6 +282,8 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition(cf.makeConditionDate("fromDate", "thruDate", ec.user.nowTimestamp)).count()
             taskCount = ec.entity.find("mantle.work.effort.WorkEffortAndParty").condition("partyId", partyId)
                     .condition(cf.makeCondition("statusId", "not-in", "WeClosed,WeCancelled")).condition("workEffortTypeEnumId", "WetTask")
+                    .condition(ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')
+                        .conditionOf(ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').withoutOwnService()))
                     .condition(cf.makeConditionDate("fromDate", "thruDate", ec.user.nowTimestamp)).count()
         ]]></script></actions>
     </service>

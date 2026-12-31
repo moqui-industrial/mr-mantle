@@ -1,6 +1,6 @@
 // What a search finds in a request of HOME (mr-home plan/design-core-apps.md §13.2, §13.3; UniversalSearchServices.xml search#Universal asks here
 // in place of the organizations' scopes of SearchScope.js). For a member or child of the household in use: its people, by their names alone,
-// the contacts it shares and the person's own; its tasks and events, the events of its calendar whoever is on them, and the person's
+// the contacts it shares and the person's own; its tasks, but no chores, and events, the events of its calendar whoever is on them, and the person's
 // own; its pages and the person's notes. A guest, and who is in no household, finds what is their own or names them. Nothing of a business, of
 // another household or of somebody else is a hit, a part of a count or a reason to find one of these.
 //
@@ -68,12 +68,19 @@ function workClauses(type, currentRow) {
     if (type === EVENT && calendarId()) list.push(field("calendars.calendarId", "eq", calendarId()))
     return list
 }
+// A task that an app works by a service of its own, as one time of a chore, is no task to find (WorkScope.js)
+const ownServicePurposes = () => script("work/WorkScope.js").ownServicePurposes()
+function taskClauses(currentRow) {
+    const none = [field("purposeEnumId", "in", ownServicePurposes())]
+    return workClauses(TASK, currentRow).map(clause => ({bool: {all: [clause], none}}))
+}
 // The clauses that show a type's records, any one of them; none leaves the type out, and null is for the pages, which go by their spaces.
 // currentRow(name, clause) holds a clause to the rows of a list that have not ended (SearchScope.js)
 function clauses(type, currentRow) {
     if (type === PAGE) return null
     if (type === PARTY) return partyClauses()
-    return [TASK, EVENT].includes(type) ? workClauses(type, currentRow) : []
+    if (type === TASK) return taskClauses(currentRow)
+    return type === EVENT ? workClauses(type, currentRow) : []
 }
 // Of the spaces that a person may view, those whose pages a search finds: in a home its own and the person's notes, not the pages of a room;
 // at work every one but a household's
@@ -146,10 +153,11 @@ function kept(hits) {
     const kinds = script("party/HouseholdContacts.js").kindsOf(
         list.filter(hit => hit.documentId === PARTY).map(hit => hit.current)
     )
+    const apps = ownServicePurposes()
     const isKept = {
         // a deleted contact has its row for as long as something names it. The household itself is a party of its own
         [PARTY]: ({partyId, disabled}) => disabled !== "Y" && (kinds.has(partyId) || partyId === household()),
-        [TASK]: ({workEffortId}) => isOpen.has(workEffortId),
+        [TASK]: ({workEffortId, purposeEnumId}) => isOpen.has(workEffortId) && !apps.includes(purposeEnumId),
         [EVENT]: ({workEffortId, statusId}) => isOpen.has(workEffortId) && !apart.has(workEffortId) && statusId !== "WeCancelled",
         [PAGE]: ({wikiSpaceId}) => script("party/HouseholdPages.js").knows(wikiSpaceId)
     }

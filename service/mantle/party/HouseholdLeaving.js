@@ -66,7 +66,7 @@ function handTasks(organizationPartyId, fromPartyId, toPartyId) {
     }
 }
 // find#UnassignedTasks: those that somebody who is here no more had and nobody has now, for who manages the people. One that the user may
-// not see is left out, as it is anywhere else.
+// not see is left out, as it is anywhere else, and so is one that an app gives on by a service of its own, as a chore.
 function findUnassigned(p) {
     const {id} = household.reading(p.organizationPartyId)
     household.requireIn("HOUSEHOLD_MEMBER_MANAGE", id)
@@ -74,14 +74,16 @@ function findUnassigned(p) {
     const byTask = new Map()
     for (const row of assignments(id)) byTask.set(row.workEffortId, (byTask.get(row.workEffortId) || []).concat(row))
     const {recordSeen} = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
+    const appsOwn = ec.resource.script("component://mr-mantle/service/mantle/work/WorkScope.js").ownServicePurposes()
     const taskList = []
     for (const [workEffortId, assigned] of byTask) {
         const last = assigned[assigned.length - 1]
         if (taskList.length >= LISTED || assigned.some(row => active(row)) || here.includes(last.partyId)) continue
-        if (!recordSeen("MantleTask", workEffortId)) continue
+        const {workEffortName, purposeEnumId} = one(WORK, {workEffortId})
+        if (appsOwn.includes(purposeEnumId) || !recordSeen("MantleTask", workEffortId)) continue
         taskList.push({
             workEffortId,
-            workEffortName: one(WORK, {workEffortId}).workEffortName,
+            workEffortName,
             formerName: lib.partyName(last.partyId, {stored: true})
         })
     }
