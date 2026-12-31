@@ -236,8 +236,9 @@ function findTrackingLinks(p) {
         campaign = campaignOf(userScope, text(p.marketingCampaignId))
         organizationIds = [campaign.organizationPartyId]
     }
+    // a campaign's legacy codes of no organization are its own, and a filter of the reader's hides them: its links are read without
     const build = () => {
-        let query = checkedFind(TRACKING)
+        let query = campaign ? find(TRACKING) : checkedFind(TRACKING)
         if (campaign) query = query.condition("marketingCampaignId", campaign.marketingCampaignId)
         else query = query.condition("organizationPartyId", "in", organizationIds.length ? organizationIds : ["-"])
         if (!yes(p.includeEnded))
@@ -268,7 +269,6 @@ function findTrackingLinks(p) {
         }
         return query
     }
-    // a campaign's legacy codes of no organization are its own
     const count = asCaller(() => build().count())
     const found = asCaller(() => lib.page(build().orderBy("-fromDate").orderBy("trackingCodeId"), p, "trackingLinkRows", count))
     const campaigns = {}
