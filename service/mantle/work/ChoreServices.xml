@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- The chores of a household (entity/work/ChoreEntities.xml; mr-home plan/design-home-auto.md §4, §10.3): Chores.js writes what a chore is, ChoreFinds.js
+    reads them, and ChoreAccess.js says who may. Each service answers for the household whose request it is and checks its caller, whatever the
+    authorization; organizationPartyId is the household that a form was opened in, and with another in use it is refused as not available. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="store" noun="Chore">
+        <description>Makes a chore, or changes one (choreId), whose fields that are not given stay as they are. By CHORE_EDIT in the household, or by CHORE_DO one for
+            the user themself or for anyone: they change one that only they are on, or one for anyone that they added. Only CHORE_EDIT names somebody else and
+            says that somebody looks at the work, a child puts no other child on it, and a place or a thing is one of the household's chosen by who has
+            MAINTENANCE_RESOURCE_VIEW there. The fields of another kind of schedule than the one chosen are emptied.</description>
+        <in-parameters>
+            <parameter name="choreId"><description>None for a new one</description></parameter>
+            <parameter name="organizationPartyId"/>
+            <parameter name="expectedRevision"><description>For a change, the revision that was read: REVISION_CHANGED when somebody has changed it since</description></parameter>
+            <parameter name="operationKey"><description>For a new one: the same key sent again answers the chore it made, with alreadyApplied</description></parameter>
+            <parameter name="choreName"/>
+            <parameter name="instructions" allow-html="any"><description>Text as written, encoded where it is shown</description></parameter>
+            <parameter name="partyIdList" type="List"><description>Who does it: one person, or those who take turns in their order; the user for a new one that says none</description></parameter>
+            <parameter name="assignmentEnumId"><description>ChaOne (for a new one that says none), ChaTurns or ChaAnyone</description></parameter>
+            <parameter name="scheduleEnumId"><description>ChsDays, ChsAfterDone or ChsWhenever (for a new one that says none)</description></parameter>
+            <parameter name="rrule"><description>ChsDays: an RFC 5545 rule of days, weeks, months or years, with no time of day</description></parameter>
+            <parameter name="intervalQuantity"><description>ChsAfterDone: how many of intervalUomId, 1 to 999</description></parameter>
+            <parameter name="intervalUomId"><description>TF_day, TF_wk, TF_mon or TF_yr</description></parameter>
+            <parameter name="firstDueDate"><description>yyyy-MM-dd; today in the chore's zone when empty</description></parameter>
+            <parameter name="dueTime"><description>HH:mm</description></parameter>
+            <parameter name="timeZone"><description>Empty for that of the home it is at, else the household's</description></parameter>
+            <parameter name="passedEnumId"><description>ChpStays (for a new one that says none) or ChpMovesOn</description></parameter>
+            <parameter name="facilityId"/>
+            <parameter name="assetId"/>
+            <parameter name="helpNote"/>
+            <parameter name="lookRequired"><description>Y needs lookReason</description></parameter>
+            <parameter name="lookReason"/>
+            <parameter name="lookPartyId"><description>Who holds CHORE_ACCEPT; empty for any of them</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="choreId"/>
+            <parameter name="revision" type="Integer"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/Chores.js').store(context))</script></actions>
+    </service>
+    <service verb="store" noun="ChoreParticipants">
+        <description>The people of a chore in their order, and who is away until when. By who may change the chore, who names others only as store#Chore says. Somebody else
+            on it gives their own row alone, to say when they are away.</description>
+        <in-parameters>
+            <parameter name="choreId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="expectedRevision" required="true"/>
+            <parameter name="participantList" type="List" required="true"><description>{partyId, awayThruDate (yyyy-MM-dd, the last day away; empty when here)}, each person once</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="choreId"/>
+            <parameter name="revision" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/Chores.js').storeParticipants(context))</script></actions>
+    </service>
+    <service verb="store" noun="ChoreReminder">
+        <description>The user's own reminder of a chore they are on: at a time of the day it is due, or some minutes before a chore that has a time of day. Neither
+            takes it off. Nobody sets one for somebody else.</description>
+        <in-parameters>
+            <parameter name="choreId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="reminderTime"><description>HH:mm</description></parameter>
+            <parameter name="reminderMinutes"><description>A week at the most</description></parameter>
+            <parameter name="reminderMethodEnumId"><description>WermNotification (when empty) or WermEmail</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="choreId"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/Chores.js').storeReminder(context))</script></actions>
+    </service>
+
+    <service verb="find" noun="Chores" read-only="true">
+        <description>The chores of the household by name, a page of them: all with CHORE_VIEW, else those that name the user.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="choreId"><description>This one alone</description></parameter>
+            <parameter name="statusId"><description>ChoreActive, ChorePaused or ChoreEnded; all when empty</description></parameter>
+            <parameter name="text"><description>A part of the name</description></parameter>
+            <parameter name="pageIndex" type="Integer"/>
+            <parameter name="pageSize" type="Integer"/>
+            <parameter name="pageNoLimit"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="choreList" type="List"><description>The fields of store#Chore, with days and times as text in the chore's zone, and {placeName, thingName, lookName, personList
+                ({partyId, name, isMe, awayThruDate}), isMine, reminder (the user's own: {reminderTime, reminderMinutes, reminderMethodEnumId}), lastDoneDay, next ({workEffortId, dueDate, dueTime,
+                isMoved, isLate, isStarted, personList}), mayEdit, revision}. facilityId and assetId with MAINTENANCE_RESOURCE_VIEW alone</description></parameter>
+            <parameter name="choreListCount" type="Integer"/>
+            <parameter name="choreListPageIndex" type="Integer"/>
+            <parameter name="choreListPageSize" type="Integer"/>
+            <parameter name="choreListPageMaxIndex" type="Integer"/>
+            <parameter name="choreListPageRangeLow" type="Integer"/>
+            <parameter name="choreListPageRangeHigh" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreFinds.js').findChores(context))</script></actions>
+    </service>
+    <service verb="find" noun="MyChores" read-only="true">
+        <description>What the user has to do of the household's chores: the times that are theirs and those that nobody has, of the chores that find#Chores finds, and what
+            they closed today.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="daysAhead" type="Integer" default="7"><description>How many days after today, 31 at the most</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="occurrenceList" type="List"><description>As find#ChoreOccurrences, by the day they are due, with section: todo (due today and before), coming, anytime (no date), anyone
+                (nobody has it) or done (by the user, today)</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreFinds.js').findMine(context))</script></actions>
+    </service>
+    <service verb="find" noun="ChoreOccurrences" read-only="true">
+        <description>The times of chores, open ones and what became of the others, a page of them, of the chores that find#Chores finds.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="choreId"/>
+            <parameter name="isOpen" type="Boolean"><description>true: those to do, the first due first; false: the closed ones, the last first; both when empty</description></parameter>
+            <parameter name="partyId"><description>The open ones that this person has. What was done is not found by person</description></parameter>
+            <parameter name="facilityId"/>
+            <parameter name="fromDate"><description>yyyy-MM-dd: due on that day or after it</description></parameter>
+            <parameter name="thruDate"><description>yyyy-MM-dd: due on that day or before it</description></parameter>
+            <parameter name="pageIndex" type="Integer"/>
+            <parameter name="pageSize" type="Integer"/>
+            <parameter name="pageNoLimit"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="occurrenceList" type="List"><description>{workEffortId, choreId, choreName, placeName, thingName, helpNote, lookReason, state (todo, started, done, skipped, passed), dueDate, dueTime,
+                isMoved, isLate, personList ({partyId, name, isMe}), isMine, isForAnyone, turnPartyId, turnName, doneByPartyId, doneByName, doneDay, outcomeNote, coveredCount, lookedByName, may
+                (what the user may do with it, ChoreAccess.js), revision}</description></parameter>
+            <parameter name="occurrenceListCount" type="Integer"/>
+            <parameter name="occurrenceListPageIndex" type="Integer"/>
+            <parameter name="occurrenceListPageSize" type="Integer"/>
+            <parameter name="occurrenceListPageMaxIndex" type="Integer"/>
+            <parameter name="occurrenceListPageRangeLow" type="Integer"/>
+            <parameter name="occurrenceListPageRangeHigh" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreFinds.js').findTimes(context))</script></actions>
+    </service>
+
+    <!-- The rules of the chore's record link (data/10-seed/Chores.xml), for its files -->
+    <service verb="check" noun="ChoreVisible" allow-remote="false">
+        <description>Whether the user sees a chore as a record: as find#Chores has it.</description>
+        <implements service="mantle.party.CommunicationServices.check#RecordTypeVisible"/>
+        <actions><set field="recordVisible" from="ec.resource.script('component://mr-mantle/service/mantle/work/Chores.js').visible(context)"/></actions>
+    </service>
+    <service verb="check" noun="ChoreEditable" allow-remote="false">
+        <description>Whether the user changes a chore: as store#Chore has it.</description>
+        <implements service="mantle.record.RecordServices.check#RecordEditable"/>
+        <actions><set field="canChange" from="ec.resource.script('component://mr-mantle/service/mantle/work/Chores.js').editable(context)"/></actions>
+    </service>
+</services>

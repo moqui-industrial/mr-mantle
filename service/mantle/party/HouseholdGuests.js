@@ -336,7 +336,9 @@ const tasks = {
     title: "Tasks",
     read(asked) {
         const {householdOf} = script("work/HouseholdTasks.js")
-        const found = workOf(asked, work => householdOf(work) === asked.id)
+        // a chore is no task here: who is on it is said in Chores
+        const {isChore} = script("work/ChoreAccess.js")
+        const found = workOf(asked, work => householdOf(work) === asked.id && !isChore(work))
         const gave = asked.organizes ? () => true : madeByUser(found.flatMap(each => each.partyRows))
         // whoever lives in the household changes its tasks
         return found.filter(each => gave(each.partyRows)).map(each => onWork("task", each, {canEnd: true}))

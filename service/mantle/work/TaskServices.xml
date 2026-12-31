@@ -58,7 +58,9 @@ along with this software (see the LICENSE.md file). If not, see
             isOwner = false; isAssignee = false; isWatcher = false; isParty = false; canUpdate = false; isMember = false; canManage = false
             const words = ec.resource.script('component://mr-mantle/service/mantle/work/StatusWords.js')
             const notAvailable = () => words.missing(workEffortId)
+            // a guest on a chore sees each time of it, whoever has it, which their filters do not say
             const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
+                    || ec.resource.script('component://mr-mantle/service/mantle/work/ChoreAccess.js').seenTask(workEffortId)
             if (row == null || row.workEffortTypeEnumId !== 'WetTask') {
                 if (need !== 'check') ec.message.addError(notAvailable())
                 return
@@ -151,7 +153,7 @@ along with this software (see the LICENSE.md file). If not, see
             isWatcher = roleList.includes('Watcher') || ec.entity.find('mantle.record.RecordFollower')
                     .condition('recordEntityName', 'mantle.work.effort.WorkEffort').condition('recordId', workEffortId)
                     .condition('userId', ec.user.userId).count() > 0
-            canUpdate = isOwner || isAssignee || !!householdPartyId
+            canUpdate = householdPartyId ? homeTasks.mayChange(row) : isOwner || isAssignee
             // a task of no project, by the projects rule (Mantle's own checks, WorkAccess.js, and Marble): projects administrator access
             // (ADMIN's by seed), and a holder of
             // PROJECT_MANAGE (never a client contact) when the task is of one of the user's organizations, change it too (an app's
@@ -199,8 +201,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="MyTasks">
         <description>The current user's open tasks (assigned to their party, not complete, closed or cancelled), by priority:
             what a developer's tools show as "my tasks", such as Dev AIDE's task panel on another instance. A protected People task
-            and a confidential issue's task the user is no Owner of (design-smithy §8.3) are left out, and so is a household's task but in
-            its own request (party/Households.js here).</description>
+            and a confidential issue's task the user is no Owner of (design-smithy §8.3) are left out, and so are a household's task but in
+            its own request (party/Households.js here) and tasks that an app works by a service of its own, as chores (WorkScope.js).</description>
         <in-parameters>
             <parameter name="rootWorkEffortId"><description>Only this project's tasks</description></parameter>
             <parameter name="pageSize" type="Integer" default="200"/>
@@ -218,6 +220,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="households" from="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')"/>
             <entity-find entity-name="mantle.work.effort.WorkEffortAndParty" list="assignedList" limit="pageSize">
                 <econdition-object field="households.conditionOf(households.here())"/>
+                <econdition-object field="households.conditionOf(ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').withoutOwnService())"/>
                 <econdition field-name="partyId"/>
                 <econdition field-name="workEffortTypeEnumId" value="WetTask"/>
                 <econdition field-name="statusId" operator="not-in" value="WeComplete,WeClosed,WeCancelled"/>
@@ -252,7 +255,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="get" noun="FullCalendarData">
         <description>Get data to display WorkEffort tasks by due date (estimatedCompletionDate) with the FullCalender JS library (see http://fullcalendar.io/).
-            Of another party's tasks those the user sees (WorkAccess.js seenWork).</description>
+            Of another party's tasks those the user sees (WorkAccess.js seenWork). None that an app works by a service of its own, as a chore (WorkScope.js).</description>
         <in-parameters>
             <parameter name="partyId"/>
             <parameter name="partyIdList" type="List"><parameter name="partyId"/></parameter>
@@ -290,6 +293,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <entity-find entity-name="mantle.work.effort.WorkEffortAndParty" list="workEffortList">
                 <econdition field-name="workEffortTypeEnumId" value="WetTask"/>
+                <econdition-object field="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').conditionOf(ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').withoutOwnService())"/>
                 <econditions combine="or">
                     <econdition field-name="ownerPartyId" operator="in" from="partyIdSet" ignore-if-empty="true"/>
                     <econdition field-name="partyId" operator="in" from="partyIdSet" ignore-if-empty="true"/>
@@ -932,7 +936,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it, by its kind (WorkAccess.js requireChange; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId, true)"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -1128,7 +1132,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it (WorkAccess.js requireTask: get#TaskAccess, which knows a task alone; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId, true)"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <set field="fieldRules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')"/>
@@ -1182,7 +1186,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it (WorkAccess.js: get#TaskAccess; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId, true)"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script>({oldStatusId, statusId, nextWorkEffortId} = ec.resource.script('component://mr-mantle/service/mantle/work/WorkUndo.js').undo(workEffortId))</script>

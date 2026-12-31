@@ -30,15 +30,20 @@ function asked(name, parameters) {
 }
 // a routing and its operations, whose rows are of a task's type, are changed by their own services (RoutingServices.xml)
 const isRouting = row => ["WepRouting", "WepRoutingTask"].includes(row?.purposeEnumId)
-const taskChange = workEffortId =>
-    isRouting(workRow(workEffortId))
-        ? notAvailable(workEffortId)
-        : asked("mantle.work.TaskServices.get#TaskAccess", {workEffortId, need: "update", app: "projects"})
+const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
+/* one time of a chore is changed by the services of chores; those that write the state, the dates or the words of a task alone say withChore, and what
+ * they write is then held to who may (ChoreAccess.js guard) */
+function taskChange(workEffortId, withChore = false) {
+    const row = workRow(workEffortId)
+    if (isRouting(row)) return notAvailable(workEffortId)
+    if (!asked("mantle.work.TaskServices.get#TaskAccess", {workEffortId, need: "update", app: "projects"})) return false
+    return withChore || !chores.isChore(row) || refused("CHORES_ONLY: " + ec.l10n.localize(chores.ONLY_THERE))
+}
 const projectNeed = (workEffortId, need) => asked("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId, need})
 /* each of these answers true when the user may, else adds an error and answers false */
 /* a task the user may update; a work effort of another kind is no task, and is refused as one that is not there */
-function requireTask(workEffortId) {
-    return !workEffortId || systemCall() || taskChange(String(workEffortId))
+function requireTask(workEffortId, withChore = false) {
+    return !workEffortId || systemCall() || taskChange(String(workEffortId), withChore)
 }
 /* a work effort the user deletes: one they may change, and a household's task by who made it or an organizer (get#TaskAccess
  * canDelete) */
@@ -61,12 +66,12 @@ const projectParts = ["WetMilestone", "WetRelease", "WetComponent", "WetSprint",
  * by its organization and facility, an event of no project by its organizer or an editor of its calendar (check#EventAccess) or
  * an administrator of Projects, but never one an application keeps. Another kind (leave, working hours, a goal, a plan item of
  * no project) is changed by its own services alone. */
-function requireChange(workEffortId) {
+function requireChange(workEffortId, withChore = false) {
     if (!workEffortId || systemCall()) return true
     const row = workRow(workEffortId)
     if (!row) return notAvailable(workEffortId)
     const kind = row.workEffortTypeEnumId
-    if (kind === "WetTask") return taskChange(row.workEffortId)
+    if (kind === "WetTask") return taskChange(row.workEffortId, withChore)
     if (kind === "WetProject") return projectNeed(row.workEffortId, "manage")
     if (row.purposeEnumId === "WepProductionRun") return runSeen(row) || notAvailable(row.workEffortId)
     const root = row.rootWorkEffortId ? workRow(row.rootWorkEffortId) : null
@@ -118,7 +123,7 @@ function takesOwner(row, ownerPartyId) {
  * owner only as takesOwner says, and goes only into a project or under a parent they may change too (entersProject) */
 function requireWorkUpdate(row, p) {
     if (systemCall()) return true
-    if (!requireChange(row.workEffortId) || !keepsKind(row, p) || !takesOwner(row, p.ownerPartyId) || !takesFlow(p, row) || !takesMoney(p, row))
+    if (!requireChange(row.workEffortId, true) || !keepsKind(row, p) || !takesOwner(row, p.ownerPartyId) || !takesFlow(p, row) || !takesMoney(p, row))
         return false
     const changeable = ["rootWorkEffortId", "parentWorkEffortId"].every(
         field => !p[field] || p[field] === row[field] || p[field] === row.workEffortId || requireChange(p[field])
@@ -209,7 +214,7 @@ function entersProject(row, p) {
  * (entersProject), the new parent's own root, or other work they may change */
 function requireTaskUpdate(p) {
     if (systemCall()) return true
-    if (!requireTask(p.workEffortId)) return false
+    if (!requireTask(p.workEffortId, true)) return false
     const row = workRow(p.workEffortId)
     const changed = field => (p[field] && String(p[field]) !== row[field] ? workRow(p[field]) : null)
     const parent = changed("parentWorkEffortId")
@@ -532,6 +537,7 @@ function requirePartyAdd(p, isOwn = false) {
         return !ec.message.hasError()
     }
     if (row.workEffortTypeEnumId !== "WetTask") return requireOtherKind(row, isOwn && ownPart(p))
+    if (chores.isChore(row)) return requireTask(row.workEffortId)
     const access = app => quiet("mantle.work.TaskServices.get#TaskAccess", {workEffortId: row.workEffortId, need: "check", app})
     if (access("projects").canUpdate || access("commons").canUpdate) return true
     ec.message.addError("PERMISSION_DENIED: You may not change task " + row.workEffortId)
