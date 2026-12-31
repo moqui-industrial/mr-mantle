@@ -8,9 +8,9 @@ const every = (intervalQuantity, intervalUomId) => ({scheduleEnumId: "ChsAfterDo
 const saturdays = days("FREQ=WEEKLY;BYDAY=SA")
 const daily = days("FREQ=DAILY")
 const threeWeeks = every(3, "TF_wk")
-// The next date after a time that was due and closed on these days, by Done unless said: "day", or "day +n" with the dates that it covered
-function after(schedule, due, closed, {isDone = true, today = closed, ...more} = {}) {
-    const last = {scheduledDay: due, closedDay: closed, isDone}
+// The next date after a time that was due and closed on these days, by Done unless said, and looked at where that is said: "day", or "day +n" with the dates that it covered
+function after(schedule, due, closed, {isDone = true, lookedDay = null, today = closed, ...more} = {}) {
+    const last = {scheduledDay: due, closedDay: closed, lookedDay, isDone}
     const {day, coveredCount, isEnded} = rule.next({schedule, last, today, ...more})
     return (isEnded ? "ended" : String(day)) + (coveredCount ? " +" + coveredCount : "")
 }
@@ -52,6 +52,8 @@ feature("the next date after one time of a chore closed", {
             afterDone: {
                 late: after(threeWeeks, "2027-01-02", "2027-01-06"),
                 early: after(threeWeeks, "2027-01-22", "2027-01-01"),
+                looked: after(threeWeeks, "2027-01-02", "2027-01-06", {lookedDay: "2027-01-09"}),
+                lookedLate: after(threeWeeks, "2027-01-02", "2027-01-06", {lookedDay: "2027-02-01"}),
                 skippedEarly: after(threeWeeks, "2027-01-22", "2027-01-03", {isDone: false}),
                 skippedLate: after(threeWeeks, "2027-01-22", "2027-01-25", {isDone: false}),
                 shortMonth: after(every(1, "TF_mon"), "2027-01-31", "2027-01-31"),
@@ -86,6 +88,8 @@ feature("the next date after one time of a chore closed", {
             {
                 late: "2027-01-27",
                 early: "2027-02-12",
+                looked: "2027-01-27",
+                lookedLate: "2027-02-01",
                 skippedEarly: "2027-02-12",
                 skippedLate: "2027-02-15",
                 shortMonth: "2027-02-28",

@@ -89,6 +89,7 @@ function messageOf(verb, {workEffortId, state, doneByPartyId, doneByName: person
     if (state === "passed") return says("The day for this is over")
     if (verb === "reopen") return says("This is to do already")
     if (isReady && ["start", "ask"].includes(verb)) return says("This waits for a look already")
+    if (verb === "ask") return says("There is one more thing to do first")
     if (verb === "start")
         return says(isStarter(workEffortId) ? "You have started this already" : "Somebody works on this already")
     if (verb !== "take") return null
@@ -136,6 +137,9 @@ const start = p =>
         const can = mayWith(work, {}, time)
         if (!can.start) refuse("PERMISSION_DENIED", "That is for who does the chores here")
         if (work.statusId === "WeInProgress") return false
+        // said before the work, and not after it
+        const alone = looks.reasonOf(workEffortId) ? looks.aloneOf(looks.lookersOf(held, {isHeld: true}), me()) : null
+        if (alone) refuse("LOOK_NOBODY", alone)
         chores.own(() => {
             if (can.take) times.give(workEffortId, me(), {fromDate: now})
             times.write(time, {})
@@ -318,8 +322,7 @@ function ofChores(works, {organizationPartyId, askedPartyId, partyId, helpKindEn
     const looksAt = work => {
         const time = one(OCCURRENCE, {workEffortId: work.workEffortId})
         const chore = one(chores.CHORE, {choreId: time.choreId})
-        const lookers = looks.lookersOf({chore, work, time}, {question: looks.waitingOf(work.workEffortId), about})
-        return looks.mayAnswer(partyId, askedPartyId, lookers, chore)
+        return looks.mayAnswer(partyId, askedPartyId, looks.lookersOf({chore, work, time}, {about}), chore)
     }
     const isOnIt = workEffortId =>
         chores.assigneesOf(workEffortId).includes(partyId) ||
@@ -347,7 +350,7 @@ const ask = p =>
         if (isClosed(work)) refuse("RECORD_CLOSED", "This is finished already")
         const can = mayWith(work, {}, time)
         if (can.release && looks.waitingOf(workEffortId))
-            refuse("LOOK_WAITS", "This is said to be ready and waits for a look: take that back first")
+            refuse("LOOK_WAITS", "This waits for a look. Who said that it is ready can take that back")
         if (!(helpKindEnumId === ASK_SWAP ? can.swap : can.help)) refuse("PERMISSION_DENIED", "Who has the chore asks about it")
         if (askedPartyId && askedPartyId !== me() && chores.assigneesOf(workEffortId).includes(askedPartyId))
             refuse("PERSON_UNAVAILABLE", "They do this with you already: choose somebody else")
@@ -364,33 +367,47 @@ function request({helpKindEnumId, message}, {organizationPartyId, workEffortId},
     })
     return {workHelpRequestId, isNew}
 }
-// "Ready to look at", in place of Done, by whoever may say Done: the one whom the chore names is asked, or anyone who may look. It is said again to ask
-// somebody else. Who did it is kept until then, as it need not be who says it
+// "Ready to look at", in place of Done, by whoever may say Done: the one whom the chore names is asked, or anyone who may look. Who did it and when it was
+// ready are kept on the time until the look, as it need not be who says it, nor now. Whoever said it says it again to ask somebody else, to say who did it, or
+// with isForAnyone to open it to anyone who may look: the question stays, so that the one it named finds it as before
 function askLook(p, held) {
     const {chore, work, time} = held
     const {workEffortId} = work
+    const {pressed} = pressOf(p, held, ec.user.nowTimestamp)
     if (isClosed(work)) return toldOf(held)
     if (!looks.reasonOf(workEffortId)) refuse("KIND_INVALID", "Nobody looks at this one: say that it is done")
     if (!mayWith(work, {}, time).start) refuse("PERMISSION_DENIED", "That is for who does the chores here")
     if (work.statusId !== "WeInProgress") refuse("NOT_STARTED", "Start it first, and say this when it is ready")
     const mine = me()
-    const open = looks.waitingOf(workEffortId)
+    const questions = looks.questionsAbout(workEffortId, true)
+    const open = looks.openIn(questions)
+    const unchanged = {isChanged: false, isNew: false}
     // somebody else said so already
-    if (open && open.askedByPartyId !== mine) return {isChanged: false, isNew: false}
-    const doneByPartyId = doerOf(p, held)
-    const {who} = looks.lookersOf(held, {doers: [mine, doneByPartyId], isHeld: true})
-    if (!who.length)
-        refuse("LOOK_NOBODY", "Nobody else here can look at this now. Skip it this time, or ask an organizer who may")
+    if (open && open.askedByPartyId !== mine) return unchanged
+    // one that waited for a network, and was pressed before somebody said that there is one more thing
+    if (!open && ms(pressed) < (ms(questions[0]?.answeredDate) ?? 0)) return unchanged
+    const doneByPartyId = doerOf({doneByPartyId: text(p.doneByPartyId) || (open && time.doneByPartyId)}, held)
+    const lookers = looks.lookersOf(held, {questions, doers: [mine, doneByPartyId], isHeld: true})
+    const {who} = lookers
+    if (!who.length) refuse("LOOK_NOBODY", looks.aloneOf(lookers, mine))
     const chosenId = text(p.askedPartyId)
     if (chosenId && !who.includes(chosenId)) refuse("PERSON_UNAVAILABLE", "Choose somebody who may look at this")
     // the one named is asked by name, unless that does not reach them: then they find it among what is asked of anyone
     const isNamed = who.includes(chore.lookPartyId) && help.canBeAsked(chore.organizationPartyId, chore.lookPartyId)
-    const askedPartyId = chosenId || (isNamed ? chore.lookPartyId : null)
-    if (open && (open.askedPartyId || null) === askedPartyId && time.doneByPartyId === doneByPartyId)
-        return {isChanged: false, isNew: false, workHelpRequestId: open.workHelpRequestId}
+    // said again with nobody chosen it stays with whom it was asked of, while they can come
+    const isKept = !!open && (!open.askedPartyId || who.includes(open.askedPartyId))
+    const byDefault = isKept ? open.askedPartyId || null : isNamed ? chore.lookPartyId : null
+    const askedPartyId = open && yes(p.isForAnyone) ? null : chosenId || byDefault
+    if (open && (!askedPartyId || askedPartyId === open.askedPartyId)) {
+        const [isOpened, isOther] = [!!open.askedPartyId && !askedPartyId, doneByPartyId !== time.doneByPartyId]
+        if (isOther) chores.own(() => times.write(time, {doneByPartyId}))
+        if (isOpened) help.openToAnyone(open)
+        return {isChanged: isOpened || isOther, isNew: false, workHelpRequestId: open.workHelpRequestId}
+    }
     // the work is done: nobody is asked for help or a swap any more, and the one more thing of before is over
     times.endQuestions(workEffortId, row => (row.helpKindEnumId === ASK_LOOK ? !!row.answeredDate : !row.answeredDate))
-    chores.own(() => times.write(time, {doneByPartyId}))
+    const doneDate = open ? time.doneDate : new Date(Math.max(ms(pressed), ms(work.actualStartDate) ?? 0))
+    chores.own(() => times.write(time, {doneByPartyId, doneDate}))
     return request(p, work, askedPartyId)
 }
 // answer#ChoreQuestion: a yes to a swap gives the time to who says it, and one to help puts them beside who has it. The turns stay as they are. A look that
@@ -420,7 +437,7 @@ function answer(p) {
             // one that was answered or ended says so itself, and by whom
             const isOpen = !answeredDate && !thruDate
             if (isOpen && isLook) {
-                const lookers = looks.lookersOf(held, {question: now, isHeld: true})
+                const lookers = looks.lookersOf(held, {isHeld: true})
                 if (!looks.mayAnswer(me(), now.askedPartyId, lookers, held.chore)) refuse("PERMISSION_DENIED", NOT_THEIRS)
                 if (!yes(p.isAgreed) && !textOrNull(p.answerText)) refuse("TEXT_REQUIRED", "Say what the one more thing is")
             } else if (isOpen && !chores.assigneesOf(workEffortId).includes(askedByPartyId))
@@ -441,12 +458,12 @@ function answer(p) {
 const NOT_THEIRS = "Somebody else who may look over the work of others answers this, and not who did it"
 function looked(held, {askedByPartyId, fromDate}, isAgreed) {
     const {time} = held
-    if (!isAgreed) return chores.own(() => times.write(time, {doneByPartyId: null}))
+    if (!isAgreed) return chores.own(() => times.write(time, {doneByPartyId: null, doneDate: null}))
     const mine = me()
     finish(held, {
         doneByPartyId: time.doneByPartyId || askedByPartyId,
         closedByPartyId: mine,
-        doneDate: fromDate,
+        doneDate: time.doneDate || fromDate,
         lookedByPartyId: mine,
         lookedDate: ec.user.nowTimestamp
     })

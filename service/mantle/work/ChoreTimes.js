@@ -83,11 +83,14 @@ const closedOf = choreId =>
         .useCache(false)
 // The moment a time closed: that of the press, or of the look, for which its Done waited (doneDate is then when it was said to be ready)
 const closedAt = time => time.lookedDate || time.doneDate
-function lastOf(time, zone) {
+// A chore that comes round some time after it was done counts from when it was, and any other from the look
+function lastOf({scheduleEnumId}, time, zone) {
     const isPassed = time.outcomeEnumId === PASSED
+    const closedDate = scheduleEnumId === "ChsAfterDone" ? time.doneDate : closedAt(time)
     return {
         scheduledDay: dayText(time.scheduledDate),
-        closedDay: (isPassed && dueDayOf(time)) || zones.dayIn(closedAt(time), zone),
+        closedDay: (isPassed && dueDayOf(time)) || zones.dayIn(closedDate, zone),
+        lookedDay: zones.dayIn(time.lookedDate, zone) || null,
         isDone: time.outcomeEnumId === DONE
     }
 }
@@ -99,14 +102,14 @@ function around(chore, now) {
     return {now, zone, today: zones.dayIn(now, zone), movesOn: chore.passedEnumId === "ChpMovesOn"}
 }
 function nextOf(chore, time, {zone, today, movesOn}) {
-    const last = lastOf(time, zone)
+    const last = lastOf(chore, time, zone)
     const from = [last.scheduledDay, last.closedDay].filter(Boolean).sort()[0]
     return rule.next({schedule: chore, last, today, movesOn, usedDays: usedDays(chore.choreId, from)})
 }
 // The first date of a chore that nothing is open of. Where its schedule changed, the last day of the old one says nothing of the new one
 function openingOf(chore, {zone, today}, isChanged) {
     const [time] = Array.from(closedOf(chore.choreId).limit(1).list())
-    const last = time ? lastOf(time, zone) : null
+    const last = time ? lastOf(chore, time, zone) : null
     if (last && isChanged) last.scheduledDay = null
     return rule.opening({schedule: chore, last, today, usedDays: usedDays(chore.choreId, today)})
 }
@@ -553,12 +556,7 @@ function run() {
     // a day that is over began before now
     const due = open().condition({passedEnumId: "ChpMovesOn"}).condition("statusId", "not-in", CLOSED)
     const over = list(due.condition("estimatedCompletionDate", "less-than", now)).filter(time => isPassed(time, now))
-    const kept = over.length ? looks.stayOpen(over, now) : new Set()
-    each(
-        over.filter(time => !kept.has(time.workEffortId)),
-        "passedCount",
-        ({workEffortId}) => pass(workEffortId, now)
-    )
+    each(over, "passedCount", ({workEffortId}) => pass(workEffortId, now))
     each(list(open().condition("statusId", "in", CLOSED)), "madeCount", ({workEffortId}) => {
         advance(workEffortId, null, now)
         return true
@@ -571,10 +569,11 @@ function run() {
 const isPassed = (time, now) => rule.isOver({dueDay: dueDayOf(time), today: zones.dayIn(now, time.timeZone)})
 // Closes a time whose day is over, on that day; its task's rule makes the next one
 function pass(workEffortId, now) {
-    const {chore, work, time} = hold(workEffortId)
+    const held = hold(workEffortId)
+    const {chore, work, time} = held
     if (isClosed(work) || chore.statusId !== "ChoreActive" || chore.passedEnumId !== "ChpMovesOn" || !isPassed(time, now))
         return false
-    if (looks.stayOpen([time], now).has(workEffortId)) return false
+    if (looks.staysOpen(held, now)) return false
     // nobody did it, though it may have been said to be ready
     write(time, {outcomeEnumId: PASSED, doneByPartyId: null, doneDate: rule.endOf(dueDayOf(time), time.timeZone)})
     writeTask(workEffortId, {statusId: "WeCancelled", resolutionEnumId: "WerWontComplete"})

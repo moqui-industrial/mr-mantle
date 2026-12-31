@@ -419,6 +419,8 @@ function asManagedOwner(workEffortIds, body) {
 // execution, or its root has a work order (Maintenance's record, when it is defined). Refused with MANAGED_WORK. Work of a root
 // its owner passes through (asManagedOwner) is not refused.
 const managedReason = workEffortIds => managedBy(workEffortIds)?.reason ?? null
+// What the policy that guards work says of it in its own words; null where it has none, as a work order's
+const ownReason = workEffortIds => managedBy(workEffortIds)?.policy?.reason?.() ?? null
 // The same with the policy's own answers: {reason, policy, workEffortId}, the last two for work that a policy guards; null for work that is not managed
 function managedBy(workEffortIds) {
     let ids = Array.from(new Set(workEffortIds.filter(Boolean)))
@@ -535,6 +537,7 @@ const operations = {storeProcessStep, instantiateWorkProcess, checkManagedWork}
     stepPolicyOf,
     stepPeriod,
     managedReason,
+    ownReason,
     managedIds,
     // impl-maintenance P7: an owner's call of a guarded generic service on its own managed work, and the roots it passes now
     asManagedOwner,

@@ -329,8 +329,10 @@ function handOn(before) {
     if (answer?.goesOn !== true || answer.everyMember !== true) return
     const row = hold(before)
     if (!row || row.thruDate || row.answeredDate || row.askedPartyId !== askedPartyId) return
-    uncheckedCall("update#" + HELP, {workHelpRequestId: row.workHelpRequestId, askedPartyId: null})
+    openToAnyone(row)
 }
+// A question to one person is asked of anyone from now on, as its owner has it, who holds the record. The one it named finds it still, where they may answer
+const openToAnyone = ({workHelpRequestId}) => uncheckedCall("update#" + HELP, {workHelpRequestId, askedPartyId: null})
 // Two parties are one person, everywhere or in one household (party/Household.js mergeParties, takePlace). The records are locked
 // before their questions, as everywhere, in one order, so that of a task that closes and this one waits for the other
 function mergeParties(toPartyId, fromPartyId, organizationPartyId = null) {
@@ -470,6 +472,7 @@ function requireOwner() {
 ;({
     requireOwner,
     canBeAsked,
+    openToAnyone,
     request,
     answer,
     withdraw,

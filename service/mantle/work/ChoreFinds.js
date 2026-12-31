@@ -207,10 +207,10 @@ function timesOf(rows, {organizationPartyId, rights}) {
         const assigneeIds = assigned.get(row.workEffortId) || []
         const namedIds = (about.people.get(row.choreId) || []).map(each => each.partyId)
         const look = looked.get(row.workEffortId)
-        const {question = null, note = null, who = [], mayLook = false} = look || {}
+        const {question = null, note = null, who = [], mayLook = false, alone = null} = look || {}
         const values = rules.valuesOf({
             ...{work: row, occurrence: row, namedIds, assigneeIds, rights},
-            look: {asksLook: !!look, isWaiting: !!question, mayLook}
+            look: {asksLook: !!look, isWaiting: !!question, mayLook, isAlone: !!alone}
         })
         const isOpen = values.isOpen
         // asked only for who might, as it reads what became of the next one
@@ -219,6 +219,13 @@ function timesOf(rows, {organizationPartyId, rights}) {
         const knownIds = [...namedIds, ...assigneeIds]
         const known = {rights, knownIds, nameOf: about.nameOf}
         const isAsker = !!question && question.askedByPartyId === me()
+        const may = rules.may({...values, isHere: true, isUndoTime: !!undoThruDate})
+        // who looks is told who is said to have done it, whoever that is. Nobody else is, of one that is not done yet
+        const isToldDoer = isAsker || may.look
+        const doer = {
+            partyId: isOpen && !isToldDoer ? null : row.doneByPartyId,
+            known: isOpen ? {...known, rights: {hasView: true}} : known
+        }
         return {
             workEffortId: row.workEffortId,
             choreId: row.choreId,
@@ -233,6 +240,8 @@ function timesOf(rows, {organizationPartyId, rights}) {
             ),
             isReady: !!question,
             lookRequestId: isAsker || mayLook ? question.workHelpRequestId : null,
+            isLookForAnyone: !!question && !question.askedPartyId,
+            lookProblem: alone && may.works && !question ? ec.l10n.localize(alone) : null,
             lookNote: note && (values.isAssignee || note.askedByPartyId === me()) ? note.text : null,
             state: isOpen
                 ? row.statusId === "WeInProgress"
@@ -244,14 +253,13 @@ function timesOf(rows, {organizationPartyId, rights}) {
             isMine: values.isAssignee,
             isForAnyone: isOpen && values.isForAnyone,
             ...told(row.turnPartyId, ["turnPartyId", "turnName"], known),
-            // of one that waits for a look too it is kept, and said when it is done
-            ...told(isOpen ? null : row.doneByPartyId, ["doneByPartyId", "doneByName"], known),
+            ...told(doer.partyId, ["doneByPartyId", "doneByName"], doer.known),
             // the day and never the time of day
-            doneDay: zones.dayIn(row.doneDate, zone) || null,
+            doneDay: (!isOpen && zones.dayIn(row.doneDate, zone)) || null,
             outcomeNote: row.outcomeNote,
             coveredCount: Number(row.coveredCount || 0),
             ...told(row.lookedByPartyId, [null, "lookedByName"], known),
-            may: rules.may({...values, isHere: true, isUndoTime: !!undoThruDate}),
+            may,
             undoThruDate,
             revision: Number(row.revision)
         }
