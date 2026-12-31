@@ -759,3 +759,16 @@ feature("a merged person has what the other was asked and asked, asks themself n
         merged == ["BOB SAM", "SAM SAM over", "SAM CAROL", "SAM CAROL over", "SAM CAROL"]
     }
 })
+
+feature("a task that is closed as it is stored whole ends its questions too", {
+    when() {
+        const recordId = task()
+        const workHelpRequestId = asks("BOB", recordId, "WhkHelp", "CAROL")
+        const {error} = doing("BOB", HOME, "store#" + WORK, {workEffortId: recordId, statusId: "WeComplete"})
+        return {error: error || "", over: isOver(workHelpRequestId)}
+    },
+    then({error, over}) {
+        error == ""
+        over == true
+    }
+})

@@ -366,7 +366,7 @@ function takeBack(workEffortId) {
 // ===== a date that another service writes =====
 // The change of the date of an open time by a task's service or a phone (ChoreAccess.js guard, which has asked and holds them), before the task is
 // written: what is kept of the move, with the row's own date by it. The start of a day where the user is means the day alone, at the chore's time of day,
-// unless it was due at the start of a day there already, as 18:00 in Chicago is in London: then it is that moment. A date taken off puts it back where the
+// unless its own time is the start of a day there, as 18:00 in Chicago is in London: then it is that moment. A date taken off puts it back where the
 // schedule had it
 function moved(row, {chore, work, time}) {
     const zone = zoneOf(chore)
@@ -376,7 +376,7 @@ function moved(row, {chore, work, time}) {
         const theirs = ec.user.timeZone
         const theirDay = zones.dayIn(due, theirs)
         const isStart = value => !!value && ms(zones.dayStart(zones.dayIn(value, theirs), theirs)) === ms(value)
-        const isDay = isStart(due) && !isStart(work.estimatedCompletionDate)
+        const isDay = isStart(due) && !(chore.dueTime && isStart(work.estimatedCompletionDate))
         const [day, clock] = isDay ? [theirDay, null] : zones.wallIn(due, zone).split(" ")
         Object.assign(to, rule.movedTo({day, time: clock, scheduledDay: dayText(time.scheduledDate), dueTime: chore.dueTime}))
     }
