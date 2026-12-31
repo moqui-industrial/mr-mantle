@@ -791,3 +791,29 @@ feature("an organization that turns it on acknowledges a mailed request once, to
         r.mails == [{to: "buyer@acme.example", from: "sales@quotes-a.example", auto: "auto-replied"}]
     }
 })
+
+feature("who reads every organization's requests counts those the list shows, not one with no organization yet", {
+    when() {
+        const file = (requestId, organizationPartyId) =>
+            make(REQUEST, {
+                requestId,
+                organizationPartyId,
+                requestTypeEnumId: "RqtQuote",
+                statusId: "ReqSubmitted",
+                requestName: prefix + " counted",
+                requestDate: ec.user.nowTimestamp
+            })
+        system(() => {
+            file(prefix + "_COUNT_A", orgA)
+            file(prefix + "_COUNT_B", orgB)
+            file(prefix + "_COUNT_NONE", null)
+        })
+        const found = asSystem("find#QuoteRequests", {text: prefix + " counted"})
+        return {refused: found.refused, ids: listIds(found).sort(), count: Number(found.quoteRequestListCount)}
+    },
+    then({refused, ids, count}) {
+        refused == ""
+        ids == [prefix + "_COUNT_A", prefix + "_COUNT_B"]
+        count == 2
+    }
+})
