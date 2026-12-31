@@ -240,7 +240,7 @@ function withdraw(p) {
 }
 
 // end#WorkHelp: by the owner of recordEntityName, whoever asked, answered or not: one by its id, or of a record all that are of
-// the kind and to the person, where these are given
+// the kind, by the person and to the person, where these are given
 function end(p) {
     const workHelpRequestId = text(p.workHelpRequestId)
     const [recordEntityName, recordId] = [p.recordEntityName, p.recordId].map(text)
@@ -250,6 +250,7 @@ function end(p) {
         recordEntityName,
         recordId,
         helpKindEnumId: text(p.helpKindEnumId),
+        askedByPartyId: text(p.askedByPartyId),
         askedPartyId: text(p.askedPartyId)
     }
     return {endedCount: endAll(Object.fromEntries(Object.entries(given).filter(([, value]) => value)))}

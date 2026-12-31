@@ -90,14 +90,15 @@
     </service>
     <service verb="end" noun="WorkHelp" allow-remote="false">
         <description>The owner of a kind of record ends questions about it, whoever asked and answered or not: one by its id, or
-            all about a record, of a kind and to a person where these are given. Who was asked reads the record by it no more.
-            An answer stays, and nobody is told.</description>
+            all about a record, of a kind, by a person and to a person where these are given. What somebody asked is ended so as they
+            give the thing up. Who was asked reads the record by it no more. An answer stays, and nobody is told.</description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"><description>The kind of record of the caller: a question about
                 another is not there</description></parameter>
             <parameter name="workHelpRequestId"/>
             <parameter name="recordId"/>
             <parameter name="helpKindEnumId"/>
+            <parameter name="askedByPartyId"/>
             <parameter name="askedPartyId"/>
         </in-parameters>
         <out-parameters><parameter name="endedCount" type="Integer"/></out-parameters>

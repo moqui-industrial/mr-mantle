@@ -426,7 +426,8 @@ feature(
             ask("LEE", recordId, "WhkHelp", null)
             const replaced = ids.map(isOver)
             const told = ids.map(workHelpRequestId => answer("CAROL", workHelpRequestId, true).error || "").slice(0, 2)
-            end({workHelpRequestId: ids[0]})
+            // Bob gave the thing up: what he asked ends, and nobody else's
+            end({recordId, askedByPartyId: id("BOB")})
             const oneOver = [...ids.slice(0, 2).map(isOver), reads("CAROL", WORK, "workEffortId", recordId)]
             const {endedCount} = end({recordId, helpKindEnumId: "WhkHelp", askedPartyId: id("CAROL")})
             return {
