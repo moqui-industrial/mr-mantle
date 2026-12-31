@@ -1,7 +1,7 @@
 // The chores of a household as they are written (ChoreServices.xml; mr-home plan/design-home-auto.md §4.1, §4.8, §10.3): what a chore is, its people and
 // each person's own reminder. A person with CHORE_EDIT changes any of the household; one with CHORE_DO adds a chore for themself or for anyone, and
 // changes one that only they are on, or one for anyone that they added. A guest adds and changes none, and sets a reminder of their own. Each is asked of
-// the household whose request it is, whatever page asks. What is done with one time of a chore is not written here. ChoreFinds.js reads them.
+// the household whose request it is, whatever page asks. ChoreTimes.js makes the open time of a chore and what follows it, and ChoreFinds.js reads them.
 //
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -11,10 +11,12 @@ const households = ec.resource.script("component://mr-mantle/service/mantle/part
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
+const times = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
+const rule = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreRule.js")
 const {CHORE, PARTICIPANT, rightsIn, peopleOf} = chores
+const {zoneOf} = times
 const RESOURCES = "MAINTENANCE_RESOURCE_VIEW"
 const PEOPLE = 50
-const YEAR_MS = 366 * 86400000
 const L = value => ec.l10n.localize(value)
 const refuse = (reason, message) => denied(reason, L(message))
 const missing = () => refuse("RECORD_UNAVAILABLE", "That chore is not available")
@@ -95,10 +97,6 @@ function choice(value, enumTypeId, otherwise) {
         refuse("CHOICE_UNAVAILABLE", "Choose one of those offered")
     return enumId
 }
-// The time zone of a chore's days and times: its own, else that of the home it is at, else its household's
-const zoneOf = ({timeZone, facilityId, organizationPartyId}) =>
-    timeZone || zones.facilityChainZone(facilityId)?.timeZone || zones.organizationZone(organizationPartyId)
-
 // The place and the thing: of the household, chosen by who sees what it has. Those that a chore has already stay for anybody who changes it
 function checkResources(values, row, organizationPartyId) {
     const kinds = [
@@ -112,32 +110,43 @@ function checkResources(values, row, organizationPartyId) {
         if (!found || found.ownerPartyId !== organizationPartyId || isEnded) refuse("RECORD_UNAVAILABLE", message)
     }
 }
-// The rule of certain days: an RFC 5545 one that gives a day, with the time of day beside it
+// The rule of certain days: an RFC 5545 one that gives a day, with the time of day beside it. Its end is a day too
 function ruleOf(value, {firstDueDate, zone}) {
-    const rule = text(value)
+    const written = text(value)
         .replace(/^RRULE:/i, "")
         .toUpperCase()
-    if (!rule) refuse("SCHEDULE_REQUIRED", "Say on which days it comes round")
+    if (!written) refuse("SCHEDULE_REQUIRED", "Say on which days it comes round")
     const bad = () => refuse("SCHEDULE_INVALID", "That is not a schedule of days")
     // as text it would name a part that is asked for below in another way
-    const parts = rule.split(";").map(part => part.split("=")[0])
+    const parts = written.split(";").map(part => part.split("=")[0])
     if (
-        rule.length > 255 ||
-        /\s/.test(rule) ||
+        written.length > 255 ||
+        /\s/.test(written) ||
         new Set(parts).size !== parts.length ||
-        !/(^|;)FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;|$)/.test(rule) ||
-        /(^|;)BY(HOUR|MINUTE|SECOND)=/.test(rule)
+        !/(^|;)FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;|$)/.test(written) ||
+        /(^|;)BY(HOUR|MINUTE|SECOND)=/.test(written)
     )
         bad()
-    const from = Number(zones.dayStart(firstDueDate, zone))
-    let days = []
+    const rrule = written.replace(
+        /((?:^|;)UNTIL=)(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)(?=;|$)/,
+        (_, name, ...given) => {
+            const [y, m, d, hh, mm, ss, utc] = given
+            const day = utc ? zones.dayIn(Date.parse(`${y}-${m}-${d}T${hh}:${mm}:${ss}Z`), zone) : y + m + d
+            return name + day.replace(/-/g, "")
+        }
+    )
+    let first = null
     try {
-        days = Array.from(ec.factory.getTool("ICalendar").expand(rule, from, zone, [], [], from, from + 5 * YEAR_MS) || [])
+        const schedule = {rrule, firstDueDate}
+        first = rule.startOf(schedule)
+        // the whole of it is read too, with its interval, its number and its end
+        if (first) [first] = rule.daysOf(schedule, first, first)
     } catch (error) {
-        ec.logger.info("The schedule " + rule + " of a chore was refused: " + (error?.message || error))
+        ec.logger.info("The schedule " + rrule + " of a chore was refused: " + (error?.message || error))
+        first = null
     }
-    if (!days.length) bad()
-    return rule
+    if (!first) bad()
+    return rrule
 }
 // The fields of when it comes round, with those of the other kinds of schedule empty
 function scheduleOf(values, organizationPartyId) {
@@ -252,11 +261,13 @@ function storePeople(choreId, partyIds, awayBy = new Map()) {
         uncheckedCall((row ? "update#" : "create#") + PARTICIPANT, {...fields, fromDate: row?.fromDate || now})
     })
 }
-// After a chore or its people are written. Its first open occurrence is made here, and the open one adjusted while it is to do and nobody moved it (mr-home
-// plan/design-home-auto.md §4.2, §4.8): none is made yet
-function stored(choreId) {
-    return {choreId, revision: Number(one(CHORE, {choreId}).revision)}
+// After a chore or its people are written: its open time is made or brought in step (ChoreTimes.js settle). before: the chore as it was, where it may
+// have changed
+function stored(choreId, before = null) {
+    if (times.apart(() => times.settle(choreId, {before}).isEnded)) refuse("SCHEDULE_OVER", "That schedule has no day left")
+    return answerOf(choreId)
 }
+const answerOf = choreId => ({choreId, revision: Number(one(CHORE, {choreId}).revision)})
 
 // ===== the services =====
 // store#Chore
@@ -273,7 +284,7 @@ function create(p) {
     const earlier = operationKey ? one(CHORE, {operationKey}) : null
     if (earlier) {
         if (earlier.organizationPartyId !== organizationPartyId || earlier.createdByPartyId !== mine) missing()
-        return {...stored(earlier.choreId), alreadyApplied: true}
+        return {...answerOf(earlier.choreId), alreadyApplied: true}
     }
     const {values, fields} = definition(p, null, organizationPartyId)
     const partyIds = peopleFor(p.partyIdList, fields.assignmentEnumId, {before: null, rights, organizationPartyId})
@@ -310,7 +321,7 @@ function change(p) {
         revision: Number(row.revision) + 1
     })
     storePeople(choreId, partyIds)
-    return stored(choreId)
+    return stored(choreId, row)
 }
 // store#ChoreParticipants: the order of those who take turns, and who is away. Somebody on the chore who does not arrange it says when they are away
 // themself, and nothing else
@@ -339,6 +350,21 @@ function storeParticipants(p) {
     uncheckedCall("update#" + CHORE, {choreId, revision: Number(row.revision) + 1})
     return stored(choreId)
 }
+// pause#Chore, resume#Chore, end#Chore, by who changes it. The open time of one that is paused or has ended is withdrawn, as if it had not been. One that goes
+// on has its next time from today on; one that ended does not go on
+const STATE_NOW = {ChoreActive: "This chore is not paused", ChorePaused: "This chore is paused already"}
+function changeState(p, statusId, from) {
+    const {row, rights} = forChange(p)
+    const {choreId} = row
+    requireEdit(row, rights)
+    if (!from.includes(row.statusId)) refuse("CHORE_STATE", STATE_NOW[row.statusId])
+    if (statusId !== "ChoreActive") times.apart(() => times.withdrawOpen(choreId))
+    uncheckedCall("update#" + CHORE, {choreId, statusId, revision: Number(row.revision) + 1})
+    return stored(choreId)
+}
+const pause = p => changeState(p, "ChorePaused", ["ChoreActive"])
+const resume = p => changeState(p, "ChoreActive", ["ChorePaused"])
+const end = p => changeState(p, "ChoreEnded", ["ChoreActive", "ChorePaused"])
 // store#ChoreReminder: the user's own, which nobody sets for another and nobody else is told of
 function storeReminder(p) {
     const {choreId, dueTime} = seen(p.choreId, openHome(p.organizationPartyId))
@@ -395,4 +421,18 @@ const editable = ({recordId}) => {
     const row = one(CHORE, {choreId: text(recordId)})
     return !!row && chores.sees(row) && mayEdit(row, idsOn(row.choreId), rightsIn(row.organizationPartyId))
 }
-;({store, storeParticipants, storeReminder, mergeParties, visible, editable, home, mayEdit, zoneOf, RESOURCES})
+;({
+    store,
+    storeParticipants,
+    storeReminder,
+    pause,
+    resume,
+    end,
+    mergeParties,
+    visible,
+    editable,
+    home,
+    mayEdit,
+    zoneOf,
+    RESOURCES
+})

@@ -114,9 +114,11 @@ function settled(workEffortId, body) {
         ec.context.sharedMap[SETTLED] = before
     }
 }
-// Holds a task until the transaction is over, so that of two saves at once the second is asked about what the first wrote.
+// Holds a task until the transaction is over, so that of two saves at once the second is asked about what the first wrote. One time of a chore is
+// held whatever rules there are, and its chore before it (ChoreTimes.js).
 function lock(workEffortId) {
-    if (ec.user.userId && !isSettled(workEffortId) && hasRules())
+    const {holdChoreOf} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
+    if (holdChoreOf(workEffortId) || (ec.user.userId && !isSettled(workEffortId) && hasRules()))
         ec.resource.script("component://mr-mantle/service/mantle/work/WorkPeriods.js").lockWork(workEffortId)
 }
 const onTask = (entity, field, workEffortId) => find(WORK + entity, {[field]: workEffortId})

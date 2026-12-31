@@ -7,6 +7,7 @@
 const {find, one, denied, active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const access = () => ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+const times = () => ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
 const WORK = "mantle.work.effort.WorkEffort"
 const CHORE = "mantle.work.chore.Chore"
 const PARTICIPANT = "mantle.work.chore.ChoreParticipant"
@@ -75,6 +76,8 @@ function may({
 
 // ===== its values =====
 const isChore = row => row?.purposeEnumId === PURPOSE && households.isHousehold(row.organizationPartyId)
+// Whether a task, by its id, is one time of a chore
+const isTime = workEffortId => households.ids().length > 0 && !!one(OCCURRENCE, {workEffortId})
 const rightsIn = organizationPartyId => {
     const holds = permission => access().hasIn(permission, organizationPartyId)
     return {hasView: holds("CHORE_VIEW"), hasDo: holds("CHORE_DO"), hasEdit: holds("CHORE_EDIT")}
@@ -178,13 +181,18 @@ function changedFields(row, original) {
     return Object.keys(now).filter(field => !UNSAID.includes(field) && plain(now[field]) !== plain(before[field]))
 }
 // The rule of a chore's task as it is written by any other service, by an entity's own service or by a phone (HouseholdTasks.js guard). Who writes is
-// asked by whether they are in the household now: the service has asked for its request, and a phone's request names none.
+// asked by whether they are in the household now: the service has asked for its request, and a phone's request names none. What closing one means for
+// the chore follows by the rule of the task's service (ChoreTimes.js closed); a date is kept on the occurrence here, before the row is written.
 function guard(row, original) {
     if (isOwn()) return
     if (!original || !isChore(original)) denied("CHORES_ONLY", L(ONLY_THERE))
     const changed = changedFields(row, original)
     if (!changed.length) return
     if (!changed.every(field => GIVEN.includes(field) || WITH_STATUS.includes(field))) denied("CHORES_ONLY", L(ONLY_THERE))
+    // the chore before the task, as every change of its times has it; whoever waited here for another finds it changed
+    const held = times().hold(row.workEffortId)
+    if (held?.work.statusId !== original.statusId)
+        denied("REVISION_CHANGED", L("Somebody changed this at the same moment; open it again"))
     const closed = CLOSED.includes(original.statusId)
     if (changed.includes("statusId") && closed) denied("NOT_UNDONE_HERE", L("This is taken back where it was done"))
     const can = mayWith(original, {isHere: !!households.membershipOf(original.organizationPartyId, me())})
@@ -196,6 +204,9 @@ function guard(row, original) {
     if (isStatus) needs.add(MOVES[row.statusId])
     if (Array.from(needs).some(need => !can[need]))
         denied("PERMISSION_DENIED", L("That is for who has the chore, or for who arranges the chores"))
+    if (closed) return
+    const move = changed.includes("estimatedCompletionDate") ? times().moved(row, held) : {}
+    times().write(held.time, move)
 }
 ;({
     CHORE,
@@ -210,6 +221,7 @@ function guard(row, original) {
     valuesOf,
     rightsIn,
     isChore,
+    isTime,
     isOn,
     homeHere,
     peopleOf,

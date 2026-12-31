@@ -23,6 +23,10 @@
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortChore" statusId="WeComplete" toStatusId="WeInPlanning" transitionName="Undo"/>
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortChore" statusId="WeCancelled" toStatusId="WeInPlanning" transitionName="Undo"/>
 
+    <!-- What no person's Done brings about: a day that is over for a chore that moves on, another time zone, a next time that failed: every quarter of an hour -->
+    <moqui.service.job.ServiceJob jobName="advance_Chores" description="Close the chores of a household whose day passed and make their next times"
+            serviceName="mantle.work.ChoreServices.run#ChoreAdvance" cronExpression="0 0/15 * * * ?" paused="N"/>
+
     <!-- A chore is its organization's; its people and its occurrences are found as it is (relationship@filter-through). A guest's organizations
         are none, so a guest finds no row, and has the chores that name them from the services -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_Chore" entityName="mantle.work.chore.Chore"

@@ -29,7 +29,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="facilityId" type="id"><description>The place it is for</description></field>
         <field name="assetId" type="id"><description>The thing it is for</description></field>
         <field name="scheduleEnumId" type="id" not-null="true" enable-audit-log="update"/>
-        <field name="rrule" type="text-medium" enable-audit-log="update"><description>On certain days: the RFC 5545 rule, counted from firstDueDate</description></field>
+        <field name="rrule" type="text-medium" enable-audit-log="update"><description>On certain days: the RFC 5545 rule, counted from the first day from
+            firstDueDate on that fits it</description></field>
         <field name="intervalQuantity" type="number-integer" enable-audit-log="update"><description>Some time after it was last done: how many of
             intervalUomId</description></field>
         <field name="intervalUomId" type="id" enable-audit-log="update"><description>TF_day, TF_wk, TF_mon or TF_yr</description></field>
@@ -122,12 +123,14 @@ along with this software (see the LICENSE.md file). If not, see
         <description>One time of doing a chore, beside its task, which has the state, the due date and who does it now.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="choreId" type="id" not-null="true" create-only="true"/>
-        <field name="occurrenceKey" type="text-short" not-null="true" create-only="true"><description>The date the schedule gave it (yyyy-MM-dd), or a
-            number for one with no date: a chore has each once</description></field>
+        <field name="occurrenceKey" type="text-short" not-null="true"><description>The date the schedule gave it (yyyy-MM-dd), or a
+            number for one with no date: a chore has each once. A new schedule changes that of an open one</description></field>
         <field name="scheduledDate" type="date"/>
         <field name="movedDate" type="date"><description>The day it was moved to. The task's estimatedCompletionDate is worked out from this, or from
             scheduledDate</description></field>
         <field name="movedTime" type="text-short"><description>HH:mm</description></field>
+        <field name="timeZone" type="text-short"><description>The zone that the task's estimatedCompletionDate was worked out in: the job finds by it the open
+            ones whose chore has another now</description></field>
         <field name="turnPartyId" type="id"><description>Whose turn it is, whoever does it</description></field>
         <field name="outcomeEnumId" type="id"/>
         <field name="doneByPartyId" type="id"><description>Who did it, or skipped it</description></field>
@@ -152,6 +155,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="LookedBy" related="mantle.party.Party" short-alias="lookedByParty">
             <key-map field-name="lookedByPartyId" related="partyId"/></relationship>
         <index name="CHORE_OCC_KEY" unique="true"><index-field name="choreId"/><index-field name="occurrenceKey"/></index>
+        <index name="CHORE_OCC_OPEN"><index-field name="outcomeEnumId"/><index-field name="choreId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType enumTypeId="ChoreOutcome" description="Chore Outcome"/>
             <moqui.basic.Enumeration enumId="ChoDone" description="Done" sequenceNum="1" enumTypeId="ChoreOutcome"/>
@@ -170,10 +174,24 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="choreName" entity-alias="CHORE"/>
         <alias name="choreStatusId" entity-alias="CHORE" field="statusId"/>
         <alias name="facilityId" entity-alias="CHORE"/>
+        <alias name="choreTimeZone" entity-alias="CHORE" field="timeZone"/>
+        <alias name="passedEnumId" entity-alias="CHORE"/>
         <alias name="statusId" entity-alias="WORK"/>
         <alias name="purposeEnumId" entity-alias="WORK"/>
         <alias name="workEffortName" entity-alias="WORK"/>
         <alias name="estimatedCompletionDate" entity-alias="WORK"/>
+    </view-entity>
+    <view-entity entity-name="ChoreWithNothingOpen" package="mantle.work.chore" generic-access="none">
+        <description>The chores that have no time without an outcome, for the job of mantle.work.ChoreServices, which gives an active one its next.</description>
+        <member-entity entity-alias="CHORE" entity-name="mantle.work.chore.Chore"/>
+        <member-entity entity-alias="OCC" entity-name="mantle.work.chore.ChoreOccurrence" join-from-alias="CHORE" join-optional="true">
+            <key-map field-name="choreId"/>
+            <entity-condition><econdition field-name="outcomeEnumId" operator="is-null"/></entity-condition></member-entity>
+        <alias name="choreId" entity-alias="CHORE"/>
+        <alias name="organizationPartyId" entity-alias="CHORE"/>
+        <alias name="statusId" entity-alias="CHORE"/>
+        <alias name="workEffortId" entity-alias="OCC"/>
+        <entity-condition><econdition entity-alias="OCC" field-name="workEffortId" operator="is-null"/></entity-condition>
     </view-entity>
     <view-entity entity-name="ChoreLastDone" package="mantle.work.chore" generic-access="none">
         <description>When each chore was last done: a condition of outcomeEnumId ChoDone.</description>

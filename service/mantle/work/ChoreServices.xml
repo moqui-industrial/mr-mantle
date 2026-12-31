@@ -12,15 +12,17 @@ You should have received a copy of the CC0 Public Domain Dedication
 along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
-<!-- The chores of a household (entity/work/ChoreEntities.xml; mr-home plan/design-home-auto.md §4, §10.3): Chores.js writes what a chore is, ChoreFinds.js
-    reads them, and ChoreAccess.js says who may. Each service answers for the household whose request it is and checks its caller, whatever the
+<!-- The chores of a household (entity/work/ChoreEntities.xml; mr-home plan/design-home-auto.md §4, §10.3): Chores.js writes what a chore is, ChoreTimes.js
+    its times by the rule of ChoreRule.js, ChoreFinds.js reads them, and ChoreAccess.js says who may. Each service answers for the household whose request it is and checks its caller, whatever the
     authorization; organizationPartyId is the household that a form was opened in, and with another in use it is refused as not available. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="store" noun="Chore">
         <description>Makes a chore, or changes one (choreId), whose fields that are not given stay as they are. By CHORE_EDIT in the household, or by CHORE_DO one for
             the user themself or for anyone: they change one that only they are on, or one for anyone that they added. Only CHORE_EDIT names somebody else and
             says that somebody looks at the work, a child puts no other child on it, and a place or a thing is one of the household's chosen by who has
-            MAINTENANCE_RESOURCE_VIEW there. The fields of another kind of schedule than the one chosen are emptied.</description>
+            MAINTENANCE_RESOURCE_VIEW there. The fields of another kind of schedule than the one chosen are emptied.
+            Its open time is made, or brought in step: a new schedule moves it while it is to do and nobody moved it, and else counts from the next. One with no day
+            left is refused (SCHEDULE_OVER).</description>
         <in-parameters>
             <parameter name="choreId"><description>None for a new one</description></parameter>
             <parameter name="organizationPartyId"/>
@@ -34,7 +36,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="rrule"><description>ChsDays: an RFC 5545 rule of days, weeks, months or years, with no time of day</description></parameter>
             <parameter name="intervalQuantity"><description>ChsAfterDone: how many of intervalUomId, 1 to 999</description></parameter>
             <parameter name="intervalUomId"><description>TF_day, TF_wk, TF_mon or TF_yr</description></parameter>
-            <parameter name="firstDueDate"><description>yyyy-MM-dd; today in the chore's zone when empty</description></parameter>
+            <parameter name="firstDueDate"><description>yyyy-MM-dd; today in the chore's zone when empty. A rule is counted from the first day from then on that fits it</description></parameter>
             <parameter name="dueTime"><description>HH:mm</description></parameter>
             <parameter name="timeZone"><description>Empty for that of the home it is at, else the household's</description></parameter>
             <parameter name="passedEnumId"><description>ChpStays (for a new one that says none) or ChpMovesOn</description></parameter>
@@ -53,7 +55,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/Chores.js').store(context))</script></actions>
     </service>
     <service verb="store" noun="ChoreParticipants">
-        <description>The people of a chore in their order, and who is away until when. By who may change the chore, who names others only as store#Chore says. Somebody else
+        <description>The people of a chore in their order, and who is away until when. The open time goes to the next in order when whose turn it is is away or on it no more. By who may change the chore, who names others only as store#Chore says. Somebody else
             on it gives their own row alone, to say when they are away.</description>
         <in-parameters>
             <parameter name="choreId" required="true"/>
@@ -66,6 +68,34 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="revision" type="Integer"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/Chores.js').storeParticipants(context))</script></actions>
+    </service>
+    <service verb="change" noun="ChoreState" type="interface">
+        <description>What pause#, resume# and end#Chore take and answer: by who may change the chore (store#Chore).</description>
+        <in-parameters>
+            <parameter name="choreId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="expectedRevision" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="choreId"/>
+            <parameter name="revision" type="Integer"/>
+        </out-parameters>
+    </service>
+    <service verb="pause" noun="Chore">
+        <description>Stops an active chore for a while: the time of it that is open is withdrawn.</description>
+        <implements service="mantle.work.ChoreServices.change#ChoreState"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/Chores.js').pause(context))</script></actions>
+    </service>
+    <service verb="resume" noun="Chore">
+        <description>Goes on with a chore that is paused, by its next date from today on: on certain days the first one, some time after it was last done that, or today when it is over, and
+            whenever it needs it one with no date. Refused for a schedule with no day left (SCHEDULE_OVER).</description>
+        <implements service="mantle.work.ChoreServices.change#ChoreState"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/Chores.js').resume(context))</script></actions>
+    </service>
+    <service verb="end" noun="Chore">
+        <description>Ends a chore for good. What was done stays in its history, and the time of it that is open is withdrawn.</description>
+        <implements service="mantle.work.ChoreServices.change#ChoreState"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/Chores.js').end(context))</script></actions>
     </service>
     <service verb="store" noun="ChoreReminder">
         <description>The user's own reminder of a chore they are on: at a time of the day it is due, or some minutes before a chore that has a time of day. Neither
@@ -144,6 +174,26 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="occurrenceListPageRangeHigh" type="Integer"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreFinds.js').findTimes(context))</script></actions>
+    </service>
+
+    <!-- When a chore comes round next (ChoreTimes.js, by ChoreRule.js) -->
+    <service verb="advance" noun="ChoreOccurrence" allow-remote="false" authenticate="anonymous-all">
+        <description>Internal: after one time of a chore was closed, whatever closed it (the rule ChoreOccurrenceNext of WorkEffort.secas.xml): writes who did it and when, where its
+            closer has not written it, as the caller and now, and makes the next one. One that was withdrawn makes none. What fails is logged by the chore and leaves
+            the closing as it is; the job goes on from there.</description>
+        <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/ChoreTimes.js').closed(workEffortId)</script></actions>
+    </service>
+    <service verb="run" noun="ChoreAdvance" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
+        <description>The job advance_Chores: moves the open times of chores whose household or home has another time zone to the same day and time in it, closes those of a chore that
+            moves on when their day is over, and makes the next time that is missing. Each chore is in a transaction of its own; one that fails is logged, and is tried
+            again the next time. Tells nobody.</description>
+        <out-parameters>
+            <parameter name="movedCount" type="Integer"/>
+            <parameter name="passedCount" type="Integer"/>
+            <parameter name="madeCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreTimes.js').run())</script></actions>
     </service>
 
     <!-- The rules of the chore's record link (data/10-seed/Chores.xml), for its files -->

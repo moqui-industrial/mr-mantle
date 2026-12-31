@@ -2,7 +2,7 @@
 // who may do what with one time of a chore, who adds and changes a chore and names others on it, what each person finds, that every other service of tasks
 // keeps to the same, and that no list of tasks has a chore but a phone's. Bob arranges the chores of Jones Household and works at Bob Jones Consulting, Carol
 // looks after its things, Sam and Kit are children of it, Lee sees its chores and does none, Mia is a member who may see none, Dan is a guest; Finn is of another household and Erin of the
-// business alone. Nothing makes the times of a chore yet: the spec makes them.
+// business alone. The spec makes the times of a chore itself, in place of the one that comes with it (ChoreTimes.spec.js).
 // Run: ./moq test mr-mantle --spec Chores
 const prefix = "CHR"
 const HOME = prefix + "_HOME",
@@ -62,12 +62,18 @@ const people = choreId =>
         .peopleOf(choreId)
         .map(row => nameOf(row.partyId))
         .join()
-// One time of a chore, as its services will make it
+// One time of a chore as the spec has it, in place of the one that its services made
 let times = 0
+const isTheirs = ({occurrenceKey}) => !occurrenceKey.startsWith(prefix)
 function time(choreId, names, {scheduledDate = day(0), statusId = "WeInPlanning", ...occurrence} = {}) {
     const workEffortId = id("TIME" + ++times)
     system(() =>
         chores.own(() => {
+            for (const {workEffortId} of rows(chores.OCCURRENCE, {choreId}).filter(isTheirs)) {
+                call("delete#" + chores.OCCURRENCE, {workEffortId})
+                for (const row of rows(WORK + "Party", {workEffortId})) row.delete()
+                call("delete#" + WORK, {workEffortId})
+            }
             make(WORK, {
                 workEffortId,
                 workEffortTypeEnumId: "WetTask",
@@ -91,7 +97,7 @@ function time(choreId, names, {scheduledDate = day(0), statusId = "WeInPlanning"
             make(chores.OCCURRENCE, {
                 workEffortId,
                 choreId,
-                occurrenceKey: String(times),
+                occurrenceKey: prefix + times,
                 scheduledDate,
                 revision: 1,
                 ...occurrence
@@ -376,6 +382,8 @@ feature("a schedule is of one kind, with its days in the zone of the chore", {
                 days: fields("BOB", "Bins", days),
                 firstDueDate,
                 changed: [changed.rrule, Number(changed.intervalQuantity), changed.intervalUomId, changed.dueTime],
+                // the end is a day of the household's: 22:59 on January 31 there
+                until: fields("BOB", "Bins", {...days, rrule: "FREQ=DAILY;UNTIL=20270201T045959Z"})[0],
                 whenever: fields("BOB", "Defrost", {...days, scheduleEnumId: "ChsWhenever"}),
                 refused: {
                     none: refused({scheduleEnumId: "ChsDays"}),
@@ -387,10 +395,11 @@ feature("a schedule is of one kind, with its days in the zone of the chore", {
                 }
             }
         }),
-    then({days, firstDueDate, changed, whenever, refused}) {
+    then({days, firstDueDate, changed, until, whenever, refused}) {
         days == ["FREQ=WEEKLY;BYDAY=TU", null, null, "18:00", "ChpMovesOn"]
         firstDueDate == "2027-01-05"
         changed == [null, 3, "TF_wk", "18:00"]
+        until == "FREQ=DAILY;UNTIL=20270131"
         whenever == [null, null, null, null, "ChpStays"]
         refused ==
             {
