@@ -143,7 +143,7 @@ function list(p) {
         out = []
     const conditions = {organizationPartyId: s.organizationPartyId}
     if (p.productId) conditions.productId = p.productId
-    let query = find(B, conditions)
+    let query = policy().listFind(B, conditions)
     // Manufacturing's BillsOfMaterials list (P2): its text search, by product, name and method code ignoring case
     const text = String(p.text || "").trim()
     if (text) {

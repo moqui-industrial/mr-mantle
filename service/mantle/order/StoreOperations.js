@@ -30,7 +30,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const orderRecords = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderRecords.js")
-const {find, one, rows, denied, call, ms, dateText, access} = lib
+const {checkedFind, find, one, rows, denied, call, ms, dateText, access} = lib
 
 const ORDER = "mantle.order.OrderHeader"
 const PART = "mantle.order.OrderPart"
@@ -290,7 +290,7 @@ function findStoreOrders(p) {
             [null, ...Object.keys(attentionFilters)]
                 .map(attention => [
                     attention || "all",
-                    Number(orderQuery(s, Object.assign({}, p, {attention}), storeIds).count())
+                    Number(orderQuery(s, Object.assign({}, p, {attention}), storeIds, checkedFind).count())
                 ])
                 .concat([["stuck", stuckCheckouts(storeIds).filter(row => s.owned(row.orderId)).length]])
         )
@@ -304,7 +304,7 @@ function storeOrdersFound(s, storeIds, p) {
         return Object.assign(lib.pageList(found.rows, p, "orders"), {truncated: found.truncated})
     }
     // a find is used up by count(), so the page is a second find (F69)
-    const page = lib.page(orderQuery(s, p, storeIds), p, "orders", orderQuery(s, p, storeIds).count())
+    const page = lib.page(orderQuery(s, p, storeIds, checkedFind), p, "orders", orderQuery(s, p, storeIds, checkedFind).count())
     return Object.assign({}, page, {orders: shapeOrders(page.rows), rows: undefined, truncated: false})
 }
 const shapeOrders = list => {
@@ -337,9 +337,9 @@ function withoutRecurringBases(query) {
         )
     )
 }
-function orderQuery(s, p, storeIds) {
+function orderQuery(s, p, storeIds, start = find) {
     let query = withoutRecurringBases(
-        s.own(find(ORDER).condition("productStoreId", "in", storeIds).condition("statusId", "!=", "OrderOpen"))
+        s.own(start(ORDER).condition("productStoreId", "in", storeIds).condition("statusId", "!=", "OrderOpen"))
     )
     if (text(p.term)) query = query.condition(termCondition(["orderId", "orderName", "externalId", "displayId"], text(p.term)))
     if (p.statusId) query = query.condition("statusId", p.statusId)

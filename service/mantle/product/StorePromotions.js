@@ -18,7 +18,7 @@
 // no lock and places as before.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
-const {find, one, rows, denied, call, ms, dateText, access} = lib
+const {checkedFind, find, one, rows, denied, call, ms, dateText, access} = lib
 const S = "mantle.product.store."
 const PROMOTION = S + "ProductStorePromotion"
 const PARAMETER = S + "ProductStorePromoParameter"
@@ -645,7 +645,7 @@ function findPromoCodes(p) {
     if (!promotionIds.length) return lib.pageList([], p, "codes")
     const term = text(p.term)
     const build = () => {
-        let query = find(CODE).condition("storePromotionId", "in", promotionIds)
+        let query = checkedFind(CODE).condition("storePromotionId", "in", promotionIds)
         if (term)
             query = query.condition(ec.entity.conditionFactory.makeCondition("promoCode", "contains", term).ignoreCase())
         if (p.requireParty === "Y") query = query.condition("requireParty", "Y")

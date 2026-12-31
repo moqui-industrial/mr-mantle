@@ -19,7 +19,7 @@
 // hemp: mr-mantle:process/PublishProducts
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
-const {find, one, rows, denied, call, uncheckedCall, ms, active, dateText, access} = lib
+const {checkedFind, checkedRows, find, one, rows, denied, call, uncheckedCall, ms, active, dateText, access} = lib
 const S = "mantle.product.store."
 const PUBLICATION = S + "ProductStoreProduct"
 const STORE_CATEGORY = S + "ProductStoreCategory"
@@ -439,7 +439,7 @@ function findStoreProducts(p) {
           )
         : null
     const build = () => {
-        let query = find(PRODUCT).condition(
+        let query = checkedFind(PRODUCT).condition(
             factory.makeCondition(
                 [
                     factory.makeCondition("ownerPartyId", "equals", store.organizationPartyId),
@@ -852,7 +852,7 @@ function getStoreCategories(p) {
     const s = scope("view")
     const store = stores.storeOf(s, p.productStoreId)
     const now = nowMs()
-    const roleRows = rows(STORE_CATEGORY, {productStoreId: store.productStoreId}).filter(
+    const roleRows = checkedRows(STORE_CATEGORY, {productStoreId: store.productStoreId}).filter(
         row => currentOrLater(row, now)
     )
     const names = categoryNames(roleRows.map(row => row.productCategoryId))

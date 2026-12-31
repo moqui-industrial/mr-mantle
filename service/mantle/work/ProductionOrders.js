@@ -25,7 +25,7 @@ const standards = ec.resource.script("component://mr-mantle/service/mantle/work/
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-const {find, one, rows, call, denied, access} = lib
+const {checkedFind, find, one, rows, call, denied, access} = lib
 
 const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const WORK = "mantle.work.effort.WorkEffort",
@@ -1013,7 +1013,7 @@ function findOrders(p) {
     }
     const build = () =>
         conditions
-            .reduce((found, args) => found.condition(...args), find(RUN_WORK, {purposeEnumId: "WepProductionRun"}))
+            .reduce((found, args) => found.condition(...args), checkedFind(RUN_WORK, {purposeEnumId: "WepProductionRun"}))
             .orderBy(orderBy[p.orderByField] || "estimatedCompletionDate")
             .orderBy("workEffortId")
     const count = build().count()

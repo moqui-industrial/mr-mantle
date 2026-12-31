@@ -50,9 +50,9 @@ function nameDocuments(rows, organizationPartyIds) {
     return rows
 }
 function list(p) {
-    // with its reader's own rights, but for the accounts and periods an organization has of its parents, which the filters of an
-    // organization hide
-    const start = ["accounts", "periods"].includes(p.kind) ? lib.lib.find : lib.lib.checkedFind
+    // with its reader's own rights, but for what the filters of an organization hide of its own: the accounts and periods it has of
+    // its parents, and the invoices and bills with a party of another organization (their view has the party on it)
+    const start = ["accounts", "periods", "invoices", "bills"].includes(p.kind) ? lib.lib.find : lib.lib.checkedFind
     const orders = {accounts: "accountCode", periods: "fromDate,timePeriodTypeId", entries: "acctgTransId,acctgTransEntrySeqId"}
     let {q, kind, s} = lib.query(p, start)
     const pageSize = Math.max(1, Math.min(100, Number(p.pageSize || 25)))
