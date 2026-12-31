@@ -298,7 +298,9 @@ function findMine(p) {
     const open = timesOf(Array.from(openTimes(asked).orderBy("scheduledDate,workEffortId").limit(FEW).list()), asked)
         .map(time => ({...time, section: sectionOf(time)}))
         .filter(time => time.section)
-    const closed = within(find(DETAIL, {doneByPartyId: partyId || []}), asked)
+    // also what somebody else did and the user said so, or looked at
+    const closed = within(find(DETAIL), asked)
+        .condition(either(...["doneByPartyId", "closedByPartyId"].map(field => is().makeCondition(field, "in", [partyId]))))
         .condition("outcomeEnumId", "in", ["ChoDone", "ChoSkipped"])
         .condition("doneDate", "greater-equals", zones.dayStart(today, zone))
         .orderBy("-doneDate")

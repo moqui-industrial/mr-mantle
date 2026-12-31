@@ -964,9 +964,19 @@ feature("a page offers whom the services take: on a chore, to ask, and as who di
         const correct = (name, doer) => doneBy(name, "correct", samsTime, {doneByPartyId: id(doer)})
         const refused = [correct("SAM", "GRAN"), correct("BOB", "FINN"), correct("BOB", "SAM")]
         const corrected = correct("BOB", "GRAN")
-        return {offered, shown, alone, early, refused, corrected, how: how(samsTime), who: who(samsTime), next: now(sams)}
+        const [bins] = opened([["Bins offered", one("SAM")]])
+        act("SAM", "complete", bins, {doneByPartyId: id("GRAN")})
+        // what somebody closed today is theirs to take back, whoever did it
+        const closed = ["SAM", "BOB"].map(name =>
+            session(name, () => {
+                const {occurrenceList} = doing(name, C + "find#MyChores", {})
+                const found = Array.from(occurrenceList).find(row => row.workEffortId === bins)
+                return found ? [found.section, nameOf(found.doneByPartyId), found.may.undo] : null
+            })
+        )
+        return {offered, shown, alone, early, refused, corrected, closed, how: how(samsTime), who: who(samsTime), next: now(sams)}
     },
-    then({offered, shown, alone, early, refused, corrected, how, who, next}) {
+    then({offered, shown, alone, early, refused, corrected, closed, how, who, next}) {
         offered.bob == ["BOB,CAROL,DAN,GRAN,LEE,SAM", ""]
         offered.sam == ["SAM", ""]
         offered.guest == ["", ""]
@@ -981,6 +991,7 @@ feature("a page offers whom the services take: on a chore, to ask, and as who di
         early == "NOT_DONE"
         refused == ["PERMISSION_DENIED", "PARTY_UNAVAILABLE", null]
         corrected == true
+        closed == [["done", "GRAN", true], null]
         how == ["WeComplete", "ChoDone", "GRAN", "SAM", "01-06 12:00"]
         who == "SAM"
         next == "01-07 00:00 SAM"

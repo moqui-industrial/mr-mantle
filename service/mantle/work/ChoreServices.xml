@@ -189,14 +189,14 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="find" noun="MyChores" read-only="true">
         <description>What the user has to do of the household's chores: the times that are theirs and those that nobody has, of the chores that find#Chores finds, and what
-            they closed today.</description>
+            they did or closed today.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="daysAhead" type="Integer" default="7"><description>How many days after today, 31 at the most</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="occurrenceList" type="List"><description>As find#ChoreOccurrences, by the day they are due, with section: todo (due today and before), coming, anytime (no date), anyone
-                (nobody has it) or done (by the user, today)</description></parameter>
+                (nobody has it) or done (today, by the user, or by somebody else as the user said or looked at)</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreFinds.js').findMine(context))</script></actions>
     </service>
