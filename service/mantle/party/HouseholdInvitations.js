@@ -75,6 +75,16 @@ function placeOf(row) {
 }
 // What it gives now: that of the place, else what the bundle starts a person with
 const givesNow = (row, place) => (place ? household.comesWith(place) : household.startsWith(row.householdBundleId))
+// Of that, what whoever invites is asked whether they may give. Who organizes the household is not asked for what the place has with an app that is
+// on: the app was turned on by who may, or by its own rule. They are for what was given by hand or is of an extra bundle (the money), as who
+// chooses where the link goes chooses who gets it. For the same reason who only adds people is asked for all of it, also as it is accepted: a
+// place that got more since does not reach, by a link of theirs, somebody they chose.
+const askedOf = (row, place, giver) => {
+    const given = givesNow(row, place)
+    return place && household.organizes(row.organizationPartyId, giver)
+        ? household.besideApps(place, given)
+        : permissionIds(given)
+}
 const permissionIds = given => given.permissions.map(permission => permission.userPermissionId)
 function householdInUse(organizationPartyId) {
     const profile = households.isHousehold(organizationPartyId) ? one(PROFILE, {organizationPartyId}) : null
@@ -104,7 +114,7 @@ function stillGiven(row) {
     if (!householdInUse(row.organizationPartyId) || !stands(row, place) || !household.mayAct(inviter)) return false
     const giver = {userId: inviter.userId, partyId: inviter.partyId}
     if (row.trustedPartyId) return trustedGuests().stillAsked(row, giver)
-    return household.mayPlace(row.organizationPartyId, row.memberKindEnumId, permissionIds(givesNow(row, place)), giver)
+    return household.mayPlace(row.organizationPartyId, row.memberKindEnumId, askedOf(row, place, giver), giver)
 }
 const isOpen = row => !!row && stateOf(row) === "waiting" && stillGiven(row)
 // What there is of an invitation for a person who is there without a sign-in, for their page: {state: waiting, confirming or expired,
@@ -138,7 +148,7 @@ function forChange(householdInvitationId) {
 // Refuses who may not give what the invitation gives now, and asks who they are again
 function requireGiving(row, place) {
     const {organizationPartyId, memberKindEnumId} = row
-    const ids = permissionIds(givesNow(row, place))
+    const ids = askedOf(row, place)
     if (first(organizationPartyId)) {
         if (!household.mayPlace(organizationPartyId, memberKindEnumId, ids))
             denied("BUNDLE_UNAVAILABLE", "The first person of a household is an organizer")
@@ -535,14 +545,13 @@ function takeIn(row, place, {userId, partyId}, created) {
     household.tellJoined(households.membershipOf(organizationPartyId, partyId), row.inviterUserId)
     invited.giveOnCommit(row.householdInvitationId)
 }
-function lockHouseholds(...ids) {
-    for (const organizationPartyId of Array.from(new Set(ids)).sort()) find(PROFILE, {organizationPartyId}).forUpdate(true).one()
-}
 // accept#Invitation: all of it or nothing. A second one by who accepted answers the first.
 function acceptInvitation(p) {
     const found = tokens.byToken(INVITATION, p.token)
     if (!found) return spent()
-    lockHouseholds(found.organizationPartyId)
+    // with every household of a person who is there: their first account is of all of them (Household.js holdForAccount)
+    const homes = found.partyId ? rows(MEMBER, {partyId: found.partyId}).map(member => member.organizationPartyId) : []
+    household.holdHouseholds([found.organizationPartyId, ...homes])
     const row = find(INVITATION, {householdInvitationId: found.householdInvitationId}).forUpdate(true).one()
     // a new link was made while this one waited
     if (!System.secretEquals(row.tokenHash, found.tokenHash)) return spent()
@@ -605,7 +614,7 @@ function confirmInvitation(p) {
     const found = householdInvitationId ? one(INVITATION, {householdInvitationId}) : null
     if (!found || found.confirmingOrganizationId !== organizationPartyId || !households.membershipOf(organizationPartyId, me()))
         missing()
-    lockHouseholds(organizationPartyId, found.organizationPartyId)
+    household.holdHouseholds([organizationPartyId, found.organizationPartyId])
     household.open(organizationPartyId)
     household.requireIn(ACCESS, organizationPartyId)
     const row = find(INVITATION, {householdInvitationId}).forUpdate(true).one()

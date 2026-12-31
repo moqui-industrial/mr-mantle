@@ -87,31 +87,64 @@ function startingBundle(householdBundleId, memberKindEnumId) {
         denied("BUNDLE_UNAVAILABLE", "Choose what they start with")
     return bundle
 }
-const listed = (kind, householdBundleId) =>
+const allListed = (kind, householdBundleId) =>
     householdBundleId ? rows("mantle.party.HouseholdBundle" + kind, {householdBundleId}) : []
-// The permissions (or apps) that a person of a bundle starts with, and those an organizer may add: of that bundle, and for a
-// permission of the extra bundles of their kind (who looks after the money)
+const sealed = () => new Set(Array.from(UserSecurityChecks.sealedPermissions() || []))
+// A permission can come with an app (HouseholdBundlePermission.appKey), but never an organizer's, one of an extra bundle of any kind
+// (the money), nor a sealed one: an app switch asks nobody who they are again. Such a row gives nothing, and is logged once in a request.
+const untied = () =>
+    new Set([
+        ACCESS,
+        ...sealed(),
+        ...rows(BUNDLE, {isExtra: "Y"})
+            .flatMap(bundle => allListed("Permission", bundle.householdBundleId))
+            .map(row => row.userPermissionId)
+    ])
+function logUnsound({householdBundleId, userPermissionId, appKey}) {
+    const shared = ec.context.sharedMap
+    const key = ["householdBundleRow", householdBundleId, userPermissionId].join("|")
+    const row = userPermissionId + " of household bundle " + householdBundleId
+    if (!shared[key]) ec.logger.error("Permission " + row + " names app " + appKey + ", but no app may bring it: it is not given")
+    shared[key] = true
+}
+function listed(kind, householdBundleId) {
+    const all = allListed(kind, householdBundleId)
+    if (kind !== "Permission" || !all.some(row => row.appKey)) return all
+    const never = untied()
+    const isSound = row => !row.appKey || !never.has(row.userPermissionId)
+    all.filter(row => !isSound(row)).forEach(logUnsound)
+    return all.filter(isSound)
+}
+// The permissions (or apps) that a bundle lists for a person to start with, also those that come with an app, and those an organizer may
+// add: of that bundle, and for a permission of the extra bundles of their kind (who looks after the money). extras are all of those extra
+// bundles, for the care that their giving asks, and offered the ones that can be given
 function choices(kind, field, bundle) {
     const own = listed(kind, bundle?.householdBundleId)
     const extra = bundle ? rows(BUNDLE, {memberKindEnumId: bundle.memberKindEnumId, isExtra: "Y"}) : []
-    const extras = extra.flatMap(row => listed(kind, row.householdBundleId)).map(row => row[field])
+    const ofExtra = list => extra.flatMap(row => list(kind, row.householdBundleId)).map(row => row[field])
     return {
         starts: own.filter(row => row.isOptional !== "Y").map(row => row[field]),
         optional: own.filter(row => row.isOptional === "Y").map(row => row[field]),
-        extras
+        extras: ofExtra(allListed),
+        offered: ofExtra(listed)
     }
 }
-const mayHave = ({starts, optional, extras}, id) => starts.includes(id) || optional.includes(id) || extras.includes(id)
-// Whether a person of a bundle may have an app, or a permission: what an organizer added stays with a change of kind only then
-function allows(householdBundleId) {
-    const bundle = bundleOf(householdBundleId)
-    const [apps, permissions] = [choices("App", "appKey", bundle), choices("Permission", "userPermissionId", bundle)]
-    return {app: appKey => mayHave(apps, appKey), permission: userPermissionId => mayHave(permissions, userPermissionId)}
+const mayHave = ({starts, optional, offered}, id) => starts.includes(id) || optional.includes(id) || offered.includes(id)
+const permissionRows = householdBundleId => listed("Permission", householdBundleId)
+// Of the rows of a bundle, the permissions that it starts a person with while these apps are on: those that come with no app, and those of the apps
+function startIds(bundleRows, appKeys) {
+    const never = sealed()
+    return bundleRows
+        .filter(row => row.isOptional !== "Y" && !never.has(row.userPermissionId))
+        .filter(row => !row.appKey || appKeys.includes(row.appKey))
+        .map(row => row.userPermissionId)
 }
+// Those that belong to one of these apps, also the ones an organizer may add
+const tiedTo = (bundleRows, appKeys) =>
+    bundleRows.filter(row => row.appKey && appKeys.includes(row.appKey)).map(row => row.userPermissionId)
 // The permissions whose giving asks for a recent sign-in: an organizer's, and those of the extra bundles (the money)
 const asksWho = (householdBundleId, userPermissionId) =>
     userPermissionId === ACCESS || choices("Permission", "userPermissionId", bundleOf(householdBundleId)).extras.includes(userPermissionId)
-const sealed = () => new Set(Array.from(UserSecurityChecks.sealedPermissions() || []))
 // Who gives something: the user, or as an invitation is accepted who invited, whose rights then are read from the records
 const user = () => ({userId: ec.user.userId, partyId: me()})
 const holdsIn = (permission, organizationPartyId, {userId}) =>
@@ -190,10 +223,15 @@ function grant({organizationPartyId, partyId}, userId, userPermissionId, househo
     })
 }
 // withAccount: the account goes to another person, and nothing is taken from this one. A row that ended so already keeps its end and is
-// taken from the person now (waiting).
-function endGrant(row, withAccount = false) {
+// taken from the person now (waiting). withApp: the app it came with goes off, and brings it again.
+function endGrant(row, {withAccount = false, withApp = false} = {}) {
     const {organizationPermissionId} = row
-    const ended = {organizationPermissionId, endedByUserId: ec.user.userId, endedWithAccount: withAccount ? "Y" : "N"}
+    const ended = {
+        organizationPermissionId,
+        endedByUserId: ec.user.userId,
+        endedWithAccount: withAccount ? "Y" : "N",
+        endedWithApp: withApp ? "Y" : "N"
+    }
     if (!active(row)) return change(PERMISSION, ended)
     change(PERMISSION, {...ended, thruDate: now()})
     if (row.userPermissionId !== ACCESS) return
@@ -206,20 +244,27 @@ function endSignInCodes(partyId, issuedByUserId = null) {
     for (const {userId} of accountsOf(partyId))
         uncheckedCall("org.moqui.impl.UserServices.end#SignInCode", {userId, issuedByUserId})
 }
+const turnOn = (householdMemberId, {appKey, isAdjustment, byRule = null}) =>
+    make(APP, {householdMemberId, appKey, fromDate: now(), isAdjustment, byRule})
 const endApp = row => change(APP, {householdMemberAppId: row.householdMemberAppId, thruDate: now()})
 // The rows of what the person of a member has had there since they came in, by any account
 const hadBy = ({organizationPartyId, partyId, fromDate}) =>
     rows(PERMISSION, {organizationPartyId, partyId}).filter(row => lib.ms(row.fromDate) >= lib.ms(fromDate))
-// Of those, what the person has: one row of each permission, the last one, which is open or ended only as the account became another's
+// Whether the person has what a row gave: it is open, or ended only as the account became another's
+const stays = row => active(row) || row.endedWithAccount === "Y"
+// Of those, the last row of each permission: one that is open, else the one that ended last, one that was taken before one that was not
+function lastOf(had) {
+    const until = row => (active(row) ? Infinity : lib.ms(row.thruDate))
+    const order = row => (stays(row) ? 2 : row.endedWithApp === "Y" ? 1 : 0)
+    const last = new Map()
+    for (const row of had.sort((a, b) => until(b) - until(a) || order(a) - order(b)))
+        if (!last.has(row.userPermissionId)) last.set(row.userPermissionId, row)
+    return last
+}
+// Of those, what the person has
 function kept(had) {
     const never = sealed()
-    // one that is open, else the one that ended last, one that was taken before one that was not
-    const until = row => (active(row) ? Infinity : lib.ms(row.thruDate))
-    const stays = row => active(row) || row.endedWithAccount === "Y"
-    const last = new Map()
-    for (const row of had.sort((a, b) => until(b) - until(a) || stays(a) - stays(b)))
-        if (!last.has(row.userPermissionId)) last.set(row.userPermissionId, row)
-    return Array.from(last.values()).filter(row => stays(row) && !never.has(row.userPermissionId))
+    return Array.from(lastOf(had).values()).filter(row => stays(row) && !never.has(row.userPermissionId))
 }
 // What a person may do is each of their accounts', a closed one's too: it may be opened again, and one made after it takes over what
 // it has (followPerson). While they have no account it is what the next one gets, which an organizer sees and takes as any other.
@@ -264,23 +309,113 @@ const leaveSeat = (organizationPartyId, partyId) =>
         accountsOf(partyId).map(row => row.userId)
     )
 
-// What a bundle starts a person with: {apps: [{appKey, isAdjustment}], permissions: [{userPermissionId, householdBundleId}]}
-function startsWith(householdBundleId) {
-    const bundle = bundleOf(householdBundleId)
-    const never = sealed()
-    return {
-        apps: choices("App", "appKey", bundle).starts.map(appKey => ({appKey, isAdjustment: "N"})),
-        permissions: choices("Permission", "userPermissionId", bundle)
-            .starts.filter(id => !never.has(id))
-            .map(userPermissionId => ({userPermissionId, householdBundleId}))
-    }
+// ===== what comes with an app =====
+// A bundle's permission that names an app comes as that app turns on for the person, in whatever way it does, and ends as it turns off,
+// marked endedWithApp. A place that begins has all that its apps bring (startWith): a start, an accepted invitation, a change of kind. For a
+// person who is here broughtBy says which come: with an account of theirs (comesWith), the switch and a rule of the app (switchApps). had: what
+// the person had in this place. What is open stays as it was given, by hand too. What was taken from them does not come back: only what ended with the app
+// does, and what they never had. That is so too of one that was given and taken by hand while the app was off: it was taken in so many words.
+function broughtBy(householdBundleId, appKeys, had = [], bundleRows = permissionRows(householdBundleId)) {
+    const last = lastOf(had)
+    const comes = id => !last.has(id) || (!stays(last.get(id)) && last.get(id).endedWithApp === "Y")
+    const tied = tiedTo(bundleRows, appKeys)
+    return startIds(bundleRows, appKeys)
+        .filter(id => tied.includes(id) && comes(id))
+        .map(userPermissionId => ({userPermissionId, householdBundleId}))
 }
-// What a person who is here has, and what their first account gets: the apps that are on, and the permissions that wait for it, else
-// those of the bundle
-function comesWith(member) {
+const appKeysOf = list => list.map(row => row.appKey)
+// What a bundle gives with these apps on: {apps: [{appKey, isAdjustment}], permissions: [{userPermissionId, householdBundleId}]}
+const startWith = (householdBundleId, apps) => ({
+    apps,
+    permissions: startIds(permissionRows(householdBundleId), appKeysOf(apps)).map(userPermissionId => ({
+        userPermissionId,
+        householdBundleId
+    }))
+})
+// What a bundle starts a person with
+const startsWith = householdBundleId =>
+    startWith(
+        householdBundleId,
+        choices("App", "appKey", bundleOf(householdBundleId)).starts.map(appKey => ({appKey, isAdjustment: "N"}))
+    )
+// What a person who is here has, and what an account of theirs gets (userId, where it is there already): the apps that are on, and the
+// permissions that wait for it, else those of the bundle and of these apps. While they have no other account what they never had goes by the
+// apps that are on now.
+function comesWith(member, userId = null) {
+    const {householdBundleId} = member
+    const apps = appsOf(member.householdMemberId)
     const had = hadBy(member)
-    const {permissions} = startsWith(member.householdBundleId)
-    return {apps: appsOf(member.householdMemberId), permissions: had.length ? kept(had) : permissions}
+    if (!had.length) return startWith(householdBundleId, apps)
+    const waits = !had.some(row => active(row)) && accountsOf(member.partyId).every(account => account.userId === userId)
+    return {apps, permissions: kept(had).concat(waits ? broughtBy(householdBundleId, appKeysOf(apps), had) : [])}
+}
+// Of what a person who is here has (comesWith), the ids of what did not come with an app: what the bundle has beside its apps, and what was given
+// by hand or is of an extra bundle
+function besideApps({householdBundleId}, {apps, permissions}) {
+    const tied = tiedTo(permissionRows(householdBundleId), appKeysOf(apps))
+    return permissions
+        .filter(row => !row.householdBundleId || !tied.includes(row.userPermissionId))
+        .map(row => row.userPermissionId)
+}
+// Turn apps of a person who is here on ([{appKey, isAdjustment, byRule}]) and off (their rows), with what comes and ends with them. The caller has
+// checked who may, holds the household's profile and has read the place since.
+function switchApps(member, {on = [], off = []}) {
+    const {organizationPartyId, householdMemberId, householdBundleId, partyId} = member
+    const last = lastOf(hadBy(member))
+    const brought = broughtBy(householdBundleId, appKeysOf(on), Array.from(last.values()))
+    const tied = tiedTo(permissionRows(householdBundleId), appKeysOf(off))
+    const ending = grantsOf(member).filter(row => row.householdBundleId && tied.includes(row.userPermissionId))
+    for (const row of off) endApp(row)
+    for (const row of ending) endGrant(row, {withApp: true})
+    for (const app of on) turnOn(householdMemberId, app)
+    const accounts = accountsOf(partyId)
+    for (const {userId} of accounts) for (const row of brought) grant(member, userId, row.userPermissionId, row.householdBundleId)
+    // of one who had an account it waits for the next one again; what they never had is found as that is made (comesWith)
+    if (!accounts.length)
+        for (const row of brought.map(({userPermissionId}) => last.get(userPermissionId)).filter(Boolean))
+            change(PERMISSION, {
+                organizationPermissionId: row.organizationPermissionId,
+                endedWithAccount: "Y",
+                endedWithApp: "N"
+            })
+    if (brought.length || ending.length) things().settle(organizationPartyId)
+}
+// For a rule of an app that is on for whoever something of it was given to. isWanted: whether they have something of it, or a function that says
+// so, which is asked once the household is held, so that of two changes at once the second sees the first. isGiven: whether a thing is given
+// to them now, also where a change of kind ended the app and their things remain; no other write is that. Answers whether the app is on.
+//
+// It turns the app on with a thing that is given (HouseholdMemberApp.byRule), so one that an organizer turned off stays off until the next.
+// For a guest it turns it off with the last thing, where a rule turned it on: one that an organizer turned on, or that they start with, stays.
+// Of a member or a child it is only turned on.
+//
+// What comes with the app comes as by a rule: nobody is asked here whether they may give it (requireGive), nor who they are, and the person is
+// not told. The caller has checked that who gives the thing may give that very thing to that very person in this household, and
+// tells of it. No service, page or REST call hands its own parameters to this. It gives no more than the bundle of the person has with the app:
+// an app that their kind may not have stays off, and what was taken from them stays taken.
+//
+// It needs a transaction, and reads the row of the member anew: one that has ended, by a change of kind too, answers false, and the caller
+// gives the current one. It holds the household, as those do who hold it first and then change the person's things: a caller that has not
+// held it yet does so before the row of the thing (holdHouseholds), or the two may wait for each other.
+function keepApp(member, appKey, {isGiven = false, isWanted = isGiven}) {
+    const profile = find(PROFILE, {organizationPartyId: member.organizationPartyId}).forUpdate(true).one()
+    const here = one(MEMBER, {householdMemberId: member.householdMemberId})
+    if (!profile || profile.closedDate || !active(here)) return false
+    const row = appsOf(here.householdMemberId).find(app => app.appKey === appKey)
+    const wanted = typeof isWanted === "function" ? isWanted() : isWanted
+    if (row) {
+        if (wanted || here.memberKindEnumId !== GUEST || row.byRule !== "Y") return true
+        switchApps(here, {off: [row]})
+        return false
+    }
+    if (!wanted || !isGiven) return false
+    const apps = choices("App", "appKey", bundleOf(here.householdBundleId))
+    if (!mayHave(apps, appKey)) {
+        const whom = here.householdMemberId + " with bundle " + here.householdBundleId
+        ec.logger.error("App " + appKey + " stays off for household member " + whom + ", whose kind may not have it")
+        return false
+    }
+    switchApps(here, {on: [{appKey, isAdjustment: apps.starts.includes(appKey) ? "N" : "Y", byRule: "Y"}]})
+    return true
 }
 // An account of a member starts with its seat in the audience group and the permissions
 function startAccount(member, userId, permissions = startsWith(member.householdBundleId).permissions) {
@@ -291,8 +426,7 @@ function startAccount(member, userId, permissions = startsWith(member.householdB
 // already stays.
 function start(member, given = startsWith(member.householdBundleId)) {
     const on = appsOf(member.householdMemberId).map(row => row.appKey)
-    for (const {appKey, isAdjustment} of given.apps)
-        if (!on.includes(appKey)) make(APP, {householdMemberId: member.householdMemberId, appKey, fromDate: now(), isAdjustment})
+    for (const app of given.apps) if (!on.includes(app.appKey)) turnOn(member.householdMemberId, app)
     for (const {userId} of accountsOf(member.partyId)) startAccount(member, userId, given.permissions)
 }
 // An account of a person who is in the household already, one that is theirs again too: its seat, and what the person has there, each
@@ -300,16 +434,32 @@ function start(member, given = startsWith(member.householdBundleId)) {
 // their account became another's. What was taken from the person does not come back with it, and what somebody else had by the account
 // does not come along. Where the person has had nothing there by an account, it starts as one of theirs would have.
 function followPerson(member, userId) {
-    startAccount(member, userId, comesWith(member).permissions)
+    startAccount(member, userId, comesWith(member, userId).permissions)
+}
+// Hold these households, as every change of one holds it, in one order. Whoever also changes an account or a thing of a person there holds them first
+function holdHouseholds(organizationPartyIds) {
+    for (const organizationPartyId of Array.from(new Set(organizationPartyIds)).sort())
+        find(PROFILE, {organizationPartyId}).forUpdate(true).one()
+}
+const placesOf = partyId => (partyId ? rows(MEMBER, {partyId}).map(row => row.organizationPartyId) : [])
+const isMerge = ({partyId, formerPartyId}) =>
+    !!partyId && !!formerPartyId && one("mantle.party.Party", {partyId: formerPartyId})?.mergedToPartyId === partyId
+// Before that is written (entity/Households.eecas.xml): the households of both people are held before the account is, as a change of a household
+// holds it and then the accounts of its people. An app that goes off meanwhile leaves the account nothing. A merge holds them itself.
+function holdForAccount({userId, partyId}) {
+    // read here, as a filter of the user's may hide the row from the rule
+    const formerPartyId = (userId && find(ACCOUNT, {userId}).useCache(false).one()?.partyId) || null
+    if (partyId === formerPartyId || isMerge({partyId, formerPartyId}) || !ec.transaction.isTransactionInPlace()) return
+    holdHouseholds(placesOf(formerPartyId).concat(placesOf(partyId)))
 }
 // An account became a person's or another's, whoever wrote it (entity/Households.eecas.xml): what it had by the person before ends in
 // their households, and in the households the person is in now it has what the person has. The apps are the person's. In a merge of
 // two parties it stays the same person's, and mergeParties brings the accounts in step once all have moved.
 function accountChanged({userId, partyId, formerPartyId}) {
-    if (partyId && formerPartyId && one("mantle.party.Party", {partyId: formerPartyId})?.mergedToPartyId === partyId) return
+    if (isMerge({partyId, formerPartyId})) return
     if (formerPartyId)
-        for (const organizationPartyId of new Set(rows(MEMBER, {partyId: formerPartyId}).map(row => row.organizationPartyId))) {
-            for (const row of current(PERMISSION, {organizationPartyId, userId})) endGrant(row, true)
+        for (const organizationPartyId of new Set(placesOf(formerPartyId))) {
+            for (const row of current(PERMISSION, {organizationPartyId, userId})) endGrant(row, {withAccount: true})
             leaveSeats(organizationPartyId, [userId])
         }
     if (!partyId) return
@@ -339,14 +489,15 @@ function checkMerge(toPartyId, fromPartyId, told) {
     if (!told) denied("PERMISSION_DENIED", "You may not merge these parties")
     denied("HOUSEHOLD_PLACE_CONFLICT", "Both have a place in one household: an organizer ends one of them there first")
 }
+// Before a merge locks the two parties (DuplicateServices.xml): the households of both are held first, as every change of a household does,
+// since the merged one's accounts get what the kept one has in theirs
+const holdForMerge = (toPartyId, fromPartyId) => holdHouseholds(placesOf(fromPartyId).concat(placesOf(toPartyId)))
 // Every place of the merged party in a household, the ended ones too, and what it was chosen to read become the kept one's as they are,
 // with their apps. Called before the accounts and relationships move; the function answered, called after, gives each account
 // of the person what the person has.
 function mergeParties(toPartyId, fromPartyId) {
+    holdForMerge(toPartyId, fromPartyId)
     const places = rows(MEMBER, {partyId: fromPartyId})
-    // as every change of a household holds it, in one order
-    for (const organizationPartyId of Array.from(new Set(places.map(row => row.organizationPartyId))).sort())
-        find(PROFILE, {organizationPartyId}).forUpdate(true).one()
     for (const {householdMemberId} of places) change(MEMBER, {householdMemberId, partyId: toPartyId})
     for (const {organizationPermissionId} of rows(PERMISSION, {partyId: fromPartyId}))
         change(PERMISSION, {organizationPermissionId, partyId: toPartyId})
@@ -421,13 +572,29 @@ function keepSignIn({householdMemberId, partyId, memberKindEnumId}) {
     if (memberKindEnumId === CHILD && !keeperOf(partyId)) change(MEMBER, {householdMemberId, managesSignIn: "Y"})
 }
 // Somebody who has an account of their own takes the place that was made for them without one: they are one person. They have what
-// waited there, and are chosen for what was shared with it. The person made for the place is out of use, and stays where a record names it.
+// waited there, not what was taken from them there, and are chosen for what was shared with it. The person made for the place is out
+// of use, and stays where a record names it.
 function takePlace(member, toPartyId) {
     const {organizationPartyId, partyId, memberKindEnumId, householdBundleId} = member
     const given = comesWith(member)
+    const taken = Array.from(lastOf(hadBy(member)).values()).filter(row => !stays(row) && row.endedWithApp !== "Y")
     finish(member, null)
     endRelation(member.partyRelationshipId)
     const next = join({organizationPartyId, partyId: toPartyId, memberKindEnumId, householdBundleId, given})
+    // as rows that ended, so that no app brings it when it is turned off and on (broughtBy)
+    for (const {userId} of accountsOf(toPartyId))
+        for (const {userPermissionId, endedByUserId} of taken)
+            make(PERMISSION, {
+                organizationPartyId,
+                userId,
+                partyId: toPartyId,
+                userPermissionId,
+                fromDate: now(),
+                thruDate: now(),
+                endedByUserId,
+                endedWithAccount: "N",
+                endedWithApp: "N"
+            })
     ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").mergeChosen(toPartyId, partyId, organizationPartyId)
     leaving().handTasks(organizationPartyId, partyId, toPartyId)
     const help = ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js")
@@ -525,6 +692,7 @@ function tellAsked(organizationPartyId, userId, memberName) {
 }
 
 // ===== the services =====
+const idsOf = given => given.permissions.map(row => row.userPermissionId)
 // create#Household: by who runs the server, who may organize it themself or invite who does
 function createHousehold(p) {
     if (!access.serverAdmin()) denied("PERMISSION_DENIED", "The server's administrator sets up a household")
@@ -533,7 +701,7 @@ function createHousehold(p) {
     const organize = yes(p.organizeSelf)
     if (organize && !me()) denied("NO_PERSON", "This account has no person to organize the household")
     const bundle = organize ? startingBundle(p.householdBundleId, "HmkMember") : null
-    const starts = organize ? choices("Permission", "userPermissionId", bundle).starts : []
+    const starts = organize ? idsOf(startsWith(bundle.householdBundleId)) : []
     if (organize && !starts.includes(ACCESS)) denied("BUNDLE_UNAVAILABLE", "The first person of a household is an organizer")
     if (organize) confirmGive(bundle, starts)
     const {partyId} = make("mantle.party.Party", {partyTypeEnumId: "PtyOrganization"})
@@ -569,7 +737,7 @@ function addMember(p) {
         denied("KIND_REQUIRED", "Say whether they are a member, a child or a guest")
     requireAdds(organizationPartyId, memberKindEnumId)
     const bundle = startingBundle(p.householdBundleId, memberKindEnumId)
-    const starts = choices("Permission", "userPermissionId", bundle).starts
+    const starts = idsOf(startsWith(bundle.householdBundleId))
     requireGive(organizationPartyId, starts)
     confirmGive(bundle, starts)
     const firstName = text(p.firstName)
@@ -612,6 +780,29 @@ function endSignInHelp(member) {
     if (member.managesSignIn === "Y") endSignInCodes(member.partyId)
 }
 
+// What a person who is here has with another bundle: given, what it starts with and the apps that an organizer turned on beside the one
+// before, with what comes with them; byHand, the permissions an organizer gave beside it. Each stays where the new bundle allows it. added: of
+// what is given, the permissions they do not have now.
+function nextStart(member, {householdBundleId}) {
+    const bundle = bundleOf(householdBundleId)
+    const [apps, permissions] = [choices("App", "appKey", bundle), choices("Permission", "userPermissionId", bundle)]
+    const held = grantsOf(member)
+    const keptApps = appsOf(member.householdMemberId)
+        .filter(row => row.isAdjustment === "Y" && mayHave(apps, row.appKey) && !apps.starts.includes(row.appKey))
+        .map(({appKey, isAdjustment, byRule}) => ({appKey, isAdjustment, byRule}))
+    const given = startWith(householdBundleId, startsWith(householdBundleId).apps.concat(keptApps))
+    const byHand = held
+        .filter(row => !row.householdBundleId && mayHave(permissions, row.userPermissionId))
+        .map(row => row.userPermissionId)
+    return {given, byHand, added: idsOf(given).filter(id => !held.some(row => row.userPermissionId === id))}
+}
+// The same for the page that says beforehand what changes: {apps, permissions, added}, by their ids
+function changesTo(organizationPartyId, householdMemberId, householdBundleId) {
+    const member = memberRow(organizationPartyId, householdMemberId)
+    const {given, byHand, added} = nextStart(member, {householdBundleId})
+    const permissions = idsOf(given).concat(accountsOf(member.partyId).length ? byHand : [])
+    return {apps: appKeysOf(given.apps), permissions: Array.from(new Set(permissions)), added}
+}
 // change#MemberKind: a child to a member, a member to an organizer or back. The old row ends and a new one starts with its bundle;
 // what an organizer had added or turned on stays where the new bundle allows it.
 function changeKind(p) {
@@ -621,19 +812,10 @@ function changeKind(p) {
     const bundle = startingBundle(p.householdBundleId, memberKindEnumId)
     if (bundle.householdBundleId === member.householdBundleId) return {householdMemberId: member.householdMemberId}
     requireIn(ACCESS, organizationPartyId)
-    const permissions = choices("Permission", "userPermissionId", bundle)
-    const held = grantsOf(member)
-    const added = permissions.starts.filter(id => !held.some(row => row.userPermissionId === id))
+    const {given, byHand, added} = nextStart(member, bundle)
     requireGive(organizationPartyId, added, member.partyId === me())
     confirmGive(bundle, added)
     const before = organizers(organizationPartyId)
-    const keptGrants = held
-        .filter(row => !row.householdBundleId && mayHave(permissions, row.userPermissionId))
-        .map(row => row.userPermissionId)
-    const apps = choices("App", "appKey", bundle)
-    const keptApps = appsOf(member.householdMemberId)
-        .filter(row => row.isAdjustment === "Y" && mayHave(apps, row.appKey))
-        .map(row => row.appKey)
     finish(member, null)
     if (memberKindEnumId !== CHILD) endSignInHelp(member)
     if (memberKindEnumId === GUEST) {
@@ -647,14 +829,11 @@ function changeKind(p) {
         partyId: member.partyId,
         memberKindEnumId,
         householdBundleId: bundle.householdBundleId,
-        managesSignIn: member.managesSignIn === "Y"
+        managesSignIn: member.managesSignIn === "Y",
+        given
     })
     if (member.managesSignIn === "Y" && memberKindEnumId !== CHILD) leaving().passSignIn(member, memberKindEnumId === "HmkMember")
-    for (const {userId} of accountsOf(member.partyId)) for (const id of keptGrants) grant(next, userId, id)
-    const on = appsOf(next.householdMemberId).map(row => row.appKey)
-    for (const appKey of keptApps)
-        if (!on.includes(appKey))
-            make(APP, {householdMemberId: next.householdMemberId, appKey, fromDate: now(), isAdjustment: "Y"})
+    for (const {userId} of accountsOf(member.partyId)) for (const id of byHand) grant(next, userId, id)
     // what they let the others see is their own, and stays as they had it
     const {showsBirthday, showsContact} = member
     if (showsBirthday || showsContact) change(MEMBER, {householdMemberId: next.householdMemberId, showsBirthday, showsContact})
@@ -796,13 +975,15 @@ function storePermissions(p) {
     requireGive(organizationPartyId, changes.on, self)
     if (!self && changes.off.some(id => permissions.extras.includes(id) && !access.hasIn(id, organizationPartyId)))
         denied("PERMISSION_DENIED", "Only a person who may do that themselves takes it from another")
-    if (self && changes.on.some(id => permissions.optional.includes(id)))
-        denied("PERMISSION_DENIED", "Another organizer gives you more than you started with")
+    // what comes with an app is a part of the start only while the app is on, and given by hand it stays when the app goes off
+    const starts = startIds(permissionRows(member.householdBundleId), appKeysOf(appsOf(member.householdMemberId)))
+    const beyond = id => permissions.optional.includes(id) || (permissions.starts.includes(id) && !starts.includes(id))
+    if (self && changes.on.some(beyond)) denied("PERMISSION_DENIED", "Another organizer gives you more than you started with")
     confirmGive(bundle, changes.on)
     const before = organizers(organizationPartyId)
     for (const id of changes.on)
         for (const {userId} of accounts)
-            grant(member, userId, id, permissions.starts.includes(id) ? member.householdBundleId : null)
+            grant(member, userId, id, starts.includes(id) ? member.householdBundleId : null)
     for (const row of held) if (changes.off.includes(row.userPermissionId)) endGrant(row)
     keepOrganizer(organizationPartyId, before)
     things().settle(organizationPartyId)
@@ -810,7 +991,8 @@ function storePermissions(p) {
     return {}
 }
 // store#MemberApps: an organizer turns apps on or off for a person; what the app keeps stays. For oneself one that the bundle does not
-// start with is another organizer's to turn on, as a permission is, while there is another.
+// start with is another organizer's to turn on, as a permission is, while there is another. What comes with an app is given and ends with it,
+// and is the caller's to give as any permission; who they are is not asked again, as no app brings what would ask it (untied).
 function storeApps(p) {
     const {organizationPartyId} = open(p.organizationPartyId)
     const member = memberRow(organizationPartyId, p.householdMemberId)
@@ -823,14 +1005,12 @@ function storeApps(p) {
     const beyond = changes.on.some(key => !apps.starts.includes(key))
     if (member.partyId === me() && beyond && organizers(organizationPartyId).length > 1)
         denied("PERMISSION_DENIED", "Another organizer gives you more than you started with")
-    for (const appKey of changes.on)
-        make(APP, {
-            householdMemberId: member.householdMemberId,
-            appKey,
-            fromDate: now(),
-            isAdjustment: apps.starts.includes(appKey) ? "N" : "Y"
-        })
-    for (const row of on) if (changes.off.includes(row.appKey)) endApp(row)
+    const brought = broughtBy(member.householdBundleId, changes.on, hadBy(member)).map(row => row.userPermissionId)
+    requireGive(organizationPartyId, brought, member.partyId === me())
+    switchApps(member, {
+        on: changes.on.map(appKey => ({appKey, isAdjustment: apps.starts.includes(appKey) ? "N" : "Y"})),
+        off: on.filter(row => changes.off.includes(row.appKey))
+    })
     tell(member)
     return {}
 }
@@ -914,23 +1094,43 @@ function getMember(p) {
     if (organizes && member.memberKindEnumId === CHILD)
         out.signInHelp = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdSignIn.js").helpOf(member)
     const bundle = bundleOf(member.householdBundleId)
-    const state = (kind, field, ids) => {
-        const {starts, optional, extras} = choices(kind, field, bundle)
-        return Array.from(new Set(starts.concat(optional, extras, ids))).map(key => ({
+    const state = (kind, field, ids, now = null) => {
+        const {starts, optional, offered} = choices(kind, field, bundle)
+        return Array.from(new Set(starts.concat(optional, offered, ids))).map(key => ({
             [field]: key,
             on: ids.includes(key),
-            fromBundle: starts.includes(key)
+            fromBundle: (now || starts).includes(key)
         }))
     }
-    out.appList = state(
-        "App",
-        "appKey",
-        appsOf(member.householdMemberId).map(row => row.appKey)
-    )
+    const on = appKeysOf(appsOf(member.householdMemberId))
+    const held = grantsOf(member)
+    // what they have, or what waits for a person with no account, by the bundle: what ends with an app that is on
+    const has = accountsOf(member.partyId).length ? held : comesWith(member).permissions
+    const byBundle = has.filter(row => row.householdBundleId)
+    const had = hadBy(member)
+    const bundleRows = permissionRows(member.householdBundleId)
+    const withApp = appKey => {
+        if (!on.includes(appKey))
+            return broughtBy(member.householdBundleId, [appKey], had, bundleRows).map(row => row.userPermissionId)
+        const tied = tiedTo(bundleRows, [appKey])
+        return Array.from(new Set(byBundle.map(row => row.userPermissionId))).filter(id => tied.includes(id))
+    }
+    // what was given by hand is not the app's to end
+    const byHand = appKey => {
+        const tied = tiedTo(bundleRows, [appKey])
+        const rows = has.filter(row => !row.householdBundleId && tied.includes(row.userPermissionId))
+        return Array.from(new Set(rows.map(row => row.userPermissionId)))
+    }
+    out.appList = state("App", "appKey", on).map(row => ({
+        ...row,
+        permissionIds: withApp(row.appKey),
+        byHandIds: byHand(row.appKey)
+    }))
     out.permissionList = state(
         "Permission",
         "userPermissionId",
-        grantsOf(member).map(row => row.userPermissionId)
+        held.map(row => row.userPermissionId),
+        startIds(bundleRows, on)
     )
     return out
 }
@@ -946,10 +1146,15 @@ function getMember(p) {
     lastDayOf,
     storePermissions,
     storeApps,
+    // for a rule of an app alone (its comment)
+    keepApp,
     findMembers,
     getMember,
     join,
     start,
+    holdHouseholds,
+    holdForAccount,
+    holdForMerge,
     accountChanged,
     seatChanged,
     checkMerge,
@@ -981,11 +1186,13 @@ function getMember(p) {
     startingBundle,
     startsWith,
     comesWith,
-    allows,
+    changesTo,
     asksWho,
     requireAdds,
     requireGive,
     mayPlace,
+    organizes: (organizationPartyId, giver = user()) => holdsIn(ACCESS, organizationPartyId, giver),
+    besideApps,
     confirmUser,
     newPerson,
     keeperOf,
