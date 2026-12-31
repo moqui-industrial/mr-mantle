@@ -214,7 +214,7 @@ feature("what a person may do with one time of a chore", {
                 assignee: "sees,works,start,done,move,skip,swap,help,release",
                 anothers: "sees,works,start,done",
                 anyones: "sees,works,start,done,take",
-                arranger: "sees,works,start,done,move,skip",
+                arranger: "sees,works,start,done,move,skip,give",
                 viewer: "sees",
                 guest: "",
                 guestNamed: "sees,works,start,done,take",
@@ -608,7 +608,14 @@ feature("who sees the household's chores finds them all, a guest the ones that n
                     last.doneByName,
                     last.doneDay === day(0),
                     past({isOpen: false}).length,
-                    past({partyId: id("SAM")}).map(row => row.workEffortId === childTime)
+                    past({partyId: id("SAM")}).map(row => row.workEffortId === childTime),
+                    // by the day it was done, and not with a person
+                    [
+                        {doneFromDate: day(0)},
+                        {doneFromDate: day(1)},
+                        {doneThruDate: day(-1)},
+                        {doneFromDate: day(0), partyId: id("SAM")}
+                    ].map(more => past(more).length)
                 ],
                 rows: seesRow("LEE", HOME),
                 linked: linked("LEE", HOME, childs)
@@ -667,7 +674,7 @@ feature("who sees the household's chores finds them all, a guest the ones that n
             ]
         guestReadsNotes == true
         may == true
-        past == ["done", "SAM Household mode", true, 1, [true]]
+        past == ["done", "SAM Household mode", true, 1, [true], [1, 0, 0, 0]]
         rows == [4, 0, 0, 0, 0]
         linked ==
             [

@@ -94,7 +94,7 @@ function messageOf(verb, {workEffortId, state, doneByPartyId, doneByName: person
     if (verb === "ask") return says("There is one more thing to do first")
     if (verb === "start")
         return says(isStarter(workEffortId) ? "You have started this already" : "Somebody works on this already")
-    if (verb !== "take") return null
+    if (!["take", "give"].includes(verb)) return null
     if (isMine) return says("You have this already")
     return personList.length ? says("${personName} does this", {personName: personList[0].name}) : null
 }
@@ -209,7 +209,7 @@ function doerOf(p, {chore, work}) {
 }
 const accountsOf = partyId => rows("moqui.security.UserAccount", {partyId}).filter(account => !isAccountClosed(account))
 
-// ===== move, take, release =====
+// ===== move, take, release, give =====
 const reminded = ({chore, work}) => times.remind(chore, work.workEffortId)
 // move#ChoreOccurrence: this one time alone. With no day and no time of day it is back where the schedule had it
 const move = p =>
@@ -268,6 +268,35 @@ const release = p =>
             times.endQuestions(workEffortId, row => !isHelper || [row.askedByPartyId, row.answeredByPartyId].includes(mine))
             times.write(time, {})
             if (!isHelper) toDo(work)
+            reminded(held)
+        })
+        return true
+    })
+// give#ChoreOccurrence: somebody else has this one time, in place of who had it and who helped, by who arranges the chores. The turns and the chore's own people
+// stay as they are, and what was asked about it ends, as by a swap
+const give = p =>
+    acting("give", p, held => {
+        const {chore, work, time} = held
+        const {workEffortId} = work
+        const {organizationPartyId} = chore
+        const toPartyId = text(p.toPartyId)
+        if (isClosed(work)) return toldOf(held)
+        const rights = rightsIn(organizationPartyId)
+        if (!rights.hasEdit) refuse("PERMISSION_DENIED", "Who arranges the chores gives one to somebody else")
+        if (!mayWith(work, {}, time).give)
+            refuse("LOOK_WAITS", "This waits for a look. Who said that it is ready can take that back")
+        const no = people.naming(organizationPartyId, rights)(toPartyId)
+        if (no) refuse(...no)
+        requireRead(p, time)
+        const all = times.assignees(workEffortId)
+        if (all.some(row => row.partyId === toPartyId && !isHelp(row))) return false
+        const now = ec.user.nowTimestamp
+        times.apart(() => {
+            times.take(all, now)
+            times.give(workEffortId, toPartyId, {fromDate: now})
+            times.endQuestions(workEffortId, () => true)
+            times.write(time, {})
+            toDo(work)
             reminded(held)
         })
         return true
@@ -513,4 +542,4 @@ function agreed(held, {workHelpRequestId, askedByPartyId, isSwap}) {
         reminded(held)
     })
 }
-;({start, complete, skip, move, take, release, reopen, correct, ask, answer, ofChores})
+;({start, complete, skip, move, take, release, give, reopen, correct, ask, answer, ofChores})

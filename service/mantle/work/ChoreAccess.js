@@ -23,7 +23,7 @@ const ONLY_THERE = "A chore is changed in Chores"
 const me = () => ec.user.userAccount?.partyId || null
 
 // ===== the table =====
-// What a person may do with one occurrence, as {sees, works, start, done, ready, look, take, move, skip, swap, help, release, undo}, each true or false. It
+// What a person may do with one occurrence, as {sees, works, start, done, ready, look, take, move, skip, give, swap, help, release, undo}, each true or false. It
 // is asked with plain values and reads nothing:
 //   isHere         the person is of the chore's household, as who asks counts it: the request is that household's (a page, a service), or they are in it
 //                  now whatever the request is (a phone)
@@ -80,6 +80,8 @@ function may({
         take: sees && !!hasDo && !!isForAnyone && !!isOpen,
         move: arranges && !!isOpen,
         skip: arranges && closes,
+        // to somebody else, this time alone
+        give: sees && !!hasEdit && !!isOpen && !isWaiting,
         // what is ready to look at needs neither
         swap: has && !isWaiting,
         help: has && !isWaiting,

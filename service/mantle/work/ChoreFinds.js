@@ -315,7 +315,14 @@ function findMine(p) {
 function findTimes(p) {
     const asked = scope(p)
     const [choreId, facilityId, partyId] = [text(p.choreId), textOrNull(p.facilityId), text(p.partyId)]
-    const isOpen = partyId ? true : given(p, "isOpen") && p.isOpen != null && p.isOpen !== "" ? yes(p.isOpen) : null
+    const doneDays = [text(p.doneFromDate), text(p.doneThruDate)].map(value => value && lib.calendarDateText(value))
+    const isOpen = partyId
+        ? true
+        : doneDays.some(Boolean)
+          ? false
+          : given(p, "isOpen") && p.isOpen != null && p.isOpen !== ""
+            ? yes(p.isOpen)
+            : null
     const query =
         isOpen === true
             ? openTimes(asked).orderBy("scheduledDate,workEffortId")
@@ -349,6 +356,11 @@ function findTimes(p) {
                 )
             )
         }
+    // the days as the household has them
+    const zone = zones.organizationZone(asked.organizationPartyId)
+    const [doneFrom, doneThru] = doneDays
+    if (doneFrom) query.condition("doneDate", "greater-equals", zones.dayStart(doneFrom, zone))
+    if (doneThru) query.condition("doneDate", "less", zones.dayStart(lib.addDays(doneThru, 1), zone))
     const result = lib.page(query.useCache(false), p, "occurrenceList", query.count(), {noLimitCap: FEW})
     result.occurrenceList = timesOf(result.rows, asked)
     delete result.rows

@@ -173,7 +173,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="find" noun="ChorePeople" read-only="true">
         <description>Whom the user may name and ask, for what a form or a dialog offers: for a chore whom they may put on it and, with CHORE_EDIT, name to look at the work; for times of
-            chores (workEffortIdList) whom they may ask for help or a swap, and who may be said to have done each. The services that take a name go by the same rules (ChorePeople.js).
+            chores (workEffortIdList) whom they may ask for help or a swap, who may be said to have done each, and to whom it may be given. The services that take a name go by the same rules (ChorePeople.js).
             Each list has the user first, where they are in it, and then the others by name: {partyId, name, isMe}.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
@@ -183,7 +183,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="nameList" type="List"><description>For a chore: partyIdList of store#Chore. The user alone without CHORE_EDIT, none for who adds no chore</description></parameter>
             <parameter name="lookList" type="List"><description>For a chore: lookPartyId of store#Chore</description></parameter>
             <parameter name="timeList" type="List"><description>For the times, those that the user sees: {workEffortId, hasOthers (somebody could say yes to a question to anyone), askList (askedPartyId of ask#ChoreQuestion for help and a swap; who
-                can look is lookPersonList of the time; a guest is told of those on the chore alone), doerList (doneByPartyId of complete#ChoreOccurrence, ask#ChoreQuestion and correct#ChoreOccurrence)}</description></parameter>
+                can look is lookPersonList of the time; a guest is told of those on the chore alone), doerList (doneByPartyId of complete#ChoreOccurrence, ask#ChoreQuestion and correct#ChoreOccurrence), giveList (toPartyId of give#ChoreOccurrence)}</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChorePeople.js').find(context))</script></actions>
     </service>
@@ -211,6 +211,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="facilityId"/>
             <parameter name="fromDate"><description>yyyy-MM-dd: due on that day or after it</description></parameter>
             <parameter name="thruDate"><description>yyyy-MM-dd: due on that day or before it</description></parameter>
+            <parameter name="doneFromDate"><description>yyyy-MM-dd: the closed ones alone, done, skipped or passed on that day of the household or after it. Not with partyId</description></parameter>
+            <parameter name="doneThruDate"><description>yyyy-MM-dd: the same, on that day or before it</description></parameter>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>
             <parameter name="pageNoLimit"/>
@@ -309,6 +311,16 @@ along with this software (see the LICENSE.md file). If not, see
             alone. What was asked about it ends.</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreActs.js').release(context))</script></actions>
+    </service>
+    <service verb="give" noun="ChoreOccurrence">
+        <description>Somebody else has this one time, by CHORE_EDIT: in place of who had it and who helped, with nobody told. It is to do again where it was started, what was asked about it
+            ends, and whose turn it was and who is on the chore stay as they are. One that waits for a look is not given on (LOOK_WAITS).</description>
+        <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
+        <in-parameters>
+            <parameter name="toPartyId" required="true"><description>Whom store#Chore takes from the user: find#ChorePeople giveList</description></parameter>
+            <parameter name="expectedRevision"><description>The occurrence's revision that was read: REVISION_CHANGED when somebody has changed it since; not asked when empty</description></parameter>
+        </in-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreActs.js').give(context))</script></actions>
     </service>
     <service verb="reopen" noun="ChoreOccurrence">
         <description>Undo, by who closed it, which is who said that it looks good where somebody looked, or CHORE_EDIT: it is to do again, with whoever had it, and the next time is withdrawn. Until the end of the day after it was closed (UNDO_OVER), and

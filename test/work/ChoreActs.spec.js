@@ -169,7 +169,7 @@ feature("each act is for whom the table names, and who may not see the chore lea
             )
         return {
             unseen: [
-                all("DAN", sams),
+                [...all("DAN", sams), doneBy("DAN", "give", sams, {toPartyId: id("DAN")})],
                 all("FINN", sams, OTHER),
                 all("BOB", sams, AT_WORK),
                 all("john.doe", sams, AT_WORK),
@@ -179,6 +179,7 @@ feature("each act is for whom the table names, and who may not see the chore lea
             // of somebody else's chore: "I did it" alone
             member: session("CAROL", () => [
                 ...["skip", "move", "release"].map(verb => doneBy("CAROL", verb, sams)),
+                doneBy("CAROL", "give", sams, {toPartyId: id("BOB")}),
                 doneBy("CAROL", "take", sams),
                 did(ask("CAROL", sams, "WhkHelp")),
                 doneBy("CAROL", "start", sams),
@@ -203,7 +204,7 @@ feature("each act is for whom the table names, and who may not see the chore lea
     then({unseen, viewer, member, arranger, left, guest, closed}) {
         unseen.every(codes => codes.size === 1 && codes.has("RECORD_UNAVAILABLE"))
         viewer == [...Array(7).fill("PERMISSION_DENIED"), "RECORD_UNAVAILABLE", "PERMISSION_DENIED"]
-        member == [...Array(3).fill("PERMISSION_DENIED"), "SAM Household mode does this", "PERMISSION_DENIED", true, true]
+        member == [...Array(4).fill("PERMISSION_DENIED"), "SAM Household mode does this", "PERMISSION_DENIED", true, true]
         arranger == ["PERMISSION_DENIED", true, true]
         left == [["WeComplete", "ChoDone", "CAROL", "CAROL", "01-06 12:00"], "SAM"]
         // Bob is not on the chore, so a guest is not told who skipped it
@@ -581,6 +582,52 @@ feature("one time is moved, taken and given up, and the schedule and the turns s
     }
 })
 
+feature("who arranges the chores gives one time to somebody else, and the schedule and the turns stay", {
+    when() {
+        const mop = add("Mop given", {...daily, ...turns("SAM", "CAROL")})
+        const first = openOf(mop)
+        const [swap, helps] = session("SAM", () => [ask("SAM", first, "WhkSwap"), ask("SAM", first, "WhkHelp", "CAROL")])
+        answer("CAROL", helps.workHelpRequestId)
+        doneBy("SAM", "start", first)
+        const both = who(first)
+        const read = Number(time(first).revision)
+        const give = (to, more) => doneBy("BOB", "give", first, {toPartyId: id(to), ...more})
+        const given = session("BOB", () => [
+            give("FINN"),
+            give("LEO"),
+            give("SAM"),
+            give("DAN", {expectedRevision: read - 1}),
+            give("DAN", {expectedRevision: read, operationKey: prefix + "-GIVE"}),
+            act("BOB", "give", first, {toPartyId: id("DAN"), operationKey: prefix + "-GIVE"}).alreadyApplied
+        ])
+        const after = [who(first), task(first).statusId, nameOf(time(first).turnPartyId), isOver(swap.workHelpRequestId)]
+        // who helps has it alone then
+        const helped = openOf(add("Mop helped", one("SAM")))
+        answer("CAROL", ask("SAM", helped, "WhkHelp", "CAROL").workHelpRequestId)
+        const alone = [doneBy("BOB", "give", helped, {toPartyId: id("CAROL")}), who(helped)]
+        const {next} = act("DAN", "complete", first)
+        return {
+            both,
+            given,
+            after,
+            alone,
+            seesNext: next,
+            next: now(mop),
+            late: doneBy("BOB", "give", first, {toPartyId: id("SAM")})
+        }
+    },
+    then({both, given, after, alone, seesNext, next, late}) {
+        both == "CAROL+SAM"
+        given == ["PARTY_UNAVAILABLE", "PARTY_UNAVAILABLE", "SAM Household mode does this", "REVISION_CHANGED", true, true]
+        after == ["DAN", "WeInPlanning", "SAM", true]
+        alone == [true, "CAROL"]
+        // a guest has this one time and not the chore, and whose turn is next is as it was
+        seesNext == null
+        next == "01-07 00:00 CAROL"
+        late == "DAN Household mode did this"
+    }
+})
+
 feature("a yes to a swap gives the time on, and one to help puts two on it", {
     when() {
         const [task1, vacuum, gone] = opened([
@@ -930,7 +977,9 @@ feature("a page offers whom the services take: on a chore, to ask, and as who di
                     const workEffortIdList = workEffortId ? [workEffortId] : null
                     const {nameList, lookList, timeList} = doing(name, C + "find#ChorePeople", {workEffortIdList}, household)
                     return workEffortId
-                        ? Array.from(timeList).flatMap(({askList, doerList}) => [askList, doerList].map(names))
+                        ? Array.from(timeList).flatMap(({askList, doerList, giveList}) =>
+                              [askList, doerList, giveList].map(names)
+                          )
                         : [nameList, lookList].map(names)
                 },
                 household
@@ -981,10 +1030,10 @@ feature("a page offers whom the services take: on a chore, to ask, and as who di
         offered.sam == ["SAM", ""]
         offered.guest == ["", ""]
         offered.finn == ["FINN"]
-        offered.asBob == ["CAROL,SAM", "BOB,CAROL,DAN,GRAN,LEE,SAM"]
-        offered.asSam == ["BOB,CAROL", "SAM,GRAN"]
-        offered.samOfBob == ["", "SAM,GRAN"]
-        offered.asGuest == ["", "DAN"]
+        offered.asBob == ["CAROL,SAM", "BOB,CAROL,DAN,GRAN,LEE,SAM", "CAROL,DAN,GRAN,LEE,SAM"]
+        offered.asSam == ["BOB,CAROL", "SAM,GRAN", ""]
+        offered.samOfBob == ["", "SAM,GRAN", ""]
+        offered.asGuest == ["", "DAN", ""]
         offered.hidden == [[], []]
         shown == [true, true]
         alone == [[true, false]]
