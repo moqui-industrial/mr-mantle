@@ -431,6 +431,7 @@ function video({mediaItemId}) {
             mediaEditionId: its.main?.mediaEditionId ?? null,
             mayShare: adds,
             manages: !!library && library.grant.level >= media.MANAGE,
+            mayAssist: !!first && !!library && maySend(ask, library.row),
             isOfFilms: library?.row.mediaKindEnumId === "MlkVideos"
         },
         versionList: its.files.filter(isListed).map(part => ({
@@ -470,4 +471,28 @@ function source({mediaItemId}) {
     }
 }
 
-;({videos, series, choices, oneSeries, video, source, shown, rowFor, partsOf, playable, FIELDS, VIDEO})
+// ----- get#VideoForAssist -----
+// Whether a library is the person's to show to a model: their own, or one of a household whose member they are. Never what somebody shares with them (mr-home
+// plan/design-media.md §8, "Assist")
+const isTheirs = (ask, {ownerUserId, organizationPartyId}) =>
+    organizationPartyId ? ask.places().get(organizationPartyId) === "HmkMember" : ownerUserId === ec.user.userId
+const maySend = (ask, library) => !library.closedDate && isTheirs(ask, library) && ask.library(library).givesOriginal
+// The first version of a film for the documents of Assist, and a file of what is said in it. By the right to the library alone, and where that gives the original
+function forAssist({mediaItemId}) {
+    const none = {reasonCode: "notFound"}
+    const ask = media.reader({everywhere: true})
+    const item = ask && text(mediaItemId) ? one(ITEM, {mediaItemId: text(mediaItemId)}) : null
+    if (!item || item.itemTypeEnumId !== "MitVideo" || item.removedDate) return none
+    const library = one(LIBRARY, {mediaLibraryId: item.mediaLibraryId})
+    if (!library || !maySend(ask, library)) return none
+    const its = partsOf([item.mediaItemId], ask).get(item.mediaItemId)
+    const [first] = playable(its)
+    if (!first) return none
+    const {location, fileName, reasonCode} = bytes.open({...addressed(first.file), download: true})
+    if (!location) return {reasonCode}
+    const beside = subtitlesOf(its, first).find(one => one.track == null && !one.isForced)
+    const said = beside ? bytes.open({mediaFileId: beside.mediaFileId, revision: beside.revision, download: true}) : {}
+    return {location, fileName, contentType: first.file.contentType ?? null, title: item.title, subtitleLocation: said.location ?? null}
+}
+
+;({videos, series, choices, oneSeries, video, source, forAssist, shown, rowFor, partsOf, playable, FIELDS, VIDEO})

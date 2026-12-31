@@ -252,6 +252,8 @@ film's id and `track`. A film's chapters come from the file, and `chapter` is th
 
 - `find#Videos`, `find#VideoSeries`, `get#VideoChoices`, `get#VideoSeries`, `get#Video`: lists, a series by its seasons with the episode that the person goes on with, and one video with all of its parts. A series is made of the
   episodes that the asker sees, and says nothing of others.
+- `get#VideoForAssist`: the file of a video that somebody shows to Assist, and its subtitles, for the framework's document reader. Only from a library of their own or
+  of a household whose member they are, that gives them the original; `get#Video` says so as `mayAssist`. Nothing goes to a model through a share.
 - `get#VideoSource`: what a player is told before each play. It names every version with its picture, sound and size, as only the browser knows which it plays.
 - `open#MediaFile` with `playable` makes a **copy that plays** of one, a WebM or an MP4, and `keeps` (`video`, `audio`) says what the browser plays as it is, which then is not made anew. The copy is made once for all who ask, of the
   file without its metadata, or of the file itself for who sees its place where there is no such copy. Until it is

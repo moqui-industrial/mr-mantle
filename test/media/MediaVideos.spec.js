@@ -197,6 +197,35 @@ feature("who does not see a video is told nothing of it, and a guest with one ep
     }
 })
 
+feature("a video goes to Assist from one's own library or that of one's household, with the original, and never through a share", {
+    when() {
+        const [heat] = videos("BOB", {search: "Heat"})
+        const forAssist = who => ask(who, "get#VideoForAssist", itemOfRow(heat))
+        const bob = forAssist("BOB")
+        // Carol sees the library, and may not save its films
+        const seen = [forAssist("CAROL"), ask("CAROL", "get#Video", itemOfRow(heat)).video]
+        const given = {mayDownload: "Y", showLocation: "Y"}
+        system(() => {
+            share({mediaItemId: heat.mediaItemId}, "CAROL", "View", given)
+            share({mediaItemId: heat.mediaItemId}, "DAN", "View", given)
+        })
+        const byItem = ["CAROL", "DAN"].map(who => forAssist(who).reasonCode)
+        system(() => share(libraryOf("HOUSE"), "CAROL", "View", given))
+        const carol = forAssist("CAROL")
+        system(() => ec.entity.find(M + "MediaShare").condition(given).deleteAll())
+        return {bob, seen, byItem, carol, none: ask("BOB", "get#VideoForAssist", {mediaItemId: "NONE"}).reasonCode}
+    },
+    then({bob, seen, byItem, carol, none}) {
+        bob.location.endsWith("Heat (1995) 1080p.mkv") && bob.title == "Heat"
+        bob.subtitleLocation.endsWith("Heat (1995).en.srt")
+        seen[0].reasonCode == "notFound" && !seen[0].location && seen[1].title == "Heat" && !seen[1].mayAssist
+        // what is shared with them alone they may save, and still show to no model
+        byItem.join() == "notFound,notFound"
+        carol.location == bob.location
+        none == "notFound"
+    }
+})
+
 feature("what somebody corrects stays, the file has its word again, and an undo puts back what is as it was left", {
     when() {
         const {mediaItemId} = called("Man of Science")
