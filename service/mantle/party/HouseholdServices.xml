@@ -49,7 +49,8 @@
         <description>One person of the household, the caller with no householdMemberId. about: their birthday (MM-dd), emailAddress and
             phoneNumber, each only when they let the others see it, and all of it for themself with showsBirthday and showsContact.
             For themself and an organizer also the apps and permissions they have or may have: [{appKey or userPermissionId, on,
-            fromBundle}]. For an organizer, of a child, signInHelp: {isKept (this household helps them sign in), isElsewhere, isOffered,
+            fromBundle}], and of an app permissionIds, the permissions that come with it: what ends as it is turned off, or comes as it is
+            turned on. For an organizer, of a child, signInHelp: {isKept (this household helps them sign in), isElsewhere, isOffered,
             isOfferedHere, hasEmail}.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
@@ -95,7 +96,7 @@
     <service verb="change" noun="MemberKind" allow-remote="false">
         <description>A child to a member, a member to an organizer or back, by the starting bundle: the row ends and a new one starts,
             the old bundle's apps and permissions end and the new one's start, and what an organizer added stays where the new bundle
-            allows it. Who is a child no more is not helped to sign in any more. An open invitation of the person is
+            allows it, an app with the permissions that the new bundle ties to it. Who is a child no more is not helped to sign in any more. An open invitation of the person is
             over, as it said what they were before. Needs HOUSEHOLD_ACCESS_MANAGE; the last organizer is
             kept.</description>
         <in-parameters>
@@ -189,7 +190,9 @@
     </service>
     <service verb="store" noun="MemberApps" allow-remote="false">
         <description>Turn apps on or off for a person in the household: appList [{appKey, on}]. Needs HOUSEHOLD_ACCESS_MANAGE, and an app
-            their kind may have. The application keeps the groups that open its roots in step (mr-home).</description>
+            their kind may have. The permissions that their bundle ties to the app (HouseholdBundlePermission.appKey) are given with it, which
+            the caller has to be one to give as store#MemberPermissions has it, and end with it; one that was given by hand stays, and one
+            that was taken from the person does not come back. Asks for no recent sign-in. The application keeps the groups that open its roots in step (mr-home).</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="householdMemberId" required="true"/>

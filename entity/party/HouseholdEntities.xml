@@ -111,7 +111,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     <entity entity-name="HouseholdMemberApp" package="mantle.party" cache="never" generic-access="read">
         <description>An app that is on for a person in one household for a period, by the key of its root screen. isAdjustment is
-            Y when an organizer turned it on beside the person's bundle.</description>
+            Y when an organizer, or a rule of the app for whoever something of it is given to, turned it on beside the person's bundle.</description>
         <field name="householdMemberAppId" type="id" is-pk="true"/>
         <field name="householdMemberId" type="id" not-null="true" create-only="true"/>
         <field name="appKey" type="text-short" not-null="true" create-only="true"/>
@@ -140,6 +140,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="endedWithAccount" type="text-indicator" enable-audit-log="true"><description>Y where it ended as the account became
             another person's or nobody's. It was not taken from the person, whose next account in the household has it. N from when
             an organizer takes it from them meanwhile, who is endedByUserId then.</description></field>
+        <field name="endedWithApp" type="text-indicator" enable-audit-log="true"><description>Y where it ended as the app it came with
+            (HouseholdBundlePermission.appKey) was turned off. It comes again with the app; one that was taken from the person does
+            not.</description></field>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="moqui.security.UserAccount" short-alias="user"/>
@@ -179,6 +182,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="householdBundleId" type="id" is-pk="true"/>
         <field name="userPermissionId" type="id-long" is-pk="true"/>
         <field name="isOptional" type="text-indicator"/>
+        <field name="appKey" type="text-short"><description>The app that the permission belongs to, by the key of HouseholdBundleApp; empty
+            for one that belongs to none. One that is not optional is given as that app turns on for a person of the bundle, and
+            ends as it turns off, while one that an organizer added by hand stays. Never of an organizer's permission
+            (HOUSEHOLD_ACCESS_MANAGE), one of an extra bundle, or a sealed one: such a row gives nothing, and is logged
+            (party/Household.js).</description></field>
         <relationship type="one" related="mantle.party.HouseholdBundle" short-alias="bundle"/>
         <relationship type="one-nofk" related="moqui.security.UserPermission" short-alias="permission"/>
     </entity>
