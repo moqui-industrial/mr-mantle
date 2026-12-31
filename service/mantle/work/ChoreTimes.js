@@ -1,5 +1,6 @@
 // The times of a household's chores as they are made, closed and withdrawn (ChoreServices.xml; mr-home plan/design-home-auto.md §4.2): the open one of a
-// chore, the next one as it closes whoever closed it, a pause, an end, a Done that is taken back, and the job. ChoreRule.js says which day and whose turn.
+// chore, the next one as it closes whoever closed it, a pause, an end, a Done that is taken back, the reminders of who has it, and the job. ChoreRule.js
+// says which day and whose turn, and ChoreActs.js has what a person does with one.
 //
 // A chore has one open time at the most. Every change here holds the chore first, then the task, then its occurrence (hold), and looks what is there
 // before it writes, so that of two closings, a closing and a change of the chore, or two runs of the job, the second finds what the first did. A find that
@@ -19,10 +20,19 @@ const {CHORE, OCCURRENCE, CLOSED, PURPOSE, FLOW, peopleOf, isOn, timeOf, own} = 
 const DETAIL = OCCURRENCE + "Detail"
 const WORK = "mantle.work.effort.WorkEffort"
 const PARTY = WORK + "Party"
+const REMINDER = WORK + "Reminder"
+const HELP = "mantle.work.effort.WorkHelpRequest"
+const help = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js")
 const [DONE, SKIPPED, PASSED, WITHDRAWN] = ["ChoDone", "ChoSkipped", "ChoPassed", "ChoWithdrawn"]
 const SCHEDULE = ["scheduleEnumId", "rrule", "intervalQuantity", "intervalUomId", "firstDueDate"]
 // The turns that are looked back on for the last one of somebody who is still on the chore
 const TURNS = 50
+// The reminderSeqId of a reminder that is copied from who is on the chore: any other somebody set on this one time
+const COPIED = "CHORE"
+// The expectationEnumId of who said yes to help with one time, beside who has it
+const HELPS = "WepeInvRequested"
+// That of who has one only for having done it, when nobody had it: Undo takes them off again, and nobody who took it before
+const DID = "WepeFyi"
 const L = text => ec.l10n.localize(text)
 const dayText = value => lib.calendarDateText(value) || null
 const isClosed = work => CLOSED.includes(work.statusId)
@@ -112,12 +122,59 @@ function turnOf(chore, order, {today}, dueDay, currentId = null) {
 }
 
 // ===== who has it =====
+// Held, so that they are read as they are now, and not as the transaction may have read them before it held the chore
 const assignees = workEffortId =>
-    Array.from(find(PARTY, {workEffortId, roleTypeId: "Assignee"}).useCache(false).list()).filter(row => active(row) && isOn(row))
-const give = (workEffortId, partyId) =>
-    uncheckedCall("create#" + PARTY, {workEffortId, partyId, roleTypeId: "Assignee", statusId: "WeptAssigned"})
+    Array.from(find(PARTY, {workEffortId, roleTypeId: "Assignee"}).useCache(false).forNoKeyUpdate(true).list()).filter(
+        row => active(row) && isOn(row)
+    )
+const give = (workEffortId, partyId, more = {}) =>
+    uncheckedCall("create#" + PARTY, {workEffortId, partyId, roleTypeId: "Assignee", statusId: "WeptAssigned", ...more})
 const take = (rows, now) => {
     for (const {workEffortPartyId} of rows) uncheckedCall("update#" + PARTY, {workEffortPartyId, thruDate: now})
+}
+// Ends the questions about a time that isOver says of, answered ones too: who has it no more asks nothing about it
+function endQuestions(workEffortId, isOver) {
+    const about = {recordEntityName: WORK, recordId: workEffortId}
+    const standing = Array.from(
+        find(HELP, {...about, thruDate: null})
+            .orderBy("workHelpRequestId")
+            .useCache(false)
+            .list()
+    )
+    for (const row of standing.filter(isOver)) help().end({...about, workHelpRequestId: row.workHelpRequestId})
+}
+
+// ===== reminders =====
+// The reminders of a time, copied from those on the chore who have it now: each their own, by the due date as it is, which Mantle's job sends
+// (EventServices.xml send#DueReminders). After every change of who has it, of its date and of a reminder. One whose moment is over already is written
+// as sent, or it would be sent at once; when the date is moved on it is sent then. A time with no date has none, nor has one so long before a time of
+// day that is there no more
+function remind(chore, workEffortId) {
+    const time = one(OCCURRENCE, {workEffortId})
+    const [zone, now] = [zoneOf(chore), ms(ec.user.nowTimestamp)]
+    const [day, due] = [dueDayOf(time), ms(dueOf(chore, time, zone))]
+    const had = new Map(
+        Array.from(find(REMINDER, {workEffortId, reminderSeqId: COPIED}).useCache(false).list(), row => [row.partyId, row])
+    )
+    const have = due == null ? [] : assignees(workEffortId).map(row => row.partyId)
+    for (const row of peopleOf(chore.choreId).filter(each => each.reminderMethodEnumId && have.includes(each.partyId))) {
+        const {partyId, reminderTime, reminderMethodEnumId: methodEnumId} = row
+        if (!reminderTime && !(time.movedTime || chore.dueTime)) continue
+        const at = reminderTime ? ms(rule.dueDate(day, reminderTime, zone)) : due - Number(row.reminderMinutes) * 60000
+        const before = had.get(partyId)
+        had.delete(partyId)
+        const fields = {offsetMinutes: Math.round((due - at) / 60000), methodEnumId}
+        if (before && Number(before.offsetMinutes) === fields.offsetMinutes && before.methodEnumId === methodEnumId) continue
+        if (at <= now && !before?.sentDate) fields.sentDate = new Date(now)
+        uncheckedCall((before ? "update#" : "create#") + REMINDER, {workEffortId, partyId, reminderSeqId: COPIED, ...fields})
+    }
+    for (const partyId of had.keys()) uncheckedCall("delete#" + REMINDER, {workEffortId, partyId, reminderSeqId: COPIED})
+}
+// The same for the open time of a chore, after somebody changed their own reminder
+function remindOpen(choreId) {
+    holdChore(choreId)
+    const workEffortId = openOf(choreId)
+    if (workEffortId) remind(hold(workEffortId).chore, workEffortId)
 }
 
 // ===== a time is made, withdrawn and opened again =====
@@ -144,10 +201,12 @@ function open({chore, day, about, before, turnPartyId, due, occurrenceKey}) {
     if (before) {
         const {workEffortId} = before
         const {work, time} = hold(workEffortId)
-        openAgain(work, {...taskOf(chore), estimatedCompletionDate: due})
+        // nothing of what was changed for the one time is left, by which it would look touched (undoOf)
+        openAgain(work, {...taskOf(chore), estimatedCompletionDate: due, estimatedStartDate: null, priority: null})
         write(time, {...EMPTY, movedDate: null, movedTime: null, turnPartyId, timeZone: about.zone})
         take(assignees(workEffortId), about.now)
         if (turnPartyId) give(workEffortId, turnPartyId)
+        remind(chore, workEffortId)
         return workEffortId
     }
     const {workEffortId} = uncheckedCall("create#" + WORK, {
@@ -172,6 +231,7 @@ function open({chore, day, about, before, turnPartyId, due, occurrenceKey}) {
         revision: 1
     })
     if (turnPartyId) give(workEffortId, turnPartyId)
+    remind(chore, workEffortId)
     return workEffortId
 }
 const taskOf = ({choreName, instructions}) => ({workEffortName: choreName, description: instructions || null})
@@ -244,6 +304,7 @@ function settle(choreId, {before = null, now = ec.user.nowTimestamp} = {}) {
     words(chore, held.work, before)
     seat(chore, held, about)
     putDue(chore, openId, about)
+    remind(chore, openId)
     return {workEffortId: openId}
 }
 const plain = value => String((value instanceof Date ? dayText(value) : value) ?? "")
@@ -270,6 +331,7 @@ function seat(chore, {work, time}, about) {
     if (!theirs.length && (rows.length || isGivenUp)) return
     write(time, {turnPartyId})
     take(theirs, about.now)
+    if (theirs.length) endQuestions(work.workEffortId, row => row.askedByPartyId === before)
     if (turnPartyId && !rows.some(row => row.partyId === turnPartyId)) give(work.workEffortId, turnPartyId)
 }
 // When it is due, worked out again
@@ -309,14 +371,21 @@ function advance(workEffortId, closerPartyId, now, workOut = (_, body) => body()
     if (!held || !isClosed(held.work) || held.time.outcomeEnumId === WITHDRAWN) return
     const {chore, work, time} = held
     // from a task's service, REST or a phone: it was the caller, now
-    if (!time.outcomeEnumId)
-        write(time, {
+    if (!time.outcomeEnumId) {
+        const how = {
             outcomeEnumId: work.statusId === "WeCancelled" ? SKIPPED : DONE,
             doneByPartyId: time.doneByPartyId || closerPartyId,
             closedByPartyId: time.closedByPartyId || closerPartyId,
             doneDate: time.doneDate || now
-        })
+        }
+        write(time, how)
+        if (how.outcomeEnumId === DONE) giveDoer(workEffortId, how)
+    }
     goOn(workOut(workEffortId, () => following(chore, workEffortId, now)))
+}
+// Who did what nobody had has it from then on
+function giveDoer(workEffortId, {doneByPartyId}) {
+    if (doneByPartyId && !assignees(workEffortId).length) give(workEffortId, doneByPartyId, {expectationEnumId: DID})
 }
 // What follows a time that is closed, worked out with nothing written, for goOn(): null where another is open or the chore is not active, and no next
 // one where it has no date left
@@ -336,26 +405,66 @@ function goOn(after) {
     writeChore(chore, {statusId: "ChoreEnded"})
     return null
 }
+// Whether a closing may be taken back now, as far as the time itself says it, for a time with its chore and its task as hold() has them: {thruDate}, the
+// end of the day after it was closed, or {reason, words} for why not. Who may is ChoreAccess.js's
+function undoOf({chore, work, time}, now = ec.user.nowTimestamp) {
+    const no = (reason, words) => ({reason, words})
+    if (!isClosed(work) || ![DONE, SKIPPED].includes(time.outcomeEnumId)) return no("NOTHING_TO_UNDO", NOT_DONE)
+    const zone = zoneOf(chore)
+    const lastDay = lib.addDays(zones.dayIn(time.doneDate, zone), 1)
+    if (rule.isOver({dueDay: lastDay, today: zones.dayIn(now, zone)}))
+        return no("UNDO_OVER", "It could be taken back until the end of the next day")
+    if (isStopped(chore, time, now)) return no("CHORE_NOT_ACTIVE", STOPPED)
+    const [last] = Array.from(closedOf(chore.choreId).limit(1).list())
+    if (last?.workEffortId !== time.workEffortId) return no("CHANGED_SINCE", "The next one is done or skipped already")
+    const openId = openOf(chore.choreId)
+    if (openId && !isUntouched(chore, openId, time.doneDate))
+        return no("CHANGED_SINCE", "Somebody has done something about the next one already")
+    return {thruDate: rule.endOf(lastDay, zone)}
+}
+const NOT_DONE = "This is not done, or it cannot be taken back"
+const STOPPED = "This chore is paused or has ended"
+// Whether a person paused or ended the chore of a closed time. One that ended with its last date goes on when that is taken back
+const isStopped = (chore, time, now) =>
+    chore.statusId === "ChorePaused" || (chore.statusId === "ChoreEnded" && !nextOf(chore, time, around(chore, now)).isEnded)
+// Whether nobody has done anything with the open time of a chore since the one before it was closed. Its revision cannot say so, as settle(), the job and
+// an opening again raise it too, but its own rows can: they are as open() leaves them
+function isUntouched(chore, workEffortId, closedDate) {
+    const work = one(WORK, {workEffortId})
+    const time = one(OCCURRENCE, {workEffortId})
+    if (work.statusId !== "WeInPlanning" || work.actualStartDate || Number(work.percentComplete || 0)) return false
+    if (time.movedDate || work.estimatedStartDate || work.priority != null) return false
+    if (Object.entries(taskOf(chore)).some(([field, value]) => plain(work[field]) !== plain(value))) return false
+    // who left the household has it no more, and that is nobody's doing with this one
+    const {turnPartyId} = time
+    const partyIds = chores.assigneesOf(workEffortId)
+    const hasTurn = !!turnPartyId && (partyIds.length > 0 || !!households.membershipOf(chore.organizationPartyId, turnPartyId))
+    if (partyIds.join() !== (hasTurn ? turnPartyId : "")) return false
+    if (find(REMINDER, {workEffortId}).condition("reminderSeqId", "not-equals", COPIED).count()) return false
+    const about = {recordEntityName: WORK, recordId: workEffortId}
+    return [
+        [WORK + "CommEventDetail", {workEffortId}, "entryDate"],
+        [WORK + "Content", {workEffortId}, "contentDate"],
+        ["mantle.record.RecordContent", about, "contentDate"],
+        [HELP, about, "fromDate"]
+    ].every(([entity, conditions, field]) => !find(entity, conditions).condition(field, "greater-equals", closedDate).count())
+}
 // Takes the closing of a time back: the next one that it made is withdrawn, the chore that it ended is active again, and the time is to do as it was,
-// with its move and whoever has it, in step with the chore as it is now. It is To do, never Working on it, whatever it was before. A service calls this
-// inside apart(). Answers {withdrawnWorkEffortId}.
-// Whatever is open is withdrawn, so its caller (reopen#ChoreOccurrence) asks before, holding both by hold(): who may; that this is the last one closed
-// (closedOf); and that nobody touched the open one. The open one's revision cannot say that: settle, the job and an opening again raise it as well. What
-// can is its own rows: it is untouched while its task is WeInPlanning with no actualStartDate, it has no movedDate, the only one who has it is its
-// turnPartyId (nobody, where that is empty), its name and description are the chore's, and no question about it is open.
+// with its move and whoever had it, in step with the chore as it is now; who has it only for having done it has it no more. It is To do, never
+// Working on it, whatever it was before. A service calls this inside apart(), after it asked who may and undoOf(), holding both times: whatever is open
+// is withdrawn. A chore that moves on and whose day is over since is closed by the job, on that day. Answers {withdrawnWorkEffortId}
 function takeBack(workEffortId) {
     return own(() => {
         const held = hold(workEffortId)
         const {chore, work, time} = held || {}
-        if (!held || !isClosed(work) || ![DONE, SKIPPED].includes(time.outcomeEnumId))
-            denied("NOTHING_TO_UNDO", L("This is not done, or it cannot be taken back"))
-        // one that was ended or paused by a person has no more to do
-        const isLast = () => nextOf(chore, time, around(chore, ec.user.nowTimestamp)).isEnded
-        if (chore.statusId === "ChorePaused" || (chore.statusId === "ChoreEnded" && !isLast()))
-            denied("CHORE_NOT_ACTIVE", L("This chore is paused or has ended"))
+        const now = ec.user.nowTimestamp
+        if (!held || !isClosed(work) || ![DONE, SKIPPED].includes(time.outcomeEnumId)) denied("NOTHING_TO_UNDO", L(NOT_DONE))
+        if (isStopped(chore, time, now)) denied("CHORE_NOT_ACTIVE", L(STOPPED))
         const withdrawnWorkEffortId = withdrawOpen(chore.choreId)
         if (chore.statusId === "ChoreEnded") writeChore(chore, {statusId: "ChoreActive"})
         openAgain(work)
+        const isForDoing = row => row.expectationEnumId === DID
+        take(assignees(workEffortId).filter(isForDoing), now)
         write(time, EMPTY)
         // the time of day, the zone or who is away may have changed since
         settle(chore.choreId)
@@ -467,10 +576,23 @@ function alone(choreId, body) {
     holdChoreOf,
     hold,
     openOf,
+    closedOf,
     write,
+    writeTask,
+    assignees,
+    give,
+    giveDoer,
+    take,
+    HELPS,
+    endQuestions,
+    remind,
+    remindOpen,
+    putDue,
+    around,
     settle,
     withdrawOpen,
     closed,
+    undoOf,
     takeBack,
     moved,
     run

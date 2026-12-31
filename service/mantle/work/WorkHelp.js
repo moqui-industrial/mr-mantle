@@ -4,8 +4,8 @@
 // answers, who finds it, who is told, and until when it stands.
 //
 // What only the owner knows it answers itself, by the service that its kind of record names (RecordLinkType.helpService, which
-// implements define#WorkHelpOwner). A plain task of the household has ofTasks below. A record that its owner says nothing of is
-// as one that is not there.
+// implements define#WorkHelpOwner). A plain task of the household has ofTasks below, which asks the chores of theirs. A record
+// that its owner says nothing of is as one that is not there.
 //
 // A household's questions are there in its own request alone, for who has a place in it now, read past the cache. Nobody else
 // is told of one, an organizer neither, nor how many there are. Each change locks the record first and then the question, as a
@@ -94,9 +94,10 @@ const endsWithRecord = (answer, helpKindEnumId) => answer?.endsWithRecord ?? hel
 
 // define#TaskHelpOwner: the owner's answers for a plain task of the household, one of no project that everybody in it sees
 // (HouseholdTasks.js). Its members and children are asked and answer; a guest, who sees a task only as it is given to them,
-// does neither, and may ask. A task that has a service of its own (a chore, managed work) is not one, and an item of a project
-// neither: their apps answer for them
-function ofTasks({recordIds, organizationPartyId, askedPartyId, partyId}) {
+// does neither, and may ask. One time of a chore is a task too, and answers by its own rule (ChoreActs.js ofChores). Any other
+// that has a service of its own (managed work) is not one, and an item of a project neither: their apps answer for them
+function ofTasks(asked) {
+    const {recordIds, organizationPartyId, askedPartyId, partyId} = asked
     const tasks = ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdTasks.js")
     const {ownServicePurposes} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkScope.js")
     const {managedIds} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
@@ -108,8 +109,13 @@ function ofTasks({recordIds, organizationPartyId, askedPartyId, partyId}) {
         !managed.includes(row.workEffortId)
     const place = households.membershipOf(organizationPartyId, partyId)
     const livesHere = !!place && place.memberKindEnumId !== GUEST
-    const answers = {}
-    for (const row of rowsIn(WORK, "workEffortId", ids).filter(isPlain))
+    const works = rowsIn(WORK, "workEffortId", ids)
+    const {isChore} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
+    const chores = works.filter(row => isChore(row) && row.organizationPartyId === organizationPartyId)
+    const answers = chores.length
+        ? ec.resource.script("component://mr-mantle/service/mantle/work/ChoreActs.js").ofChores(chores, asked)
+        : {}
+    for (const row of works.filter(isPlain))
         answers[row.workEffortId] = {
             everyMember: true,
             mayAnswer: livesHere && (!askedPartyId || askedPartyId === partyId),

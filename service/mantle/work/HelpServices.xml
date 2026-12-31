@@ -31,7 +31,7 @@
     <service verb="define" noun="TaskHelpOwner" authenticate="anonymous-all" allow-remote="false" read-only="true">
         <description>The answers for a plain task of the household, of no project and with no service of its own: everybody in
             it sees it, and each member and child may be asked and answers what they were asked, or what anyone is asked. A
-            guest who has the task may ask.</description>
+            guest who has the task may ask. For one time of a chore the answers are the chores' own (ChoreActs.js ofChores).</description>
         <implements service="mantle.work.HelpServices.define#WorkHelpOwner"/>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/WorkHelp.js').ofTasks(context))</script></actions>
     </service>

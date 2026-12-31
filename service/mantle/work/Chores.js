@@ -91,6 +91,11 @@ function dayOf(value, message) {
     if (day && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || lib.addDays(day, 0) !== day)) refuse("DATE_INVALID", message)
     return day || null
 }
+function timeOf(value) {
+    const time = textOrNull(value)
+    if (time && !isTime(time)) refuse("TIME_INVALID", "Give the time of day as hours and minutes")
+    return time
+}
 function choice(value, enumTypeId, otherwise) {
     const enumId = textOrNull(value) || otherwise
     if (find("moqui.basic.Enumeration", {enumId}).useCache(true).one()?.enumTypeId !== enumTypeId)
@@ -156,8 +161,7 @@ function scheduleOf(values, organizationPartyId) {
     if (scheduleEnumId === "ChsWhenever") return {scheduleEnumId, ...none, passedEnumId: "ChpStays"}
     const zone = zoneOf({...values, organizationPartyId})
     const firstDueDate = dayOf(values.firstDueDate, "Give the first day as a date") || zones.dayIn(ec.user.nowTimestamp, zone)
-    const dueTime = textOrNull(values.dueTime)
-    if (dueTime && !isTime(dueTime)) refuse("TIME_INVALID", "Give the time of day as hours and minutes")
+    const dueTime = timeOf(values.dueTime)
     const when = {
         ...none,
         scheduleEnumId,
@@ -371,9 +375,8 @@ function storeReminder(p) {
     const own = peopleOf(choreId).find(row => row.partyId === me())
     if (!own) refuse("NOT_ON_CHORE", "You are not on this chore")
     const minutes = textOrNull(p.reminderMinutes)
-    const reminderTime = textOrNull(p.reminderTime)
+    const reminderTime = timeOf(p.reminderTime)
     if (minutes && reminderTime) refuse("REMINDER_INVALID", "Give a time of day, or how long before")
-    if (reminderTime && !isTime(reminderTime)) refuse("TIME_INVALID", "Give the time of day as hours and minutes")
     if (minutes && !dueTime) refuse("REMINDER_INVALID", "This chore has no time of day: give the time of the reminder")
     if (minutes && !(/^\d{1,5}$/.test(minutes) && Number(minutes) <= 10080))
         refuse("REMINDER_INVALID", "A reminder is at most a week before")
@@ -386,6 +389,7 @@ function storeReminder(p) {
         reminderTime,
         reminderMethodEnumId: isSet ? choice(p.reminderMethodEnumId, "WorkEffortReminderMethod", "WermNotification") : null
     })
+    times.apart(() => times.remindOpen(choreId))
     return {choreId}
 }
 // Two parties that are one person (DuplicateServices merge#Parties, which has asked who may): the kept one is on the chores of the merged one, looks at
@@ -432,6 +436,9 @@ const editable = ({recordId}) => {
     visible,
     editable,
     home,
+    openHome,
+    dayOf,
+    timeOf,
     mayEdit,
     zoneOf,
     RESOURCES

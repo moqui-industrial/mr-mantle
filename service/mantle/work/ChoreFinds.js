@@ -13,11 +13,12 @@ const access = ec.resource.script("component://mr-mantle/service/mantle/Access.j
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const rules = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const definitions = ec.resource.script("component://mr-mantle/service/mantle/work/Chores.js")
+const {undoOf} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
 const {CHORE, PARTICIPANT, OCCURRENCE, CLOSED, rightsIn, isOn} = rules
 const DETAIL = "mantle.work.chore.ChoreOccurrenceDetail"
 const PARTY = "mantle.work.effort.WorkEffortParty"
 const FEW = 500
-const STATES = {ChoDone: "done", ChoSkipped: "skipped", ChoPassed: "passed"}
+const STATES = {ChoDone: "done", ChoSkipped: "skipped", ChoPassed: "passed", ChoWithdrawn: "withdrawn"}
 
 const me = () => ec.user.userAccount?.partyId || null
 const is = () => ec.entity.conditionFactory
@@ -202,6 +203,9 @@ function timesOf(rows, {organizationPartyId, rights}) {
         const namedIds = (about.people.get(row.choreId) || []).map(each => each.partyId)
         const values = rules.valuesOf({work: row, occurrence: row, namedIds, assigneeIds, rights})
         const isOpen = values.isOpen
+        // asked only for who might, as it reads what became of the next one
+        const isTheirs = !isOpen && (values.isCloser || values.hasEdit)
+        const undoThruDate = (isTheirs && undoOf({chore, work: row, time: row}).thruDate) || null
         const known = {rights, knownIds: [...namedIds, ...assigneeIds], nameOf: about.nameOf}
         return {
             workEffortId: row.workEffortId,
@@ -226,10 +230,18 @@ function timesOf(rows, {organizationPartyId, rights}) {
             outcomeNote: row.outcomeNote,
             coveredCount: Number(row.coveredCount || 0),
             ...told(row.lookedByPartyId, [null, "lookedByName"], known),
-            may: rules.may({...values, isHere: true}),
+            may: rules.may({...values, isHere: true, isUndoTime: !!undoThruDate}),
+            undoThruDate,
             revision: Number(row.revision)
         }
     })
+}
+// Times by their ids, a Map, for a service that has asked who sees them (ChoreActs.js)
+function timesById(workEffortIds, organizationPartyId) {
+    const rows = workEffortIds.length
+        ? Array.from(find(DETAIL).condition("workEffortId", "in", workEffortIds).useCache(false).list())
+        : []
+    return byKey(timesOf(rows, {organizationPartyId, rights: rightsIn(organizationPartyId)}), "workEffortId")
 }
 const byDue = (a, b) =>
     String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")) ||
@@ -303,4 +315,4 @@ function findTimes(p) {
     delete result.rows
     return result
 }
-;({findChores, findMine, findTimes})
+;({findChores, findMine, findTimes, timesById})

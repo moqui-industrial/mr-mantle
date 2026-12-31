@@ -2902,7 +2902,8 @@ along with this software (see the LICENSE.md file). If not, see
             address (WermEmail; template MANTLE_CALENDAR_EMAIL, from the mantle@calendar-email-from setting or the work
             effort owner's address). Sets sentDate and clears snoozedThruDate; a party that can be reached by neither is
             logged and not tried again. A confidential issue's task reminds only the users who are Owners of its repository
-            (design-smithy §8.3); a party with none is not reminded, and its reminder is marked sent.</description>
+            (design-smithy §8.3); a party with none is not reminded, and its reminder is marked sent. A chore of a
+            household is named in an email alone.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="partyId" required="true"/>
@@ -2923,8 +2924,10 @@ along with this software (see the LICENSE.md file). If not, see
             const plural = (count, unit) => `${count} ${unit}${count === 1 ? '' : 's'}`
             const relative = minutes <= 0 ? 'now' : minutes < 60 ? `in ${plural(minutes, 'minute')}` : minutes < 1440
                     ? `in ${plural(Math.round(minutes / 60), 'hour')}` : `in ${plural(Math.round(minutes / 1440), 'day')}`
-            const whenText = isTask ? `due ${relative}` : (minutes <= 0 ? 'starting now' : `starts ${relative}`)
-            const name = workEffort.workEffortName || workEffortId
+            // a household's chore is named in the mail alone, as a lock screen shows a notice; it may remind on the day it is due, whose start is over
+            const isChore = ec.resource.script('component://mr-mantle/service/mantle/work/ChoreAccess.js').isChore(workEffort)
+            const whenText = isTask ? (isChore && minutes < 0 ? 'due today' : `due ${relative}`) : (minutes <= 0 ? 'starting now' : `starts ${relative}`)
+            const name = isChore ? ec.l10n.localize('A chore') : workEffort.workEffortName || workEffortId
             const accountIds = Array.from(ec.entity.find('moqui.security.UserAccount').condition('partyId', partyId).selectField('userId')
                     .disableAuthz().list()).map((account) => account.userId)
             // a confidential issue's task reminds only the users who may see it, its repository's Owners; a party none of whose
@@ -2950,10 +2953,10 @@ along with this software (see the LICENSE.md file). If not, see
                         .name('mantle.party.ContactServices.get#PrimaryEmailAddress').parameters({partyId: workEffort.ownerPartyId}).call()?.emailAddress : null)
                 if (toAddress && fromAddress) {
                     const subject = `Reminder: ${name}, ${whenText}`
-                    const when = ec.l10n.format(String(startMs), 'EEE, MMM d, yyyy h:mm a z')
+                    const when = (isChore ? workEffort.workEffortName + ', ' : '') + ec.l10n.format(String(startMs), 'EEE, MMM d, yyyy h:mm a z')
                     ec.service.sync().name('org.moqui.mail.EmailServices.send#EmailTemplate').parameters({emailTemplateId: 'MANTLE_CALENDAR_EMAIL',
                         toAddresses: toAddress, bodyParameters: {subject: subject, fromAddress: fromAddress, fromName: 'Reminder'},
-                        body: `<html><body><p>${String(subject).replace(/[<>&]/g, (ch) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;'})[ch])}</p><p>${when}</p></body></html>`,
+                        body: `<html><body><p>${String(subject).replace(/[<>&]/g, (ch) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;'})[ch])}</p><p>${when.replace(/[<>&]/g, (ch) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;'})[ch])}</p></body></html>`,
                         bodyText: `${subject}\n${when}`}).call()
                     if (ec.message.hasError()) return
                     method = 'email'

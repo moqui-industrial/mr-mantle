@@ -116,9 +116,9 @@ function valuesOf({work, occurrence, namedIds, assigneeIds, rights}) {
 }
 // The household whose request it is; null in a business's and in HOME with none
 const homeHere = () => households.mode()?.householdPartyId || null
-// The table for the user and one task that is a chore (a row). asked: the values that are the asker's own; isHere is by the request unless given
-function mayWith(work, asked = {}) {
-    const occurrence = one(OCCURRENCE, {workEffortId: work.workEffortId})
+// The table for the user and one task that is a chore (a row). asked: the values that are the asker's own; isHere is by the request unless given.
+// occurrence: its row, where the asker holds it
+function mayWith(work, asked = {}, occurrence = one(OCCURRENCE, {workEffortId: work.workEffortId})) {
     const values = valuesOf({
         work,
         occurrence,
@@ -208,8 +208,9 @@ function guard(row, original) {
     if (Array.from(needs).some(need => !can[need]))
         denied("PERMISSION_DENIED", L("That is for who has the chore, or for who arranges the chores"))
     if (closed) return
-    const move = changed.includes("estimatedCompletionDate") ? times().moved(row, held) : {}
-    times().write(held.time, move)
+    const move = changed.includes("estimatedCompletionDate") ? times().moved(row, held) : null
+    times().write(held.time, move || {})
+    if (move) times().remind(held.chore, row.workEffortId)
 }
 ;({
     CHORE,

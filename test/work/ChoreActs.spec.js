@@ -1,0 +1,790 @@
+// What a person does with one time of a household's chore (service/mantle/work/ChoreActs.js; mr-home plan/design-home-auto.md §4.3 to §4.5): who may,
+// that the second of two people is told who did it, an act sent twice, a Done that comes after its day passed, Undo and what stands in its way, a
+// swap and help, and each person's own reminder. The rule of the next time is ChoreTimes.spec.js's, and the table alone Chores.spec.js's. Bob
+// arranges the chores of Jones Household and works at Bob Jones Consulting, Carol and Sam (a child) do them, Lee sees them alone, Dan is a guest,
+// Gran has no account, Leo has left, and Finn is of another household. It is Wednesday, January 6, 2049, noon in Chicago, unless a feature says
+// another moment: a year far off, as the task of a time is made by the clock of the server, and nothing is pressed before that.
+// Run: ./moq test mr-mantle --spec ChoreActs
+const prefix = "CHA"
+const [HOME, OTHER, BUSINESS] = [prefix + "_HOME", prefix + "_HOME2", prefix + "_BUS"]
+// A request of no household, as at work
+const AT_WORK = "at work"
+const {id, system, make, organization, person, member, allow, as, grant} = ec.resource
+    .script("component://mr-mantle/test/party/HouseholdFixture.js")
+    .fixture({prefix, artifact: "mantle.spec.ChoreActs", call, login})
+const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
+const C = "mantle.work.ChoreServices.",
+    T = "mantle.work.TaskServices."
+const WORK = "mantle.work.effort.WorkEffort"
+const HELP = "mantle.work.effort.WorkHelpRequest"
+const REMINDER = WORK + "Reminder"
+const CHICAGO = "America/Chicago"
+const [HOUR, DAY] = [3600000, 86400000]
+const NOON = Date.UTC(2049, 0, 6, 18)
+const rows = (entity, conditions, orderBy = null) =>
+    Array.from(ec.entity.find(entity).condition(conditions).orderBy(orderBy).useCache(false).disableAuthz().list())
+const nameOf = partyId => (partyId ? partyId.substring(prefix.length + 1) : null)
+const chore = choreId => rows(chores.CHORE, {choreId})[0]
+const task = workEffortId => rows(WORK, {workEffortId})[0]
+const time = workEffortId => rows(chores.OCCURRENCE, {workEffortId})[0]
+const at = millis => ec.user.setEffectiveTime(millis)
+const wall = value => (value ? ec.l10n.format(value, "MM-dd HH:mm", null, CHICAGO) : null)
+const codeOf = error => String(error || "").replace(/^(?:Error: )*([A-Z_]+): [^]*$/, "$1")
+
+// The action as a person in a household, signed in once for all that is done in it
+let current = null
+function session(name, action, household = HOME) {
+    current = name + "|" + household
+    try {
+        return as(name, household === AT_WORK ? undefined : household, action)
+    } finally {
+        current = null
+    }
+}
+function doing(name, service, parameters, household = HOME) {
+    const run = () => {
+        try {
+            const out = ec.service.sync().name(service).parameters(parameters).call() || {}
+            return ec.message.hasError() ? {error: codeOf(ec.message.getErrorsString().trim())} : out
+        } catch (error) {
+            return {error: codeOf(error.message)}
+        } finally {
+            ec.message.clearErrors()
+        }
+    }
+    return current === name + "|" + household ? run() : as(name, household === AT_WORK ? undefined : household, run)
+}
+const act = (name, verb, workEffortId, more = {}, household = HOME) =>
+    doing(name, C + verb + "#ChoreOccurrence", {workEffortId, ...more}, household)
+// What became of an act: true, the words for one that changed nothing, or the code of its refusal
+const did = ({error, isChanged, message}) => error || isChanged || message
+const doneBy = (...given) => did(act(...given))
+function add(choreName, more = {}, name = "BOB") {
+    const {error, choreId} = doing(name, C + "store#Chore", {choreName, ...more})
+    if (error) throw new Error(error)
+    return choreId
+}
+const openOf = choreId =>
+    rows(chores.OCCURRENCE + "Detail", {choreId, outcomeEnumId: null})
+        .filter(row => !chores.CLOSED.includes(row.statusId))
+        .map(row => row.workEffortId)
+        .join()
+const who = workEffortId => chores.assigneesOf(workEffortId).map(nameOf).sort().join("+") || "anyone"
+const now = choreId => {
+    const workEffortId = openOf(choreId)
+    return workEffortId ? [wall(task(workEffortId).estimatedCompletionDate), who(workEffortId)].join(" ") : ""
+}
+const how = workEffortId => {
+    const {outcomeEnumId, doneByPartyId, closedByPartyId, doneDate} = time(workEffortId)
+    return [task(workEffortId).statusId, outcomeEnumId, nameOf(doneByPartyId), nameOf(closedByPartyId), wall(doneDate)]
+}
+const daily = {scheduleEnumId: "ChsDays", rrule: "FREQ=DAILY"}
+const anyone = {assignmentEnumId: "ChaAnyone"}
+const one = name => ({partyIdList: [id(name)]})
+const turns = (...names) => ({assignmentEnumId: "ChaTurns", partyIdList: names.map(id)})
+const ask = (name, workEffortId, helpKindEnumId, asked, more = {}) =>
+    doing(name, C + "ask#ChoreQuestion", {workEffortId, helpKindEnumId, askedPartyId: asked ? id(asked) : null, ...more})
+const answer = (name, workHelpRequestId, isAgreed = true, more = {}, household = HOME) =>
+    doing(name, C + "answer#ChoreQuestion", {workHelpRequestId, isAgreed, ...more}, household)
+const isOver = workHelpRequestId => !!rows(HELP, {workHelpRequestId})[0].thruDate
+function job() {
+    logout()
+    try {
+        ec.service
+            .sync()
+            .name(C + "run#ChoreAdvance")
+            .call()
+    } finally {
+        login("john.doe")
+    }
+}
+
+spec({
+    setupSpec() {
+        at(NOON)
+        system(() => {
+            organization(HOME, "Jones Household", true)
+            organization(OTHER, "Smith Household", true)
+            organization(BUSINESS, "Bob Jones Consulting", false)
+            for (const partyId of [HOME, OTHER]) {
+                make("mantle.party.PartySetting", {partyId, partySettingTypeId: "OrganizationTimeZone", settingValue: CHICAGO})
+                make("mantle.party.HouseholdProfile", {organizationPartyId: partyId})
+            }
+            make("moqui.security.UserGroup", {userGroupId: prefix + "_USERS", description: "Chore users"})
+            grant(prefix, prefix + "_USERS", ["MANTLE_USER_ORG", "MANTLE_PRIVATE_CONTACT"])
+            person("BOB", BUSINESS, [BUSINESS, HOME])
+            for (const name of ["CAROL", "SAM", "LEE"]) person(name, HOME, [HOME])
+            person("DAN", "_NA_", [])
+            person("LEO", "_NA_", [])
+            person("FINN", OTHER, [OTHER])
+            make("mantle.party.Party", {partyId: id("GRAN"), partyTypeEnumId: "PtyPerson", ownerPartyId: HOME})
+            make("mantle.party.Person", {partyId: id("GRAN"), firstName: "Gran", lastName: "Jones"})
+            for (const name of ["BOB", "CAROL", "LEE", "GRAN"]) member(name, HOME, "HmkMember")
+            member("SAM", HOME, "HmkChild")
+            member("DAN", HOME, "HmkGuest")
+            member("FINN", OTHER, "HmkMember")
+            for (const [name, permissions] of [
+                ["BOB", ["CHORE_VIEW", "CHORE_DO", "CHORE_EDIT"]],
+                ["CAROL", ["CHORE_VIEW", "CHORE_DO"]],
+                ["SAM", ["CHORE_VIEW", "CHORE_DO"]],
+                ["LEE", ["CHORE_VIEW"]],
+                ["DAN", ["CHORE_DO"]]
+            ])
+                for (const permission of permissions) allow(name, HOME, permission)
+            allow("FINN", OTHER, "CHORE_EDIT")
+            make("moqui.security.UserGroupMember", {userGroupId: prefix + "_USERS", userId: ec.user.userId, fromDate: 0})
+        })
+    },
+    setup() {
+        at(NOON)
+    },
+    cleanup() {
+        ec.message.clearErrors()
+        at(null)
+    }
+})
+
+feature("each act is for whom the table names, and who may not see the chore learns nothing", {
+    when() {
+        const [sams, swap] = session("SAM", () => {
+            const workEffortId = openOf(add("Make the bed", daily, "SAM"))
+            return [workEffortId, ask("SAM", workEffortId, "WhkSwap", "CAROL").workHelpRequestId]
+        })
+        const guests = openOf(add("Water the plants", {...daily, ...turns("DAN", "SAM")}))
+        const all = (name, workEffortId, household = HOME) =>
+            session(
+                name,
+                () => [
+                    ...["start", "skip", "move", "take", "release", "reopen"].map(verb =>
+                        doneBy(name, verb, workEffortId, {}, household)
+                    ),
+                    did(doing(name, C + "ask#ChoreQuestion", {workEffortId, helpKindEnumId: "WhkSwap"}, household)),
+                    did(answer(name, swap, true, {}, household)),
+                    doneBy(name, "complete", workEffortId, {}, household)
+                ],
+                household
+            )
+        return {
+            unseen: [
+                all("DAN", sams),
+                all("FINN", sams, OTHER),
+                all("BOB", sams, AT_WORK),
+                all("john.doe", sams, AT_WORK),
+                all("LEO", sams, AT_WORK)
+            ].map(codes => new Set(codes)),
+            viewer: all("LEE", sams),
+            // of somebody else's chore: "I did it" alone
+            member: session("CAROL", () => [
+                ...["skip", "move", "release"].map(verb => doneBy("CAROL", verb, sams)),
+                doneBy("CAROL", "take", sams),
+                did(ask("CAROL", sams, "WhkHelp")),
+                doneBy("CAROL", "start", sams),
+                doneBy("CAROL", "complete", sams)
+            ]),
+            arranger: session("BOB", () => [
+                doneBy("BOB", "release", guests),
+                doneBy("BOB", "move", guests, {dueDate: "2049-01-07"}),
+                doneBy("BOB", "skip", guests)
+            ]),
+            left: [how(sams), who(sams)],
+            guest: session("DAN", () => {
+                const {next, occurrence} = act("DAN", "complete", guests)
+                return [occurrence.state, occurrence.doneByName, next.personList.map(each => each.name)]
+            }),
+            closed:
+                (system(() => call("update#mantle.party.HouseholdProfile", {organizationPartyId: HOME, closedDate: NOON})),
+                doneBy("BOB", "start", guests)),
+            opened: system(() => call("update#mantle.party.HouseholdProfile", {organizationPartyId: HOME, closedDate: null}))
+        }
+    },
+    then({unseen, viewer, member, arranger, left, guest, closed}) {
+        unseen.every(codes => codes.size === 1 && codes.has("RECORD_UNAVAILABLE"))
+        viewer == [...Array(7).fill("PERMISSION_DENIED"), "RECORD_UNAVAILABLE", "PERMISSION_DENIED"]
+        member == [...Array(3).fill("PERMISSION_DENIED"), "SAM Household mode does this", "PERMISSION_DENIED", true, true]
+        arranger == ["PERMISSION_DENIED", true, true]
+        left == [["WeComplete", "ChoDone", "CAROL", "CAROL", "01-06 12:00"], "SAM"]
+        // Bob is not on the chore, so a guest is not told who skipped it
+        guest == ["skipped", null, ["SAM Household mode"]]
+        closed == "HOUSEHOLD_CLOSED"
+    }
+})
+
+feature(
+    "a Done says who did it, what comes next and until when it is taken back; a second one, and one sent twice, changes nothing",
+    {
+        when() {
+            const dishes = add("Dishes", {...daily, dueTime: "18:00", ...turns("SAM", "CAROL", "BOB")})
+            const first = openOf(dishes)
+            const key = {operationKey: prefix + "-1"}
+            const sent = session("CAROL", () => [
+                act("CAROL", "complete", first, {...key, outcomeNote: "Pans too"}),
+                act("CAROL", "complete", first, key)
+            ])
+            const [{occurrence, next}, again] = sent
+            const second = act("SAM", "complete", first)
+            const skipped = act("SAM", "skip", first)
+            // somebody else takes it back, and what was lost on the way arrives once more
+            const undone = act("BOB", "reopen", first)
+            const late = act("CAROL", "complete", first, key)
+            const nobodys = openOf(add("Sweep the porch", anyone))
+            const [taken, others] = [openOf(add("Dust", anyone)), openOf(add("Rake", anyone))]
+            const forOthers = session("SAM", () => [
+                doneBy("SAM", "complete", taken, {doneByPartyId: id("CAROL")}),
+                doneBy("SAM", "complete", taken, {doneByPartyId: id("FINN")}),
+                doneBy("SAM", "complete", taken, {doneByPartyId: id("GRAN")}),
+                doneBy("SAM", "start", nobodys),
+                doneBy("SAM", "start", nobodys)
+            ])
+            return {
+                occurrence: [
+                    occurrence.state,
+                    nameOf(occurrence.doneByPartyId),
+                    nameOf(occurrence.turnPartyId),
+                    occurrence.outcomeNote,
+                    occurrence.may.undo,
+                    wall(occurrence.undoThruDate)
+                ],
+                next: [next.dueDate, next.dueTime, next.isForAnyone, next.personList.map(each => nameOf(each.partyId))],
+                again: [again.isChanged, again.alreadyApplied, JSON.stringify(again.occurrence) === JSON.stringify(occurrence)],
+                told: [second, skipped].map(did),
+                mayUndo: second.occurrence.may.undo,
+                undone: [did(undone), undone.occurrence.state, now(dishes)],
+                late: [late.alreadyApplied, late.occurrence.state],
+                forOthers,
+                started: [task(nobodys).statusId, who(nobodys)],
+                gran: how(taken),
+                // whoever arranges the chores may say it was somebody else
+                corrected: [doneBy("BOB", "complete", others, {doneByPartyId: id("CAROL")}), how(others).slice(2, 4)]
+            }
+        },
+        then({occurrence, next, again, told, mayUndo, undone, late, forOthers, started, gran, corrected}) {
+            occurrence == ["done", "CAROL", "SAM", "Pans too", true, "01-07 23:59"]
+            next == ["2049-01-07", "18:00", false, ["CAROL"]]
+            again == [true, true, true]
+            told == ["CAROL Household mode did this", "CAROL Household mode did this"]
+            mayUndo == false
+            undone == [true, "todo", "01-06 18:00 SAM"]
+            late == [true, "todo"]
+            forOthers == ["PERMISSION_DENIED", "PARTY_UNAVAILABLE", true, true, "Somebody works on this already"]
+            started == ["WeInProgress", "SAM"]
+            gran == ["WeComplete", "ChoDone", "GRAN", "SAM", "01-06 12:00"]
+            corrected == [true, ["CAROL", "BOB"]]
+        }
+    }
+)
+
+feature("when it was pressed counts, and a day that passed takes a Done or a Skip from before it", {
+    when() {
+        const bins = more => add("Bins", {...daily, passedEnumId: "ChpMovesOn", ...turns("SAM", "BOB"), ...more})
+        const [kept, late, skipped, before] = session("BOB", () => [bins({passedEnumId: "ChpStays"}), bins(), bins(), bins()])
+        const [keptTime, lateTime, skippedTime, beforeTime] = [kept, late, skipped, before].map(openOf)
+        const evening = Date.UTC(2049, 0, 7, 5, 50)
+        // twenty minutes after midnight; the job has been there at ten past
+        at(evening + 20 * 60000)
+        job()
+        const next = openOf(late)
+        at(evening + 30 * 60000)
+        const pressedDate = String(evening)
+        const sent = session("SAM", () => ({
+            kept: doneBy("SAM", "complete", keptTime, {pressedDate}),
+            // before the time was made
+            early: act("SAM", "complete", beforeTime, {pressedDate: 1}).occurrence.state,
+            done: act("SAM", "complete", lateTime, {pressedDate}),
+            skip: doneBy("SAM", "skip", skippedTime, {pressedDate, outcomeNote: "Away"}),
+            again: doneBy("SAM", "complete", lateTime, {pressedDate})
+        }))
+        // after now, of the one after a time that was closed
+        const late2 = doneBy("SAM", "complete", openOf(skipped), {pressedDate: evening + 10 * DAY})
+        const notInTime = bins()
+        const [passed] = [openOf(notInTime)]
+        at(evening + 2 * DAY)
+        job()
+        return {
+            kept: [sent.kept, how(keptTime), now(kept)],
+            early: [sent.early, Number(time(beforeTime).doneDate) === Number(task(beforeTime).createdDate)],
+            done: [
+                sent.done.isChanged,
+                how(lateTime),
+                wall(task(lateTime).actualCompletionDate),
+                sent.done.next.workEffortId === next
+            ],
+            skip: [sent.skip, how(skippedTime), time(skippedTime).outcomeNote],
+            again: sent.again,
+            late2,
+            passed: [
+                doneBy("SAM", "complete", passed),
+                doneBy("BOB", "complete", passed, {pressedDate: evening + 2 * DAY}),
+                doneBy("BOB", "reopen", passed),
+                how(passed)[1]
+            ],
+            others: doneBy("BOB", "reopen", lateTime)
+        }
+    },
+    then({kept, early, done, skip, again, late2, passed, others}) {
+        kept == [true, ["WeComplete", "ChoDone", "SAM", "SAM", "01-06 23:50"], "01-07 00:00 BOB"]
+        early == ["done", true]
+        done == [true, ["WeComplete", "ChoDone", "SAM", "SAM", "01-06 23:50"], "01-06 23:50", true]
+        skip == [true, ["WeCancelled", "ChoSkipped", "SAM", "SAM", "01-06 23:50"], "Away"]
+        again == "You have done this already"
+        late2 == true
+        passed == ["The day for this is over", "The day for this is over", "NOTHING_TO_UNDO", "ChoPassed"]
+        others == "UNDO_OVER"
+    }
+})
+
+feature("Undo gives it back to do, until the next day ends or somebody has done something about the next one", {
+    when() {
+        const soon = () => at(Number(ec.user.nowTimestamp) + 60000)
+        // One done and taken back after something was done about the next one: what Undo says, and what is open
+        const after = (name, change, more = {}, by = "BOB") => {
+            const choreId = add(name, {...daily, ...one("SAM"), ...more}, by)
+            const first = openOf(choreId)
+            doneBy("SAM", "complete", first)
+            soon()
+            const next = openOf(choreId)
+            change(next, choreId)
+            const undone = doneBy("SAM", "reopen", first)
+            return undone === true && openOf(choreId) === first ? "to do" : undone
+        }
+        const bySystem = write => next => system(() => chores.own(() => write(next)))
+        const own = (name, change) => after(name, change, {}, "SAM")
+        const bySam = session("SAM", () => ({
+            nothing: own("Nothing", () => null),
+            started: own("Started", next => act("SAM", "start", next)),
+            done: own("Done", next => act("SAM", "complete", next)),
+            moved: own("Moved", next => act("SAM", "move", next, {dueDate: "2049-01-08"})),
+            released: own("Released", next => act("SAM", "release", next)),
+            // a question that was taken back too
+            asked: own("Asked", next => {
+                const {workHelpRequestId} = ask("SAM", next, "WhkHelp")
+                doing("SAM", "mantle.work.HelpServices.withdraw#WorkHelp", {workHelpRequestId})
+            })
+        }))
+        const touched = {
+            ...bySam,
+            chore: after("Renamed", (next, choreId) =>
+                doing("BOB", C + "store#Chore", {
+                    choreId,
+                    expectedRevision: Number(chore(choreId).revision),
+                    choreName: "Renamed later",
+                    dueTime: "09:00"
+                })
+            ),
+            noted: after("Noted", next => doing("BOB", T + "add#TaskComment", {workEffortId: next, body: "Use the blue one"})),
+            named: after("Named", next => doing("BOB", T + "update#Task", {workEffortId: next, workEffortName: "Other"})),
+            urgent: after("Urgent", next => doing("BOB", T + "update#Task", {workEffortId: next, priority: 1})),
+            reminded: after(
+                "Reminded",
+                bySystem(workEffortId =>
+                    make(REMINDER, {workEffortId, partyId: id("SAM"), reminderSeqId: "01", offsetMinutes: 5})
+                )
+            ),
+            // their place ended, by nobody's doing with this one
+            left: after(
+                "Left",
+                next => {
+                    system(() =>
+                        rows("mantle.party.HouseholdMember", {partyId: id("CAROL")})[0]
+                            .set("thruDate", ec.user.nowTimestamp)
+                            .update()
+                    )
+                    bySystem(workEffortId =>
+                        rows(WORK + "Party", {workEffortId})[0]
+                            .set("thruDate", ec.user.nowTimestamp)
+                            .update()
+                    )(next)
+                },
+                turns("SAM", "CAROL")
+            )
+        }
+        system(() =>
+            rows("mantle.party.HouseholdMember", {partyId: id("CAROL")})[0]
+                .set("thruDate", null)
+                .update()
+        )
+        // for anyone, by who took it and by who did it at once; what was worked on is to do
+        const [mine, anyones] = session("SAM", () => [add("Mine", anyone, "SAM"), add("Anyones", anyone, "SAM")].map(openOf))
+        const back = session("SAM", () => {
+            act("SAM", "start", mine)
+            return [mine, anyones].map(workEffortId => {
+                act("SAM", "complete", workEffortId)
+                const had = who(workEffortId)
+                const {occurrence, next} = act("SAM", "reopen", workEffortId)
+                return [had, occurrence.state, who(workEffortId), next]
+            })
+        })
+        const [first, second] = [
+            openOf(add("Long ago", {...daily, ...one("SAM")})),
+            openOf(add("Yesterday", {...daily, ...one("SAM")}))
+        ]
+        const by = session("SAM", () => [first, second].map(workEffortId => doneBy("SAM", "skip", workEffortId)))
+        const notTheirs = doneBy("CAROL", "reopen", first)
+        const old = act("BOB", "reopen", second, {expectedRevision: 1}).error
+        const twice = [doneBy("BOB", "reopen", second), doneBy("SAM", "reopen", second)]
+        const mineToday = () =>
+            Array.from(doing("SAM", C + "find#MyChores", {}).occurrenceList).find(row => row.workEffortId === first)?.may.undo
+        const listed = [mineToday()]
+        at(Date.UTC(2049, 0, 8, 6))
+        const tooLate = doneBy("SAM", "reopen", first)
+        return {touched, back, by, notTheirs, old, twice, listed, tooLate}
+    },
+    then({touched, back, by, notTheirs, old, twice, listed, tooLate}) {
+        const {nothing, chore, left, ...others} = touched
+        Object.values({nothing, chore, left}) == Array(3).fill("to do")
+        Object.entries(others).filter(([, said]) => said !== "CHANGED_SINCE") == []
+        back ==
+            [
+                ["SAM", "todo", "SAM", null],
+                ["SAM", "todo", "anyone", null]
+            ]
+        by == [true, true]
+        notTheirs == "PERMISSION_DENIED"
+        old == "REVISION_CHANGED"
+        twice == [true, "This is to do already"]
+        listed == [true]
+        tooLate == "UNDO_OVER"
+    }
+})
+
+feature("one time is moved, taken and given up, and the schedule and the turns stay", {
+    when() {
+        const mop = add("Mop", {...daily, rrule: "FREQ=WEEKLY;BYDAY=SA", dueTime: "09:00", ...turns("SAM", "BOB")})
+        const first = openOf(mop)
+        const read = Number(time(first).revision)
+        const move = (name, more) => {
+            const out = act(name, "move", first, more)
+            return out.error || wall(task(first).estimatedCompletionDate)
+        }
+        const moves = session("SAM", () => [
+            move("SAM", {dueDate: "2049-01-11"}),
+            move("SAM", {dueDate: "2049-01-12", dueTime: "17:30"}),
+            move("SAM", {dueDate: "2049-01-13", expectedRevision: read}),
+            move("SAM", {dueDate: "2049-01-05"}),
+            move("SAM", {dueDate: "2049-01-10", dueTime: "9"}),
+            move("SAM", {})
+        ])
+        const freezer = openOf(add("Defrost", anyone))
+        const undated = session("BOB", () => [
+            doneBy("BOB", "move", freezer, {dueTime: "10:00"}),
+            act("BOB", "move", freezer, {dueDate: "2049-01-07"}).occurrence.dueDate
+        ])
+        const swap = ask("SAM", first, "WhkSwap", "BOB").workHelpRequestId
+        const key = {operationKey: prefix + "-2"}
+        doneBy("SAM", "start", first)
+        const givenUp = [
+            doneBy("SAM", "release", first, key),
+            who(first),
+            task(first).statusId,
+            nameOf(time(first).turnPartyId),
+            isOver(swap)
+        ]
+        const taken = [
+            doneBy("CAROL", "take", first),
+            doneBy("CAROL", "take", first),
+            doneBy("BOB", "take", first),
+            act("SAM", "release", first, key).alreadyApplied,
+            who(first)
+        ]
+        // Sam's turn is used, whoever does it
+        const after = act("CAROL", "complete", first).next
+        // a guest who gives it up sees it no more, and may still ask whether they did
+        const guests = openOf(add("Walk the dog", {...daily, ...turns("SAM", "BOB")}))
+        const {workHelpRequestId} = ask("SAM", guests, "WhkSwap")
+        system(() => make(chores.PARTICIPANT, {choreId: time(guests).choreId, partyId: id("DAN"), fromDate: 0, sequenceNum: 9}))
+        const guest = [did(answer("DAN", workHelpRequestId)), who(guests)]
+        system(() => rows(chores.PARTICIPANT, {partyId: id("DAN"), choreId: time(guests).choreId})[0].delete())
+        guest.push(
+            ...session("DAN", () => {
+                const out = act("DAN", "release", guests, key)
+                return [
+                    out.isChanged,
+                    out.occurrence,
+                    act("DAN", "release", guests, key).alreadyApplied,
+                    doneBy("DAN", "take", guests)
+                ]
+            })
+        )
+        return {moves, undated, givenUp, taken, after: [after.dueDate, after.personList.map(each => nameOf(each.partyId))], guest}
+    },
+    then({moves, undated, givenUp, taken, after, guest}) {
+        moves == ["01-11 09:00", "01-12 17:30", "REVISION_CHANGED", "DATE_PASSED", "TIME_INVALID", "01-09 09:00"]
+        undated == ["DATE_REQUIRED", "2049-01-07"]
+        givenUp == [true, "anyone", "WeInPlanning", "SAM", true]
+        taken == [true, "You have this already", "CAROL Household mode does this", true, "CAROL"]
+        after == ["2049-01-16", ["BOB"]]
+        guest == [true, "DAN", true, null, true, "RECORD_UNAVAILABLE"]
+    }
+})
+
+feature("a yes to a swap gives the time on, and one to help puts two on it", {
+    when() {
+        const task1 = openOf(add("Dishes", {...daily, ...turns("SAM", "BOB")}))
+        const asked = session("SAM", () => [
+            ...["LEE", "DAN", "GRAN", "FINN"].map(name => ask("SAM", task1, "WhkHelp", name).error),
+            ask("SAM", task1, "WhkReview", "BOB").error,
+            ask("SAM", task1, "WhkHelp", "CAROL", {message: "The pans"}).workHelpRequestId,
+            ask("SAM", task1, "WhkSwap").workHelpRequestId
+        ])
+        const [toHelp, toSwap] = asked.splice(-2)
+        const early = [answer("BOB", toHelp), answer("LEE", toSwap), answer("SAM", toSwap)].map(did)
+        const helped = [did(answer("CAROL", toHelp)), who(task1), nameOf(time(task1).turnPartyId)]
+        const already = ask("SAM", task1, "WhkHelp", "CAROL").error
+        const helpers = ask("CAROL", task1, "WhkHelp", "BOB").workHelpRequestId
+        const no = ask("SAM", task1, "WhkHelp", "BOB").workHelpRequestId
+        const refused = answer("BOB", no, false, {answerText: "I am out"})
+        const swapped = answer("BOB", toSwap)
+        const now1 = [who(task1), nameOf(time(task1).turnPartyId)]
+        const over = [toHelp, helpers, no, toSwap].map(isOver)
+        const second = answer("CAROL", toSwap).error
+        // who only helps takes themself off alone
+        const helperOff = [doneBy("CAROL", "release", task1), who(task1)]
+        const helpAgain = ask("BOB", task1, "WhkHelp", "SAM").workHelpRequestId
+        answer("SAM", helpAgain)
+        const allOff = [doneBy("BOB", "release", task1), who(task1)]
+        // the turn goes to somebody else, with what its person asked
+        const away = add("Vacuum", {...daily, ...turns("SAM", "BOB")})
+        const vacuum = openOf(away)
+        const stale = ask("SAM", vacuum, "WhkSwap", "CAROL").workHelpRequestId
+        doing("SAM", C + "store#ChoreParticipants", {
+            choreId: away,
+            expectedRevision: Number(chore(away).revision),
+            participantList: [{partyId: id("SAM"), awayThruDate: "2049-01-20"}]
+        })
+        const awaySwap = [who(vacuum), isOver(stale), did(answer("CAROL", stale))]
+        // the assignment ended by itself, the question not
+        const gone = openOf(add("Rake", {...daily, ...one("SAM")}))
+        const left = ask("SAM", gone, "WhkSwap", "CAROL").workHelpRequestId
+        system(() =>
+            chores.own(() =>
+                rows(WORK + "Party", {workEffortId: gone})[0]
+                    .set("thruDate", NOON)
+                    .update()
+            )
+        )
+        const goneSwap = did(answer("CAROL", left))
+        // a plain task asks and answers as it did
+        const plain = system(
+            () =>
+                call("create#" + WORK, {
+                    workEffortTypeEnumId: "WetTask",
+                    workEffortName: "Plain",
+                    statusId: "WeInPlanning",
+                    ownerPartyId: HOME,
+                    organizationPartyId: HOME
+                }).workEffortId
+        )
+        const ofTask = partyId =>
+            as("BOB", HOME, () =>
+                ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js").ofTasks({
+                    recordIds: [plain, vacuum],
+                    organizationPartyId: HOME,
+                    helpKindEnumId: "WhkHelp",
+                    partyId: id(partyId)
+                })
+            ).answers
+        const lee = ofTask("LEE")
+        return {
+            asked,
+            early,
+            helped,
+            already,
+            no: [refused.isAgreed, refused.isChanged],
+            swapped: [swapped.isAgreed, swapped.occurrence.isMine],
+            now1,
+            over,
+            second,
+            helperOff,
+            allOff,
+            awaySwap,
+            goneSwap,
+            lee: [lee[plain], lee[vacuum]]
+        }
+    },
+    then({asked, early, helped, already, no, swapped, now1, over, second, helperOff, allOff, awaySwap, goneSwap, lee}) {
+        asked == [...Array(4).fill("PERSON_UNAVAILABLE"), "KIND_INVALID"]
+        early == Array(3).fill("RECORD_UNAVAILABLE")
+        helped == [true, "CAROL+SAM", "SAM"]
+        already == "PERSON_UNAVAILABLE"
+        no == [false, true]
+        swapped == [true, true]
+        now1 == ["BOB+CAROL", "SAM"]
+        over == [true, true, true, false]
+        second == "ANSWERED_ALREADY"
+        helperOff == [true, "BOB"]
+        allOff == [true, "anyone"]
+        awaySwap == ["BOB", true, "QUESTION_ENDED"]
+        goneSwap == "QUESTION_ENDED"
+        lee ==
+            [
+                {everyMember: true, mayAnswer: true, seesRecord: true},
+                {everyMember: true, mayAnswer: false, seesRecord: true, endsWithRecord: true}
+            ]
+    }
+})
+
+feature("each person's own reminder goes with the time that they have, and its notice does not name the chore", {
+    when() {
+        const walk = add("Walk the dog", {...daily, dueTime: "18:00", ...turns("SAM", "BOB")})
+        const first = openOf(walk)
+        const remind = (name, more) => doing(name, C + "store#ChoreReminder", {choreId: walk, ...more}).error || true
+        const of = workEffortId =>
+            rows(REMINDER, {workEffortId}, "partyId").map(row =>
+                [nameOf(row.partyId), Number(row.offsetMinutes), !!row.sentDate].join(" ")
+            )
+        const steps = {
+            set: [remind("SAM", {reminderMinutes: 30}), remind("BOB", {reminderTime: "07:15"}), of(first)],
+            passed: (remind("SAM", {reminderTime: "07:15"}), of(first)),
+            moved: (act("SAM", "move", first, {dueDate: "2049-01-08", dueTime: "08:00"}), of(first)),
+            byPhone:
+                (doing("SAM", T + "update#Task", {workEffortId: first, estimatedCompletionDate: Date.UTC(2049, 0, 8, 21)}),
+                of(first))
+        }
+        const {workHelpRequestId} = ask("SAM", first, "WhkSwap", "BOB")
+        answer("BOB", workHelpRequestId)
+        steps.swapped = of(first)
+        steps.next = of(act("BOB", "complete", first).next.workEffortId)
+        // on a day with no time of day, whose start is over by then
+        const bed = add("Make the bed", {...daily, ...one("SAM")})
+        doing("SAM", C + "store#ChoreReminder", {choreId: bed, reminderTime: "13:00"})
+        const send = () => {
+            system(() => call("mantle.work.EventServices.send#DueReminders", {}))
+            return rows("moqui.security.user.NotificationMessageByUser", {topic: "WorkEffortReminder"})
+                .filter(row => row.userId.startsWith(prefix))
+                .map(row => [nameOf(row.userId), row.titleText, /bed/i.test(row.messageJson)].join())
+        }
+        const sent = [send()]
+        at(NOON + HOUR)
+        sent.push(send(), send())
+        remind("BOB", {})
+        return {steps, off: of(openOf(walk)), bed: of(openOf(bed)), sent}
+    },
+    then({steps, off, bed, sent}) {
+        steps ==
+            {
+                set: [true, true, ["SAM 30 false"]],
+                passed: ["SAM 645 true"],
+                moved: ["SAM 45 true"],
+                byPhone: ["SAM 465 true"],
+                swapped: ["BOB 465 false"],
+                next: ["BOB 645 false"]
+            }
+        off == []
+        bed == ["SAM -780 true"]
+        sent == [[], ["SAM,Reminder: A chore, due today,false"], ["SAM,Reminder: A chore, due today,false"]]
+    }
+})
+
+// Calls [service, parameters, person] at the same moment, each in a transaction of its own, a person's in the household. They wait one after the other for a
+// third that holds the chore, so the first is first. Answers of each its refusal, or whether it changed anything, and what the job answers as ""
+const atOnce = (choreId, calls) =>
+    parallel(
+        calls.length + 1,
+        (threadNum, {choreId, calls, HOME, now}) => {
+            ec.user.setEffectiveTime(now)
+            const until = test => {
+                for (let i = 0; i < 300 && !test(); i++) sleep(10)
+                return test()
+            }
+            const waiting = () => {
+                const sql = "SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted"
+                return Number(ec.entity.runSqlStatement("transactional", sql, 1).records[0][0])
+            }
+            const [service, parameters, username] = threadNum ? calls[threadNum - 1] : []
+            login(username || "john.doe")
+            ec.artifactExecution.disableAuthz()
+            const held = ec.cache.getCache("mantle.spec.choreActs")
+            try {
+                if (!service) {
+                    let all = false
+                    ec.transaction.runRequireNew(30, "Not held", () => {
+                        ec.entity.find("mantle.work.chore.Chore").condition({choreId}).forUpdate(true).one()
+                        all = until(() => {
+                            const count = waiting()
+                            held.put(choreId, count + 1)
+                            return count >= calls.length
+                        })
+                    })
+                    return all ? "" : "They did not all wait for the chore"
+                }
+                until(() => Number(held.get(choreId) || 0) >= threadNum)
+                if (username) ec.resource.script("component://mr-mantle/service/mantle/Access.js").enterHousehold(HOME)
+                else logout()
+                return ec.transaction.runRequireNew(30, "Not done", () => {
+                    const out = ec.service.sync().name(service).parameters(parameters).disableAuthz().call() || {}
+                    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+                    return out.message || (out.isChanged === undefined ? "" : String(out.isChanged))
+                })
+            } catch (error) {
+                ec.message.clearErrors()
+                return String(error.message).replace(/^[^]*?\b([A-Z]+_[A-Z_]+): [^]*$/, "$1")
+            }
+        },
+        {choreId, calls, HOME, now: Number(ec.user.nowTimestamp)},
+        {timeout: 30, transaction: false}
+    )
+
+feature("two at the same moment: the second finds what the first did, and one time is open", {
+    when() {
+        const CALL = (verb, name, workEffortId, more = {}) => [C + verb + "#ChoreOccurrence", {workEffortId, ...more}, id(name)]
+        const JOB = [C + "run#ChoreAdvance", {}]
+        const both = (choreName, callsOf, {before = () => null, later = 0, ...more} = {}) => {
+            at(NOON)
+            const choreId = add(choreName, {...daily, ...turns("SAM", "BOB"), ...more})
+            const first = openOf(choreId)
+            const given = before(first)
+            at(NOON + later)
+            const said = atOnce(choreId, callsOf(first, given))
+            return [said.filter(Boolean).join(), time(first).outcomeEnumId, now(choreId)].join("; ")
+        }
+        const movesOn = {passedEnumId: "ChpMovesOn"}
+        return {
+            done: both("Done twice", first => [CALL("complete", "SAM", first), CALL("complete", "CAROL", first)]),
+            same: both("Sent twice", first => {
+                const key = {operationKey: prefix + "-3"}
+                return [CALL("complete", "SAM", first, key), CALL("complete", "SAM", first, key)]
+            }),
+            taken: both("Taken twice", first => [CALL("take", "SAM", first), CALL("take", "CAROL", first)], anyone),
+            moved: both("Done and moved", first => [
+                CALL("complete", "CAROL", first),
+                CALL("move", "SAM", first, {dueDate: "2049-01-10"})
+            ]),
+            undone: both("Undo and the job", first => [CALL("reopen", "SAM", first), JOB], {
+                ...movesOn,
+                // the next one has another zone than its chore, for which the job waits for the chore as Undo does
+                before: first => {
+                    const {workEffortId} = act("SAM", "complete", first).next
+                    system(() =>
+                        chores.own(() => call("update#" + chores.OCCURRENCE, {workEffortId, timeZone: "America/New_York"}))
+                    )
+                },
+                later: 13 * HOUR
+            }),
+            swapped: both(
+                "Swap and Done",
+                (first, workHelpRequestId) => [
+                    CALL("complete", "SAM", first),
+                    [C + "answer#ChoreQuestion", {workHelpRequestId, isAgreed: true}, id("CAROL")]
+                ],
+                {before: first => ask("SAM", first, "WhkSwap", "CAROL").workHelpRequestId}
+            ),
+            swappedFirst: both(
+                "Done and swap",
+                (first, workHelpRequestId) => [
+                    [C + "answer#ChoreQuestion", {workHelpRequestId, isAgreed: true}, id("CAROL")],
+                    CALL("complete", "SAM", first)
+                ],
+                {before: first => ask("SAM", first, "WhkSwap", "CAROL").workHelpRequestId}
+            )
+        }
+    },
+    then({done, same, taken, moved, undone, swapped, swappedFirst}) {
+        done == "true,SAM Household mode did this; ChoDone; 01-07 00:00 BOB"
+        same == "true,true; ChoDone; 01-07 00:00 BOB"
+        taken == "true,SAM Household mode does this; ; 01-06 00:00 SAM"
+        moved == "true,CAROL Household mode did this; ChoDone; 01-07 00:00 BOB"
+        // Wednesday's was not done after all, and its day is over: the job closes it, on that day
+        undone == "true; ChoPassed; 01-07 00:00 BOB"
+        swapped == "true,QUESTION_ENDED; ChoDone; 01-07 00:00 BOB"
+        swappedFirst == "true,true; ChoDone; 01-07 00:00 BOB"
+    }
+})

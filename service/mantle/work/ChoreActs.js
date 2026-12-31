@@ -1,0 +1,376 @@
+// What a person does with one time of a household's chore (ChoreServices.xml; mr-home plan/design-home-auto.md §4.3): starts, does, skips, moves, takes
+// and gives it up, takes a Done or a Skip back, and asks and answers a question about it. ChoreAccess.js says who may and ChoreTimes.js writes the times.
+//
+// Each act is asked in the household whose request it is; a service with no such request, as a phone's, enters it (Access.js inHousehold). It holds the chore,
+// its task and the time (ChoreTimes.js hold) before it looks what is there, so of two at once the second finds what the first did. It is told that, as
+// "Noah did this", with no error and nothing changed. A page may send an act again that it kept without a network: by its operation key it is done once,
+// and answered as the first time. Who may not see the chore learns nothing, not that there is one.
+//
+// Not inert: whose request it is counts at each call. CC0 plus patent grant.
+const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, rows, uncheckedCall, denied, ms} = lib
+const {text, textOrNull, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {closed: isAccountClosed} = ec.resource.script("component://framework/service/org/moqui/impl/AccountMail.js")
+const receipts = ec.resource.script("component://framework/service/org/moqui/OperationReceipt.js")
+const keyed = ec.resource.script("component://mr-mantle/service/mantle/ledger/KeyedCreates.js")
+const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
+const times = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
+const rule = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreRule.js")
+const definitions = ec.resource.script("component://mr-mantle/service/mantle/work/Chores.js")
+const finds = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreFinds.js")
+const {OCCURRENCE, CLOSED, rightsIn, mayWith} = chores
+const {HELPS} = times
+const WORK = "mantle.work.effort.WorkEffort"
+const HELP = "mantle.work.effort.WorkHelpRequest"
+const HELP_SERVICES = "mantle.work.HelpServices."
+const [DONE, SKIPPED, PASSED, WITHDRAWN] = ["ChoDone", "ChoSkipped", "ChoPassed", "ChoWithdrawn"]
+const [ASK_HELP, ASK_SWAP] = ["WhkHelp", "WhkSwap"]
+// How long the key of an act is kept, in days
+const KEPT = 90
+const says = (words, values = {}) => ec.resource.expand(words, "", values)
+const refuse = (reason, words, values) => denied(reason, says(words, values))
+const missing = () => refuse("RECORD_UNAVAILABLE", "That chore is not available")
+const me = () => ec.user.userAccount?.partyId || null
+const isClosed = work => CLOSED.includes(work.statusId)
+
+// ===== an act =====
+// The time of a chore that p names, held, for body(held), which writes and answers whether it changed anything, or a map with that as isChanged and what
+// else the service answers. scopeKey: what the operation key is of beside the act, the time itself where none is given
+function acting(verb, p, body, scopeKey = text(p.workEffortId)) {
+    definitions.openHome(p.organizationPartyId)
+    const workEffortId = text(p.workEffortId)
+    const callerKey = text(p.operationKey).slice(0, 255) || null
+    const expireDate = new Date(ms(ec.user.nowTimestamp) + KEPT * 86400000)
+    const request = {receiptKind: "chore", operationType: "chore." + verb, callerKey, scopeKey, expireDate}
+    const earlier = () => (callerKey && scopeKey ? receipts.previous(request) : null)
+    // before anything is held. One who gave a chore up, and sees it no more, may ask again whether they did
+    if (!chores.seenTask(workEffortId) && !earlier()) missing()
+    const held = times.hold(workEffortId)
+    if (!held) missing()
+    const claimed = keyed.claim(request)
+    if (claimed?.earlier) return answerOf(verb, held, {...JSON.parse(claimed.earlier.resultJson || "{}"), alreadyApplied: true})
+    if (!chores.seenTask(workEffortId)) missing()
+    const out = body(held)
+    const result = typeof out === "object" ? {isChanged: true, ...out} : {isChanged: out !== false}
+    keyed.complete(claimed, OCCURRENCE, workEffortId, result)
+    return answerOf(verb, held, {...result, alreadyApplied: false})
+}
+// What a page needs with no second call: the time as find#ChoreOccurrences has it, with who did it and until when it can be taken back, and the open
+// one after it. Nothing of what they do not see: a guest who has this time alone, or who gave it up
+function answerOf(verb, {chore, work}, result) {
+    const {workEffortId} = work
+    const out = {...result, workEffortId, message: null, occurrence: null, next: null}
+    if (!chores.seenTask(workEffortId)) return out
+    const openId = times.openOf(chore.choreId)
+    const nextId = openId && openId !== workEffortId && chores.seenTask(openId) ? openId : null
+    const found = finds.timesById([workEffortId, nextId].filter(Boolean), chore.organizationPartyId)
+    out.occurrence = found.get(workEffortId)
+    out.next = found.get(nextId) || null
+    if (!result.isChanged) out.message = messageOf(verb, out.occurrence)
+    return out
+}
+// What a person is told whose act changed nothing. Somebody whom they may not know of is not named
+function messageOf(verb, {state, doneByPartyId, doneByName: personName, personList, isMine}) {
+    const by = (mine, theirs, anybodys) =>
+        doneByPartyId === me() && doneByPartyId ? says(mine) : personName ? says(theirs, {personName}) : says(anybodys)
+    if (state === "done") return by("You have done this already", "${personName} did this", "This is done already")
+    if (state === "skipped") return by("You have skipped this already", "${personName} skipped this", "This was skipped already")
+    if (state === "passed") return says("The day for this is over")
+    if (verb === "reopen") return says("This is to do already")
+    if (verb === "start") return says("Somebody works on this already")
+    if (verb !== "take") return null
+    if (isMine) return says("You have this already")
+    return personList.length ? says("${personName} does this", {personName: personList[0].name}) : null
+}
+// For an act on what is closed already: false, so that who may do something with it is told what became of it. One that was withdrawn nobody did, so
+// that a Done on it is not lost without a word
+function toldOf({work, time}) {
+    if (time.outcomeEnumId === WITHDRAWN)
+        refuse("NOT_TO_DO", "This is not to do any more: the one before it was taken back, or the chore is paused or has ended")
+    if (!mayWith(work, {}, time).works) refuse("PERMISSION_DENIED", "That is for who does the chores here")
+    return false
+}
+const OF_ARRANGERS = "That is for who has the chore, or for who arranges the chores"
+// The revision that a page read, where it says one
+function requireRead({expectedRevision}, time) {
+    const read = text(expectedRevision)
+    if (read && read !== String(time.revision)) refuse("REVISION_CHANGED", "This changed since you read it; open it again")
+}
+
+// ===== start, done, skip =====
+// When the person pressed it, as p.pressedDate says: {pressed, isInTime}. It is held between the making of the time, or the closing of the one before
+// it where that is later, and now. isInTime: of one whose day passed, whether it was pressed before that
+function pressOf({pressedDate}, {chore, work, time}, now) {
+    const given = ms(pressedDate)
+    const isGiven = given != null && Number.isFinite(given)
+    const isPassed = time.outcomeEnumId === PASSED
+    const [last] = isPassed ? [] : Array.from(times.closedOf(chore.choreId).limit(1).list())
+    const madeDate = new Date(Math.max(ms(work.createdDate) ?? 0, ms(last?.doneDate) ?? 0))
+    const pressed = rule.pressedAt({pressedDate: isGiven ? new Date(given) : null, madeDate, now})
+    // the last second of the day is of the day
+    return {pressed, isInTime: isPassed && isGiven && ms(pressed) < ms(time.doneDate) + 1000}
+}
+// start#ChoreOccurrence. What nobody has is theirs from then on
+const start = p =>
+    acting("start", p, held => {
+        const {work, time} = held
+        const {workEffortId} = work
+        if (isClosed(work)) return toldOf(held)
+        const can = mayWith(work, {}, time)
+        if (!can.start) refuse("PERMISSION_DENIED", "That is for who does the chores here")
+        if (work.statusId === "WeInProgress") return false
+        const now = ec.user.nowTimestamp
+        const {pressed} = pressOf(p, held, now)
+        chores.own(() => {
+            if (can.take) times.give(workEffortId, me(), {fromDate: now})
+            times.write(time, {})
+            times.writeTask(workEffortId, {statusId: "WeInProgress", actualStartDate: pressed})
+        })
+        if (can.take) reminded(held)
+        return true
+    })
+// complete# and skip#ChoreOccurrence. What closing it means for the chore follows by the rule of the task's service (ChoreTimes.js closed), which reads
+// what is written here first. The task is written here and not by set#TaskStatus, which knows no moment but now, no way from a day that passed to a Done,
+// and refuses work that has a service of its own
+function close(verb, p, outcomeEnumId) {
+    const isDone = outcomeEnumId === DONE
+    return acting(verb, p, held => {
+        const {work, time} = held
+        const {workEffortId} = work
+        const {pressed, isInTime} = pressOf(p, held, ec.user.nowTimestamp)
+        const can = mayWith(work, {isPressedInTime: isInTime}, time)
+        if (isClosed(work) && !isInTime) return toldOf(held)
+        if (!(isDone ? can.done : can.skip))
+            refuse("PERMISSION_DENIED", isDone ? "That is for who does the chores here" : OF_ARRANGERS)
+        const doneByPartyId = isDone ? doerOf(p, held) : me()
+        const how = {outcomeEnumId, doneByPartyId, closedByPartyId: me(), doneDate: pressed, outcomeNote: noteOf(p)}
+        chores.own(() => {
+            times.write(time, how)
+            if (isDone) {
+                times.giveDoer(workEffortId, how)
+                times.writeTask(workEffortId, {
+                    statusId: "WeComplete",
+                    resolutionEnumId: "WerCompleted",
+                    actualCompletionDate: pressed
+                })
+            } else if (!isClosed(work))
+                times.writeTask(workEffortId, {statusId: "WeCancelled", resolutionEnumId: "WerWontComplete"})
+        })
+        return true
+    })
+}
+const complete = p => close("complete", p, DONE)
+const skip = p => close("skip", p, SKIPPED)
+function noteOf({outcomeNote}) {
+    const note = textOrNull(outcomeNote)
+    if (note && note.length > 255) refuse("TEXT_TOO_LONG", "That text is too long")
+    return note
+}
+// Who did it: the one who presses it, or whom they choose: somebody with no account, who cannot say so themself, or by who arranges the chores anybody
+// of the household
+function doerOf(p, {chore, work}) {
+    const {organizationPartyId, choreId} = chore
+    const mine = me()
+    const partyId = text(p.doneByPartyId) || mine
+    if (partyId === mine) return mine
+    const {hasView, hasEdit} = rightsIn(organizationPartyId)
+    const known = () => [...chores.peopleOf(choreId).map(row => row.partyId), ...chores.assigneesOf(work.workEffortId)]
+    if (!households.membershipOf(organizationPartyId, partyId) || !(hasView || known().includes(partyId)))
+        refuse("PARTY_UNAVAILABLE", "Choose somebody of the household")
+    if (!hasEdit && accountsOf(partyId).length)
+        refuse("PERMISSION_DENIED", "They say so themself. You may choose somebody who has no account")
+    return partyId
+}
+const accountsOf = partyId => rows("moqui.security.UserAccount", {partyId}).filter(account => !isAccountClosed(account))
+
+// ===== move, take, release =====
+const reminded = ({chore, work}) => times.remind(chore, work.workEffortId)
+// move#ChoreOccurrence: this one time alone. With no day and no time of day it is back where the schedule had it
+const move = p =>
+    acting("move", p, held => {
+        const {chore, work, time} = held
+        if (isClosed(work)) return toldOf(held)
+        if (!mayWith(work, {}, time).move) refuse("PERMISSION_DENIED", OF_ARRANGERS)
+        requireRead(p, time)
+        const about = times.around(chore, ec.user.nowTimestamp)
+        const scheduledDay = lib.calendarDateText(time.scheduledDate) || null
+        const dueTime = definitions.timeOf(p.dueTime)
+        const day = definitions.dayOf(p.dueDate, "Give the day as a date") || (dueTime ? scheduledDay : null)
+        if (dueTime && !day) refuse("DATE_REQUIRED", "Give the day too")
+        if (day && day < about.today && day !== scheduledDay) refuse("DATE_PASSED", "Choose today or a day after it")
+        const to = rule.movedTo({day, time: dueTime, scheduledDay, dueTime: chore.dueTime})
+        times.apart(() => {
+            times.write(time, to)
+            times.putDue(chore, work.workEffortId, about)
+            reminded(held)
+        })
+        return true
+    })
+// take#ChoreOccurrence: what nobody has
+const take = p =>
+    acting("take", p, held => {
+        const {work, time} = held
+        if (isClosed(work)) return toldOf(held)
+        const can = mayWith(work, {}, time)
+        if (!can.take) {
+            if (!can.start) refuse("PERMISSION_DENIED", "That is for who does the chores here")
+            return false
+        }
+        requireRead(p, time)
+        chores.own(() => {
+            times.give(work.workEffortId, me(), {fromDate: ec.user.nowTimestamp})
+            times.write(time, {})
+        })
+        reminded(held)
+        return true
+    })
+// release#ChoreOccurrence, "I can't this time": anyone may take it then, and nobody has it, who helped neither. Who only helps takes themself off alone.
+// Whose turn it was stays as it is
+const release = p =>
+    acting("release", p, held => {
+        const {work, time} = held
+        const {workEffortId} = work
+        if (isClosed(work)) return toldOf(held)
+        if (!mayWith(work, {}, time).release) refuse("PERMISSION_DENIED", "That is for who has the chore")
+        const mine = me()
+        const now = ec.user.nowTimestamp
+        const all = times.assignees(workEffortId)
+        const own = all.filter(row => row.partyId === mine)
+        const isHelper = own.every(isHelp) && !all.every(isHelp)
+        times.apart(() => {
+            times.take(isHelper ? own : all, now)
+            times.endQuestions(workEffortId, row => !isHelper || [row.askedByPartyId, row.answeredByPartyId].includes(mine))
+            times.write(time, {})
+            if (!isHelper) toDo(work)
+            reminded(held)
+        })
+        return true
+    })
+const isHelp = row => row.expectationEnumId === HELPS
+// Who had it worked on it, and who has it now has not begun
+const toDo = ({workEffortId, statusId}) =>
+    statusId === "WeInProgress" && times.writeTask(workEffortId, {statusId: "WeInPlanning", actualStartDate: null})
+
+// ===== undo =====
+// reopen#ChoreOccurrence, by who closed it or who arranges the chores
+const reopen = p =>
+    acting("reopen", p, held => {
+        const {chore, work, time} = held
+        if (!isClosed(work)) {
+            if (!mayWith(work, {}, time).works)
+                refuse("PERMISSION_DENIED", "Who closed it, or who arranges the chores, takes it back")
+            return false
+        }
+        // the next one is held too, so that nobody does anything with it meanwhile
+        const openId = times.openOf(chore.choreId)
+        if (openId) times.hold(openId)
+        const {reason, words} = times.undoOf(held)
+        if (reason === "NOTHING_TO_UNDO") refuse(reason, words)
+        if (time.closedByPartyId !== me() && !rightsIn(chore.organizationPartyId).hasEdit)
+            refuse("PERMISSION_DENIED", "Who closed it, or who arranges the chores, takes it back")
+        if (reason) refuse(reason, words)
+        if (!mayWith(work, {isUndoTime: true}, time).undo) missing()
+        requireRead(p, time)
+        times.apart(() => times.takeBack(work.workEffortId))
+        return true
+    })
+
+// ===== questions =====
+// define#TaskHelpOwner for the times of chores (WorkHelp.js ofTasks), rows of tasks of the household asked: a swap and help are answered by who does
+// chores and sees this one, as a guest does whom it names. Every kind ends with the time, a look too, as one that was skipped needs none; who answers
+// that is not said here
+function ofChores(works, {organizationPartyId, askedPartyId, partyId, helpKindEnumId}) {
+    const userIds = partyId === me() ? null : accountsOf(partyId).map(account => account.userId)
+    const holds = permission =>
+        userIds
+            ? access.heldIn(userIds, permission, organizationPartyId).length > 0
+            : access.hasIn(permission, organizationPartyId)
+    const isHere = !!households.membershipOf(organizationPartyId, partyId)
+    const [hasView, hasDo] = isHere ? ["CHORE_VIEW", "CHORE_DO"].map(holds) : [false, false]
+    const isKind = [ASK_HELP, ASK_SWAP].includes(helpKindEnumId) && (!askedPartyId || askedPartyId === partyId)
+    const isOnIt = workEffortId =>
+        chores.assigneesOf(workEffortId).includes(partyId) ||
+        chores.peopleOf(one(OCCURRENCE, {workEffortId})?.choreId).some(row => row.partyId === partyId)
+    return Object.fromEntries(
+        works.map(({workEffortId}) => {
+            const seesRecord = isHere && (hasView || isOnIt(workEffortId))
+            return [workEffortId, {everyMember: true, seesRecord, mayAnswer: seesRecord && hasDo && isKind, endsWithRecord: true}]
+        })
+    )
+}
+// ask#ChoreQuestion: who has it asks one person or anyone. It stays theirs until somebody says yes
+const ask = p =>
+    acting("ask", p, ({work, time}) => {
+        const {workEffortId} = work
+        const [helpKindEnumId, askedPartyId] = [text(p.helpKindEnumId), text(p.askedPartyId) || null]
+        if (![ASK_HELP, ASK_SWAP].includes(helpKindEnumId)) refuse("KIND_INVALID", "Ask for help or a swap")
+        if (isClosed(work)) refuse("RECORD_CLOSED", "This is finished already")
+        const can = mayWith(work, {}, time)
+        if (!(helpKindEnumId === ASK_SWAP ? can.swap : can.help)) refuse("PERMISSION_DENIED", "Who has the chore asks about it")
+        if (askedPartyId && askedPartyId !== me() && chores.assigneesOf(workEffortId).includes(askedPartyId))
+            refuse("PERSON_UNAVAILABLE", "They do this with you already: choose somebody else")
+        const {workHelpRequestId, isNew} = uncheckedCall(HELP_SERVICES + "request#WorkHelp", {
+            organizationPartyId: work.organizationPartyId,
+            recordEntityName: WORK,
+            recordId: workEffortId,
+            helpKindEnumId,
+            askedPartyId,
+            message: textOrNull(p.message)
+        })
+        return {workHelpRequestId, isNew}
+    })
+// answer#ChoreQuestion: a yes to a swap gives the time to who says it, and one to help puts them beside who has it. The turns stay as they are
+function answer(p) {
+    const workHelpRequestId = text(p.workHelpRequestId)
+    const read = () => (workHelpRequestId ? one(HELP, {workHelpRequestId}) : null)
+    const question = read()
+    const workEffortId = question?.recordEntityName === WORK ? question.recordId : null
+    const work = workEffortId && question.askedByPartyId !== me() ? chores.seenTask(workEffortId) : null
+    const about = {...question?.getMap(), partyId: me()}
+    if (!work || !ofChores([work], about)[workEffortId].mayAnswer) missing()
+    return acting(
+        "answer",
+        {...p, workEffortId},
+        held => {
+            const {answeredDate, thruDate, askedByPartyId} = read()
+            // one that was answered or ended says so itself, and by whom
+            if (!answeredDate && !thruDate && !chores.assigneesOf(workEffortId).includes(askedByPartyId))
+                refuse("QUESTION_ENDED", "Who asked does not have this any more")
+            const {isAgreed, helpKindEnumId} = uncheckedCall(HELP_SERVICES + "answer#WorkHelp", {
+                workHelpRequestId,
+                recordEntityName: WORK,
+                isAgreed: yes(p.isAgreed),
+                answerText: textOrNull(p.answerText)
+            })
+            if (isAgreed) agreed(held, {workHelpRequestId, askedByPartyId, isSwap: helpKindEnumId === ASK_SWAP})
+            return {isAgreed: !!isAgreed, helpKindEnumId}
+        },
+        workHelpRequestId
+    )
+}
+function agreed(held, {workHelpRequestId, askedByPartyId, isSwap}) {
+    const {work, time} = held
+    const {workEffortId} = work
+    const mine = me()
+    const now = ec.user.nowTimestamp
+    times.apart(() => {
+        const all = times.assignees(workEffortId)
+        const [theirs, own] = [askedByPartyId, mine].map(partyId => all.filter(row => row.partyId === partyId))
+        if (isSwap) {
+            // in the asker's place, which may be that of who helps; who helped them has it now
+            const isPlaceOfHelper = theirs.every(isHelp)
+            times.take(isPlaceOfHelper ? theirs : [...theirs, ...own], now)
+            if (!isPlaceOfHelper || !own.length)
+                times.give(workEffortId, mine, {fromDate: now, expectationEnumId: isPlaceOfHelper ? HELPS : null})
+            // what was asked before was asked by who had it, or of who had it. This one stays, for who asked to read the answer
+            times.endQuestions(workEffortId, row => row.workHelpRequestId !== workHelpRequestId)
+            if (!isPlaceOfHelper) toDo(work)
+        } else if (!own.length) times.give(workEffortId, mine, {fromDate: now, expectationEnumId: HELPS})
+        times.write(time, {})
+        reminded(held)
+    })
+}
+;({start, complete, skip, move, take, release, reopen, ask, answer, ofChores})

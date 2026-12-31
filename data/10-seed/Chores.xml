@@ -22,6 +22,8 @@
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortChore" statusId="WeInProgress" toStatusId="WeCancelled" transitionName="Skip"/>
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortChore" statusId="WeComplete" toStatusId="WeInPlanning" transitionName="Undo"/>
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortChore" statusId="WeCancelled" toStatusId="WeInPlanning" transitionName="Undo"/>
+    <!-- a Done that arrives after its day passed (mantle.work.ChoreServices.complete#ChoreOccurrence); every other writer is refused it (ChoreAccess.js guard) -->
+    <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortChore" statusId="WeCancelled" toStatusId="WeComplete" transitionName="Done"/>
 
     <!-- What no person's Done brings about: a day that is over for a chore that moves on, another time zone, a next time that failed: every quarter of an hour -->
     <moqui.service.job.ServiceJob jobName="advance_Chores" description="Close the chores of a household whose day passed and make their next times"
