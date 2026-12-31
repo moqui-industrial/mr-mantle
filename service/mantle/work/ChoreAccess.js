@@ -76,8 +76,11 @@ function may({
 
 // ===== its values =====
 const isChore = row => row?.purposeEnumId === PURPOSE && households.isHousehold(row.organizationPartyId)
-// Whether a task, by its id, is one time of a chore
-const isTime = workEffortId => households.ids().length > 0 && !!one(OCCURRENCE, {workEffortId})
+// The occurrence row of a task, by its id; null for a task that is no chore. Asked at every change of any task, so by its purpose first, of the task that
+// the change reads anyway
+const timeOf = workEffortId =>
+    households.ids().length && one(WORK, {workEffortId})?.purposeEnumId === PURPOSE ? one(OCCURRENCE, {workEffortId}) : null
+const isTime = workEffortId => !!timeOf(workEffortId)
 const rightsIn = organizationPartyId => {
     const holds = permission => access().hasIn(permission, organizationPartyId)
     return {hasView: holds("CHORE_VIEW"), hasDo: holds("CHORE_DO"), hasEdit: holds("CHORE_EDIT")}
@@ -222,6 +225,7 @@ function guard(row, original) {
     rightsIn,
     isChore,
     isTime,
+    timeOf,
     isOn,
     homeHere,
     peopleOf,

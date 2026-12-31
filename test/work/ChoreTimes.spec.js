@@ -166,7 +166,8 @@ feature("a new chore has one time to do, and a Done or a Skip by any service of 
         did(doing("BOB", undefined, "update#" + WORK, {workEffortId: second, statusId: "WeCancelled"}))
         const freezer = add("Defrost the freezer", {assignmentEnumId: "ChaAnyone"}, "SAM")
         const [waiting] = openOf(freezer)
-        did(done("SAM", freezer))
+        // REST may store the row
+        did(doing("SAM", HOME, "store#" + WORK, {workEffortId: waiting, statusId: "WeComplete"}))
         const last = add("Water the plants", {...daily, rrule: "FREQ=DAILY;COUNT=1"})
         did(done("BOB", last))
         return {
@@ -235,6 +236,30 @@ feature("a pause withdraws what is open, and going on or doing it again opens th
         did(done("BOB", once))
         const over = chore(once).statusId
         takeBack(only)
+        // taken back after the chore and its people changed, and then its schedule, to a day that was withdrawn
+        const cups = add("Cups", {...daily, ...turns("SAM", "BOB")})
+        const [cup] = openOf(cups)
+        did(done("SAM", cups))
+        const [nextCup] = openOf(cups)
+        did(change(cups, {dueTime: "10:00"}))
+        const samAway = [{partyId: id("SAM"), awayThruDate: "2027-01-20"}, {partyId: id("BOB")}]
+        did(change(cups, {participantList: samAway}, "BOB", "store#ChoreParticipants"))
+        takeBack(cup)
+        const inStep = [now(cups), openOf(cups).join() === cup]
+        // a next one that a service refuses to write fails the Done, and says so: no flow leads from In Review to To do
+        const spoil = statusId => {
+            const row = task(nextCup)
+            logout()
+            const was = ec.artifactExecution.disableAuthz()
+            row.set("statusId", statusId).update()
+            if (!was) ec.artifactExecution.enableAuthz()
+            login("john.doe")
+        }
+        spoil("WeInReview")
+        const unwritten = [done("SAM", cups).split("\n")[0], task(cup).statusId, how(cup)[0], openOf(cups).join() === cup]
+        spoil("WeCancelled")
+        did(change(cups, {rrule: "FREQ=WEEKLY;BYDAY=TH"}))
+        const withdrawnDay = [now(cups), openOf(cups).join() === nextCup, occurrence(cup).outcomeEnumId]
         const own = add("Make the bed", daily, "SAM")
         return {
             back,
@@ -244,11 +269,14 @@ feature("a pause withdraws what is open, and going on or doing it again opens th
             resumed,
             ended,
             undone,
+            inStep,
+            unwritten,
+            withdrawnDay,
             last: [over, chore(once).statusId, openOf(once).join() === only],
             own: change(own, {}, "SAM", "pause#Chore")
         }
     },
-    then({back, again, refused, paused, resumed, ended, undone, last, own}) {
+    then({back, again, refused, paused, resumed, ended, undone, inStep, unwritten, withdrawnDay, last, own}) {
         back == ["01-09 00:00 SAM", [null, null, null, null, 0], true, "ChoWithdrawn"]
         again == [true, "01-16 00:00 BOB"]
         refused ==
@@ -263,6 +291,9 @@ feature("a pause withdraws what is open, and going on or doing it again opens th
         resumed == [true, "01-16 00:00 BOB", "The bins"]
         ended == ["ChoreEnded", "", "CHORE_ENDED"]
         undone == "CHORE_NOT_ACTIVE"
+        inStep == ["01-06 10:00 BOB", true]
+        unwritten == ["Status change not allowed from In Review to In Planning", "WeInPlanning", null, true]
+        withdrawnDay == ["01-07 10:00 BOB", true, "ChoWithdrawn"]
         last == ["ChoreEnded", "ChoreActive", true]
         own == ""
     }
@@ -283,10 +314,10 @@ feature("a change of the chore or of its people brings the open time in step, on
             schedule: (did(change(mop, {rrule: "FREQ=WEEKLY;BYDAY=TH", dueTime: "17:00", choreName: "Mop the hall"})), now(mop)),
             same: [openOf(mop).join() === open, task(open).workEffortName, occurrence(open).occurrenceKey]
         }
-        const move = (fields, name = "BOB", household = HOME, service = T + "update#Task") => {
-            did(doing(name, household, service, {workEffortId: open, ...fields}))
-            const {movedDate, movedTime} = occurrence(open)
-            return [calendarDateText(movedDate) || null, movedTime, wall(task(open).estimatedCompletionDate)]
+        const move = (fields, name = "BOB", household = HOME, service = T + "update#Task", workEffortId = open) => {
+            did(doing(name, household, service, {workEffortId, ...fields}))
+            const {movedDate, movedTime} = occurrence(workEffortId)
+            return [calendarDateText(movedDate) || null, movedTime, wall(task(workEffortId).estimatedCompletionDate)]
         }
         const date = (month, day, hour) => ({estimatedCompletionDate: new Date(Date.UTC(2027, month - 1, day, hour + 6))})
         const moves = {
@@ -296,6 +327,29 @@ feature("a change of the chore or of its people brings the open time in step, on
             byPhone: move(date(1, 12, 17), "BOB", undefined, "update#" + WORK),
             back: move({estimatedCompletionDate: null}, "BOB", undefined, "update#" + WORK)
         }
+        // the same by a phone whose zone is not the chore's: the start of its day is the day alone, but not where the chore is due then
+        const zoneOfBob = timeZone => system(() => call("update#moqui.security.UserAccount", {userId: id("BOB"), timeZone}))
+        const phoneIn = (timeZone, dueTime, day, hour) => {
+            const [workEffortId] = openOf(add("Abroad", {...saturdays, dueTime}))
+            zoneOfBob(timeZone)
+            const estimatedCompletionDate = new Date(Date.UTC(2027, 0, day, hour))
+            return move({estimatedCompletionDate}, "BOB", undefined, "update#" + WORK, workEffortId)
+        }
+        const abroad = {
+            noTime: phoneIn("America/New_York", null, 10, 6),
+            theirDay: phoneIn("Europe/London", "08:00", 12, 0),
+            theirMidnight: phoneIn("Europe/London", "18:00", 12, 0)
+        }
+        zoneOfBob(null)
+        // one that somebody works on stays as it is, whatever changes
+        const begun = add("Begun", {...daily, ...turns("SAM", "BOB")})
+        did(set("SAM", openOf(begun)[0], "WeInProgress"))
+        did(change(begun, {rrule: "FREQ=WEEKLY;BYDAY=TH"}))
+        did(change(begun, list({SAM: "2027-01-20"}), "BOB", "store#ChoreParticipants"))
+        // done three days early: the day that the old schedule had says nothing of the new one, which counts from the Done
+        const early = add("Early", saturdays)
+        did(done("BOB", early))
+        did(change(early, {scheduleEnumId: "ChsAfterDone", rrule: null, intervalQuantity: 1, intervalUomId: "TF_day"}))
         // given up for anyone, it stays so as whose turn it is goes away; one who is out of the household has no turn
         const given = add("Sweep the porch", {...saturdays, ...turns("SAM", "BOB")})
         system(() => {
@@ -315,12 +369,14 @@ feature("a change of the chore or of its people brings the open time in step, on
         return {
             steps,
             moves,
+            abroad,
+            begunAndEarly: [now(begun), now(early)],
             others: [now(given), had, now(leaver)],
             noDaysLeft: [change(mop, noDays), doing("BOB", HOME, C + "store#Chore", {choreName: "Too late", ...noDays})],
             kept: chore(mop).rrule
         }
     },
-    then({steps, moves, others, noDaysLeft, kept}) {
+    then({steps, moves, abroad, begunAndEarly, others, noDaysLeft, kept}) {
         steps ==
             {
                 samAway: "01-09 00:00 BOB",
@@ -337,6 +393,13 @@ feature("a change of the chore or of its people brings the open time in step, on
                 byPhone: ["2027-01-12", null, "01-12 17:00"],
                 back: [null, null, "01-07 17:00"]
             }
+        abroad ==
+            {
+                noTime: ["2027-01-10", null, "01-10 00:00"],
+                theirDay: ["2027-01-12", null, "01-12 08:00"],
+                theirMidnight: ["2027-01-11", null, "01-11 18:00"]
+            }
+        begunAndEarly == ["01-06 08:00 SAM", "01-07 00:00 BOB"]
         others == ["01-09 00:00 anyone turn of SAM", "01-09 00:00 LEO", "01-09 00:00 BOB"]
         noDaysLeft == ["SCHEDULE_OVER", "SCHEDULE_OVER"]
         kept == "FREQ=WEEKLY;BYDAY=MO"
@@ -350,14 +413,15 @@ feature("the job closes a day that is over, makes what is missing and follows th
         const stays = add("Sweep", daily)
         const broken = add("Broken", movesOn)
         const missing = add("Missing", daily)
+        const loose = add("Loose")
         const [fed, brokenTime, sweep] = [cat, broken, stays].map(choreId => openOf(choreId)[0])
         const shutChore = id("SHUT_CHORE")
         const spoil = rrule => call("update#" + chores.CHORE, {choreId: broken, rrule})
         system(() => {
             spoil("FREQ=NEVER")
-            // one closed past every service, with nothing after it
-            const [open] = openOf(missing)
-            chores.own(() => task(open).set("statusId", "WeComplete").set("actualCompletionDate", NOON).update())
+            // two closed past every service, with nothing after them
+            for (const [open] of [missing, loose].map(openOf))
+                chores.own(() => task(open).set("statusId", "WeComplete").set("actualCompletionDate", NOON).update())
             make(chores.CHORE, {
                 choreId: shutChore,
                 organizationPartyId: SHUT,
@@ -369,6 +433,9 @@ feature("the job closes a day that is over, makes what is missing and follows th
                 revision: 1
             })
         })
+        // a change of the chore has made the next one of the second already
+        did(change(loose, {choreName: "Looser"}))
+        const [looser] = openOf(loose)
         // a rule that cannot be read keeps nobody's Done from standing
         did(done("BOB", broken))
         const zone = settingValue =>
@@ -380,7 +447,7 @@ feature("the job closes a day that is over, makes what is missing and follows th
                 })
                 ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js").forget()
             })
-        const sameDay = [job(), now(missing), now(cat)]
+        const sameDay = [job(), now(missing), now(cat), openOf(loose).join() === looser]
         // ten minutes after midnight, and once more
         at(Date.UTC(2027, 0, 7, 6, 10))
         const overNight = [job(), now(cat), how(fed), now(stays), now(broken), how(brokenTime).slice(0, 3)]
@@ -397,7 +464,7 @@ feature("the job closes a day that is over, makes what is missing and follows th
         return {sameDay, overNight, twice, stoodStill, moved, shut: openOf(shutChore)}
     },
     then({sameDay, overNight, twice, stoodStill, moved, shut}) {
-        sameDay == [[0, 0, 1], "01-07 08:00 BOB", "01-06 00:00 SAM"]
+        sameDay == [[0, 0, 2], "01-07 08:00 BOB", "01-06 00:00 SAM", true]
         overNight ==
             [
                 [0, 1, 0],
@@ -417,100 +484,116 @@ feature("the job closes a day that is over, makes what is missing and follows th
     }
 })
 
-// Calls [service, parameters, person] at the same moment, each in a transaction of its own, a person's in the household: they start as a third transaction holds
-// the chore, and it lets go once all of them wait for it. Answers "" for what was done, else its error
-const atOnce = (choreId, calls) =>
+// Calls [service, parameters, person] at the same moment, each in a transaction of its own, a person's in the household. They wait one after the other for a
+// third transaction that holds the chore, so the first is first. That third one asks for the task too before it lets go, which one who held the task
+// already would never give. The service "lockWork" holds the task alone, as others do before they write its rows. Answers what each was refused by, ""
+// for what was done, and first the holder's own, which says so when they did not all wait
+const atOnce = (choreId, workEffortId, calls) =>
     parallel(
         calls.length + 1,
-        (threadNum, {choreId, calls, HOME, now}) => {
+        (threadNum, {choreId, workEffortId, calls, HOME, now}) => {
             ec.user.setEffectiveTime(now)
             const waiting = () => {
                 const sql = "SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted"
                 return Number(ec.entity.runSqlStatement("transactional", sql, 1).records[0][0])
             }
+            const until = test => {
+                for (let i = 0; i < 300 && !test(); i++) sleep(10)
+                return test()
+            }
             const [service, parameters, username] = threadNum ? calls[threadNum - 1] : []
             login(username || "john.doe")
             ec.artifactExecution.disableAuthz()
+            const held = ec.cache.getCache("mantle.spec.chores")
             try {
                 if (!service) {
+                    let all = false
                     ec.transaction.runRequireNew(30, "Not held", () => {
                         ec.entity.find("mantle.work.chore.Chore").condition({choreId}).forUpdate(true).one()
-                        ec.cache.getCache("mantle.spec.chores").put(choreId, "held")
-                        for (let i = 0; i < 300 && waiting() < calls.length; i++) sleep(10)
+                        all = until(() => {
+                            const count = waiting()
+                            held.put(choreId, count + 1)
+                            return count >= calls.length
+                        })
+                        const task = ec.entity.find("mantle.work.effort.WorkEffort").condition({workEffortId})
+                        task.useCache(false).forNoKeyUpdate(true).one()
                     })
-                    return ""
+                    return all ? "" : "They did not all wait for the chore"
                 }
-                for (let i = 0; i < 300 && !ec.cache.getCache("mantle.spec.chores").get(choreId); i++) sleep(10)
+                until(() => Number(held.get(choreId) || 0) >= threadNum)
                 if (username) ec.resource.script("component://mr-mantle/service/mantle/Access.js").enterHousehold(HOME)
                 else logout()
                 ec.transaction.runRequireNew(30, "Not done", () => {
+                    if (service === "lockWork")
+                        return ec.resource
+                            .script("component://mr-mantle/service/mantle/work/WorkPeriods.js")
+                            .lockWork(workEffortId)
                     ec.service.sync().name(service).parameters(parameters).disableAuthz().call()
                     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                 })
                 return ""
             } catch (error) {
                 ec.message.clearErrors()
-                return String(error.message)
+                return String(error.message).replace(/^[^]*?\b([A-Z]+_[A-Z_]+): [^]*$/, "$1")
             }
         },
-        {choreId, calls, HOME, now: Number(ec.user.nowTimestamp)},
+        {choreId, workEffortId, calls, HOME, now: Number(ec.user.nowTimestamp)},
         {timeout: 30, transaction: false}
-    ).slice(1)
+    )
 
-feature("two at the same moment make one next time", {
+feature("two at the same moment make one next time, whichever is first", {
     when() {
-        const finish = (choreId, name, service = "update#" + WORK) => [
+        const finish = (workEffortId, name, service = "update#" + WORK) => [
             service,
-            {workEffortId: openOf(choreId)[0], statusId: "WeComplete"},
+            {workEffortId, statusId: "WeComplete"},
             id(name)
         ]
-        const revision = {expectedRevision: 1}
         const JOB = [C + "run#ChoreAdvance", {}]
-        const both = (choreName, callsOf) => {
+        const day = 24 * HOUR
+        // The refusals, what became of the one that was open, and what is open now; later: after that time has passed
+        const both = (choreName, callsOf, later = 0) => {
             const choreId = add(choreName, {...daily, dueTime: null, passedEnumId: "ChpMovesOn"})
-            const answers = atOnce(choreId, callsOf(choreId))
-            const open = now(choreId)
+            const [first] = openOf(choreId)
+            at(NOON + later)
+            const refused = atOnce(choreId, first, callsOf(first, choreId)).filter(Boolean).join()
             const unsaid = rows(chores.OCCURRENCE, {choreId, outcomeEnumId: null}).length
-            return {refused: answers.filter(Boolean), open, unsaid}
+            const answer = [refused, occurrence(first).outcomeEnumId, now(choreId), unsaid].join("; ")
+            at(NOON)
+            return answer
         }
-        const today = {
-            done: both("Both done", choreId => [finish(choreId, "BOB"), finish(choreId, "SAM", T + "set#TaskStatus")]),
-            changed: both("Done and changed", choreId => [
-                finish(choreId, "SAM"),
-                [C + "store#Chore", {choreId, ...revision, dueTime: "09:00"}, id("BOB")]
-            ]),
-            paused: both("Done and paused", choreId => [
-                finish(choreId, "SAM"),
-                [C + "pause#Chore", {choreId, ...revision}, id("BOB")]
-            ])
-        }
-        // the day after, when each of these is over
-        const over = callsOf => choreId => {
-            at(NOON + 24 * HOUR)
-            return callsOf(choreId)
-        }
-        const beside = both(
-            "Done beside the job",
-            over(choreId => [finish(choreId, "SAM"), JOB])
-        )
-        at(NOON)
+        const change = (choreId, service, more) => [C + service, {choreId, expectedRevision: 1, ...more}, id("BOB")]
+        const pause = choreId => change(choreId, "pause#Chore")
         return {
-            ...today,
-            beside,
-            twice: both(
-                "The job twice",
-                over(() => [JOB, JOB])
-            )
+            done: both("Both done", first => [
+                ["lockWork", {}, id("BOB")],
+                finish(first, "BOB"),
+                finish(first, "SAM", "store#" + WORK)
+            ]),
+            changed: both("Done, changed", (first, choreId) => [
+                finish(first, "SAM", T + "set#TaskStatus"),
+                change(choreId, "store#Chore", {dueTime: "09:00"})
+            ]),
+            paused: [
+                both("Done, paused", (first, choreId) => [finish(first, "SAM"), pause(choreId)]),
+                both("Paused, done", (first, choreId) => [pause(choreId), finish(first, "SAM")])
+            ],
+            beside: [
+                both("Done, the job", first => [finish(first, "SAM"), JOB], day),
+                both("The job, done", first => [JOB, finish(first, "SAM")], day)
+            ],
+            twice: both("The job twice", () => [JOB, JOB], day)
         }
     },
     then({done, changed, paused, beside, twice}) {
-        done == {refused: [], open: "01-07 00:00 BOB", unsaid: 1}
-        changed == {refused: [], open: "01-07 09:00 BOB", unsaid: 1}
-        paused == {refused: [], open: "", unsaid: 0}
-        // done first it is due tomorrow, passed over first today
-        beside.open.replace("01-08", "01-07") == "01-07 00:00 BOB"
-        beside.refused == []
-        beside.unsaid == 1
-        twice == {refused: [], open: "01-07 00:00 BOB", unsaid: 1}
+        done == "; ChoDone; 01-07 00:00 BOB; 1"
+        changed == "; ChoDone; 01-07 09:00 BOB; 1"
+        // either may be first after all: one open at the most, and what was done or refused is told
+        const either = [
+            ["; ChoDone; ; 0", "NOT_UNDONE_HERE; ChoWithdrawn; ; 0"],
+            ["; ChoDone; 01-08 00:00 BOB; 1", "NOT_UNDONE_HERE; ChoPassed; 01-07 00:00 BOB; 1"]
+        ]
+        paused.every(each => either[0].includes(each))
+        beside.every(each => either[1].includes(each))
+        twice == "; ChoPassed; 01-07 00:00 BOB; 1"
     }
 })

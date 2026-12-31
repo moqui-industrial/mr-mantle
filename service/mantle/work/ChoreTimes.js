@@ -4,8 +4,9 @@
 // A chore has one open time at the most. Every change here holds the chore first, then the task, then its occurrence (hold), and looks what is there
 // before it writes, so that of two closings, a closing and a change of the chore, or two runs of the job, the second finds what the first did. A find that
 // holds a row reads it anew; any other may answer what the transaction read before. Other writers of a task hold its chore first too (WorkFieldRules.js
-// lock, WorkPeriods.js lockWork, the rule ChoreOccurrenceHeld). Who may do it was asked before; what is written here is written for the chore's own
-// household and in its zone, never those of the request, which may be a phone's: a service runs it apart().
+// lock, WorkPeriods.js lockWork, the rules ChoreOccurrenceHeld), and so does a service that asks or answers a question about a time: hold() first, then
+// WorkHelp.js, which holds the question. Who may do it was asked before; what is written here is written for the chore's own household and in its zone,
+// never those of the request, which may be a phone's: a service runs it apart().
 //
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -14,7 +15,7 @@ const households = ec.resource.script("component://mr-mantle/service/mantle/part
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const rule = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreRule.js")
-const {CHORE, OCCURRENCE, CLOSED, PURPOSE, FLOW, peopleOf, isOn, own} = chores
+const {CHORE, OCCURRENCE, CLOSED, PURPOSE, FLOW, peopleOf, isOn, timeOf, own} = chores
 const DETAIL = OCCURRENCE + "Detail"
 const WORK = "mantle.work.effort.WorkEffort"
 const PARTY = WORK + "Party"
@@ -37,8 +38,7 @@ const apart = body => ec.artifactExecution.runAsSystem(() => own(body))
 const holdChore = choreId => find(CHORE, {choreId}).useCache(false).forUpdate(true).one()
 // The chore of a task, held until the transaction ends, so before the task itself; null for a task that is none
 function holdChoreOf(workEffortId) {
-    if (!households.ids().length) return null
-    const occurrence = one(OCCURRENCE, {workEffortId})
+    const occurrence = timeOf(workEffortId)
     return occurrence ? holdChore(occurrence.choreId) : null
 }
 // One time of a chore with its chore and its task as they are now, held: {chore, work, time}; null for a task that is none
@@ -121,19 +121,30 @@ const take = (rows, now) => {
 }
 
 // ===== a time is made, withdrawn and opened again =====
-// Opens the time of a day (null: with no date) of a chore that has none open: a new one, or the one of that day that was withdrawn, which is the same
-// to-do on a phone. Answers its id
-function open(chore, day, about) {
+// The time of a day (null: with no date) of a chore that has none open, worked out with nothing written, for open(): a new one, or the one of that day
+// that was withdrawn (before), which is the same to-do on a phone
+function planned(chore, day, about) {
     const {choreId} = chore
     const withdrawn = find(OCCURRENCE, {choreId, outcomeEnumId: WITHDRAWN, scheduledDate: day})
         .orderBy("-occurrenceKey")
         .useCache(false)
     const [before] = Array.from(withdrawn.list())
-    const turnPartyId = turnOf(chore, orderOf(chore), about, day)
+    return {
+        chore,
+        day,
+        about,
+        before,
+        turnPartyId: turnOf(chore, orderOf(chore), about, day),
+        due: rule.dueDate(day, chore.dueTime, about.zone),
+        occurrenceKey: before ? before.occurrenceKey : keyOf(choreId, day)
+    }
+}
+// Opens a time that was planned. Answers its id
+function open({chore, day, about, before, turnPartyId, due, occurrenceKey}) {
     if (before) {
         const {workEffortId} = before
         const {work, time} = hold(workEffortId)
-        openAgain(work, {...taskOf(chore), estimatedCompletionDate: rule.dueDate(day, chore.dueTime, about.zone)})
+        openAgain(work, {...taskOf(chore), estimatedCompletionDate: due})
         write(time, {...EMPTY, movedDate: null, movedTime: null, turnPartyId, timeZone: about.zone})
         take(assignees(workEffortId), about.now)
         if (turnPartyId) give(workEffortId, turnPartyId)
@@ -149,12 +160,12 @@ function open(chore, day, about) {
         resolutionEnumId: "WerUnresolved",
         organizationPartyId: chore.organizationPartyId,
         ownerPartyId: chore.organizationPartyId,
-        estimatedCompletionDate: rule.dueDate(day, chore.dueTime, about.zone)
+        estimatedCompletionDate: due
     })
     uncheckedCall("create#" + OCCURRENCE, {
         workEffortId,
-        choreId,
-        occurrenceKey: keyOf(choreId, day),
+        choreId: chore.choreId,
+        occurrenceKey,
         scheduledDate: day,
         timeZone: about.zone,
         turnPartyId,
@@ -219,12 +230,12 @@ function settle(choreId, {before = null, now = ec.user.nowTimestamp} = {}) {
     if (!held || (isChanged && held.work.statusId === "WeInPlanning" && !held.time.movedDate)) {
         const {day, isEnded} = openingOf(chore, about, isChanged)
         if (isEnded) return {isEnded}
-        if (!held) return {workEffortId: open(chore, day, about)}
+        if (!held) return {workEffortId: open(planned(chore, day, about))}
         if (day !== dayText(held.time.scheduledDate)) {
             // that day was withdrawn, so it has a to-do already
             if (find(OCCURRENCE, {choreId, outcomeEnumId: WITHDRAWN, scheduledDate: day}).count()) {
                 withdraw(openId)
-                return {workEffortId: open(chore, day, about)}
+                return {workEffortId: open(planned(chore, day, about))}
             }
             write(held.time, {scheduledDate: day, occurrenceKey: keyOf(choreId, day)})
             held = hold(openId)
@@ -271,18 +282,29 @@ function putDue(chore, workEffortId, {zone}) {
 
 // ===== a time closed =====
 // advance#ChoreOccurrence, by the rule of the task's service (WorkEffort.secas.xml): a time that somebody closed is written so, where its closer has not
-// done that already, and the next one is made. An error is logged and leaves the closing as it is, for the job to go on from
+// done that already, and the next one is made, in the transaction of the closing. A next one that cannot be worked out is logged and leaves the closing as
+// it is, for the job to go on from. A write that fails is thrown on and fails the closing too, which its person is told: a service that ends with an
+// error leaves the transaction to be rolled back, whoever catches it
 function closed(workEffortId) {
     const closerPartyId = ec.user.userAccount?.partyId || null
     const now = ec.user.nowTimestamp
+    apart(() => advance(workEffortId, closerPartyId, now, tried))
+}
+// Works something out that writes nothing. Null for what fails, which is logged; its errors do not reach the caller
+function tried(workEffortId, body) {
+    ec.message.pushErrors()
     try {
-        apart(() => advance(workEffortId, closerPartyId, now))
+        return body()
     } catch (error) {
         const choreId = one(OCCURRENCE, {workEffortId})?.choreId
         ec.logger.error(`Chore ${choreId} has no next time after ${workEffortId}: ${error?.message ?? error}`)
+        return null
+    } finally {
+        ec.message.clearErrors()
+        ec.message.popErrors()
     }
 }
-function advance(workEffortId, closerPartyId, now) {
+function advance(workEffortId, closerPartyId, now, workOut = (_, body) => body()) {
     const held = hold(workEffortId)
     if (!held || !isClosed(held.work) || held.time.outcomeEnumId === WITHDRAWN) return
     const {chore, work, time} = held
@@ -294,22 +316,33 @@ function advance(workEffortId, closerPartyId, now) {
             closedByPartyId: time.closedByPartyId || closerPartyId,
             doneDate: time.doneDate || now
         })
-    goOn(chore, workEffortId, now)
+    goOn(workOut(workEffortId, () => following(chore, workEffortId, now)))
 }
-// The next time after one that is closed, unless one is open; a chore with no date left ends. Answers the id of the new one, or null
-function goOn(chore, workEffortId, now) {
+// What follows a time that is closed, worked out with nothing written, for goOn(): null where another is open or the chore is not active, and no next
+// one where it has no date left
+function following(chore, workEffortId, now) {
     if (chore.statusId !== "ChoreActive" || openOf(chore.choreId)) return null
     const about = around(chore, now)
     const {time} = hold(workEffortId)
     const {day, coveredCount, isEnded} = nextOf(chore, time, about)
+    return {chore, time, coveredCount, next: isEnded ? null : planned(chore, day, about)}
+}
+// Writes what follows: the next time, or the end of a chore that has no date left. Answers the id of the new one, or null
+function goOn(after) {
+    if (!after) return null
+    const {chore, time, coveredCount, next} = after
     if (coveredCount !== Number(time.coveredCount || 0)) write(time, {coveredCount})
-    if (!isEnded) return open(chore, day, about)
+    if (next) return open(next)
     writeChore(chore, {statusId: "ChoreEnded"})
     return null
 }
 // Takes the closing of a time back: the next one that it made is withdrawn, the chore that it ended is active again, and the time is to do as it was,
-// with its move and whoever has it. Who may, and until when, the caller has asked (reopen#ChoreOccurrence), as it holds what it reads by hold().
-// Answers {withdrawnWorkEffortId}
+// with its move and whoever has it, in step with the chore as it is now. It is To do, never Working on it, whatever it was before. A service calls this
+// inside apart(). Answers {withdrawnWorkEffortId}.
+// Whatever is open is withdrawn, so its caller (reopen#ChoreOccurrence) asks before, holding both by hold(): who may; that this is the last one closed
+// (closedOf); and that nobody touched the open one. The open one's revision cannot say that: settle, the job and an opening again raise it as well. What
+// can is its own rows: it is untouched while its task is WeInPlanning with no actualStartDate, it has no movedDate, the only one who has it is its
+// turnPartyId (nobody, where that is empty), its name and description are the chore's, and no question about it is open.
 function takeBack(workEffortId) {
     return own(() => {
         const held = hold(workEffortId)
@@ -324,22 +357,26 @@ function takeBack(workEffortId) {
         if (chore.statusId === "ChoreEnded") writeChore(chore, {statusId: "ChoreActive"})
         openAgain(work)
         write(time, EMPTY)
+        // the time of day, the zone or who is away may have changed since
+        settle(chore.choreId)
         return {withdrawnWorkEffortId}
     })
 }
 
 // ===== a date that another service writes =====
 // The change of the date of an open time by a task's service or a phone (ChoreAccess.js guard, which has asked and holds them), before the task is
-// written: what is kept of the move, with the row's own date by it. The start of a day where the user is means the day alone, at the chore's time of day.
-// A date taken off puts it back where the schedule had it
-function moved(row, {chore, time}) {
+// written: what is kept of the move, with the row's own date by it. The start of a day where the user is means the day alone, at the chore's time of day,
+// unless it was due at the start of a day there already, as 18:00 in Chicago is in London: then it is that moment. A date taken off puts it back where the
+// schedule had it
+function moved(row, {chore, work, time}) {
     const zone = zoneOf(chore)
     const to = {movedDate: null, movedTime: null}
     if (row.estimatedCompletionDate) {
         const due = ms(row.estimatedCompletionDate)
         const theirs = ec.user.timeZone
         const theirDay = zones.dayIn(due, theirs)
-        const isDay = ms(zones.dayStart(theirDay, theirs)) === due
+        const isStart = value => !!value && ms(zones.dayStart(zones.dayIn(value, theirs), theirs)) === ms(value)
+        const isDay = isStart(due) && !isStart(work.estimatedCompletionDate)
         const [day, clock] = isDay ? [theirDay, null] : zones.wallIn(due, zone).split(" ")
         Object.assign(to, rule.movedTo({day, time: clock, scheduledDay: dayText(time.scheduledDate), dueTime: chore.dueTime}))
     }
@@ -409,7 +446,7 @@ function mend(choreId, now) {
     const chore = holdChore(choreId)
     if (chore.statusId !== "ChoreActive" || openOf(choreId)) return false
     const [last] = Array.from(closedOf(choreId).limit(1).list())
-    return last ? !!goOn(chore, last.workEffortId, now) : !!settle(choreId, {now}).workEffortId
+    return last ? !!goOn(following(chore, last.workEffortId, now)) : !!settle(choreId, {now}).workEffortId
 }
 // Runs body in a transaction of its own; false for one that failed, which is logged
 function alone(choreId, body) {

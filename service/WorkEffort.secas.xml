@@ -47,14 +47,26 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkHelp.js').taskClosed(workEffortId)</script></actions>
     </seca>
     <!-- One time of a chore: the chore is held before its task, which the change of the status holds next, as every writer of a
-         chore has it (ChoreTimes.js). Of two closings the second then finds it closed. -->
+         chore has it (ChoreTimes.js). Of two closings the second then finds it closed. The same for store#, by which a caller of
+         REST may change it. -->
     <seca id="ChoreOccurrenceHeld" service="update#mantle.work.effort.WorkEffort" when="pre-service">
         <condition><expression>!!workEffortId &amp;&amp; !!statusId</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/ChoreTimes.js').holdChoreOf(workEffortId)</script></actions>
     </seca>
+    <seca id="ChoreOccurrenceHeldStored" service="store#mantle.work.effort.WorkEffort" when="pre-service">
+        <condition><expression>!!workEffortId &amp;&amp; !!statusId</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/ChoreTimes.js').holdChoreOf(workEffortId)</script></actions>
+    </seca>
     <!-- One time of a chore closed, whatever closed it: who and when are written where its closer has not, and the next one is made
-         (ChoreTimes.js). A failure is logged and leaves the closing as it is, for the job advance_Chores. -->
+         (ChoreTimes.js). A next one that cannot be worked out is logged and leaves the closing as it is, for the job
+         advance_Chores; a write that fails fails the closing. -->
     <seca id="ChoreOccurrenceNext" service="update#mantle.work.effort.WorkEffort" when="post-service">
+        <condition><expression>statusChanged &amp;&amp; ['WeComplete', 'WeClosed', 'WeCancelled'].includes(statusId)
+            &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/work/ChoreAccess.js').isTime(workEffortId)</expression></condition>
+        <actions><service-call name="mantle.work.ChoreServices.advance#ChoreOccurrence" disable-authz="true"
+                in-map="{workEffortId:workEffortId}"/></actions>
+    </seca>
+    <seca id="ChoreOccurrenceNextStored" service="store#mantle.work.effort.WorkEffort" when="post-service">
         <condition><expression>statusChanged &amp;&amp; ['WeComplete', 'WeClosed', 'WeCancelled'].includes(statusId)
             &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/work/ChoreAccess.js').isTime(workEffortId)</expression></condition>
         <actions><service-call name="mantle.work.ChoreServices.advance#ChoreOccurrence" disable-authz="true"

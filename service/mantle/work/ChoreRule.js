@@ -134,12 +134,14 @@ const dueDate = (day, time, zone) =>
 const isOver = ({dueDay, today}) => !!dueDay && dueDay < today
 // The end of a day in a zone, its last second
 const endOf = (day, zone) => new Date(ms(zones.dayStart(addDays(day, 1), zone)) - 1000)
-// The moment when somebody pressed Done or Skip, which a page or a phone may send late: not before the time was made (madeDate) and not after now
+// The moment when somebody pressed Done or Skip, which a page or a phone may send late: not before the time was made (madeDate, the createdDate of its
+// task) and not after now
 const pressedAt = ({pressedDate, madeDate, now}) =>
     new Date(Math.min(ms(now), Math.max(ms(madeDate) ?? 0, ms(pressedDate) ?? ms(now))))
-// What is kept of a move: {movedDate, movedTime}, both null for one that is where the schedule put it, and no time where it is the chore's own
+// What is kept of a move: {movedDate, movedTime}, both null for one that is where the schedule put it, and no time where it is the chore's own, which
+// for a chore with none is the start of the day
 function movedTo({day, time, scheduledDay, dueTime}) {
-    const movedTime = time && time !== dueTime ? time : null
+    const movedTime = time && time !== (dueTime || "00:00") ? time : null
     return {movedDate: day && (day !== scheduledDay || movedTime) ? day : null, movedTime: day ? movedTime : null}
 }
 ;({DAYS, AFTER_DONE, daysOf, startOf, next, opening, turn, dueDate, isOver, endOf, pressedAt, movedTo})

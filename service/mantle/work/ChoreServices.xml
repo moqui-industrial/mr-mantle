@@ -178,9 +178,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- When a chore comes round next (ChoreTimes.js, by ChoreRule.js) -->
     <service verb="advance" noun="ChoreOccurrence" allow-remote="false" authenticate="anonymous-all">
-        <description>Internal: after one time of a chore was closed, whatever closed it (the rule ChoreOccurrenceNext of WorkEffort.secas.xml): writes who did it and when, where its
-            closer has not written it, as the caller and now, and makes the next one. One that was withdrawn makes none. What fails is logged by the chore and leaves
-            the closing as it is; the job goes on from there.</description>
+        <description>Internal: after one time of a chore was closed, whatever closed it (the rules ChoreOccurrenceNext of WorkEffort.secas.xml): writes who did it and when, where its
+            closer has not written it, as the caller and now, and makes the next one. One that was withdrawn makes none. A next one that cannot be
+            worked out is logged by the chore and leaves the closing as it is; the job goes on from there. A write that fails fails the closing.</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/ChoreTimes.js').closed(workEffortId)</script></actions>
     </service>
