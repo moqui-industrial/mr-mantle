@@ -399,7 +399,8 @@ feature("no other service of tasks, no phone and no row written past the service
         it.sam == Array(8).fill("MANAGED_WORK")
         it.finn.filter(code => code === "MANAGED_WORK") == []
         it.rows == ["MANAGED_WORK", "MANAGED_WORK", "PERMISSION_DENIED"]
-        it.phone == [true, false, 403]
+        // refused without an error, as this phone sends no tag (ChoreDav.spec.js)
+        it.phone == [false, false, null]
         it.text.includes("Somebody looks at this chore") && !it.text.includes("Maintenance")
         it.files == [false, false]
         it.noted == undefined

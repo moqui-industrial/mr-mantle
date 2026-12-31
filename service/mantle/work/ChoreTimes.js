@@ -34,6 +34,8 @@ const COPIED = "CHORE"
 const HELPS = "WepeInvRequested"
 // That of who has one only for having done it, when nobody had it: Undo takes them off again, and nobody who took it before
 const DID = "WepeFyi"
+// The status of who took a finished one off their own list, on a phone: they have it again when it is taken back
+const OFF_LIST = "WeptUnassigned"
 const L = text => ec.l10n.localize(text)
 const dayText = value => lib.calendarDateText(value) || null
 const isClosed = work => CLOSED.includes(work.statusId)
@@ -132,8 +134,8 @@ const assignees = workEffortId =>
     )
 const give = (workEffortId, partyId, more = {}) =>
     uncheckedCall("create#" + PARTY, {workEffortId, partyId, roleTypeId: "Assignee", statusId: "WeptAssigned", ...more})
-const take = (rows, now) => {
-    for (const {workEffortPartyId} of rows) uncheckedCall("update#" + PARTY, {workEffortPartyId, thruDate: now})
+const take = (rows, now, more = {}) => {
+    for (const {workEffortPartyId} of rows) uncheckedCall("update#" + PARTY, {workEffortPartyId, thruDate: now, ...more})
 }
 // Ends the questions about a time that isOver says of, answered ones too: who has it no more asks nothing about it
 function endQuestions(workEffortId, isOver) {
@@ -469,6 +471,15 @@ function isUntouched(chore, workEffortId, closedDate) {
         [HELP, about, "fromDate"]
     ].every(([entity, conditions, field]) => !find(entity, conditions).condition(field, "greater-equals", closedDate).count())
 }
+// Those who took a finished time off their own list have it again, as they had it. Which of them isBack says; the mark goes from all
+function giveBack(workEffortId, isBack) {
+    const have = assignees(workEffortId).map(row => row.partyId)
+    const off = find(PARTY, {workEffortId, statusId: OFF_LIST}).useCache(false).forNoKeyUpdate(true)
+    for (const row of Array.from(off.list())) {
+        const again = isBack(row) && !have.includes(row.partyId) ? {thruDate: null} : {}
+        uncheckedCall("update#" + PARTY, {workEffortPartyId: row.workEffortPartyId, statusId: "WeptAssigned", ...again})
+    }
+}
 // Takes the closing of a time back: the next one that it made is withdrawn, the chore that it ended is active again, and the time is to do as it
 // was, with its move and whoever had it, in step with the chore as it is now; who has it only for having done it has it no more, nor has who left
 // the household since, so that it is for whose turn it is, or for anyone. It is To do, never Working on it, whatever it was before. A service calls
@@ -488,6 +499,7 @@ function takeBack(workEffortId) {
         // whose turn it was and who left is left for settle(), which gives the turn on
         const isOff = row => row.expectationEnumId === DID || (row.partyId !== time.turnPartyId && hasLeft(row))
         take(assignees(workEffortId).filter(isOff), now)
+        giveBack(workEffortId, row => !isOff(row))
         write(time, EMPTY)
         // the time of day, the zone or who is away may have changed since
         settle(chore.choreId, {isAgain: true})
@@ -615,6 +627,7 @@ function alone(choreId, body) {
     giveDoer,
     take,
     HELPS,
+    OFF_LIST,
     endQuestions,
     remind,
     remindOpen,

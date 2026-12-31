@@ -11,6 +11,7 @@ const {id, system, make, organization, person, member, allow, as, grant} = ec.re
     .script("component://mr-mantle/test/party/HouseholdFixture.js")
     .fixture({prefix, artifact: "mantle.spec.ChoreDav", call, login})
 const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
+const times = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
 const C = "mantle.work.ChoreServices."
 const DAV = "mantle.work.CalendarDavServices."
 const WORK = "mantle.work.effort.WorkEffort"
@@ -93,7 +94,7 @@ const done = (pressed = Number(ec.user.nowTimestamp)) => ({
     "PERCENT-COMPLETE": "100",
     "LAST-MODIFIED": utc(pressed)
 })
-const cancelled = () => ({STATUS: "CANCELLED", "LAST-MODIFIED": utc(Number(ec.user.nowTimestamp))})
+const cancelled = (pressed = Number(ec.user.nowTimestamp)) => ({STATUS: "CANCELLED", "LAST-MODIFIED": utc(pressed)})
 const open = (more = {}) => ({
     STATUS: null,
     COMPLETED: null,
@@ -102,8 +103,9 @@ const open = (more = {}) => ({
     ...more
 })
 // What the phone gets for a put or a delete: the status of the answer, and "tag" where it has one
-const answerOf = ({status, etag, created}) => (status ? String(status) : created ? "201" : etag ? "204 tag" : "204")
-const put = (workEffortId, data, ifMatch = null) => answerOf(dav("put", {objectName: nameIn(workEffortId), data, ifMatch}))
+const answerOf = ({status, etag, created} = {}) => (status ? String(status) : created ? "201" : etag ? "204 tag" : "204")
+const put = (workEffortId, data, ifMatch = null, more = {}) =>
+    answerOf(dav("put", {objectName: nameIn(workEffortId), data, ifMatch, ...more}))
 const remove = (workEffortId, ifMatch = null) => answerOf(dav("delete", {objectName: nameIn(workEffortId), ifMatch}))
 // Reads it, changes these lines and sends it with its tag
 function change(workEffortId, lines) {
@@ -135,7 +137,7 @@ spec({
             member("FINN", OTHER, "HmkMember")
             for (const name of ["BOB", "CAROL", "SAM", "LEO"])
                 for (const permission of ["CHORE_VIEW", "CHORE_DO"]) allow(name, HOME, permission)
-            allow("BOB", HOME, "CHORE_EDIT")
+            for (const permission of ["CHORE_EDIT", "CHORE_ACCEPT"]) allow("BOB", HOME, permission)
             allow("DAN", HOME, "CHORE_DO")
             allow("FINN", OTHER, "CHORE_EDIT")
             for (const name of ["BOB", "CAROL", "SAM", "LEO", "DAN", "FINN", "ERIN"])
@@ -167,7 +169,7 @@ feature("Completed is Done when the phone says, open again is Undo, Cancelled is
             // OpenTasks says that it is under way when one is not done after all
             const undone = [change(dishes, open({STATUS: "IN-PROCESS", "PERCENT-COMPLETE": "50"})), how(dishes), who(dishes)]
             undone.push(task(dishes).percentComplete, time(next).outcomeEnumId, openOf(time(dishes).choreId) === dishes)
-            const skipped = [change(bins, cancelled()), how(bins), read(bins) === undefined, due(nextOf(bins))]
+            const skipped = [change(bins, cancelled(NOON + 10 * MINUTE)), how(bins), read(bins) === undefined, due(nextOf(bins))]
             const {etag, data} = read(late)
             const [skip, tag] = [
                 edited(data, cancelled()),
@@ -189,7 +191,7 @@ feature("Completed is Done when the phone says, open again is Undo, Cancelled is
     then({first, undone, skipped, back, both, held}) {
         first == ["204 tag", "WeComplete,ChoDone,SAM,01-06 12:20", "01-07 18:00", "CAROL"]
         undone == ["204", "WeInPlanning,,,", "SAM", null, "ChoWithdrawn", true]
-        skipped == ["204 tag", "WeCancelled,ChoSkipped,SAM,01-06 13:00", true, "01-07 00:00"]
+        skipped == ["204 tag", "WeCancelled,ChoSkipped,SAM,01-06 12:10", true, "01-07 00:00"]
         back == ["204 tag", "WeInPlanning,,,", "412"]
         both == ["204 tag", "204 tag", "WeComplete,ChoDone,SAM,01-06 13:00"]
         held.slice(0, 2) == Array(2).fill(["204", "WeComplete,ChoDone,SAM,01-06 13:00"])
@@ -199,13 +201,13 @@ feature("Completed is Done when the phone says, open again is Undo, Cancelled is
 
 feature("one put says all that was changed: all of it is done or nothing, and what is so already is left alone", {
     when() {
-        const [dishes, vacuum, beds, dust] = opened(
+        const [dishes, vacuum, beds] = opened(
             ["Dishes", {dueTime: "18:00", instructions: "Pans too", ...one("SAM")}],
-            ...["Vacuum", "Beds", "Dust"].map(name => [name, one("SAM")])
+            ...["Vacuum", "Beds"].map(name => [name, one("SAM")])
         )
         const revision = () => [time(dishes).revision, task(dishes).lastUpdatedStamp].map(String).join()
         const before = revision()
-        const said = on("SAM", () => {
+        return on("SAM", () => {
             const {etag, data} = read(dishes)
             // a snooze, an alarm and a start that says the due time again, as Reminders writes them, with a sequence of its own
             const alarm = "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VTODO"
@@ -232,15 +234,8 @@ feature("one put says all that was changed: all of it is done or nothing, and wh
             const refused = [change(beds, open({SUMMARY: "Other"})), task(beds).workEffortName, how(beds)]
             return {snoozed, alarms, begun, moved, together, named, refused}
         })
-        // a closed household can only be read
-        const shut = closedDate =>
-            system(() => call("update#mantle.party.HouseholdProfile", {organizationPartyId: HOME, closedDate}))
-        shut(NOON)
-        const closed = on("SAM", () => [change(dust, {...done(), SUMMARY: "Other"}), task(dust).workEffortName, remove(dust)])
-        shut(null)
-        return {...said, closed}
     },
-    then({snoozed, alarms, begun, moved, together, named, refused, closed}) {
+    then({snoozed, alarms, begun, moved, together, named, refused}) {
         snoozed == ["204 tag", true]
         alarms == [false, true]
         begun == ["204 tag", "WeInProgress", 50, "204", "WeInProgress"]
@@ -248,21 +243,20 @@ feature("one put says all that was changed: all of it is done or nothing, and wh
         together == ["204 tag", "WeComplete,ChoDone,SAM,01-06 12:00", "Vacuum the stairs", "Vacuum"]
         named == ["409", "Vacuum the stairs"]
         refused == ["409", "Beds", "WeComplete,ChoDone,SAM,01-06 12:00"]
-        closed == ["409", "Dust", "409"]
     }
 })
 
 feature("a phone that sends no tag, or the same twice, does nothing twice and takes back nothing that it does not know", {
     when() {
-        const [dishes, vacuum, beds, bins, rake] = opened(
+        const [dishes, vacuum, beds, bins, rake, mow, weed] = opened(
             ["Dishes", turns("SAM", "CAROL")],
             ["Vacuum", turns("BOB", "SAM")],
             ["Beds", one("BOB")],
             ["Bins", {passedEnumId: "ChpMovesOn", ...one("SAM")}],
-            ["Rake", {passedEnumId: "ChpMovesOn", ...one("SAM")}]
+            ...["Rake", "Mow", "Weed"].map(name => [name, {passedEnumId: "ChpMovesOn", ...one("SAM")}])
         )
         const soon = () => at(Number(ec.user.nowTimestamp) + MINUTE)
-        const sams = on("SAM", () => read(dishes).data)
+        const [{data: sams}, old, older, skip, bare] = on("SAM", () => [dishes, bins, rake, mow, weed].map(read))
         const [bobs, own] = on("BOB", () => [read(vacuum).data, read(beds).data])
         const sent = edited(sams, done())
         const twice = [on("SAM", () => [put(dishes, sent), put(dishes, sent)]), how(dishes), due(nextOf(dishes))]
@@ -278,21 +272,18 @@ feature("a phone that sends no tag, or the same twice, does nothing twice and ta
         const edit = open({DESCRIPTION: "The blue one"})
         soon()
         const second = [on("SAM", () => put(dishes, edited(sams, done()))), how(dishes)]
-        // Bob may take back what Sam did, and his phone only sends a note that he wrote before it knew
-        const unknown = [on("BOB", () => put(vacuum, edited(bobs, edit))), how(vacuum)]
-        // nor what he did on a page after the phone wrote the note
-        page("BOB", "complete#ChoreOccurrence", beds)
-        unknown.push(
-            on("BOB", () => put(beds, edited(own, edit))),
+        const unknown = on("BOB", () => [
+            // Bob may take back what Sam did, and his phone only sends a note that he wrote before it knew
+            put(vacuum, edited(bobs, edit)),
+            how(vacuum),
+            // nor what he did elsewhere after the phone wrote the note
+            soon(),
+            put(beds, edited(own, done())),
+            put(beds, edited(own, edit)),
+            how(beds),
+            put(beds, edited(own, open())),
             how(beds)
-        )
-        soon()
-        unknown.push(
-            on("BOB", () => put(beds, edited(own, open()))),
-            how(beds)
-        )
-
-        const [old, older] = on("SAM", () => [read(bins), read(rake)])
+        ])
         const evening = Date.UTC(2049, 0, 7, 5, 50)
         at(evening + 20 * MINUTE)
         logout()
@@ -300,6 +291,9 @@ feature("a phone that sends no tag, or the same twice, does nothing twice and ta
             .sync()
             .name(C + "run#ChoreAdvance")
             .call()
+        // the clock of this spec is not that of the server, which writes the stamps
+        const stamped = {revisionNumber: 1, lastUpdatedStamp: new Date(evening + 20 * MINUTE)}
+        system(() => chores.own(() => [mow, weed].forEach(each => task(each).setAll(stamped).update())))
         const passed = on("SAM", () => [
             put(bins, edited(old.data, done(evening)), old.etag),
             how(bins),
@@ -308,11 +302,17 @@ feature("a phone that sends no tag, or the same twice, does nothing twice and ta
             // after the day was over, and one that says nothing new
             put(rake, edited(older.data, done())),
             put(rake, edited(older.data, open())),
-            how(rake)
+            how(rake),
+            // pressed on the day, by a phone that says so by its last change alone
+            put(mow, edited(skip.data, cancelled(evening))),
+            how(mow),
+            put(weed, edited(bare.data, {STATUS: "COMPLETED", "LAST-MODIFIED": utc(evening)})),
+            how(weed),
+            read(nextOf(rake)).data
         ])
+        const data = passed.pop()
         const chore = rows(chores.CHORE, {choreId: time(rake).choreId})[0]
         const next = nextOf(rake)
-        const {data} = on("SAM", () => read(next))
         page("BOB", "pause#Chore", next, {choreId: chore.choreId, expectedRevision: String(chore.revision)})
         const paused = on("SAM", () => [put(next, edited(data, done())), how(next)])
         return {twice, second, unknown, passed, paused}
@@ -321,29 +321,35 @@ feature("a phone that sends no tag, or the same twice, does nothing twice and ta
         twice == [["204 tag", "204 tag"], "WeComplete,ChoDone,SAM,01-06 12:00", "01-07 00:00", "204", "WeInPlanning,,,"]
         second == ["204", "WeComplete,ChoDone,CAROL,01-06 12:01"]
         unknown.slice(0, 2) == ["204", "WeComplete,ChoDone,SAM,01-06 12:01"]
-        unknown.slice(2) == ["204", "WeComplete,ChoDone,BOB,01-06 12:02", "204 tag", "WeInPlanning,,,"]
+        unknown.slice(3) == ["204 tag", "204", "WeComplete,ChoDone,BOB,01-06 12:03", "204 tag", "WeInPlanning,,,"]
         passed.slice(0, 2) == ["412", "WeCancelled,ChoPassed,,01-06 23:59"]
         passed.slice(2, 4) == ["204 tag", "WeComplete,ChoDone,SAM,01-06 23:50"]
-        passed.slice(4) == ["204", "204", "WeCancelled,ChoPassed,,01-06 23:59"]
-        paused == ["409", "WeCancelled,ChoWithdrawn,,"]
+        passed.slice(4, 7) == ["204", "204", "WeCancelled,ChoPassed,,01-06 23:59"]
+        passed.slice(7, 9) == ["204 tag", "WeCancelled,ChoSkipped,SAM,01-06 23:50"]
+        passed.slice(9) == ["204", "WeComplete,ChoDone,SAM,01-06 23:50"]
+        paused == ["204", "WeCancelled,ChoWithdrawn,,"]
     }
 })
 
 feature('a delete is "I can\'t this time" for who has it, takes a helper off, and a finished one off that list alone', {
     when() {
-        const [dishes, vacuum, beds] = opened(
+        const [dishes, vacuum, beds, lamp] = opened(
             ["Dishes", turns("SAM", "BOB")],
             ["Vacuum", turns("SAM", "BOB")],
-            ["Beds", one("SAM")]
+            ["Beds", one("SAM")],
+            ["Lamp", one("SAM")]
         )
         const {workHelpRequestId} = page("SAM", "ask#ChoreQuestion", vacuum, {
             helpKindEnumId: "WhkHelp",
             askedPartyId: id("CAROL")
         })
         page("CAROL", "answer#ChoreQuestion", vacuum, {workHelpRequestId, isAgreed: true})
-        const helper = [who(vacuum), on("CAROL", () => remove(vacuum)), who(vacuum)]
-        const old = on("SAM", () => read(dishes))
+        const party = {partyId: id("CAROL"), roleTypeId: "Assignee", statusId: "WeptAssigned"}
+        system(() => chores.own(() => make(WORK + "Party", {workEffortId: lamp, ...party, expectationEnumId: times.HELPS})))
+        const helper = [who(lamp), on("CAROL", () => remove(lamp)), who(lamp)]
+        let old = null
         const mine = on("SAM", () => [
+            !!(old = read(dishes)),
             change(dishes, {STATUS: "IN-PROCESS"}),
             remove(dishes, old.etag),
             who(dishes),
@@ -352,19 +358,16 @@ feature('a delete is "I can\'t this time" for who has it, takes a helper off, an
             task(dishes).statusId,
             nameOf(time(dishes).turnPartyId),
             remove(dishes),
-            put(dishes, edited(old.data, {STATUS: "IN-PROCESS"})),
+            put(dishes, edited(old.data, {STATUS: "IN-PROCESS", SEQUENCE: "2"})),
             who(dishes),
             // who gave it up has a tag that is no more, and may still say that they did it
             put(dishes, edited(old.data, done()), old.etag),
             put(dishes, edited(old.data, done())),
             how(dishes)
         ])
-        page("CAROL", "answer#ChoreQuestion", vacuum, {
-            workHelpRequestId: page("SAM", "ask#ChoreQuestion", vacuum, {helpKindEnumId: "WhkHelp", askedPartyId: id("CAROL")})
-                .workHelpRequestId,
-            isAgreed: true
-        })
+        const skipped = []
         const finished = on("SAM", () => [
+            skipped.push(change(beds, cancelled()), remove(beds), how(beds)),
             change(vacuum, done()),
             remove(vacuum),
             read(vacuum) === undefined,
@@ -375,29 +378,44 @@ feature('a delete is "I can\'t this time" for who has it, takes a helper off, an
             on("CAROL", () => !!read(vacuum)),
             who(nextOf(vacuum))
         )
-        // taken back after that, it is with who else had it
+        // whoever had it has it again once it is taken back
+        page("BOB", "reopen#ChoreOccurrence", vacuum)
+        finished.push(who(vacuum), on("SAM", () => [!!read(vacuum), change(vacuum, done()), remove(vacuum)]).join())
+        // but not who left the household since
+        finished.push(on("CAROL", () => remove(vacuum)))
+        const place = {householdMemberId: id("CAROL") + "_" + HOME}
+        const until = thruDate => system(() => call("update#mantle.party.HouseholdMember", {...place, thruDate}))
+        until(NOON)
         page("BOB", "reopen#ChoreOccurrence", vacuum)
         finished.push(who(vacuum))
-        const skipped = on("SAM", () => [change(beds, cancelled()), remove(beds), how(beds)])
+        until(null)
         return {helper, mine, finished, skipped}
     },
     then({helper, mine, finished, skipped}) {
         helper == ["CAROL+SAM", "204", "SAM"]
-        mine.slice(0, 7) == ["204 tag", "412", "SAM", "204", "anyone", "WeInPlanning", "SAM"]
-        mine.slice(7) == ["404", "204", "anyone", "412", "204 tag", "WeComplete,ChoDone,SAM,01-06 12:00"]
-        finished == ["204 tag", "204", true, "CAROL", "WeComplete,ChoDone,SAM,01-06 12:00", true, "BOB", "CAROL"]
+        mine.slice(0, 8) == [true, "204 tag", "412", "SAM", "204", "anyone", "WeInPlanning", "SAM"]
+        mine.slice(8) == ["404", "204", "anyone", "412", "204 tag", "WeComplete,ChoDone,SAM,01-06 12:00"]
+        finished.slice(1) ==
+            [
+                "204 tag",
+                "204",
+                true,
+                "CAROL",
+                "WeComplete,ChoDone,SAM,01-06 12:00",
+                true,
+                "BOB",
+                "CAROL+SAM",
+                "true,204 tag,204",
+                "204",
+                "SAM"
+            ]
         skipped == ["204 tag", "404", "WeCancelled,ChoSkipped,SAM,01-06 12:00"]
     }
 })
 
 feature("a phone does what its person may, in the chore's own household, and a chore they do not see is a name like any", {
     when() {
-        const [plants, bins, sams, look] = opened(
-            ["Plants", turns("DAN", "SAM")],
-            ["Bins", one("LEO")],
-            ["Beds", one("SAM")],
-            ["Ladder", one("SAM")]
-        )
+        const [plants, bins, sams] = opened(["Plants", turns("DAN", "SAM")], ["Bins", one("LEO")], ["Beds", one("SAM")])
         const text = on("SAM", () => read(sams).data)
         // what each gets for the chore's name, and for a name that nothing has
         const none = prefix + "-nothing"
@@ -416,13 +434,12 @@ feature("a phone does what its person may, in the chore's own household, and a c
                 })
             )
         const strangers = ["ERIN", "FINN", "DAN"].map(name => strange(name, sams, text))
-        const leos = on("LEO", () => read(bins).data)
         system(() =>
             rows("mantle.party.HouseholdMember", {partyId: id("LEO")})[0]
                 .set("thruDate", NOON)
                 .update()
         )
-        strangers.push(strange("LEO", bins, leos))
+        strangers.push(strange("LEO", bins, text))
         const guest = on("DAN", () => [
             change(plants, {STATUS: "IN-PROCESS"}),
             change(plants, done()),
@@ -434,33 +451,221 @@ feature("a phone does what its person may, in the chore's own household, and a c
         const member = on("CAROL", () => [
             put(sams, edited(text, {DUE: ";VALUE=DATE:20490109"})),
             put(sams, edited(text, cancelled())),
-            put(sams, edited(text, done())),
             how(sams),
-            who(sams)
+            due(sams),
+            // the Done counts, without what is not Carol's to change
+            put(sams, edited(text, {...done(), DESCRIPTION: "Pans too", DUE: ";VALUE=DATE:20490109"})),
+            how(sams),
+            [who(sams), due(sams), task(sams).description].join()
         ])
         member.push(
             on("SAM", () => change(sams, open())),
             on("BOB", () => remove(sams)),
             how(sams)
         )
-        system(() =>
-            make(WORK + "ProcessPolicy", {
-                workEffortId: look,
-                fromDate: 0,
-                processPolicyEnumId: "WppMaintenanceProcedure",
-                guardsExecution: "Y"
-            })
-        )
-        const looked = on("SAM", () => [!!read(look), change(look, done()), remove(look), how(look), who(look)])
-        return {strangers, left: [how(bins), who(bins)], guest, member, looked}
+        return {strangers, left: [how(bins), who(bins)], guest, member}
     },
-    then({strangers, left, guest, member, looked}) {
+    then({strangers, left, guest, member}) {
         strangers == Array(4).fill(Array(2).fill("412,404,true,201"))
         left == ["WeInPlanning,,,", "LEO"]
         guest == ["204 tag", "204 tag", "WeComplete,ChoDone,DAN,01-06 12:00", "204 tag", "WeInPlanning,,,"]
-        member.slice(0, 5) == ["409", "409", "204 tag", "WeComplete,ChoDone,CAROL,01-06 12:00", "SAM"]
-        member.slice(5) == ["409", "404", "WeComplete,ChoDone,CAROL,01-06 12:00"]
-        looked == [true, "403", "403", "WeInPlanning,,,", "SAM"]
+        member.slice(0, 4) == ["204", "204", "WeInPlanning,,,", "01-06 00:00"]
+        member.slice(4, 7) == ["204", "WeComplete,ChoDone,CAROL,01-06 12:00", "SAM,01-06 00:00,"]
+        member.slice(7) == ["409", "404", "WeComplete,ChoDone,CAROL,01-06 12:00"]
+    }
+})
+
+// Tasks.org: it asks for the tag of the list, reads what has another tag than it knows, and then sends what the person changed, with no tag, until one is an
+// error. An answer with no tag leaves it the tag that it had
+function tasksOrg() {
+    const todos = new Map()
+    let ctag = null
+    return {
+        todos,
+        edit: (workEffortId, lines) => (todos.get(workEffortId).lines = lines),
+        // {read, sent}: how many it reads, and the answers to what it sends
+        sync() {
+            const list = ec.service
+                .sync()
+                .name(DAV + "get#TaskObjectTags")
+                .disableAuthz()
+                .call()
+            const found = new Map(Array.from(list.objectList, each => [each.workEffortId, each.etag]))
+            const changed = list.ctag === ctag ? [] : [...found.keys()].filter(each => found.get(each) !== todos.get(each)?.etag)
+            for (const each of changed) todos.set(each, {...read(each), lines: todos.get(each)?.lines})
+            if (list.ctag !== ctag) for (const each of [...todos.keys()].filter(key => !found.has(key))) todos.delete(each)
+            ctag = list.ctag
+            const sent = []
+            for (const [each, todo] of todos) {
+                if (!todo.lines) continue
+                const data = edited(todo.data, todo.lines)
+                const {status, etag} = todo.lines.isDeleted
+                    ? dav("delete", {objectName: nameIn(each)}) || {}
+                    : dav("put", {objectName: nameIn(each), data})
+                sent.push(status || 204)
+                if (status) break
+                if (todo.lines.isDeleted) todos.delete(each)
+                else todos.set(each, {data, etag: etag || todo.etag})
+            }
+            return {read: changed.length, sent: sent.join()}
+        }
+    }
+}
+
+feature("a phone that sends no tag is never refused: it reads again what is not as it sent it, and has nothing more to send", {
+    when() {
+        const [fin, beds, dust] = opened(...["Fin", "Beds", "Dust"].map(name => [name, one("SAM")]))
+        on("SAM", () => [change(fin, done()), change(beds, done()), change(nextOf(beds), {STATUS: "IN-PROCESS"})])
+        const shut = closedDate =>
+            system(() => call("update#mantle.party.HouseholdProfile", {organizationPartyId: HOME, closedDate}))
+        const phone = tasksOrg()
+        const first = on("SAM", () => {
+            phone.sync()
+            // the name of a finished one, and an Undo when the next one is under way
+            phone.edit(fin, {SUMMARY: "Other"})
+            phone.edit(beds, open())
+            const syncs = [phone.sync(), phone.sync(), phone.sync()]
+            return [...syncs, ...[fin, beds].map(each => phone.todos.get(each).data === read(each).data)]
+        })
+        // nothing is changed in a closed household
+        shut(NOON)
+        const tagged = []
+        const closed = on("SAM", () => {
+            tagged.push(change(dust, {...done(), SUMMARY: "Other"}), task(dust).workEffortName, remove(dust, read(dust).etag))
+            phone.edit(dust, {isDeleted: true})
+            return [phone.sync(), phone.sync(), phone.todos.has(dust), phone.sync()]
+        })
+        shut(null)
+        return {first, closed, tagged, left: [task(fin).workEffortName, how(beds), who(dust)]}
+    },
+    then({first, closed, tagged, left}) {
+        first == [{read: 0, sent: "204,204"}, {read: 2, sent: ""}, {read: 0, sent: ""}, true, true]
+        closed == [{read: 0, sent: "204"}, {read: 1, sent: ""}, true, {read: 0, sent: ""}]
+        tagged == ["409", "Dust", "409"]
+        left == ["Fin", "WeComplete,ChoDone,SAM,01-06 12:00", "SAM"]
+    }
+})
+
+feature("an old copy without a tag: Done and Skip count, and what somebody else changed since stays", {
+    when() {
+        const [trash, vacuum, lamp] = opened(...["Trash", "Vacuum", "Lamp"].map(name => [name, one("SAM")]))
+        const texts = on("SAM", () => [trash, vacuum, lamp].map(each => read(each).data))
+        at(NOON + 10 * MINUTE)
+        as("BOB", HOME, () => {
+            for (const workEffortId of [trash, vacuum]) call(C + "move#ChoreOccurrence", {workEffortId, dueDate: "2049-01-08"})
+            const rename = (workEffortId, workEffortName) =>
+                call("mantle.work.TaskServices.update#Task", {workEffortId, workEffortName})
+            rename(vacuum, "Vacuum the stairs")
+            rename(lamp, "The lamp")
+        })
+        at(NOON + HOUR)
+        const later = NOON + 50 * MINUTE
+        const stateOf = each => [how(each), task(each).workEffortName, task(each).description, due(each)]
+        return on("SAM", () => ({
+            snoozed: [put(trash, edited(texts[0], {"X-MOZ-SNOOZE-TIME": utc(NOON), "LAST-MODIFIED": utc(later)})), due(trash)],
+            // the note is Sam's own
+            done: [put(vacuum, edited(texts[1], {...done(later), DESCRIPTION: "Bag is full"})), ...stateOf(vacuum)],
+            // a name from before that of Bob, and one from after it
+            named: [
+                put(lamp, edited(texts[2], {SUMMARY: "Light", "LAST-MODIFIED": utc(NOON + 5 * MINUTE)})),
+                task(lamp).workEffortName,
+                put(lamp, edited(texts[2], {SUMMARY: "Light", ...cancelled(later)})),
+                ...stateOf(lamp)
+            ]
+        }))
+    },
+    then({snoozed, done, named}) {
+        snoozed == ["204", "01-08 00:00"]
+        done == ["204", "WeComplete,ChoDone,SAM,01-06 12:50", "Vacuum the stairs", "Bag is full", "01-08 00:00"]
+        named.slice(0, 2) == ["204", "The lamp"]
+        named.slice(2) == ["204 tag", "WeCancelled,ChoSkipped,SAM,01-06 12:50", "Light", null, "01-06 00:00"]
+    }
+})
+
+feature("of a chore that asks for a look a phone starts, skips and gives up, and neither finishes nor changes it", {
+    when() {
+        const asks = {lookRequired: "Y", lookReason: "The ladder", ...one("SAM")}
+        const [gutters, lamp, windows] = opened(...["Gutters", "Lamp", "Windows"].map(name => [name, asks]))
+        at(NOON + HOUR)
+        return on("SAM", () => {
+            const {data} = read(gutters)
+            const refused = [
+                change(gutters, done()),
+                ...[{SUMMARY: "Other"}, {DESCRIPTION: "Other"}, {DUE: ";VALUE=DATE:20490109"}].map(lines =>
+                    change(gutters, lines)
+                ),
+                change(gutters, {...cancelled(), SUMMARY: "Other"}),
+                put(gutters, edited(data, done())),
+                how(gutters),
+                task(gutters).workEffortName
+            ]
+            const start = {STATUS: "IN-PROCESS", "PERCENT-COMPLETE": "50", "LAST-MODIFIED": utc(NOON + 10 * MINUTE)}
+            const begun = [change(gutters, start), task(gutters).statusId, wall(task(gutters).actualStartDate)]
+            begun.push(task(gutters).percentComplete, change(gutters, done()))
+            return {
+                refused,
+                begun,
+                skipped: [change(gutters, cancelled()), how(gutters)],
+                // from an old copy, with a name that is no phone's to give
+                old: [
+                    put(lamp, edited(read(lamp).data, {...cancelled(), SUMMARY: "Other"})),
+                    how(lamp),
+                    task(lamp).workEffortName
+                ],
+                given: [remove(windows, read(windows).etag), who(windows)]
+            }
+        })
+    },
+    then({refused, begun, skipped, old, given}) {
+        refused.slice(0, 5) == Array(5).fill("409")
+        refused.slice(5) == ["204", "WeInPlanning,,,", "Gutters"]
+        begun == ["204", "WeInProgress", "01-06 12:10", null, "409"]
+        skipped == ["204 tag", "WeCancelled,ChoSkipped,SAM,01-06 13:00"]
+        old == ["204", "WeCancelled,ChoSkipped,SAM,01-06 13:00", "Lamp"]
+        given == ["204", "anyone"]
+    }
+})
+
+feature("what a phone may leave out or say too much of", {
+    when() {
+        const [dishes, vacuum, beds, rake] = opened(...["Dishes", "Vacuum", "Beds", "Rake"].map(name => [name, one("SAM")]))
+        page("CAROL", "complete#ChoreOccurrence", rake)
+        const all = on("SAM", () => ({
+            // no name is no change, 100 percent is no Done, and 0 is no other priority than the one it has
+            named: [
+                change(dishes, {SUMMARY: null, "PERCENT-COMPLETE": "100"}),
+                how(dishes),
+                task(dishes).percentComplete,
+                task(dishes).workEffortName
+            ],
+            urgent: [change(dishes, {PRIORITY: "1"}), change(dishes, {PRIORITY: "0"}), Number(task(dishes).priority)],
+            // what the database cannot keep is an error, and no 204
+            fault: [
+                put(dishes, edited(read(dishes).data, {DESCRIPTION: "a\u0000b"})),
+                ec.message.hasError(),
+                ec.message.clearErrors()
+            ],
+            // a name that is taken already, and any tag
+            made: [
+                put(dishes, read(dishes).data, null, {ifNoneMatch: "*"}),
+                put(dishes, edited(read(dishes).data, done()), "*"),
+                how(dishes)
+            ],
+            bare: [change(vacuum, {STATUS: null, COMPLETED: utc(NOON)}), how(vacuum)],
+            // finished by somebody else, so it is not skipped after all
+            others: [change(rake, cancelled()), how(rake)],
+            back: [change(beds, done()), change(beds, open({SUMMARY: "Beds too", DUE: ";VALUE=DATE:20490108"})), how(beds)]
+        }))
+        return {...all, back: [...all.back, task(beds).workEffortName, due(beds)]}
+    },
+    then({named, urgent, made, fault, bare, others, back}) {
+        named == ["204 tag", "WeInPlanning,,,", null, "Dishes"]
+        urgent == ["204 tag", "204 tag", 1]
+        made == ["412", "204 tag", "WeComplete,ChoDone,SAM,01-06 12:00"]
+        fault.slice(0, 2) == ["204", true]
+        bare == ["204 tag", "WeComplete,ChoDone,SAM,01-06 12:00"]
+        others == ["204", "WeComplete,ChoDone,CAROL,01-06 12:00"]
+        back == ["204 tag", "204 tag", "WeInPlanning,,,", "Beds too", "01-08 00:00"]
     }
 })
 

@@ -105,7 +105,8 @@ along with this software (see the LICENSE.md file). If not, see
             changes it, and so is a confidential issue's task the user is no Owner of (design-smithy §8.3). A template and a step of managed work (a maintenance work order's, or of a process whose policy guards
             execution) are left out too, and a managed root (a maintenance work order) is listed read only (readOnly): a PUT or
             DELETE of it is refused (403) before anything changes, and its status changes only through its own lifecycle (IronStone
-            Maintenance design §13.3; impl-maintenance P3, F63).</description>
+            Maintenance design §13.3; impl-maintenance P3, F63). Not one time of a household's chore that asks for a look, which a
+            phone starts, skips and gives up.</description>
         <out-parameters>
             <parameter name="objectList" type="List"/>
             <parameter name="ctag"/>
@@ -146,7 +147,8 @@ along with this software (see the LICENSE.md file). If not, see
                 const uid = task.universalId || null
                 const name = uid && /^[A-Za-z0-9@._:+-]+$/.test(uid) ? `${uid}.ics` : `${task.workEffortId}.ics`
                 objectList.push({workEffortId: task.workEffortId, name: name, uid: uid || `mantle-task-${task.workEffortId}`,
-                    readOnly: managed.has(task.workEffortId),
+                    // one time of a chore that asks for a look is not: its services say what a phone may do (ChoreDav.js)
+                    readOnly: managed.has(task.workEffortId) && task.purposeEnumId !== 'WepChore',
                     etag: tagOf(task, assigned.get(task.workEffortId))})
             }
             ctag = hash(objectList.map((object) => `${object.name}:${object.etag}`).sort().join('|'))
@@ -356,8 +358,9 @@ along with this software (see the LICENSE.md file). If not, see
             refused with status 409 and nothing changes. One time of a household's chore (ChoreDav.js) goes through the chores'
             services: COMPLETED is Done and CANCELLED Skip, each when the phone says it was pressed, IN-PROCESS is Start, and
             open again is Undo, also for one that the list has no more as it was just skipped. Its name, note and date are
-            changed for that time alone, all of it is done or nothing, what is refused is a 409, and an entity tag is answered
-            only for one that is as the phone sent it. A new start or end of an event that holds a meeting room or equipment
+            changed for that time alone, and an entity tag is answered only for one that is as the phone sent it. With ifMatch
+            all of it is done or nothing, and what is refused is a 409; without it what the user may do is done, the rest is left,
+            and the answer is no error but has no tag, as Tasks.org names none and an error ends its sync of the whole account. A new start or end of an event that holds a meeting room or equipment
             (a current booking) is checked first as a move on the screens is (EventServices.check#ResourceBookings with the
             new time and checkOnly): a clash with another booking of it is refused with 409 and nothing changes; once stored,
             a booking of a resource with approvers is asked again (check#ResourceBookings), and a series booking a managed resource
@@ -599,7 +602,7 @@ along with this software (see the LICENSE.md file). If not, see
             CalendarWorkEffort.viewOnly, does not count); a task leaves the Tasks collection by the end of the user's assignment
             (the task stays for the others on it), and one time of a household's chore is "I can't this time"
             (release#ChoreOccurrence): anyone may take it then, who only helps takes themself off, and a finished one leaves the
-            list of this person alone. An event the calendar only shows (an attendee's invitation put there to be
+            list of this person alone. What is refused of these is a 409 with ifMatch, and no error without it. An event the calendar only shows (an attendee's invitation put there to be
             seen) is taken out of it and stays as it was. status 412 when ifMatch fails, 404 when the name is not there, 403 when
             the calendar may not be changed, or the event may not be changed by the user and the calendar does not only show it
             (EventServices.check#EventAccess: one an application keeps; Commons calendar editors, Nov 12, 2026).</description>

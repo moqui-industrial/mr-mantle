@@ -4,22 +4,29 @@
 // guard).
 //
 // A phone sends its whole to-do, whatever was changed of it, so what it says is held against what is there, and what is so already is left alone: a snooze
-// changes nothing. What it says is done whole or not at all, in a transaction of its own, and what is refused is a 409. Some send no entity tag with it
-// (Tasks.org never does, Thunderbird when the person writes over what changed), so nothing tells whether they know what happened since: see isBehind.
-// An answer has a tag only where the to-do is as the phone sent it; with none it reads it again, and shows what is so.
+// changes nothing. An answer has a tag only where the to-do is as the phone sent it. With none the to-do gets another tag for this person, so that a phone
+// that only compares tags reads it again too, and shows what is so.
+//
+// With an entity tag that matches a phone knows what is there: what it says is done whole or not at all, and what is refused is a 409. Tasks.org names no tag
+// ever, nor does Thunderbird when the person writes over what changed. Tasks.org reads the list first and then sends, and any error ends its sync of the
+// whole account, at each try again. So with no tag nothing is refused: what is the person's to do is done, the rest is left, and the answer is a 204 with no
+// tag. Nor can it be told whether such a phone knows what happened since: see isBehind and newsOf.
 //
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
-const {find, one, uncheckedCall, ms, active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, uncheckedCall, ms, active, pick} = ec.resource.script(
+    "component://mr-mantle/service/mantle/ledger/EntityLib.js"
+)
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const keyed = ec.resource.script("component://mr-mantle/service/mantle/ledger/KeyedCreates.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const times = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
-const processes = ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
+const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
 const {tagOf, bare, todoOf, dueOf} = ec.resource.script("component://mr-mantle/service/mantle/work/DavTodos.js")
 const {OCCURRENCE, CLOSED} = chores
 const WORK = "mantle.work.effort.WorkEffort"
-const [DONE, SKIPPED] = ["ChoDone", "ChoSkipped"]
+const AUDIT = "moqui.entity.EntityAuditLog"
+const [DONE, SKIPPED, PASSED] = ["ChoDone", "ChoSkipped", "ChoPassed"]
 // How long what a phone sent is known again, in days
 const KEPT = 90
 const me = () => ec.user.userAccount?.partyId || null
@@ -62,8 +69,6 @@ function holding({workEffortId, organizationPartyId}, {ifMatch, isListed = false
                 const read = bare(ifMatch)
                 const isRead = !!read && read !== "*"
                 if (isRead && read !== tagOf(held.work, held.own.at(-1))) return {status: 412}
-                // one that asks for a look is only read
-                if (processes.managedIds([workEffortId]).length) return {status: 403}
                 return body({...held, isRead})
             })
         )
@@ -87,7 +92,7 @@ function holding({workEffortId, organizationPartyId}, {ifMatch, isListed = false
 function put(time, todo, {data, ifMatch, ifNoneMatch}) {
     if (bare(ifNoneMatch) === "*") return {status: 412}
     const {workEffortId} = time
-    const {status = null} = holding(time, {ifMatch}, held => {
+    const {status} = holding(time, {ifMatch}, held => {
         // sent twice, as its answer was lost: what was done about it since stays. Who names the tag knows what is there
         const claimed = keyed.claim({
             receiptKind: "chore",
@@ -101,17 +106,33 @@ function put(time, todo, {data, ifMatch, ifNoneMatch}) {
         keyed.complete(claimed, OCCURRENCE, workEffortId)
         return {}
     })
-    return status ? {status, etag: null} : {status: null, etag: tagFor(workEffortId, todo)}
+    if (status && (status !== 409 || bare(ifMatch))) return {status, etag: null}
+    const {work, own} = heldNow(workEffortId)
+    const isSame = !status && isAsSent(work, todo)
+    if (!isSame) touch(own)
+    return {status: null, etag: isSame ? tagOf(work, own.at(-1)) : null}
 }
+// The task and the user's rows as they are now, after a transaction of its own changed them; the chore is held first, as everywhere
+const heldNow = workEffortId => ({work: times.hold(workEffortId).work, own: ownRows(workEffortId)})
+// Gives a to-do another tag for the user, and their list with it, and changes nothing else. A stamp alone is not written: so a field that a task has no use
+// for is changed and put back
+const touch = own =>
+    times.apart(() => {
+        for (const {workEffortPartyId, mustRsvp, lastUpdatedStamp} of own) {
+            const update = more => uncheckedCall("update#" + WORK + "Party", {workEffortPartyId, ...more})
+            update({mustRsvp: mustRsvp === "N" ? null : "N"})
+            update({mustRsvp, lastUpdatedStamp: new Date(Math.max(Date.now(), ms(lastUpdatedStamp) + 1))})
+        }
+    })
 function doing(held, todo) {
     const {work, time, own, isRead} = held
     const {workEffortId} = work
     const said = saidOf(todo)
     const wants = {COMPLETED: DONE, CANCELLED: SKIPPED}[said] || null
-    const pressedDate = pressedOf(todo, work)
+    const pressedDate = pressedOf(todo, held)
     const close = () => act(wants === DONE ? "complete" : "skip", workEffortId, {pressedDate})
     if (!isClosed(work)) {
-        write(work, changesOf(todo, work, {isOpen: !wants}))
+        edit(held, todo, {isOpen: !wants})
         if (wants) close()
         // one that the user gave up is not theirs again by what their phone still says of it
         else if (said === "IN-PROCESS" && work.statusId !== "WeInProgress" && own.length)
@@ -122,14 +143,14 @@ function doing(held, todo) {
     if (isBack) {
         // Undo, to do and never under way, whatever the phone says of how far it is: OpenTasks says In process and 50 percent
         act("reopen", workEffortId)
-        write(work, changesOf(todo, work))
+        edit(held, todo)
         if (wants) close()
         return
     }
     // one that closed as its day passed may take it, and else nothing changes
     if (wants) close()
     // a finished one keeps its name, its note and its date: refused to who knows that it is finished
-    if (isRead) write(work, changesOf(todo, work))
+    if (isRead) edit(held, todo)
 }
 const saidOf = ({status, completed}) => status || (completed == null ? "NEEDS-ACTION" : "COMPLETED")
 // Finished by the user, who says now that it was skipped, or skipped, and says it is done
@@ -139,9 +160,10 @@ const isOther = ({outcomeEnumId, closedByPartyId}, wants) =>
 const isBehind = ({time, isRead}, {lastModified}) =>
     !isRead && (time.closedByPartyId !== me() || (lastModified != null && ms(lastModified) + 1000 < ms(time.doneDate)))
 // When the person pressed it: COMPLETED, and where the phone gives none, as for Cancelled, when it last changed the to-do, unless that is only what it
-// was sent. Null for now
-function pressedOf({completed, lastModified}, {lastUpdatedStamp}) {
-    const pressed = ms(completed) ?? (ms(lastModified) > ms(lastUpdatedStamp) ? ms(lastModified) : null)
+// was sent. Null for now. The closing of a day that passed is a later change than any press on that day, so there it is held against the making of the time
+function pressedOf({completed, lastModified}, {work, time}) {
+    const known = time.outcomeEnumId === PASSED ? work.createdDate : work.lastUpdatedStamp
+    const pressed = ms(completed) ?? (ms(lastModified) > ms(known) ? ms(lastModified) : null)
     return pressed == null ? null : new Date(pressed)
 }
 const plain = value =>
@@ -165,31 +187,68 @@ function changesOf(todo, work, {isOpen = false} = {}) {
     if (isOpen && percent !== 100 && percent !== Number(work.percentComplete || 0)) changes.percentComplete = percent || null
     return changes
 }
-function write({workEffortId, timeUomId}, changes) {
+// Writes what a phone says of the name, the note and the date. With no tag that is what the user may change, and not what an old copy says
+function edit({work, isRead}, todo, options) {
+    const {workEffortId, timeUomId} = work
+    const asksLook = !!looks.reasonOf(workEffortId)
+    let changes = changesOf(todo, work, options)
+    // of one that somebody looks at these are refused, and nothing is said of how far it is
+    if (asksLook) changes = pick(changes, ["workEffortName", "description", "estimatedCompletionDate"])
+    if (!isRead && Object.keys(changes).length) changes = !asksLook && mayEdit(workEffortId) ? newsOf(changes, work, todo) : {}
     if (Object.keys(changes).length)
         uncheckedCall("mantle.work.TaskServices.update#Task", {workEffortId, ...changes, ...(timeUomId ? {timeUomId} : {})})
 }
-// The tag of a time that is as the phone sent it; null for one that is not. Read anew, as the change was made in a transaction of its own
-function tagFor(workEffortId, todo) {
-    const work = find(WORK, {workEffortId}).useCache(false).forNoKeyUpdate(true).one()
+function mayEdit(workEffortId) {
+    const {work, time} = times.hold(workEffortId)
+    return chores.mayWith(work, {}, time).move
+}
+// Of the changes that a phone with no tag says, those that are its person's: not of a field that somebody else changed after the phone wrote this, nor
+// one that only says again what the field was before that. By the log of the task's fields (WorkHistory.js record)
+function newsOf(changes, {workEffortId}, {lastModified}) {
+    const fields = Object.keys(changes)
+    const log = Array.from(
+        find(AUDIT, {changedEntityName: WORK, pkPrimaryValue: workEffortId})
+            .condition("changedFieldName", "in", fields)
+            .orderBy("-changedDate,-auditHistorySeqId")
+            .useCache(false)
+            .list()
+    )
+    const isNews = field => {
+        const all = log.filter(row => row.changedFieldName === field)
+        const at = all.findIndex(row => row.changedByUserId !== ec.user.userId)
+        if (at < 0) return true
+        const isOld = all.slice(at).some(({oldValueText}) => isValue(field, oldValueText, changes[field]))
+        return !isOld && ms(lastModified) > ms(all[at].changedDate)
+    }
+    return pick(changes, fields.filter(isNews))
+}
+// Whether a value is that of the log, which keeps the first 4000 characters of a text
+const isValue = (field, logged, value) =>
+    /Date$/.test(field) ? minute(logged) === minute(value) : plain(logged).slice(0, 3900) === plain(value).slice(0, 3900)
+// Whether a time is as the phone sent it, for what a to-do says of it
+function isAsSent(work, todo) {
     const now = todoOf(work)
     const said = saidOf(todo)
     const isDone = said === "COMPLETED"
-    const isSame =
+    return (
         now.status === said &&
         !Object.keys(changesOf(todo, work, {isOpen: !isDone})).length &&
         (!isDone || (todo.completed != null && Math.abs(ms(todo.completed) - ms(now.completed)) < 1000))
-    return isSame ? tagOf(work, ownRows(workEffortId).at(-1)) : null
+    )
 }
 
 // ===== delete =====
 // What delete#DavObject does for such a time: {status}. One that is not in the person's list is not there. Who has it can't this time, who helps takes
-// themself off, and a finished one leaves the list of this person alone
-const remove = (time, ifMatch) =>
-    holding(time, {ifMatch, isListed: true}, ({work, own}) => {
-        const {workEffortId} = work
-        if (isClosed(work)) times.apart(() => times.take(own, ec.user.nowTimestamp))
+// themself off, and a finished one leaves the list of this person alone, who has it again after an Undo (ChoreTimes.js takeBack)
+function remove(time, ifMatch) {
+    const {workEffortId} = time
+    const {status = null} = holding(time, {ifMatch, isListed: true}, ({work, own}) => {
+        if (isClosed(work)) times.apart(() => times.take(own, ec.user.nowTimestamp, {statusId: times.OFF_LIST}))
         else act("release", workEffortId)
         return {}
     })
+    if (status !== 409 || bare(ifMatch)) return {status}
+    touch(heldNow(workEffortId).own)
+    return {status: null}
+}
 ;({timeOf, put, remove})
