@@ -56,6 +56,12 @@ const threadIds = (first, params) => threads(first, params).threadList.map((thre
 const unread = (first) => asCall(first, `${COMM}.count#UnreadInternalMessages`).unreadCount
 const mailboxes = (first, params) => asCall(first, `${LISTS}.find#ContactLists`, Object.assign({ contactListTypeEnumId: "MAILBOX" }, params || {}))
         .contactListList.filter((list) => [teamId, newsId, askId].includes(list.contactListId))
+/** Runs the conversion job until it is done with this party: a call takes the twenty oldest, and other specs of the run leave some. */
+function convert(partyId) {
+    const runId = ec.entity.find('mantle.forum.ForumTrackingMode').condition('partyId', partyId).one()?.checkpoint
+    const isPending = () => ec.entity.find('mantle.forum.ForumJobRun').condition({forumJobRunId:runId, statusId:'FjrPending'}).count() > 0
+    for (let calls = 0; calls < 100 && isPending(); calls++) call('mantle.forum.TrackingServices.dispatch#Conversions', {})
+}
 const memberRow = (contactListId, partyId) => Array.from(ec.entity.find(CLP).condition({ contactListId, partyId }).orderBy("-fromDate").list())
 
 feature("seven users", {
@@ -507,8 +513,7 @@ feature('tracking mode conversions preserve unread boundaries without historic r
         call('delete#moqui.security.UserGroupMember',{userGroupMemberId:group.userGroupMemberId})
         // Explicit refresh is idempotent; the ECA also runs for normal group changes.
         call('mantle.forum.TrackingServices.refresh#Mode',{userId:user.userId})
-        call('mantle.forum.TrackingServices.dispatch#Conversions',{})
-        call('mantle.forum.TrackingServices.dispatch#Conversions',{})
+        convert(party.Public)
         const marker=ec.entity.find('mantle.forum.ForumTopicUser').condition({rootCommEventId:first,partyId:party.Public}).one()
         const mode=ec.entity.find('mantle.forum.ForumTrackingMode').condition('partyId',party.Public).one().modeCode
         const replyOrdinal=ec.entity.find('mantle.forum.ForumPostState').condition('communicationEventId',reply).one().ordinal
@@ -526,7 +531,7 @@ feature('new public posts remain unread while an internal-to-public conversion i
         asCall('Public',`${COMM}.set#InternalMessageState`,{communicationEventId:root,read:true})
         at(56);call('delete#moqui.security.UserGroupMember',{userGroupMemberId:group.userGroupMemberId})
         at(57);const later=post('Olga',{contactListId:listId,rootCommEventId:root,parentCommEventId:root,body:'New public unread post'})
-        at(58);call('mantle.forum.TrackingServices.dispatch#Conversions',{});call('mantle.forum.TrackingServices.dispatch#Conversions',{})
+        at(58);convert(party.Public)
         const marker=ec.entity.find('mantle.forum.ForumTopicUser').condition({rootCommEventId:root,partyId:party.Public}).one(),state=ec.entity.find('mantle.forum.ForumPostState').condition('communicationEventId',later).one()
         return {consumed:Number(marker.consumedOrdinal),ordinal:Number(state.ordinal),rows:rowCount(later,party.Public)}
     },
