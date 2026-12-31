@@ -55,7 +55,7 @@ const procedures = ec.resource.script("component://mr-mantle/service/mantle/work
 const work = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceWork.js")
 // a team's organization, People's rule (its rollups, else its internal owner; impl-people follow-up 3)
 const units = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/UnitEmployers.js")
-const {find, one, oneWith, rows, denied, call, ms} = lib
+const {checkedFind, checkedRows, find, one, oneWith, rows, denied, call, ms} = lib
 
 const SCHEDULE = "mantle.work.maintenance.MaintenanceSchedule"
 const TERM = "mantle.work.maintenance.MaintenanceScheduleTerm"
@@ -952,7 +952,7 @@ function termRow(term, schedule, editorId) {
 // term in effect. Each row with its target, procedure, interval, next due and data age, and its state.
 function findSchedules(p) {
     const userScope = listScope(readScope())
-    let query = find(SCHEDULE)
+    let query = checkedFind(SCHEDULE)
     if (userScope.organizationPartyIds != null)
         query = query.condition("organizationPartyId", "in", Array.from(userScope.organizationPartyIds).concat(["_NA_"]))
     if (text(p.organizationPartyId))
@@ -1842,7 +1842,7 @@ function findOccurrences(p) {
     const target = scheduleTarget(schedule)
     const zone = target.zone?.timeZone || null
     const writer = canWrite(userScope)
-    const all = rows(OCCURRENCE, {maintenanceScheduleId})
+    const all = checkedRows(OCCURRENCE, {maintenanceScheduleId})
     const byId = {}
     for (const row of all) byId[row.maintenanceOccurrenceId] = row
     const userIds = Array.from(

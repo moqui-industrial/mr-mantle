@@ -1064,6 +1064,13 @@ function findQuoteRequests(p) {
     let none = organizations != null && !organizations.length
     if (organizations?.length) query = query.condition("organizationPartyId", "in", Array.from(organizations))
     if (kind === "rfq") {
+        // of every organization, those whose RFQs quoteRequestOf shows: the count has none that the rows leave out, as one with no
+        // organization yet, which is triaged first
+        if (organizations == null) {
+            const internal = new Set(rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).map(row => row.partyId))
+            const shown = Array.from(internal).filter(partyId => salesAccess.covers(userScope, partyId))
+            query = query.condition("organizationPartyId", "in", shown.length ? shown : ["_NONE_"])
+        }
         let ids = salesAccess.assignedQuoteRequestIds(userScope)
         const narrow = found => {
             ids = ids == null ? found : ids.filter(id => found.includes(id))

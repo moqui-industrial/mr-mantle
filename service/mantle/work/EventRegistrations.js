@@ -33,7 +33,8 @@ const apps = () => ec.resource.script("component://mr-mantle/service/mantle/publ
 const profiles = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageSendingProfiles.js")
 const publications = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormPublication.js")
 const definitions = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
-const {find, one, rows, call, uncheckedCall, denied, ms} = lib
+const {checkedFind, find, one, rows, call, uncheckedCall, denied, ms} = lib
+const {operation, asCaller} = lib.withoutAuthz()
 
 const EVENT = "mantle.work.registration.RegistrationEvent"
 const OFFER = "mantle.work.registration.EventRegistrationOffer"
@@ -517,9 +518,9 @@ function campaignsOf(workEffortIds) {
 function findEvents(p) {
     const userScope = readScope()
     const organizationIds = marketingAccess.organizationIds(userScope)
-    let query = find(EVENT).condition("organizationPartyId", "in", organizationIds.length ? organizationIds : ["_NONE_"])
+    let query = checkedFind(EVENT).condition("organizationPartyId", "in", organizationIds.length ? organizationIds : ["_NONE_"])
     if (!blank(p.organizationPartyId)) query = query.condition("organizationPartyId", text(p.organizationPartyId))
-    let events = Array.from(query.orderBy("-createdDate").limit(limits.events).list())
+    let events = asCaller(() => Array.from(query.orderBy("-createdDate").limit(limits.events).list()))
     if (!blank(p.marketingCampaignId)) {
         const campaign = one(CAMPAIGN, {marketingCampaignId: text(p.marketingCampaignId)})
         if (!campaign || !marketingAccess.covers(userScope, campaign.organizationPartyId))
@@ -1419,11 +1420,6 @@ const operations = {
     // each operation checks the caller's permission and the event's organization, and reads and writes with artifact authorization off
     execute(op, parameters) {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown event registration operation " + op)
-        const wasDisabled = ec.artifactExecution.disableAuthz()
-        try {
-            return operations[op](parameters || {})
-        } finally {
-            if (!wasDisabled) ec.artifactExecution.enableAuthz()
-        }
+        return operation(() => operations[op](parameters || {}))
     }
 })

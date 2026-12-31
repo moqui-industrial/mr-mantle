@@ -37,7 +37,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-const {find, one, oneWith, call, uncheckedCall, denied, ms} = lib
+const {checkedFind, find, one, oneWith, call, uncheckedCall, denied, ms} = lib
 const policies = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourcePolicy.js")
 const decisions = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js")
 
@@ -688,7 +688,7 @@ function facilityCondition(facilityId) {
 }
 function scopedQuery(organizationPartyIds, p) {
     const f = factory()
-    let query = find(OUTAGE).orderBy("-fromDate").orderBy("-resourceUnavailabilityId")
+    let query = checkedFind(OUTAGE).orderBy("-fromDate").orderBy("-resourceUnavailabilityId")
     if (organizationPartyIds)
         query = query.condition("organizationPartyId", "in", organizationPartyIds.length ? organizationPartyIds : ["_NA_"])
     if (!blank(p.organizationPartyId)) query = query.condition("organizationPartyId", p.organizationPartyId)

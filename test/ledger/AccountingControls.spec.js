@@ -1276,10 +1276,11 @@ feature(
                 partyId: org,
                 timePeriodTypeId: "FiscalYear",
             })
+            // a period's thruDate is its last day, which is in it
+            const today = lib().lib.todayOf(org),
+                day = lib().lib.calendarDateText
             const year = periods.find(
-                (p) =>
-                    lib().ms(p.fromDate) <= Number(ec.user.nowTimestamp) &&
-                    lib().ms(p.thruDate) >= Number(ec.user.nowTimestamp),
+                (p) => day(p.fromDate) <= today && day(p.thruDate) >= today,
             )
             lib().call("update#mantle.party.time.TimePeriod", {
                 timePeriodId: year.timePeriodId,
@@ -1358,6 +1359,11 @@ feature("opt-in issuance adjustments preserve posted history and retry once", {
             yesterday = new Date(
                 Number(ec.user.nowTimestamp) - 86400000,
             ).toISOString()
+        // on January 1 that is a day of the year before the first one of the organization
+        native("LedgerServices.check#NextFiscalTimePeriods", {
+            organizationPartyId: org,
+            basisDate: lib().bookDay(null, yesterday, org),
+        })
         lib().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {forwardIssuanceRepostEnabled: "Y"}, changeReason: "Spec switch"})
         lib().call("create#mantle.product.asset.Asset", {
             assetId,

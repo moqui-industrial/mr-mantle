@@ -25,7 +25,8 @@ const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
 const eligibility = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingEligibility.js")
 const {addressOf} = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
-const {find, one, rows, denied, call, uncheckedCall, ms} = lib
+const {checkedFind, find, one, rows, denied, call, uncheckedCall, ms} = lib
+const {operation, asCaller} = lib.withoutAuthz()
 
 const TRACKING = "mantle.marketing.tracking.TrackingCode"
 const EVENT = "mantle.marketing.tracking.MarketingTrackingEvent"
@@ -235,8 +236,9 @@ function findTrackingLinks(p) {
         campaign = campaignOf(userScope, text(p.marketingCampaignId))
         organizationIds = [campaign.organizationPartyId]
     }
+    // a campaign's legacy codes of no organization are its own, and a filter of the reader's hides them: its links are read without
     const build = () => {
-        let query = find(TRACKING)
+        let query = campaign ? find(TRACKING) : checkedFind(TRACKING)
         if (campaign) query = query.condition("marketingCampaignId", campaign.marketingCampaignId)
         else query = query.condition("organizationPartyId", "in", organizationIds.length ? organizationIds : ["-"])
         if (!yes(p.includeEnded))
@@ -267,9 +269,8 @@ function findTrackingLinks(p) {
         }
         return query
     }
-    // a campaign's legacy codes of no organization are its own
-    const count = build().count()
-    const found = lib.page(build().orderBy("-fromDate").orderBy("trackingCodeId"), p, "trackingLinkRows", count)
+    const count = asCaller(() => build().count())
+    const found = asCaller(() => lib.page(build().orderBy("-fromDate").orderBy("trackingCodeId"), p, "trackingLinkRows", count))
     const campaigns = {}
     const clicks = clickTotals(found.rows.map(row => row.trackingCodeId))
     const trackingLinkList = found.rows.map(row => {
@@ -919,14 +920,13 @@ function publicFailure(op, error) {
     // writes with artifact authorization off; a public operation's unexpected failure is Unavailable, never its own words
     execute(op, parameters) {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown marketing tracking operation " + op)
-        const wasDisabled = ec.artifactExecution.disableAuthz()
-        try {
-            return operations[op](parameters || {})
-        } catch (error) {
-            if (!publicOperations.has(op)) throw error
-            publicFailure(op, error)
-        } finally {
-            if (!wasDisabled) ec.artifactExecution.enableAuthz()
-        }
+        return operation(() => {
+            try {
+                return operations[op](parameters || {})
+            } catch (error) {
+                if (!publicOperations.has(op)) throw error
+                publicFailure(op, error)
+            }
+        })
     }
 })

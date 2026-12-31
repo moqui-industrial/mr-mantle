@@ -336,7 +336,7 @@ function findPolicies(p) {
     if (!employers.length) return Object.assign(lib.pageList([], p, "policies"), {policies: []})
     const at = p.asOfDate ? people.asOfMillis(p.asOfDate) : nowMs()
     const factory = ec.entity.conditionFactory
-    let query = find(POLICY).condition("organizationPartyId", "in", employers)
+    let query = people.listFind(userScope, POLICY).condition("organizationPartyId", "in", employers)
     if (text(p.leaveTypeEnumId)) query = query.condition("leaveTypeEnumId", text(p.leaveTypeEnumId))
     if (!truthy(p.includeEnded)) query = query.condition(liveCondition(at))
     const term = text(p.term)

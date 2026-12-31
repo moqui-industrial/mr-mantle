@@ -108,11 +108,9 @@ function findTemplates(p) {
     const factory = ec.entity.conditionFactory
     // a find runs once: one for the count and one for the page
     const templates = () => {
-        let query = find(TEMPLATE, {organizationPartyId: scope.organizationPartyId, purposeEnumId: "WepRoutingTask"}).condition(
-            "parentWorkEffortId",
-            "is-null",
-            null
-        )
+        let query = policy()
+            .listFind(TEMPLATE, {organizationPartyId: scope.organizationPartyId, purposeEnumId: "WepRoutingTask"})
+            .condition("parentWorkEffortId", "is-null", null)
         if (!(p.includeArchived === true || p.includeArchived === "Y"))
             query = query.condition(
                 factory.makeCondition(

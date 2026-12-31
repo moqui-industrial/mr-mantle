@@ -670,10 +670,12 @@ feature("a settlement dated in a closed period is refused", {
         const invoiceId = settle().invoice(f, "20")
         const paymentId = settle().payment(f, "20")
         const k = settle().key
-        const now = Number(ec.user.nowTimestamp)
+        // a period's thruDate is its last day, which is in it
+        const {todayOf, calendarDateText: day} = lib.policy.lib
+        const today = todayOf(f.org)
         const year = lib
             .rows("mantle.party.time.TimePeriod", {partyId: f.org, timePeriodTypeId: "FiscalYear"})
-            .find(row => lib.ms(row.fromDate) <= now && lib.ms(row.thruDate) >= now)
+            .find(row => day(row.fromDate) <= today && day(row.thruDate) >= today)
         lib.call("update#mantle.party.time.TimePeriod", {timePeriodId: year.timePeriodId, isClosed: "Y"})
         let refused = ""
         try {

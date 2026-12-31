@@ -22,7 +22,7 @@
 // - Every change names the revision it read (agreementRevision; REVISION_REQUIRED, REVISION_CHANGED naming the current one).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
-const {find, one, rows, denied, call, ms} = lib
+const {checkedFind, find, one, rows, denied, call, ms} = lib
 
 const AGREEMENT = "mantle.party.agreement.Agreement"
 const PARTY = "mantle.party.agreement.AgreementParty"
@@ -290,7 +290,7 @@ function findAgreements(p) {
     salesAccess.requireCapability(userScope, "anyRead")
     const state = blank(p.state) ? "open" : String(p.state)
     if (!Object.hasOwn(states, state)) denied("STATE_INVALID", "Choose a state of agreements")
-    let query = find(AGREEMENT).condition("agreementTypeEnumId", "in", types)
+    let query = checkedFind(AGREEMENT).condition("agreementTypeEnumId", "in", types)
     if (!blank(p.organizationPartyId)) {
         salesAccess.requireOrganization(userScope, String(p.organizationPartyId))
         query = query.condition("organizationPartyId", String(p.organizationPartyId))

@@ -14,7 +14,7 @@
 //   order scope (P11) is built, its invoices for a finance reader only (ACCOUNTING_VIEW or RECEIVABLE_VIEW, borrowed authority).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
-const {find, one, rows, denied, ms} = lib
+const {checkedFind, find, one, rows, denied, ms} = lib
 const {shownContacts} = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
 const access = lib.access
 
@@ -141,7 +141,7 @@ function ensureRole(partyId, roleTypeId) {
 function findAccounts(p) {
     const userScope = scopeOrRefuse()
     const cf = factory()
-    let query = find("mantle.party.PartyDetailAndRole")
+    let query = checkedFind("mantle.party.PartyDetailAndRole")
         .condition(
             "roleTypeId",
             "in",
@@ -269,7 +269,7 @@ function accountRows(userScope, found, ids) {
 // account named, which must be the caller's; one person's accounts with contactPartyId), by name or account; each row the person, the account, the title and the date.
 function findContacts(p) {
     const userScope = scopeOrRefuse()
-    let query = find("mantle.sales.SalesAccountContact")
+    let query = checkedFind("mantle.sales.SalesAccountContact")
         .condition("relationshipTypeEnumId", "PrtContact")
         .condition(currentCondition())
         .condition("accountRoleTypeId", "in", accountRoleTypes)

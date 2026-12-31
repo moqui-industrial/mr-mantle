@@ -106,7 +106,7 @@ function findChecklists(p) {
         orgIds = [text(p.organizationPartyId)]
     }
     const at = nowMs()
-    let query = find(TEMPLATE).condition("organizationPartyId", "in", orgIds.length ? orgIds : ["_NA_"])
+    let query = people.listFind(userScope, TEMPLATE).condition("organizationPartyId", "in", orgIds.length ? orgIds : ["_NA_"])
     if (text(p.lifecycleKindEnumId)) query = query.condition("lifecycleKindEnumId", text(p.lifecycleKindEnumId))
     const templates = Array.from(query.list()).filter(row => truthy(p.includeEnded) || (ms(row.thruDate) ?? Infinity) > at)
     if (!templates.length) return {checklists: [], canEdit: !!userScope.capabilities.hrEdit}

@@ -50,7 +50,11 @@ function nameDocuments(rows, organizationPartyIds) {
     return rows
 }
 function list(p) {
-    let {q, kind, s} = lib.query(p)
+    // with its reader's own rights, but for what the filters of an organization hide of its own: the accounts and periods it has of
+    // its parents, and the invoices and bills with a party of another organization (their view has the party on it)
+    const start = ["accounts", "periods", "invoices", "bills"].includes(p.kind) ? lib.lib.find : lib.lib.checkedFind
+    const orders = {accounts: "accountCode", periods: "fromDate,timePeriodTypeId", entries: "acctgTransId,acctgTransEntrySeqId"}
+    let {q, kind, s} = lib.query(p, start)
     const pageSize = Math.max(1, Math.min(100, Number(p.pageSize || 25)))
     const pageIndex = Math.max(0, Number(p.pageIndex || 0))
     const accountFields = [
@@ -65,7 +69,7 @@ function list(p) {
         "isDebit",
         "isTemporary"
     ]
-    let countQuery = lib.query(p).q
+    let countQuery = lib.query(p, start).q
     if (p.kind === "accounts") {
         for (const field of accountFields) q = q.selectField(field)
         q = q.distinct(true)
@@ -74,7 +78,7 @@ function list(p) {
     const count = countQuery.count()
     const records = Array.from(
         q
-            .orderBy({accounts: "accountCode", periods: "fromDate,timePeriodTypeId"}[p.kind] || kind[1])
+            .orderBy(orders[p.kind] || kind[1])
             .limit(pageSize)
             .offset(pageSize * pageIndex)
             .list()

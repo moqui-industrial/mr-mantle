@@ -5,7 +5,7 @@
 // starts the next with its fields audit-logged under the reason: history is never rewritten.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const policy = ec.resource.script("component://mr-mantle/service/mantle/facility/WarehousePolicy.js")
-const {find, one, rows, denied, call, ms, dateText} = lib
+const {checkedRows, find, one, rows, denied, call, ms, dateText} = lib
 
 const SCHEDULE = "mantle.facility.CountSchedule"
 const fields = [
@@ -190,7 +190,7 @@ function view(row, enums, parties) {
 function list(p) {
     const guarded = policy.execute("guard", {organizationPartyId: p.organizationPartyId, facilityId: p.facilityId})
     const now = ms(ec.user.nowTimestamp)
-    const all = rows(SCHEDULE, {organizationPartyId: guarded.organizationPartyId}).filter(
+    const all = checkedRows(SCHEDULE, {organizationPartyId: guarded.organizationPartyId}).filter(
         row =>
             (!guarded.facilityId || !row.facilityId || row.facilityId === guarded.facilityId) &&
             (p.includeHistory === true || p.includeHistory === "true" || row.thruDate == null || ms(row.thruDate) > now)

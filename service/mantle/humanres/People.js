@@ -20,7 +20,7 @@
 //
 // Later phases extend the tables (capabilityPermissions, homeCounts, readinessChecks) rather than the functions.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, rows, denied} = lib
+const {checkedFind, find, rows, denied} = lib
 const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 const access = lib.access
 
@@ -335,6 +335,15 @@ function scopeOf() {
         reportPartyIds: Object.keys(reportLines),
         reportLines
     })
+}
+// A list of the records of the scope's employers: with its reader's own rights, as only such a one is told of a new row at once
+// (mr-moqui docs/logic/Entity-Watch.md, Lists). An administrator may have selected an organization they do not work for, whose records
+// the filters of their grant (MANTLE_HR_ORG) leave out.
+function listFind(userScope, entity) {
+    const {filterOrgIds} = ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
+    const theirs = Array.from(filterOrgIds || [])
+    const isFound = userScope.allOrganizations || Array.from(userScope.organizationPartyIds).every(id => theirs.includes(id))
+    return (isFound ? checkedFind : find)(entity)
 }
 function requireOrganization(userScope, organizationPartyId) {
     if (organizationPartyId && !userScope.organizationPartyIds.includes(organizationPartyId))
@@ -966,6 +975,7 @@ function run(op, p) {
     checkedAccess,
     keepsPerson,
     keepsPrivateData,
+    listFind,
     requireOrganization,
     capabilities,
     // P15: the employers of an organization read (Expense.js, for PEOPLE_EXPENSE_MANAGE, which is no staff read)
