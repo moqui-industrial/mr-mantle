@@ -3,7 +3,7 @@
 // organization the user works in (InvoiceWorkflowLib), as for receivables.
 // hemp: mr-mantle:process/TakeInBill
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
-const {find, one, rows, call, denied, has} = lib
+const {checkedFind, find, one, rows, call, denied, has} = lib
 const {blank, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const I = lib.invoiceEntity
 const queues = ["incoming", "review", "held", "approved", "due", "overdue", "credits", "expenses", "all"]
@@ -593,7 +593,7 @@ function holds(p) {
     const scope = lib.readInvoice(p)
     const record = scope.record
     const list = Array.from(
-        find("mantle.account.invoice.InvoiceHold", {
+        checkedFind("mantle.account.invoice.InvoiceHold", {
             invoiceId: record.invoiceId,
             organizationPartyId: scope.organizationPartyId,
             direction: record.direction

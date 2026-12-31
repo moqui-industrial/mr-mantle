@@ -2,7 +2,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
-const {find, one, rows, call, denied, has} = lib
+const {checkedFind, find, one, rows, call, denied, has} = lib
 const {masked} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const I = "mantle.account.invoice.Invoice",
     P = "mantle.account.payment.Payment",
@@ -448,9 +448,10 @@ function sideCondition(org, direction) {
     const cf = ec.entity.conditionFactory
     return cf.makeCondition([cf.makeCondition("organizationPartyId","equals",org),cf.makeCondition("direction","equals",direction)],"and")
 }
-function paymentQuery(scope, p = {}) {
+// start: how it is read. The list gives a find with its reader's own rights; a payment that is opened or changed is read without.
+function paymentQuery(scope, p = {}, start = find) {
     const cf = ec.entity.conditionFactory, org = scope.organizationPartyId
-    let q = privateQuery(find("mantle.account.payment.PaymentLifecycleBalance", {organizationPartyId: org}))
+    let q = privateQuery(start("mantle.account.payment.PaymentLifecycleBalance", {organizationPartyId: org}))
     // The lifecycle lists the movement once. Bank reconciliation still reads both transfer legs.
     if (p.direction && ["receivable","payable"].includes(p.direction)) q=q.condition("direction",p.direction)
     else q=q.condition(cf.makeCondition([
@@ -774,8 +775,8 @@ function paymentProjection(scope, record, appRows, names = {}) {
 }
 function payments(p) {
     const scope = paymentContext(p),
-        count = paymentQuery(scope, p).count(),
-        page = lib.page(paymentQuery(scope, p).orderBy("-effectiveDate,paymentId"), p, "records", count),
+        count = paymentQuery(scope, p, checkedFind).count(),
+        page = lib.page(paymentQuery(scope, p, checkedFind).orderBy("-effectiveDate,paymentId"), p, "records", count),
         ids = [...new Set(Array.from(p.selectedPaymentIdList || []).map(String))]
     if (ids.length > 200) denied("PAYMENT_SELECTION_LIMIT", "Select at most two hundred payments")
     const selectedRows = ids.length ? Array.from(paymentQuery(scope).condition("paymentId", "in", ids).list()) : [],

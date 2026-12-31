@@ -320,7 +320,8 @@ function invoiceDirectionCondition(kind, ids) {
         cf.makeCondition("organizationPartyId", "in", partyIds)
     ], "and")
 }
-function query(p) {
+// start: how it is read. A list gives a find with its reader's own rights; one record is read without, for a change too.
+function query(p, start = find) {
     const kind = kinds[p.kind]
     if (!kind) denied("RECORD_KIND_INVALID", "Unknown accounting record kind")
     const s = scope(p)
@@ -333,7 +334,7 @@ function query(p) {
         denied("RECORD_UNAVAILABLE", "Accounting record is not available")
     let ids = organizationIds(s)
     if (["accounts", "periods"].includes(p.kind)) ids = [...new Set(ids.flatMap(id => organizationChain(id)))]
-    let q = find(kind[0])
+    let q = start(kind[0])
     if (["invoices", "bills"].includes(p.kind)) {
         q = q.condition(invoiceDirectionCondition(p.kind, ids))
         if (!s.capabilities.systemAdmin) {

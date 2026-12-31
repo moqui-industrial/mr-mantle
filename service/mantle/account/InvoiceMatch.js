@@ -5,7 +5,7 @@
 // released here.
 // hemp: mr-mantle:process/MatchBill
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
-const {find, one, rows, call, denied, has} = lib
+const {checkedFind, find, one, rows, call, denied, has} = lib
 const I = lib.invoiceEntity
 const M = "mantle.account.invoice.InvoiceMatch"
 const L = "mantle.account.invoice.InvoiceMatchLine"
@@ -1430,13 +1430,13 @@ function run(p) {
 
 // The organization's bills with no applied match, in invoice order after afterInvoiceId, from a supplier and a bill date
 // range when given. Bills are read a batch at a time and the matched ones left out, so a run goes on past them; at most
-// limit bills (100 by default) and 5000 read.
-function legacyBills(organizationPartyId, p) {
+// limit bills (100 by default) and 5000 read. start: how they are read, by the list with its reader's own rights.
+function legacyBills(organizationPartyId, p, start = find) {
     const wanted = Math.max(1, Math.min(200, Number(p.limit) || 100))
     const out = []
     let after = p.afterInvoiceId || null
     for (let read = 0; out.length < wanted && read < 5000; ) {
-        let query = find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "payable"})
+        let query = start("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "payable"})
             .condition("fromPartyId", "not-equals", organizationPartyId)
             .condition("statusId", "not-equals", "InvoiceCancelled")
             .condition("invoiceTypeEnumId", "not-equals", "InvoiceCreditMemo")
@@ -1598,7 +1598,7 @@ function legacyScope(p) {
 function previewLegacy(p) {
     const organizationPartyId = legacyScope(p)
     const previewRows = []
-    const bills = legacyBills(organizationPartyId, p)
+    const bills = legacyBills(organizationPartyId, p, checkedFind)
     for (const record of bills) {
         const scope = {
             record,
