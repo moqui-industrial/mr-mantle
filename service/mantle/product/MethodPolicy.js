@@ -48,6 +48,11 @@ function scope(p = {}, need = "read") {
         throw new Error("Method organization is not available")
     return Object.assign(a, s, {organizationPartyId})
 }
+// A list of the scope's organization: an administrator may name one beside the selected, which the filter of their grant leaves out.
+function listFind(entity, conditions) {
+    const {activeOrgId} = ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
+    return (!activeOrgId || activeOrgId === conditions.organizationPartyId ? checkedFind : find)(entity, conditions)
+}
 function product(id, s) {
     const r = one("mantle.product.Product", {productId: id})
     if (!r || (!s.systemAdmin && !s.ownerPartyIds.includes(r.ownerPartyId || "_NA_")))
@@ -205,6 +210,7 @@ function execute(op, p) {
     atAudit,
     fingerprint,
     checkedFind,
+    listFind,
     find,
     one,
     rows,

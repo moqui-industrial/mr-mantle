@@ -109,7 +109,7 @@ function findTemplates(p) {
     // a find runs once: one for the count and one for the page
     const templates = () => {
         let query = policy()
-            .checkedFind(TEMPLATE, {organizationPartyId: scope.organizationPartyId, purposeEnumId: "WepRoutingTask"})
+            .listFind(TEMPLATE, {organizationPartyId: scope.organizationPartyId, purposeEnumId: "WepRoutingTask"})
             .condition("parentWorkEffortId", "is-null", null)
         if (!(p.includeArchived === true || p.includeArchived === "Y"))
             query = query.condition(
