@@ -7,7 +7,7 @@
 // mistyped day before a closed earliest year gets no periods and its posting is refused, and a closed quarter gets no
 // months. A term (a drop-down's current value, a period id) finds that period of a rolled-up organization and makes
 // none. A reader whose grant is view only still gets the periods of a day nobody posted to yet, though the reader may make
-// no period. Each feature pins the clock, so this holds at any time of day.
+// no period. A period is closed when its last day is over there, not on that day. Each feature pins the clock, so this holds at any time of day.
 const DAY_MS = 86400000
 const parent = "FPD_PARENT",
     other = "FPD_OTHER",
@@ -16,7 +16,8 @@ const parent = "FPD_PARENT",
     closedYear = "FPD_CLOSED",
     closedQuarter = "FPD_QUARTER",
     termParent = "FPD_TERM_PARENT",
-    termChild = "FPD_TERM_CHILD"
+    termChild = "FPD_TERM_CHILD",
+    closing = "FPD_CLOSING"
 const day = value => (value == null ? null : new Date(Number(String(value))).toISOString().slice(0, 10))
 const shape = row => ({
     id: row.timePeriodId,
@@ -68,7 +69,7 @@ spec({
     setupSpec() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        for (const partyId of [parent, other, child, newYear, closedQuarter, termParent, termChild]) organization(partyId)
+        for (const partyId of [parent, other, child, newYear, closedQuarter, termParent, termChild, closing]) organization(partyId)
         for (const [fromPartyId, toPartyId] of [
             [child, parent],
             [termChild, termParent]
@@ -381,5 +382,42 @@ feature("a view-only reader is the first to ask for a day: its periods are made,
         types(own) == ["FiscalMonth", "FiscalQuarter", "FiscalYear"]
         refused.includes("is not authorized for AT_SERVICE")
         userId == "FPD_READER"
+    }
+})
+
+feature("a month is not closed on its last day in its organization's zone, but at the next midnight there", {
+    when() {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const timePeriodId = period(closing, "FiscalMonth", "2030-12-01")
+        const closeAt = at =>
+            pinned(at, () => {
+                ec.message.pushErrors()
+                try {
+                    call("mantle.ledger.LedgerServices.close#FinancialTimePeriod", {timePeriodId})
+                    return ec.message.getErrorsString() || ""
+                } catch (error) {
+                    return String(error.message)
+                } finally {
+                    ec.message.clearErrors()
+                    ec.message.popErrors()
+                }
+            })
+        const closed = () =>
+            ec.entity.find("mantle.party.time.TimePeriod").condition({timePeriodId}).useCache(false).disableAuthz().one().isClosed
+        try {
+            // December 31 at noon and one second before midnight in Chicago (January 1 in UTC), then January 1 there
+            const refused = [Date.UTC(2030, 11, 31, 18), Date.UTC(2031, 0, 1, 5, 59, 59)].map(closeAt)
+            const before = closed()
+            return {refused, before, taken: closeAt(Date.UTC(2031, 0, 1, 6)), after: closed()}
+        } finally {
+            login("fpd_chicago")
+        }
+    },
+    then({refused, before, taken, after}) {
+        refused.every(text => text.includes("period has not ended (ends on 2030-12-31)"))
+        before == "N"
+        taken == ""
+        after == "Y"
     }
 })

@@ -1659,8 +1659,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="timePeriod.isClosed === 'Y'">
                 <message error="true">Not closing period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)}, already closed.</message>
             </if>
-            <if condition="Number(ec.user.nowTimestamp) &lt; Number(timePeriod.thruDate)">
-                <message error="true">Not closing period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)}, period has not ended (ends on ${ec.l10n.format(timePeriod.thruDate, 'yyyy-MM-dd')}).</message>
+            <!-- its thruDate is its last day, which is over at the next midnight in the zone of its organization -->
+            <if condition="Number(ec.user.nowTimestamp) &lt; Number(periodInfo.thruTimestampExclusive)">
+                <message error="true">Not closing period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)}, period has not ended (ends on ${ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').calendarDateText(timePeriod.thruDate)}).</message>
             </if>
             <!-- don't allow a period to close if the previous period is not closed -->
             <set field="previousTimePeriod" from="timePeriod.previous"/>
