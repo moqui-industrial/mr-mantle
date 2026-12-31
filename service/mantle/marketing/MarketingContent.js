@@ -23,7 +23,8 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
-const {find, one, rows, denied, call, ms} = lib
+const {checkedFind, find, one, rows, denied, call, ms} = lib
+const {operation, asCaller} = lib.withoutAuthz()
 
 const CONTENT = "mantle.marketing.campaign.CampaignContent"
 const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
@@ -311,7 +312,7 @@ function findContent(p) {
     const ids = marketingAccess.organizationIds(userScope)
     const factory = ec.entity.conditionFactory
     const build = () => {
-        let query = find(CONTENT).condition("organizationPartyId", "in", ids.length ? ids : ["-"])
+        let query = checkedFind(CONTENT).condition("organizationPartyId", "in", ids.length ? ids : ["-"])
         if (!blank(p.marketingCampaignId)) query = query.condition("marketingCampaignId", text(p.marketingCampaignId))
         if (!blank(p.contentKindEnumId)) query = query.condition("contentKindEnumId", text(p.contentKindEnumId))
         if (!blank(p.wikiBlogId)) query = query.condition("wikiBlogId", text(p.wikiBlogId))
@@ -329,8 +330,8 @@ function findContent(p) {
         if (!blank(p.term)) query = query.condition(factory.makeCondition("useText", "contains", text(p.term)).ignoreCase())
         return query
     }
-    const count = build().count()
-    const found = lib.page(build().orderBy("-intendedDate").orderBy("-fromDate"), p, "contentRows", count)
+    const count = asCaller(() => build().count())
+    const found = asCaller(() => lib.page(build().orderBy("-intendedDate").orderBy("-fromDate"), p, "contentRows", count))
     const campaigns = {}
     const contents = found.rows.map(row => contentRow(row, campaigns))
     return {
@@ -932,11 +933,6 @@ const operations = {
     // with artifact authorization off
     execute(op, parameters) {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown marketing content operation " + op)
-        const wasDisabled = ec.artifactExecution.disableAuthz()
-        try {
-            return operations[op](parameters || {})
-        } finally {
-            if (!wasDisabled) ec.artifactExecution.enableAuthz()
-        }
+        return operation(() => operations[op](parameters || {}))
     }
 })

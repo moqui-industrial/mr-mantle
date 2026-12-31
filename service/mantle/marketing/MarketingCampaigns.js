@@ -20,7 +20,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingApprovals.js")
-const {find, one, rows, denied, call} = lib
+const {checkedFind, find, one, rows, denied, call} = lib
 
 const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
 const PARTY = "mantle.marketing.campaign.MarketingCampaignParty"
@@ -185,7 +185,7 @@ function findCampaigns(p) {
     const organizationIds = organizationPartyId ? [organizationPartyId] : marketingAccess.organizationIds(userScope)
     const empty = lib.pageList([], p, "campaignList")
     if (!organizationIds.length) return empty
-    let query = find(CAMPAIGN).condition("organizationPartyId", "in", organizationIds)
+    let query = checkedFind(CAMPAIGN).condition("organizationPartyId", "in", organizationIds)
     const searchText = text(p.text)
     if (searchText) {
         query = query.condition(

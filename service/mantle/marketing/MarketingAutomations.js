@@ -63,7 +63,7 @@ const time = ec.resource.script("component://mr-mantle/service/mantle/work/Busin
 const sends = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingSends.js").forAutomation
 const dispatch = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingDispatch.js")
 const carts = () => ec.resource.script("component://mr-mantle/service/mantle/order/CartRecovery.js")
-const {find, one, rows, denied, call, ms} = lib
+const {checkedFind, find, one, rows, denied, call, ms} = lib
 
 const AUTOMATION = "mantle.marketing.automation.MarketingAutomation"
 const STEP = "mantle.marketing.automation.MarketingAutomationStep"
@@ -1721,7 +1721,7 @@ function findAutomations(p) {
     const scoped = organizationPartyId ? [organizationPartyId] : ids
     const canCreate = !!userScope.capabilities.sendEdit
     if (!scoped.length) return Object.assign(lib.pageList([], p, "automationList"), {canCreate})
-    let query = find(AUTOMATION).condition("organizationPartyId", "in", scoped)
+    let query = checkedFind(AUTOMATION).condition("organizationPartyId", "in", scoped)
     const statusId = text(p.statusId)
     if (!statusId || statusId === "open") query = query.condition("statusId", "not-equals", "MaEnded")
     else if (statusId !== "all") query = query.condition("statusId", statusId)

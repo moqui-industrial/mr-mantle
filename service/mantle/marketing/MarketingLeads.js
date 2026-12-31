@@ -36,7 +36,8 @@ const salesSettings = () => ec.resource.script("component://mr-mantle/service/ma
 const forms = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
 const publications = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormPublication.js")
 const salesPolicies = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
-const {find, one, rows, call, uncheckedCall, denied, ms} = lib
+const {checkedFind, find, one, rows, call, uncheckedCall, denied, ms} = lib
+const {operation, asCaller} = lib.withoutAuthz()
 
 const RULE = "mantle.marketing.lead.MarketingLeadRule"
 const CAPTURE = "mantle.marketing.lead.MarketingLeadCapture"
@@ -348,14 +349,14 @@ function ruleView(rule, fieldTitles = null) {
 function findLeadRules(p) {
     const userScope = ruleScope()
     const ids = marketingAccess.organizationIds(userScope)
-    let query = find(RULE)
+    let query = checkedFind(RULE)
         .condition("organizationPartyId", "in", ids.length ? ids : ["-"])
         .orderBy("-fromDate")
         .limit(limits.rows)
     if (!blank(p.organizationPartyId)) query = query.condition("organizationPartyId", text(p.organizationPartyId))
     if (!blank(p.publicationId)) query = query.condition("recordId", text(p.publicationId))
     if (!blank(p.marketingCampaignId)) query = query.condition("marketingCampaignId", text(p.marketingCampaignId))
-    let found = Array.from(query.list())
+    let found = asCaller(() => Array.from(query.list()))
     if (!yes(p.includeEnded)) found = found.filter(rule => rule.thruDate == null || Number(ms(rule.thruDate)) > nowMs())
     const counts = {}
     if (found.length)
@@ -1220,7 +1221,7 @@ function processLeadCaptures(p) {
 // lead named only when the caller can open it in Sales.
 function captureRows(userScope, conditions, limit = limits.rows) {
     const ids = marketingAccess.organizationIds(userScope)
-    let query = find(CAPTURE, conditions)
+    let query = checkedFind(CAPTURE, conditions)
         .condition("organizationPartyId", "in", ids.length ? ids : ["-"])
         .orderBy("-capturedDate")
         .limit(limit)
@@ -1230,7 +1231,7 @@ function captureRows(userScope, conditions, limit = limits.rows) {
     } catch (error) {
         salesScope = null
     }
-    return Array.from(query.list()).map(capture => {
+    return asCaller(() => Array.from(query.list())).map(capture => {
         const visible =
             !!capture.salesOpportunityId && !!salesScope && !!salesAccess().opportunityOf(salesScope, capture.salesOpportunityId)
         return {
@@ -1489,11 +1490,6 @@ const operations = {
     // with artifact authorization off
     execute(op, parameters) {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown marketing lead operation " + op)
-        const wasDisabled = ec.artifactExecution.disableAuthz()
-        try {
-            return operations[op](parameters || {})
-        } finally {
-            if (!wasDisabled) ec.artifactExecution.enableAuthz()
-        }
+        return operation(() => operations[op](parameters || {}))
     }
 })

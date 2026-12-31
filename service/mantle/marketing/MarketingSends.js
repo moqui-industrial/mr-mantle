@@ -40,7 +40,7 @@ const segments = ec.resource.script("component://mr-mantle/service/mantle/market
 const templates = ec.resource.script("component://mr-mantle/service/mantle/party/MessageTemplates.js")
 const profiles = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSendingProfiles.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
-const {find, one, rows, denied, call, ms} = lib
+const {checkedFind, find, one, rows, denied, call, ms} = lib
 // P9: the release and dispatch (loaded when a send is read, so it may load this module)
 const dispatch = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingDispatch.js")
 // P10: a send's experiment (loaded when a send is prepared, read or tested, so it may load this module)
@@ -537,7 +537,7 @@ function findSends(p) {
         denied("ORGANIZATION_DENIED", "Organization " + organizationPartyId + " is not available")
     const scoped = organizationPartyId ? [organizationPartyId] : ids
     if (!scoped.length) return lib.pageList([], p, "sendList")
-    let query = find(SEND).condition("organizationPartyId", "in", scoped)
+    let query = checkedFind(SEND).condition("organizationPartyId", "in", scoped)
     const attention = text(p.attention)
     // what waits has states of its own: open is not asked for with it
     const statusId = text(p.statusId) || (attention ? "all" : "")

@@ -626,10 +626,42 @@ function regionOfCountry(geoId, countryGeoId) {
         return region.geoCodeAlpha2 === one("moqui.basic.Geo", {geoId: countryGeoId})?.geoCodeAlpha2
     return !some({geoId: countryGeoId}) && !some({toGeoId: geoId})
 }
+// For a module whose operations check the caller themselves and run with artifact authorization off. operation(run) runs one so.
+// asCaller(read) is a read within it with the caller's own rights, filters among them, when the caller had them: so a list that a page
+// shows is made, as only such a one is followed for its new rows (mr-moqui docs/logic/Entity-Watch.md, Lists). The find must be
+// both made and run (list, count) within read.
+function withoutAuthz() {
+    let given = false
+    return {
+        operation(run) {
+            const before = given
+            const wasDisabled = ec.artifactExecution.disableAuthz()
+            given = !wasDisabled
+            try {
+                return run()
+            } finally {
+                given = before
+                if (!wasDisabled) ec.artifactExecution.enableAuthz()
+            }
+        },
+        asCaller(read) {
+            if (!given) return read()
+            given = false
+            ec.artifactExecution.enableAuthz()
+            try {
+                return read()
+            } finally {
+                ec.artifactExecution.disableAuthz()
+                given = true
+            }
+        }
+    }
+}
 function previous(op) {
     return op.old ? Object.assign(json(op.old.resultJson, {}), {alreadyApplied: true}) : null
 }
 ;({
+    withoutAuthz,
     access,
     checkedFind,
     checkedOne,
