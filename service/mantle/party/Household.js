@@ -354,6 +354,7 @@ function mergeParties(toPartyId, fromPartyId) {
     for (const {householdInvitationId} of rows(INVITATION, {partyId: fromPartyId}).filter(row => waiting.includes(row.statusId)))
         change(INVITATION, {householdInvitationId, partyId: toPartyId})
     ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").mergeChosen(toPartyId, fromPartyId)
+    ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js").mergeParties(toPartyId, fromPartyId)
     return () => {
         // two children with a sign-in kept by two households: one keeps it, as join has it
         const keeps = current(MEMBER, {partyId: toPartyId, managesSignIn: "Y"})
@@ -710,6 +711,7 @@ function endPlace(member, endReason, left = () => {}) {
     )
     ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").endChosen(organizationPartyId, partyId)
     leaving().unassign(organizationPartyId, partyId)
+    leaving().endQuestions(organizationPartyId, partyId)
 }
 // The place of a guest that ends by itself, which nobody says of another
 function endGuest(member) {

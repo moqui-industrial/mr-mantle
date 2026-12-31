@@ -136,6 +136,7 @@ const REFERENCES = {
     "mantle.work.effort.WorkEffortParty": ["partyId"],
     "mantle.work.effort.WorkEffortReminder": ["partyId"],
     "mantle.work.effort.WorkEffortSnooze": ["partyId"],
+    "mantle.work.effort.WorkHelpRequest": ["organizationPartyId", "askedByPartyId", "askedPartyId", "answeredByPartyId"],
     "mantle.work.time.TimeEntry": ["partyId", "teamPartyId", "clientPartyId"],
     "mantle.work.time.Timesheet": ["partyId", "clientPartyId"]
 }

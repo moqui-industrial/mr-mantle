@@ -179,8 +179,8 @@ function givesRole(row, roleTypeId) {
 }
 /* Writes the status of a work item that no move of the server leads to (WorkRules.js isUnknownMove: from a status that no move leaves),
  * which update#mantle.work.effort.WorkEffort refuses, before that service writes the rest; the rule on the entity refuses one that
- * the item's flow does not allow. What follows a change of status there is done here: the start of the work and the line of a
- * public issue. For update#Task and update#WorkEffort, once they have checked the user. */
+ * the item's flow does not allow. What follows a change of status there is done here: the start of the work, the end of what was asked
+ * about it, and the line of a public issue. For update#Task and update#WorkEffort, once they have checked the user. */
 function writeStatus(workEffortId, statusId) {
     const row = statusId ? workRow(workEffortId) : null
     const script = name => ec.resource.script("component://mr-mantle/service/mantle/work/" + name)
@@ -191,6 +191,7 @@ function writeStatus(workEffortId, statusId) {
     if (statusId === "WeInProgress" && !row.actualStartDate) row.set("actualStartDate", ec.user.nowTimestamp)
     // the services have asked the field rules for the status with the rest that they write
     script("WorkFieldRules.js").settled(workEffortId, () => script("WorkRows.js").save(row))
+    if (script("WorkItems.js").DONE.includes(statusId)) script("WorkHelp.js").taskClosed(workEffortId)
     ec.service.sync().name("mantle.smithy.SmithyIssueServices.note#TaskStatus").parameters({workEffortId, oldStatusId}).disableAuthz().call()
 }
 /* a task (row) changed by the fields given (p) goes into another project, by its root or under a parent there, only where the user

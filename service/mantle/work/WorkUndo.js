@@ -51,6 +51,7 @@ function isUntouched(work, transactionId, fromMillis) {
     const {workEffortId} = work
     if (logOf(workEffortId, fromMillis).some(row => row.changedInTransactionId !== transactionId)) return false
     if (find(WORK, {parentWorkEffortId: workEffortId}).count()) return false
+    if (ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js").isAskedAbout(WORK, workEffortId)) return false
     return past(() => work.findRelatedFk([WORK, PARTY, ASSOC, LABEL, INSTANCE]).length) === 0
 }
 // The next one that the change made of a repeating item goes again, or stays when somebody has done something with it: then no second one is

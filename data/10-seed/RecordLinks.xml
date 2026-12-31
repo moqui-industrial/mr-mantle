@@ -5,7 +5,8 @@
     <mantle.record.RecordLinkType recordEntityName="mantle.order.OrderHeader" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
     <mantle.record.RecordLinkType recordEntityName="mantle.request.Request" contentPath="request" contentEnumTypeId="RequestContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"
             editService="mantle.request.SupportCaseServices.check#CaseEditable"/>
-    <mantle.record.RecordLinkType recordEntityName="mantle.work.effort.WorkEffort" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+    <mantle.record.RecordLinkType recordEntityName="mantle.work.effort.WorkEffort" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"
+            helpService="mantle.work.HelpServices.define#TaskHelpOwner"/>
     <mantle.record.RecordLinkType recordEntityName="moqui.resource.wiki.WikiPage" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
     <mantle.record.RecordLinkType recordEntityName="mantle.sales.opportunity.SalesOpportunity" contentPath="salesOpportunity" contentEnumTypeId="SalesOpportunityContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
     <mantle.record.RecordLinkType recordEntityName="mantle.party.Party" contentPath="party" contentEnumTypeId="PartyContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>

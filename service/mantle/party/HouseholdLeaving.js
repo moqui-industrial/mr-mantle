@@ -1,7 +1,8 @@
 // What a person who leaves a household leaves behind (mr-home plan/design-core-apps.md §4.6): the open tasks of the household that
-// were theirs to do have nobody and wait for an organizer to give them on, what they shared with it is shared no more, and the help
-// for a child to sign in passes to another household of the child. What each app of the application keeps besides is asked of the app
-// before (mr-home get#LeavingItems). Called by Household.js endMember, in its transaction. CC0 plus patent grant.
+// were theirs to do have nobody and wait for an organizer to give them on, what they asked and were asked about its work ends, what
+// they shared with it is shared no more, and the help for a child to sign in passes to another household of the child. What each app
+// of the application keeps besides is asked of the app before (mr-home get#LeavingItems). Called by Household.js endMember, in its
+// transaction. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const household = ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
@@ -46,6 +47,9 @@ function unassign(organizationPartyId, partyId) {
     if (partyId === ec.user.userAccount?.partyId) ec.artifactExecution.runAsSystem(end)
     else end()
 }
+// What they asked of somebody there and nobody answered, and what they were asked: an answer they gave stays with its question
+const endQuestions = (organizationPartyId, partyId) =>
+    ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js").endOfPerson(organizationPartyId, partyId)
 // The tasks given to the person of a place are those of who takes it: they are one person (Household.js takePlace)
 function handTasks(organizationPartyId, fromPartyId, toPartyId) {
     const {transfer} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkPartyPeriods.js")
@@ -103,4 +107,4 @@ function passSignIn(member, isAdultNow = false) {
     if (changed.length && !isAdultNow) household.tell(member, null, LET_GO)
 }
 
-;({unassign, handTasks, findUnassigned, passSignIn})
+;({unassign, endQuestions, handTasks, findUnassigned, passSignIn})

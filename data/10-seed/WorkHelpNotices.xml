@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
+<!-- What somebody of a household is told of a question for help, a look or a swap (service/mantle/work/WorkHelp.js): who is
+    asked of the question, and who asked of the answer, and nobody else. The link of each topic is the application's
+    (NotificationTopicLink), by organizationPartyId, recordEntityName and recordId. A notice has ids beside workHelpRequestId
+    and helpKindEnumId, and names no person and no record, nor what was answered: the page of the record does. -->
+<entity-facade-xml type="seed">
+    <!-- the title says which kind it is -->
+    <moqui.security.user.NotificationTopic topic="WorkHelpAsked" inboxEnumId="NinNotifications"
+            description="Somebody of your household asks you for help, a look or a swap" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" titleTemplate="You are asked for help"/>
+    <moqui.security.user.NotificationTopic topic="WorkHelpAnswered" inboxEnumId="NinNotifications"
+            description="Somebody answered what you asked for help, a look or a swap" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" titleTemplate="What you asked has an answer"/>
+</entity-facade-xml>

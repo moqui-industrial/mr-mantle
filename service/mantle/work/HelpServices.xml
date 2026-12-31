@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
+<!-- Somebody of a household asks another for help, a look or a swap, about a task or another registered record (mr-home
+    plan/impl-home-auto.md, HS-HELP). The bodies are WorkHelp.js, which has the rules. A page calls find# and withdraw#WorkHelp
+    alone. The others are called by the Mantle service of the app that owns the record, in its transaction, after it checked who
+    asks or what the answer does, and refuse every other caller (OWNER_REQUIRED). None is remote. A question or a record that is
+    not the caller's to know is as one that does not exist (RECORD_UNAVAILABLE). A refusal is an error "CODE: message". -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+
+    <service verb="define" noun="WorkHelpOwner" type="interface">
+        <description>What the owner of a kind of record answers for questions about it, by the service that the type names
+            (RecordLinkType.helpService); called with authorization disabled. It changes nothing, says what it knows of the
+            person partyId, who need not be the user, and leaves a record out that it does not have or that is of another
+            household. answers has by the id of each record: everyMember, whether each member and child of the household may see
+            it, without which a question names a person; mayAnswer, whether partyId may answer a question that names
+            askedPartyId, or with none a question to anyone: also asked before somebody is asked, and true for who is asked only
+            as the owner says it, as for others beside them; seesRecord, whether partyId sees the record where everyMember does
+            not say it, as a guest or the one whose thing it is: who asked is told of the answer only then; endsWithRecord,
+            whether a question of the kind ends as the record closes; without it help and a swap do and a look does
+            not.</description>
+        <in-parameters>
+            <parameter name="recordEntityName" required="true"/>
+            <parameter name="recordIds" type="List" required="true"/>
+            <parameter name="helpKindEnumId" required="true"/>
+            <parameter name="organizationPartyId" required="true"><description>The household the question is of</description></parameter>
+            <parameter name="partyId"/>
+            <parameter name="askedPartyId"/>
+        </in-parameters>
+        <out-parameters><parameter name="answers" type="Map"/></out-parameters>
+    </service>
+    <service verb="define" noun="TaskHelpOwner" authenticate="anonymous-all" allow-remote="false" read-only="true">
+        <description>The answers for a plain task of the household, of no project and with no service of its own: everybody in
+            it sees it, and each member and child may be asked and answers what they were asked, or what anyone is asked. A
+            guest who has the task may ask.</description>
+        <implements service="mantle.work.HelpServices.define#WorkHelpOwner"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/WorkHelp.js').ofTasks(context))</script></actions>
+    </service>
+
+    <service verb="request" noun="WorkHelp" allow-remote="false">
+        <description>The user asks one person of the household in use, or with no askedPartyId anyone, which its owner must
+            allow (PERSON_REQUIRED), for help, a look or a swap (helpKindEnumId). The person is another one with a place there
+            and an account, who may answer it (PERSON_UNAVAILABLE), and is told by the topic WorkHelpAsked; of a question to
+            anyone nobody is. A record has one unanswered question of a kind: the same person asked again answers with that one
+            (isNew false), and another person or anyone takes it back and makes a new one. Refuses a task that is finished
+            (RECORD_CLOSED), but for a look that does not end with it. For the owner of the record, which has checked who
+            asks.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"><description>The household in use, which is the default</description></parameter>
+            <parameter name="recordEntityName" required="true"/>
+            <parameter name="recordId" required="true"/>
+            <parameter name="helpKindEnumId" required="true"/>
+            <parameter name="askedPartyId"/>
+            <parameter name="message"><text-length max="2000"/></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="workHelpRequestId"/>
+            <parameter name="isNew" type="Boolean"/>
+        </out-parameters>
+        <actions><script>
+            const help = ec.resource.script('component://mr-mantle/service/mantle/work/WorkHelp.js')
+            help.requireOwner()
+            ec.context.putAll(help.request(context))
+        </script></actions>
+    </service>
+    <service verb="answer" noun="WorkHelp" allow-remote="false">
+        <description>The user says yes or no to a question of another, with words, where its owner lets them answer it. The
+            first answer counts, and who comes second is told who gave it (ANSWERED_ALREADY); one that was taken back or ended
+            has none (QUESTION_ENDED). Who asked is told by the topic WorkHelpAnswered, while they have a place in the household
+            and see the record. The caller, which owns recordEntityName, does what a yes means in the same transaction, by the
+            answer's recordId, helpKindEnumId and askedByPartyId.</description>
+        <in-parameters>
+            <parameter name="workHelpRequestId" required="true"/>
+            <parameter name="recordEntityName" required="true"><description>The kind of record of the caller: a question about another is not there</description></parameter>
+            <parameter name="isAgreed" type="Boolean" required="true"/>
+            <parameter name="answerText"><text-length max="2000"/></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="isAgreed" type="Boolean"/>
+            <parameter name="recordId"/>
+            <parameter name="helpKindEnumId"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="askedByPartyId"/>
+            <parameter name="askedPartyId"/>
+        </out-parameters>
+        <actions><script>
+            const help = ec.resource.script('component://mr-mantle/service/mantle/work/WorkHelp.js')
+            help.requireOwner()
+            ec.context.putAll(help.answer(context))
+        </script></actions>
+    </service>
+    <service verb="end" noun="WorkHelp" allow-remote="false">
+        <description>The owner of a record ends a question about it, whoever asked and answered or not: by its id, or those
+            about a record, of a kind and to a person where these are given. Who was asked reads the record by it no more. An
+            answer stays, and nobody is told.</description>
+        <in-parameters>
+            <parameter name="workHelpRequestId"/>
+            <parameter name="recordEntityName"/>
+            <parameter name="recordId"/>
+            <parameter name="helpKindEnumId"/>
+            <parameter name="askedPartyId"/>
+        </in-parameters>
+        <out-parameters><parameter name="endedCount" type="Integer"/></out-parameters>
+        <actions><script>
+            const help = ec.resource.script('component://mr-mantle/service/mantle/work/WorkHelp.js')
+            help.requireOwner()
+            ec.context.putAll(help.end(context))
+        </script></actions>
+    </service>
+
+    <service verb="withdraw" noun="WorkHelp" allow-remote="false">
+        <description>The user takes a question of their own back that nobody has answered (ANSWERED_ALREADY, with who did).
+            Nobody is told; one that is over already stays so.</description>
+        <in-parameters><parameter name="workHelpRequestId" required="true"/></in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkHelp.js').withdraw(context)</script></actions>
+    </service>
+    <service verb="find" noun="WorkHelp" allow-remote="false" read-only="true">
+        <description>The questions that stand in the household in use for the user, the newest first: those they asked, those
+            they were asked, answered ones too until the owner ends them, and of those to anyone the open ones they may answer
+            and what they answered. Of any other nothing is said. Each: workHelpRequestId, recordEntityName, recordId,
+            helpKindEnumId, message, fromDate, isMine, isForAnyone, askedByPartyId, askedByName, askedPartyId, askedName,
+            isOpen, and of an answered one isAgreed, answerText, answeredByPartyId, answeredByName, answeredDate; mayAnswer and
+            mayWithdraw. The words for the record are the page's.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"><description>The household in use, which is the default; of another one there is nothing</description></parameter>
+            <parameter name="recordEntityName"/>
+            <parameter name="recordId"/>
+            <parameter name="helpKindEnumId"/>
+        </in-parameters>
+        <out-parameters><parameter name="requestList" type="List"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/WorkHelp.js').findHelp(context))</script></actions>
+    </service>
+</services>
