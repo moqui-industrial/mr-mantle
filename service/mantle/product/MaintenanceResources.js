@@ -23,7 +23,7 @@ const partyNotes = () => ec.resource.script("component://mr-mantle/service/mantl
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
-const {find, one, denied, call, ms} = lib
+const {checkedFind, find, one, denied, call, ms} = lib
 
 const ASSET = "mantle.product.asset.Asset"
 const FACILITY = "mantle.facility.Facility"
@@ -132,9 +132,10 @@ function facilityTimeZone(facilityId) {
     return zones.facilityChainZone(facilityId)
 }
 // The equipment of a scope, as a find: not stock and, unless every organization, owned by one of the organizations or held at
-// one of their facilities when its owner is no internal organization (a customer's equipment in their custody).
-function equipmentFind(userScope, facilities) {
-    let query = find(ASSET)
+// one of their facilities when its owner is no internal organization (a customer's equipment in their custody). The filter that
+// holds others to it (AreaFilters.js) reads it without authorization; a list gives a find with its reader's own (start).
+function equipmentFind(userScope, facilities, start = find(ASSET)) {
+    let query = start
         .condition("assetTypeEnumId", "is-not-null", null)
         .condition("assetTypeEnumId", "not-in", stockTypes)
     if (userScope.organizationPartyIds == null) return query
@@ -222,7 +223,7 @@ function findEquipment(p) {
     const userScope = listScope(scopeWith("resourceRead"), !blank(p.facilityId))
     const facilities = scopedFacilities(userScope)
     const build = () => {
-        let query = equipmentFind(userScope, facilities)
+        let query = equipmentFind(userScope, facilities, checkedFind(ASSET))
         if (!flag(p.includeLeft))
             query = query.condition(
                 anyOf([

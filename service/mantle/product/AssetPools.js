@@ -5,7 +5,7 @@
 const P = "mantle.product.",
     A = P + "asset."
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, map, ms, denied, access} = lib
+const {checkedFind, checkedRows, find, one, rows, map, ms, denied, access} = lib
 const policy = ec.resource.script("component://mr-mantle/service/mantle/facility/WarehousePolicy.js")
 const {uncheckedCall: call} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const listLimit = 100,
@@ -52,7 +52,7 @@ function audit(fields, why) {
 
 function findPools(p) {
     const ownerIds = owners()
-    let query = find(A + "AssetPool")
+    let query = checkedFind(A + "AssetPool")
     if (ownerIds) query = query.condition("ownerPartyId", "in", ownerIds.length ? ownerIds : ["_NONE_"])
     if (p.ownerPartyId) query = query.condition("ownerPartyId", p.ownerPartyId)
     const term = String(p.term || "").trim()
@@ -98,7 +98,7 @@ function getPool(p) {
         })
     return {
         pool: map(found),
-        parties: rows(A + "AssetPoolParty", {assetPoolId: found.assetPoolId}).map(withState),
+        parties: checkedRows(A + "AssetPoolParty", {assetPoolId: found.assetPoolId}).map(withState),
         stores: rows(A + "AssetPoolStore", {assetPoolId: found.assetPoolId}).map(withState),
         canManage: access.has("STOCK_POLICY_MANAGE")
     }
