@@ -166,7 +166,8 @@ function own(body) {
 }
 // What any other service changes of a chore's task: this, and WITH_STATUS
 const GIVEN = ["workEffortName", "description", "priority", "estimatedStartDate", "estimatedCompletionDate"]
-// What a change of the status writes with it, or a rule of the entity after it, when the chore is closed already and the field was empty
+// What a change of the status writes with it, or a rule of the entity after it, when the field was empty and the chore is closed
+// already, or under way for its start
 const WITH_STATUS = ["statusId", "resolutionEnumId", "percentComplete", "actualStartDate", "actualCompletionDate"]
 const MOVES = {WeInPlanning: "start", WeInProgress: "start", WeComplete: "done", WeCancelled: "skip"}
 const plain = value => String((value instanceof Date ? value.getTime() : value) ?? "")
@@ -188,7 +189,8 @@ function guard(row, original) {
     if (changed.includes("statusId") && closed) denied("NOT_UNDONE_HERE", L("This is taken back where it was done"))
     const can = mayWith(original, {isHere: !!households.membershipOf(original.organizationPartyId, me())})
     const isStatus = changed.includes("statusId")
-    const follows = field => WITH_STATUS.includes(field) && (isStatus || !plain(original[field]))
+    const isAfter = field => closed || (field === "actualStartDate" && original.statusId === "WeInProgress")
+    const follows = field => WITH_STATUS.includes(field) && (isStatus || (!plain(original[field]) && isAfter(field)))
     // a name, a note or a date is changed for this one time, as Move is, and so is what was written of its start or its end
     const needs = new Set(changed.map(field => (follows(field) ? "works" : "move")))
     if (isStatus) needs.add(MOVES[row.statusId])

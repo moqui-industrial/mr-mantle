@@ -691,6 +691,12 @@ feature("every other service of tasks keeps to what each may do with a chore", {
             ...session("SAM", HOME, () => ({
                 own: to("SAM", first, "WeInProgress"),
                 othersSkip: to("SAM", third, "WeCancelled"),
+                // an end written ahead of its Done, which would then keep it
+                othersEnd: refusal("SAM", HOME, T + "update#Task", {
+                    workEffortId: fourth,
+                    actualCompletionDate: Date.UTC(2020, 0, 1),
+                    percentComplete: 50
+                }),
                 othersDone: to("SAM", fourth, "WeComplete")
             })),
             iDidIt: to("KIT", first, "WeComplete"),
@@ -784,6 +790,7 @@ feature("every other service of tasks keeps to what each may do with a chore", {
         !!states.guest && !!states.atWork && !!states.administrator
         states.own == ""
         states.othersSkip == "PERMISSION_DENIED"
+        states.othersEnd == "PERMISSION_DENIED"
         states.othersDone == ""
         states.iDidIt == ""
         states.guestsOwn == ""
@@ -906,7 +913,7 @@ feature("the chores of two parties that are one person go with their merge, and 
             make("mantle.party.Person", {partyId: twice, firstName: "Lee", lastName: "Twice"})
             for (const choreId of [alone, both])
                 make(chores.PARTICIPANT, {choreId, partyId: twice, fromDate: 0, sequenceNum: 2, awayThruDate: "2027-02-01"})
-            call("update#" + chores.CHORE, {choreId: alone, lookPartyId: twice})
+            call("update#" + chores.CHORE, {choreId: alone, lookPartyId: twice, createdByPartyId: twice})
             call("update#" + chores.OCCURRENCE, {workEffortId, ...Object.fromEntries(field.map(name => [name, twice]))})
             const refers = removal.references(twice, 100).filter(name => name.startsWith("mantle.work.chore."))
             call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: id("LEE"), fromPartyId: twice})
@@ -914,15 +921,15 @@ feature("the chores of two parties that are one person go with their merge, and 
             return {
                 refers: refers.length,
                 left: removal.references(twice, 100).filter(name => name.startsWith("mantle.work.chore.")),
-                now: [chore.lookPartyId, ...field.map(name => occurrence[name])].map(nameOf).join(),
+                now: [chore.lookPartyId, chore.createdByPartyId, ...field.map(name => occurrence[name])].map(nameOf).join(),
                 people: [people(alone), people(both)]
             }
         })
     },
     then(it) {
-        it.refers == 6
+        it.refers == 7
         it.left == []
-        it.now == "LEE,LEE,LEE,LEE,LEE"
+        it.now == "LEE,LEE,LEE,LEE,LEE,LEE"
         it.people == ["BOB,LEE", "LEE"]
     }
 })

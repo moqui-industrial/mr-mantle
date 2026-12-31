@@ -43,7 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
             needs lookReason</description></field>
         <field name="lookReason" type="text-medium" enable-audit-log="update"/>
         <field name="lookPartyId" type="id" enable-audit-log="update"><description>Who looks; none for anybody with CHORE_ACCEPT</description></field>
-        <field name="createdByPartyId" type="id" create-only="true"/>
+        <field name="createdByPartyId" type="id"><description>Who added it, and changes it while nobody is on it; a merge of parties alone changes this</description></field>
         <field name="createdDate" type="date-time" create-only="true"/>
         <field name="revision" type="number-integer" not-null="true"><description>Raised by each change of the chore or of its people</description></field>
         <field name="operationKey" type="text-medium" create-only="true"><description>The key of the create, so that one sent again makes no second</description></field>

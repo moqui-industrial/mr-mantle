@@ -375,7 +375,7 @@ function mergeParties(toPartyId, fromPartyId) {
         if (!one(PARTICIPANT, moved.getPrimaryKeys())) moved.create()
     }
     for (const [entity, key, fields] of [
-        [CHORE, "choreId", ["lookPartyId"]],
+        [CHORE, "choreId", ["lookPartyId", "createdByPartyId"]],
         [chores.OCCURRENCE, "workEffortId", ["turnPartyId", "doneByPartyId", "closedByPartyId", "lookedByPartyId"]]
     ])
         for (const field of fields)
