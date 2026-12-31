@@ -628,12 +628,18 @@ feature("who had a part in the work has it until the time is closed, and who ask
         const {early, namedId, lostId, seen, waits} = session("SAM", () => {
             // pressed without a network, before there was one more thing, and after it
             const early = ready("SAM", again, {pressedDate: NOON + HOUR / 2}).message
+            // to open a look that was answered meanwhile asks for no new one
+            const stale = [ready("SAM", again, {isForAnyone: true}).isChanged]
+            const {workHelpRequestId} = ready("SAM", again, {pressedDate: NOON + 1.5 * HOUR})
+            // the one more thing counts too when a later Ready was taken back
+            doing("SAM", "mantle.work.HelpServices.withdraw#WorkHelp", {workHelpRequestId})
+            stale.push(ready("SAM", again, {pressedDate: NOON + HOUR / 2}).isChanged)
             ready("SAM", again, {pressedDate: NOON + 1.5 * HOUR})
             for (const each of [back, said, gaveUp, swapped, before, undone]) go("SAM", each)
             const [namedId, lostId] = [named, lost].map(each => go("SAM", each))
             const seen = [again, back, said, gaveUp, swapped, before, undone, named].map(each => lookers("SAM", each))
             const {may, isLookForAnyone} = listed("SAM", named)
-            return {early, namedId, lostId, seen, waits: [may.swap, may.help, isLookForAnyone]}
+            return {early: [early, ...stale], namedId, lostId, seen, waits: [may.swap, may.help, isLookForAnyone]}
         })
         const carols = session("CAROL", () => [did(answer("CAROL", namedId)), did(answer("CAROL", otherId, false, more))])
         // to anyone, at once, by who asked. Said again it stays so, and the one named finds it still
@@ -668,7 +674,7 @@ feature("who had a part in the work has it until the time is closed, and who ask
     },
     then({toldOf, early, seen, waits, carols, opens, notes, done}) {
         toldOf == [null, "KIT", "CAROL"]
-        early == "There is one more thing to do first"
+        early == ["There is one more thing to do first", false, false]
         // she said so and there was one more thing, took it back, was said to have done it by him; he gave it up, she gave it on after it was begun, and before; Undo
         seen == ["BOB+KIT", "BOB+KIT", "KIT", "CAROL+KIT", "BOB+KIT", "BOB+CAROL+KIT", "BOB+CAROL+KIT", "BOB"]
         waits == [false, false, false]

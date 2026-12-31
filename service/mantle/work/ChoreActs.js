@@ -384,8 +384,10 @@ function askLook(p, held) {
     const unchanged = {isChanged: false, isNew: false}
     // somebody else said so already
     if (open && open.askedByPartyId !== mine) return unchanged
-    // one that waited for a network, and was pressed before somebody said that there is one more thing
-    if (!open && ms(pressed) < (ms(questions[0]?.answeredDate) ?? 0)) return unchanged
+    // answered meanwhile there is nothing to open, and it is not ready again by that. And one that waited for a network, and was pressed before
+    // somebody said that there is one more thing
+    const answered = Math.max(0, ...questions.map(row => ms(row.answeredDate) ?? 0))
+    if (!open && (yes(p.isForAnyone) || ms(pressed) < answered)) return unchanged
     const doneByPartyId = doerOf({doneByPartyId: text(p.doneByPartyId) || (open && time.doneByPartyId)}, held)
     const lookers = looks.lookersOf(held, {questions, doers: [mine, doneByPartyId], isHeld: true})
     const {who} = lookers
