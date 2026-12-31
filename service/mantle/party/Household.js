@@ -430,6 +430,8 @@ function takePlace(member, toPartyId) {
     const next = join({organizationPartyId, partyId: toPartyId, memberKindEnumId, householdBundleId, given})
     ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").mergeChosen(toPartyId, partyId, organizationPartyId)
     leaving().handTasks(organizationPartyId, partyId, toPartyId)
+    const help = ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js")
+    help.mergeParties(toPartyId, partyId, organizationPartyId)
     const party = one("mantle.party.Party", {partyId})
     if (party.ownerPartyId === organizationPartyId && !current(MEMBER, {partyId}).length)
         change("mantle.party.Party", {partyId, disabled: "Y"})
@@ -637,6 +639,8 @@ function changeKind(p) {
     if (memberKindEnumId === GUEST) {
         endRelation(member.partyRelationshipId)
         leaveSeat(organizationPartyId, member.partyId)
+        // asked as one who lives here, by an owner that may not ask a guest
+        leaving().endQuestions(organizationPartyId, member.partyId)
     }
     const next = join({
         organizationPartyId,

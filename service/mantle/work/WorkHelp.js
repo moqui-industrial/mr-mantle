@@ -177,10 +177,13 @@ function request(p) {
     if (!record) missing()
     if (recordEntityName === WORK && DONE.includes(record.statusId) && endsWithRecord(answer, helpKindEnumId))
         denied("RECORD_CLOSED", L("This is finished already"))
-    const open = current({recordEntityName, recordId, helpKindEnumId, answeredDate: null}).forUpdate(true).one()
-    if (open && (open.askedPartyId || null) === askedPartyId && open.organizationPartyId === organizationPartyId)
-        return {workHelpRequestId: open.workHelpRequestId, isNew: false}
-    if (open) finish(open)
+    // each asker has one open question of a kind about a record, and knows of nobody else's
+    const own = Array.from(current({recordEntityName, recordId, helpKindEnumId, askedByPartyId: me()}).forUpdate(true).list())
+    const isSame = row => (row.askedPartyId || null) === askedPartyId && row.organizationPartyId === organizationPartyId
+    const open = own.find(row => !row.answeredDate)
+    if (open && isSame(open)) return {workHelpRequestId: open.workHelpRequestId, isNew: false}
+    // with one that the same person answered, by which they would read the record on after this one is ended
+    for (const row of own) if (!row.answeredDate || isSame(row)) finish(row)
     const {workHelpRequestId} = uncheckedCall("create#" + HELP, {
         ...asked,
         askedByPartyId: me(),
@@ -236,12 +239,12 @@ function withdraw(p) {
     return {}
 }
 
-// end#WorkHelp: by the owner of the record, whoever asked, answered or not, by its id or by the record with the kind and whom
-// it named, where these are given
+// end#WorkHelp: by the owner of recordEntityName, whoever asked, answered or not: one by its id, or of a record all that are of
+// the kind and to the person, where these are given
 function end(p) {
     const workHelpRequestId = text(p.workHelpRequestId)
     const [recordEntityName, recordId] = [p.recordEntityName, p.recordId].map(text)
-    if (!workHelpRequestId && !(recordEntityName && recordId)) denied("RECORD_REQUIRED", "Name the question or its record")
+    if (!recordEntityName || !(workHelpRequestId || recordId)) denied("RECORD_REQUIRED", "Name the question or its record")
     const given = {
         workHelpRequestId,
         recordEntityName,
@@ -265,8 +268,10 @@ function endAll(conditions, isOver = () => true) {
 }
 
 // ===== what ends questions beside the services =====
-// A task was completed, closed or cancelled (WorkEffort.secas.xml, WorkAccess.js writeStatus): what ends with it does, answered
-// or not. A failure is logged and keeps nobody from finishing the task; of an owner that cannot be asked help and a swap end
+// A task was completed, closed or cancelled (WorkEffort.secas.xml, WorkAccess.js writeStatus): what ends with it does, whoever
+// asked, answered or not. An owner's service that fails is logged and keeps nobody from finishing the task, and help and a swap
+// end; an error of the database, as in the writes that wait for the commit, fails the change of the task. A Done that is taken
+// back (WorkUndo.js) does not bring a question back: what was asked was over for everybody who read so, and is asked again
 function taskClosed(workEffortId) {
     if (!households.ids().length) return
     ec.message.pushErrors()
@@ -305,13 +310,29 @@ function endOfPerson(organizationPartyId, partyId) {
     endAll({organizationPartyId, askedByPartyId: partyId}, row => !row.answeredDate)
     endAll({organizationPartyId, askedPartyId: partyId})
 }
-// Two parties are one person (party/Household.js mergeParties)
-function mergeParties(toPartyId, fromPartyId) {
-    for (const field of ["askedByPartyId", "askedPartyId", "answeredByPartyId"])
-        for (const {workHelpRequestId} of rows(HELP, {[field]: fromPartyId}))
-            uncheckedCall("update#" + HELP, {workHelpRequestId, [field]: toPartyId})
-    // nobody asks themself
-    endAll({askedByPartyId: toPartyId, askedPartyId: toPartyId})
+// Two parties are one person, everywhere or in one household (party/Household.js mergeParties, takePlace). The records are locked
+// before their questions, as everywhere, in one order, so that of a task that closes and this one waits for the other
+function mergeParties(toPartyId, fromPartyId, organizationPartyId = null) {
+    const is = ec.entity.conditionFactory
+    const fields = ["askedByPartyId", "askedPartyId", "answeredByPartyId"]
+    const query = find(HELP, organizationPartyId ? {organizationPartyId} : {}).condition(
+        is.makeCondition(
+            fields.map(field => is.makeCondition(field, "equals", fromPartyId)),
+            "or"
+        )
+    )
+    for (const before of Array.from(query.orderBy("recordEntityName,recordId,workHelpRequestId").useCache(false).list())) {
+        const row = hold(before)
+        if (!row) continue
+        const named = Object.fromEntries(fields.filter(field => row[field] === fromPartyId).map(field => [field, toPartyId]))
+        const {workHelpRequestId, recordEntityName, recordId, helpKindEnumId} = row
+        const after = {askedByPartyId: row.askedByPartyId, askedPartyId: row.askedPartyId, ...named}
+        // nobody asks themself, and of two open questions of one asker the kept party's stays
+        const about = {recordEntityName, recordId, helpKindEnumId, askedByPartyId: toPartyId, answeredDate: null}
+        const isTwice = named.askedByPartyId && !row.answeredDate && current(about).count() > 0
+        if (!row.thruDate && (isTwice || after.askedByPartyId === after.askedPartyId)) finish(row)
+        uncheckedCall("update#" + HELP, {workHelpRequestId, ...named})
+    }
 }
 
 // ===== finding =====

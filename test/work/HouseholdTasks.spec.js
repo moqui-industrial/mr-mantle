@@ -559,6 +559,33 @@ feature(
     }
 )
 
+feature("the next one of a repeating task that somebody asked for help with stays as the last is taken back", {
+    when() {
+        const workEffortId = made("SAM", HOME, "Water the plants", {
+            assignToPartyId: id("SAM"),
+            estimatedCompletionDate: Number(ec.user.nowTimestamp) + day
+        })
+        doing("SAM", HOME, T + "set#TaskRecurrence", {workEffortId, rrule: "FREQ=WEEKLY"})
+        setStatus("SAM", HOME, workEffortId, "WeComplete")
+        const next = rows(WORK + "RecurrenceInstance", {seriesWorkEffortId: workEffortId})[0].workEffortId
+        system(() =>
+            make("mantle.work.effort.WorkHelpRequest", {
+                organizationPartyId: HOME,
+                recordEntityName: WORK,
+                recordId: next,
+                helpKindEnumId: "WhkHelp",
+                askedByPartyId: id("CAROL")
+            })
+        )
+        const {nextWorkEffortId} = doing("SAM", HOME, T + "undo#TaskStatus", {workEffortId})
+        return {next, nextWorkEffortId, isThere: !!stored(next)}
+    },
+    then({next, nextWorkEffortId, isThere}) {
+        nextWorkEffortId == next
+        isThere == true
+    }
+})
+
 feature(
     "what the change of a status wrote with it is taken back: the percent and a request that followed; duplicates stay done",
     {

@@ -40,8 +40,8 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.entity.find('mantle.work.effort.' + entity).condition('workEffortId', workEffortId).disableAuthz().one() != null)</expression></condition>
         <actions><service-call name="mantle.work.TaskServices.make#NextRecurringTask" in-map="{workEffortId:workEffortId}" ignore-error="true"/></actions>
     </seca>
-    <!-- A task that closes ends the questions about it that end with it, help and a swap (WorkHelp.js). One that fails is logged and
-         keeps nobody from finishing the task. -->
+    <!-- A task that closes ends the questions about it that end with it, help and a swap (WorkHelp.js). An owner's
+         service that fails is logged and keeps nobody from finishing the task; an error of the database fails the change. -->
     <seca id="WorkEffortHelpEnds" service="update#mantle.work.effort.WorkEffort" when="post-service">
         <condition><expression>statusChanged &amp;&amp; ['WeComplete', 'WeClosed', 'WeCancelled'].includes(statusId)</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkHelp.js').taskClosed(workEffortId)</script></actions>

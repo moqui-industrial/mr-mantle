@@ -513,6 +513,11 @@ function newAccount(row, place, p) {
 // The person has the place from now, and what it gives was given by who invited
 function takeIn(row, place, {userId, partyId}, created) {
     const {organizationPartyId, memberKindEnumId, householdBundleId} = row
+    // who was here before and was asked something while they left, by somebody who still saw them here, does not read it now
+    if (!households.membershipOf(organizationPartyId, partyId))
+        ec.resource
+            .script("component://mr-mantle/service/mantle/party/HouseholdLeaving.js")
+            .endQuestions(organizationPartyId, partyId)
     // a place whose first account was just made has what waited there by the rule of the account (Household.js accountChanged)
     if (place && created) household.keepSignIn(place)
     else if (place) household.takePlace(place, partyId)

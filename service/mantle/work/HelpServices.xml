@@ -40,10 +40,10 @@
         <description>The user asks one person of the household in use, or with no askedPartyId anyone, which its owner must
             allow (PERSON_REQUIRED), for help, a look or a swap (helpKindEnumId). The person is another one with a place there
             and an account, who may answer it (PERSON_UNAVAILABLE), and is told by the topic WorkHelpAsked; of a question to
-            anyone nobody is. A record has one unanswered question of a kind: the same person asked again answers with that one
-            (isNew false), and another person or anyone takes it back and makes a new one. Refuses a task that is finished
-            (RECORD_CLOSED), but for a look that does not end with it. For the owner of the record, which has checked who
-            asks.</description>
+            anyone nobody is. An asker has one unanswered question of a kind about a record: the same person asked again answers
+            with that one (isNew false), and another person or anyone takes it back and makes a new one. What others ask is
+            theirs. Refuses a task that is finished (RECORD_CLOSED), but for a look that does not end with it. For the owner of
+            the record, which has checked who asks.</description>
         <in-parameters>
             <parameter name="organizationPartyId"><description>The household in use, which is the default</description></parameter>
             <parameter name="recordEntityName" required="true"/>
@@ -89,12 +89,13 @@
         </script></actions>
     </service>
     <service verb="end" noun="WorkHelp" allow-remote="false">
-        <description>The owner of a record ends a question about it, whoever asked and answered or not: by its id, or those
-            about a record, of a kind and to a person where these are given. Who was asked reads the record by it no more. An
-            answer stays, and nobody is told.</description>
+        <description>The owner of a kind of record ends questions about it, whoever asked and answered or not: one by its id, or
+            all about a record, of a kind and to a person where these are given. Who was asked reads the record by it no more.
+            An answer stays, and nobody is told.</description>
         <in-parameters>
+            <parameter name="recordEntityName" required="true"><description>The kind of record of the caller: a question about
+                another is not there</description></parameter>
             <parameter name="workHelpRequestId"/>
-            <parameter name="recordEntityName"/>
             <parameter name="recordId"/>
             <parameter name="helpKindEnumId"/>
             <parameter name="askedPartyId"/>

@@ -34,8 +34,13 @@
         <actions><service-call name="mantle.work.HelpServices.answer#WorkHelp" in-map="context" out-map="context"/></actions>
     </service>
     <service verb="end" noun="Question" allow-remote="false">
-        <implements service="mantle.helptest.HelpTestServices.define#Question"/>
-        <in-parameters><parameter name="workHelpRequestId"/></in-parameters>
+        <in-parameters>
+            <parameter name="recordEntityName"/>
+            <parameter name="workHelpRequestId"/>
+            <parameter name="recordId"/>
+            <parameter name="helpKindEnumId"/>
+            <parameter name="askedPartyId"/>
+        </in-parameters>
         <out-parameters><parameter name="endedCount" type="Integer"/></out-parameters>
         <actions><service-call name="mantle.work.HelpServices.end#WorkHelp" in-map="context" out-map="context"/></actions>
     </service>

@@ -22,60 +22,66 @@ const nameOf = partyId => (partyId ? partyId.substring(prefix.length + 1) : null
 
 // The action as a person in a household, or in a request of the business
 const being = (name, household, action) => as(name, household === BUSINESS ? undefined : household, action)
-// A service called so, and its answer or {error}
-function doing(name, household, service, parameters) {
-    return being(name, household, () => {
-        try {
-            const out = ec.service.sync().name(service).parameters(parameters).call() || {}
-            return ec.message.hasError() ? {error: ec.message.getErrorsString().trim()} : out
-        } catch (error) {
-            return {error: String(error.message)}
-        } finally {
-            ec.message.clearErrors()
-        }
-    })
+// The answer of a service, or {error}
+function answerOf(service, parameters) {
+    try {
+        const out = ec.service.sync().name(service).parameters(parameters).call() || {}
+        return ec.message.hasError() ? {error: ec.message.getErrorsString().trim()} : out
+    } catch (error) {
+        return {error: String(error.message)}
+    } finally {
+        ec.message.clearErrors()
+    }
 }
+const doing = (name, household, service, parameters) => being(name, household, () => answerOf(service, parameters))
 // "" for what was done, else the code of the refusal, or its text where it has none
 const code = ({error}) => (error || "").replace(/^(?:Error: )?([A-Z_]+): [^]*$/, "$1")
 let count = 0
-function task(more = {}) {
+function makeTask(more = {}) {
     const workEffortId = id("T" + ++count)
-    system(() =>
-        make(WORK, {
-            workEffortId,
-            workEffortTypeEnumId: "WetTask",
-            workEffortName: "Clear the gutters",
-            statusId: "WeInPlanning",
-            ownerPartyId: HOME,
-            organizationPartyId: HOME,
-            ...more
-        })
-    )
+    make(WORK, {
+        workEffortId,
+        workEffortTypeEnumId: "WetTask",
+        workEffortName: "Clear the gutters",
+        statusId: "WeInPlanning",
+        ownerPartyId: HOME,
+        organizationPartyId: HOME,
+        ...more
+    })
     return workEffortId
 }
+// A task of its own for each question, of those that the setup made
+const tasks = []
+const task = more => (more ? system(() => makeTask(more)) : tasks.pop())
 // A lesson of a learner, with the other helper who may look at it beside the one asked
 function lesson(learner, helper) {
     const audienceRecordId = id("L" + ++count)
-    system(() =>
-        make(LESSON, {
-            audienceRecordId,
-            organizationPartyId: HOME,
-            ownerPartyId: id(learner),
-            ownerUserId: helper ? id(helper) : null
-        })
-    )
+    const ownerUserId = helper ? id(helper) : null
+    const row = {audienceRecordId, organizationPartyId: HOME, ownerPartyId: id(learner), ownerUserId}
+    const was = ec.artifactExecution.disableAuthz()
+    try {
+        make(LESSON, row)
+    } finally {
+        if (!was) ec.artifactExecution.enableAuthz()
+    }
     return audienceRecordId
 }
 const ask = (name, recordId, helpKindEnumId, asked, more = {}, household = HOME) =>
     doing(name, household, APP + "ask#Question", {recordId, helpKindEnumId, askedPartyId: asked ? id(asked) : null, ...more})
-function asks(...given) {
-    const {workHelpRequestId, error} = ask(...given)
-    if (error) throw new Error(error)
-    return workHelpRequestId
-}
+// The ids of what a person asks, all in one sign-in: [recordId, kind, whom, more]
+const asksAll = (name, list) =>
+    being(name, HOME, () =>
+        list.map(([recordId, helpKindEnumId, asked, more = {}]) => {
+            const given = {recordId, helpKindEnumId, askedPartyId: asked ? id(asked) : null, ...more}
+            const {workHelpRequestId, error} = answerOf(APP + "ask#Question", given)
+            if (error) throw new Error(error)
+            return workHelpRequestId
+        })
+    )
+const asks = (name, ...given) => asksAll(name, [given])[0]
 const answer = (name, workHelpRequestId, isAgreed, more = {}, household = HOME) =>
     doing(name, household, APP + "answer#Question", {workHelpRequestId, isAgreed, ...more})
-const end = parameters => doing("BOB", HOME, APP + "end#Question", parameters)
+const end = parameters => doing("BOB", HOME, APP + "end#Question", {recordEntityName: WORK, ...parameters})
 const setStatus = (workEffortId, statusId) =>
     doing("BOB", HOME, "mantle.work.TaskServices.set#TaskStatus", {workEffortId, statusId})
 const found = (name, conditions = {}, household = HOME) => {
@@ -85,6 +91,18 @@ const found = (name, conditions = {}, household = HOME) => {
 }
 const finds = (name, workHelpRequestId, household) =>
     found(name, {}, household).some(row => row.workHelpRequestId === workHelpRequestId)
+// What finds a question for a person, in one sign-in
+const both = (name, household, workHelpRequestId) =>
+    being(name, household, () => {
+        const out = ec.service
+            .sync()
+            .name(H + "find#WorkHelp")
+            .parameters({})
+            .call()
+        const byService = Array.from(out.requestList).some(row => row.workHelpRequestId === workHelpRequestId)
+        const byEntity = Array.from(ec.entity.find(HELP).condition({workHelpRequestId}).list()).length > 0
+        return [byService && "service", byEntity && "entity"].filter(Boolean).join()
+    })
 const stored = workHelpRequestId => rows(HELP, {workHelpRequestId})[0]
 const isOver = workHelpRequestId => !!stored(workHelpRequestId).thruDate
 // Whether a person reads a record as one they were asked about, by the condition an owner puts into its rule
@@ -119,25 +137,32 @@ spec({
             organization(BUSINESS, "Bob Jones Consulting", false)
             for (const organizationPartyId of [HOME, OTHER]) make("mantle.party.HouseholdProfile", {organizationPartyId})
             make("moqui.security.UserGroup", {userGroupId: prefix + "_USERS", description: "Work help users"})
+            make("mantle.party.HouseholdBundle", {
+                householdBundleId: prefix + "_GUEST",
+                memberKindEnumId: "HmkGuest",
+                description: "Guest"
+            })
             grant(prefix, prefix + "_USERS", ["MANTLE_USER_ORG", "MANTLE_PRIVATE_CONTACT"])
             person("BOB", BUSINESS, [BUSINESS, HOME])
             for (const name of ["CAROL", "SAM", "LEE", "UNA"]) person(name, HOME, [HOME])
+            person("MAX", HOME, [HOME])
             person("DAN", "_NA_", [])
             person("FINN", OTHER, [OTHER])
             person("ERIN", BUSINESS, [BUSINESS])
             make("mantle.party.Party", {partyId: id("GRAN"), partyTypeEnumId: "PtyPerson", ownerPartyId: HOME})
             make("mantle.party.Person", {partyId: id("GRAN"), firstName: "Gran", lastName: "Jones"})
-            for (const name of ["BOB", "CAROL", "LEE", "UNA", "GRAN"]) member(name, HOME, "HmkMember")
+            for (const name of ["BOB", "CAROL", "LEE", "UNA", "MAX", "GRAN"]) member(name, HOME, "HmkMember")
             member("SAM", HOME, "HmkChild")
             member("DAN", HOME, "HmkGuest")
             member("FINN", OTHER, "HmkMember")
-            for (const name of ["BOB", "CAROL"]) allow(name, HOME, "HOUSEHOLD_ACCESS_MANAGE")
+            for (const name of ["BOB", "CAROL", "LEE"]) allow(name, HOME, "HOUSEHOLD_ACCESS_MANAGE")
             make("moqui.security.UserGroupMember", {userGroupId: prefix + "_USERS", userId: ec.user.userId, fromDate: 0})
             make("mantle.record.RecordLinkType", {
                 recordEntityName: LESSON,
                 organizationField: "organizationPartyId",
                 helpService: APP + "define#LessonHelpOwner"
             })
+            for (let i = 0; i < 32; i++) tasks.push(makeTask())
         })
     },
     cleanupSpec() {
@@ -151,9 +176,21 @@ spec({
 feature("a member and a child ask one person who lives there, and nobody else can be asked or asks", {
     when() {
         const recordId = task()
-        const asked = ["CAROL", "SAM", "BOB", "DAN", "GRAN", "FINN", "ERIN"].map(name =>
-            code(ask("BOB", task(), "WhkHelp", name))
-        )
+        const [first, second, look] = [task(), task(), task({statusId: "WeComplete"})]
+        const business = task({ownerPartyId: BUSINESS, organizationPartyId: BUSINESS})
+        const byBob = list =>
+            being("BOB", HOME, () =>
+                list.map(([key, helpKindEnumId, askedPartyId, recordEntityName = WORK]) =>
+                    code(answerOf(APP + "ask#Question", {recordId: key, helpKindEnumId, askedPartyId, recordEntityName}))
+                )
+            )
+        const asked = byBob([
+            [first, "WhkHelp", id("CAROL")],
+            [second, "WhkHelp", id("SAM")],
+            ...["BOB", "DAN", "GRAN", "FINN", "ERIN"].map(name => [recordId, "WhkHelp", id(name)])
+        ])
+        // whom the owner of the record would let answer, from outside the household
+        const outside = code(ask("SAM", lesson("SAM"), "WhkHelp", "FINN", {recordEntityName: LESSON}))
         const asking = [
             ["SAM", HOME],
             ["FINN", OTHER],
@@ -161,17 +198,18 @@ feature("a member and a child ask one person who lives there, and nobody else ca
             ["ERIN", BUSINESS],
             ["john.doe", BUSINESS]
         ].map(([name, household]) => code(ask(name, recordId, "WhkHelp", "CAROL", {}, household)))
-        const things = [
-            ask("BOB", id("NONE"), "WhkHelp", "CAROL"),
-            ask("BOB", task({ownerPartyId: BUSINESS, organizationPartyId: BUSINESS}), "WhkHelp", "CAROL"),
-            ask("BOB", id("CAROL"), "WhkHelp", "CAROL", {recordEntityName: "mantle.party.Party"}),
-            ask("BOB", task(), "WhkOther", "CAROL"),
-            ask("BOB", task({statusId: "WeComplete"}), "WhkHelp", "CAROL"),
-            ask("BOB", task({statusId: "WeComplete"}), "WhkReview", "CAROL")
-        ].map(code)
-        return {asked, asking, things}
+        const things = byBob([
+            [id("NONE"), "WhkHelp", id("CAROL")],
+            [business, "WhkHelp", id("CAROL")],
+            [id("CAROL"), "WhkHelp", id("CAROL"), "mantle.party.Party"],
+            [recordId, "WhkOther", id("CAROL")],
+            [look, "WhkHelp", id("CAROL")],
+            [look, "WhkReview", id("CAROL")]
+        ])
+        return {asked, outside, asking, things}
     },
-    then({asked, asking, things}) {
+    then({asked, outside, asking, things}) {
+        outside == "PERSON_UNAVAILABLE"
         asked == ["", "", ...Array(5).fill("PERSON_UNAVAILABLE")]
         asking == ["", ...Array(4).fill("RECORD_UNAVAILABLE")]
         things == [...Array(3).fill("RECORD_UNAVAILABLE"), "KIND_INVALID", "RECORD_CLOSED", ""]
@@ -192,7 +230,7 @@ feature("a page, a script or REST asks, answers and ends nothing by itself", {
                     askedPartyId: id("CAROL")
                 }),
                 doing("CAROL", HOME, H + "answer#WorkHelp", {workHelpRequestId, recordEntityName, isAgreed: true}),
-                doing("BOB", HOME, H + "end#WorkHelp", {workHelpRequestId})
+                doing("BOB", HOME, H + "end#WorkHelp", {workHelpRequestId, recordEntityName})
             ].map(code),
             left: [stored(workHelpRequestId).answeredDate, isOver(workHelpRequestId), rows(HELP, {recordId}).length]
         }
@@ -210,31 +248,29 @@ feature("a question to one person is found by the two of them, and is answered b
         const who = [
             ["BOB", HOME],
             ["CAROL", HOME],
-            ["SAM", HOME],
+            // an organizer
             ["LEE", HOME],
             ["DAN", HOME],
             ["FINN", OTHER],
             ["BOB", BUSINESS],
             ["john.doe", BUSINESS]
         ]
-        const finding = who.map(([name, household]) => finds(name, workHelpRequestId, household))
-        // by the entity itself, under the filters of the user's grant
-        const direct = who.map(([name, household]) =>
-            being(name, household, () => Array.from(ec.entity.find(HELP).condition({workHelpRequestId}).list()).length)
-        )
+        // by the service, and by the entity itself under the filters of the user's grant
+        const finding = who.map(([name, household]) => both(name, household, workHelpRequestId))
         const [of] = found("CAROL", {recordId})
         const refused = [
             answer("LEE", workHelpRequestId, true),
-            answer("BOB", workHelpRequestId, true),
-            answer("DAN", workHelpRequestId, true)
-        ]
-            .concat(answer("CAROL", workHelpRequestId, true, {recordEntityName: LESSON}))
-            .map(code)
+            answer("CAROL", workHelpRequestId, true, {recordEntityName: LESSON})
+        ].map(code)
         const {askedByPartyId} = answer("CAROL", workHelpRequestId, false, {answerText: "On Sunday"})
         const [mine] = found("BOB", {recordId})
+        const messages = told(workHelpRequestId)
+        // once it is over who asked finds it by the entity alone, and who was asked not at all
+        end({workHelpRequestId})
+        const over = ["BOB", "CAROL"].map(name => both(name, HOME, workHelpRequestId))
         return {
             finding,
-            direct,
+            over,
             open: [nameOf(of.askedByPartyId), of.message, of.isMine, of.isOpen, of.mayAnswer, of.mayWithdraw],
             refused,
             askedBy: nameOf(askedByPartyId),
@@ -246,14 +282,14 @@ feature("a question to one person is found by the two of them, and is answered b
                 !!mine.answeredDate,
                 mine.mayWithdraw
             ],
-            told: told(workHelpRequestId)
+            told: messages
         }
     },
-    then({finding, direct, open, refused, askedBy, answered, told}) {
-        finding == [true, true, ...Array(6).fill(false)]
-        direct == [1, 1, ...Array(6).fill(0)]
+    then({finding, over, open, refused, askedBy, answered, told}) {
+        finding == ["service,entity", "service,entity", ...Array(5).fill("")]
+        over == ["entity", ""]
         open == ["BOB", "The long ladder", false, true, true, false]
-        refused == Array(4).fill("RECORD_UNAVAILABLE")
+        refused == ["RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE"]
         askedBy == "BOB"
         answered == [false, false, "On Sunday", "CAROL", true, false]
         told == "Answered BOB,Asked CAROL"
@@ -267,15 +303,15 @@ feature(
             const recordId = task()
             const workHelpRequestId = asks("BOB", recordId, "WhkSwap", null)
             const names = ["BOB", "CAROL", "SAM", "DAN"]
-            const finding = names.map(name => finds(name, workHelpRequestId))
-            const direct = as("CAROL", HOME, () => Array.from(ec.entity.find(HELP).condition({workHelpRequestId}).list()).length)
+            const finding = names.map(name => both(name, HOME, workHelpRequestId))
             const before = told(workHelpRequestId)
+            const asker = code(answer("BOB", workHelpRequestId, true))
             const guest = code(answer("DAN", workHelpRequestId, true))
             const child = code(answer("SAM", workHelpRequestId, true))
             return {
                 finding,
-                direct,
                 before,
+                asker,
                 guest,
                 child,
                 after: names.map(name => finds(name, workHelpRequestId)),
@@ -283,10 +319,10 @@ feature(
                 hidden: code(ask("SAM", lesson("SAM"), "WhkHelp", null, {recordEntityName: LESSON}))
             }
         },
-        then({finding, direct, before, guest, child, after, told, hidden}) {
-            finding == [true, true, true, false]
-            direct == 0
+        then({finding, before, asker, guest, child, after, told, hidden}) {
+            finding == ["service,entity", "service", "service", ""]
             before == ""
+            asker == "RECORD_UNAVAILABLE"
             guest == "RECORD_UNAVAILABLE"
             child == ""
             after == [true, false, true, false]
@@ -335,39 +371,112 @@ feature("of two who answer at once the first counts, and the second is told who 
     }
 })
 
-feature("a record has one open question of a kind: the same person again is the same one, and another or anyone takes it back", {
+feature(
+    "an asker has one open question of a kind about a record: the same person again is the same one, and another or anyone takes it back",
+    {
+        when() {
+            const recordId = task()
+            const first = ask("BOB", recordId, "WhkHelp", "CAROL")
+            const same = ask("BOB", recordId, "WhkHelp", "CAROL")
+            const swap = ask("BOB", recordId, "WhkSwap", "CAROL")
+            const read = () => ["CAROL", "SAM"].map(name => reads(name, WORK, "workEffortId", recordId))
+            const before = read()
+            end({recordId, helpKindEnumId: "WhkSwap"})
+            const other = ask("BOB", recordId, "WhkHelp", "SAM")
+            const after = read()
+            const late = code(answer("CAROL", first.workHelpRequestId, true))
+            const anyone = ask("BOB", recordId, "WhkHelp", null)
+            const anyoneAgain = ask("BOB", recordId, "WhkHelp", null)
+            const ids = [first, swap, other, anyone].map(out => out.workHelpRequestId)
+            return {
+                isNew: [first, same, swap, other, anyone, anyoneAgain].map(out => out.isNew),
+                isSame: [same.workHelpRequestId === ids[0], anyoneAgain.workHelpRequestId === ids[3]],
+                over: ids.map(isOver),
+                before,
+                after,
+                late,
+                told: ids.map(told)
+            }
+        },
+        then({isNew, isSame, over, before, after, late, told}) {
+            isNew == [true, false, true, true, true, false]
+            isSame == [true, true]
+            over == [true, true, true, false]
+            before == [true, false]
+            after == [false, true]
+            late == "QUESTION_ENDED"
+            told == ["Asked CAROL", "Asked CAROL", "Asked SAM", ""]
+        }
+    }
+)
+
+feature(
+    "two who ask the same person about one record have a question each, with their own words, and one ends without the other",
+    {
+        when() {
+            const recordId = task()
+            const ids = [
+                ["BOB", "The ladder"],
+                ["SAM", "The hose"],
+                ["LEE", ""]
+            ].map(([name, message]) => asks(name, recordId, "WhkHelp", "CAROL", {message}))
+            const messages = found("CAROL", {recordId}).map(row => nameOf(row.askedByPartyId) + ": " + (row.message || ""))
+            const sams = found("SAM", {recordId}).map(row => row.workHelpRequestId === ids[1])
+            // Lee asks somebody else, and what the others asked stands
+            ask("LEE", recordId, "WhkHelp", null)
+            const replaced = ids.map(isOver)
+            const told = ids.map(workHelpRequestId => answer("CAROL", workHelpRequestId, true).error || "").slice(0, 2)
+            end({workHelpRequestId: ids[0]})
+            const oneOver = [...ids.slice(0, 2).map(isOver), reads("CAROL", WORK, "workEffortId", recordId)]
+            const {endedCount} = end({recordId, helpKindEnumId: "WhkHelp", askedPartyId: id("CAROL")})
+            return {
+                messages: messages.sort(),
+                sams,
+                replaced,
+                told,
+                oneOver,
+                endedCount,
+                reads: reads("CAROL", WORK, "workEffortId", recordId)
+            }
+        },
+        then({messages, sams, replaced, told, oneOver, endedCount, reads}) {
+            messages == ["BOB: The ladder", "LEE: ", "SAM: The hose"]
+            sams == [true]
+            replaced == [false, false, true]
+            told == ["", ""]
+            oneOver == [true, false, true]
+            endedCount == 1
+            reads == false
+        }
+    }
+)
+
+feature("a second question to the one who answered the first replaces it, and an owner ends its own kind of record alone", {
     when() {
-        const recordId = task()
-        const first = ask("BOB", recordId, "WhkHelp", "CAROL")
-        const same = ask("LEE", recordId, "WhkHelp", "CAROL")
-        const swap = ask("BOB", recordId, "WhkSwap", "CAROL")
-        const read = () => ["CAROL", "SAM"].map(name => reads(name, WORK, "workEffortId", recordId))
-        const before = read()
-        end({recordId, helpKindEnumId: "WhkSwap"})
-        const other = ask("BOB", recordId, "WhkHelp", "SAM")
-        const after = read()
-        const late = code(answer("CAROL", first.workHelpRequestId, true))
-        const anyone = ask("BOB", recordId, "WhkHelp", null)
-        const anyoneAgain = ask("BOB", recordId, "WhkHelp", null)
-        const ids = [first, swap, other, anyone].map(out => out.workHelpRequestId)
+        const about = {recordEntityName: LESSON}
+        const recordId = lesson("SAM")
+        const first = asks("SAM", recordId, "WhkReview", "CAROL", about)
+        answer("CAROL", first, true, about)
+        const second = asks("SAM", recordId, "WhkReview", "CAROL", about)
+        const unsaid = !!end({workHelpRequestId: second, recordEntityName: null}).error
+        const others = end({workHelpRequestId: second}).endedCount
+        const {endedCount} = end({workHelpRequestId: second, ...about})
         return {
-            isNew: [first, same, swap, other, anyone, anyoneAgain].map(out => out.isNew),
-            isSame: [same.workHelpRequestId === ids[0], anyoneAgain.workHelpRequestId === ids[3]],
-            over: ids.map(isOver),
-            before,
-            after,
-            late,
-            told: ids.map(told)
+            isNew: first !== second,
+            unsaid,
+            others,
+            endedCount,
+            reads: readsLesson("CAROL", recordId),
+            kept: stored(first).isAgreed
         }
     },
-    then({isNew, isSame, over, before, after, late, told}) {
-        isNew == [true, false, true, true, true, false]
-        isSame == [true, true]
-        over == [true, true, true, false]
-        before == [true, false]
-        after == [false, true]
-        late == "QUESTION_ENDED"
-        told == ["Asked CAROL", "Asked CAROL", "Asked SAM", ""]
+    then({isNew, unsaid, others, endedCount, reads, kept}) {
+        isNew == true
+        unsaid == true
+        others == 0
+        endedCount == 1
+        reads == false
+        kept == "Y"
     }
 })
 
@@ -375,17 +484,17 @@ feature("who was asked reads a record that not everybody sees while it stands an
     when() {
         const recordId = lesson("SAM", "LEE")
         const about = {recordEntityName: LESSON}
-        const read = () => ["CAROL", "LEE", "BOB"].map(name => readsLesson(name, recordId))
-        const before = read()
+        const read = (...names) => names.map(name => readsLesson(name, recordId))
+        const before = read("CAROL")
         const workHelpRequestId = asks("SAM", recordId, "WhkReview", "CAROL", about)
-        const open = read()
+        const open = read("CAROL", "LEE", "BOB")
         const elsewhere = [readsLesson("CAROL", recordId, BUSINESS), readsLesson("FINN", recordId, OTHER)]
         // the other helper, whom the owner admits beside the one asked, and one whom it does not
         const others = [
             code(answer("BOB", workHelpRequestId, true, about)),
             code(answer("LEE", workHelpRequestId, true, {...about, answerText: "Good"}))
         ]
-        const answered = read()
+        const answered = read("CAROL", "LEE")
         const {endedCount} = end({...about, recordId, helpKindEnumId: "WhkReview", askedPartyId: id("CAROL")})
         const {isAgreed, answerText, answeredByPartyId} = stored(workHelpRequestId)
         return {
@@ -395,20 +504,20 @@ feature("who was asked reads a record that not everybody sees while it stands an
             others,
             answered,
             endedCount,
-            ended: read(),
+            ended: read("CAROL"),
             kept: [isAgreed, answerText, nameOf(answeredByPartyId), isOver(workHelpRequestId)],
             finds: ["SAM", "CAROL"].map(name => finds(name, workHelpRequestId)),
             told: told(workHelpRequestId)
         }
     },
     then({before, open, elsewhere, others, answered, endedCount, ended, kept, finds, told}) {
-        before == [false, false, false]
+        before == [false]
         open == [true, false, false]
         elsewhere == [false, false]
         others == ["RECORD_UNAVAILABLE", ""]
-        answered == [true, false, false]
+        answered == [true, false]
         endedCount == 1
-        ended == [false, false, false]
+        ended == [false]
         kept == ["Y", "Good", "LEE", true]
         finds == [false, false]
         told == "Answered SAM,Asked CAROL"
@@ -418,8 +527,10 @@ feature("who was asked reads a record that not everybody sees while it stands an
 feature("one's own open question is taken back, and no other", {
     when() {
         const take = (name, workHelpRequestId) => doing(name, HOME, H + "withdraw#WorkHelp", {workHelpRequestId})
-        const open = asks("BOB", task(), "WhkHelp", "CAROL")
-        const answered = asks("BOB", task(), "WhkHelp", "CAROL")
+        const [open, answered] = asksAll("BOB", [
+            [task(), "WhkHelp", "CAROL"],
+            [task(), "WhkHelp", "CAROL"]
+        ])
         answer("CAROL", answered, true)
         const refused = [code(take("CAROL", open)), code(take("LEE", open)), take("BOB", answered).error]
         const own = [code(take("BOB", open)), code(take("BOB", open))]
@@ -438,11 +549,11 @@ feature("one's own open question is taken back, and no other", {
 feature("help and a swap end as the task closes, answered or not, and a look stays; with the task all of them go", {
     when() {
         const recordId = task()
-        const ids = [
-            asks("BOB", recordId, "WhkHelp", "CAROL"),
-            asks("BOB", recordId, "WhkSwap", "SAM"),
-            asks("BOB", recordId, "WhkReview", "CAROL")
-        ]
+        const ids = asksAll("BOB", [
+            [recordId, "WhkHelp", "CAROL"],
+            [recordId, "WhkSwap", "SAM"],
+            [recordId, "WhkReview", "CAROL"]
+        ])
         answer("CAROL", ids[0], true)
         const before = ids.map(isOver)
         const closed = setStatus(recordId, "WeComplete").error || ""
@@ -466,12 +577,16 @@ feature("help and a swap end as the task closes, answered or not, and a look sta
 feature("with a person's place in the household what they asked and were asked ends, and nobody writes to them of it", {
     when() {
         const about = {recordEntityName: LESSON}
-        const theirs = asks("UNA", task(), "WhkHelp", "CAROL")
-        const answeredForThem = asks("UNA", task(), "WhkHelp", "CAROL")
+        const [theirs, answeredForThem] = asksAll("UNA", [
+            [task(), "WhkHelp", "CAROL"],
+            [task(), "WhkHelp", "CAROL"]
+        ])
         answer("CAROL", answeredForThem, true)
         const recordId = lesson("SAM")
-        const toThem = asks("SAM", recordId, "WhkReview", "UNA", about)
-        const answeredByThem = asks("SAM", lesson("SAM"), "WhkHelp", "UNA", about)
+        const [toThem, answeredByThem] = asksAll("SAM", [
+            [recordId, "WhkReview", "UNA", about],
+            [lesson("SAM"), "WhkHelp", "UNA", about]
+        ])
         answer("UNA", answeredByThem, true, about)
         const between = asks("BOB", task(), "WhkHelp", "CAROL")
         const before = readsLesson("UNA", recordId)
@@ -499,6 +614,28 @@ feature("with a person's place in the household what they asked and were asked e
     }
 })
 
+feature("a member who becomes a guest is asked nothing any more, and has asked nothing", {
+    when() {
+        const about = {recordEntityName: LESSON}
+        const recordId = lesson("SAM")
+        const ids = [asks("SAM", recordId, "WhkReview", "MAX", about), asks("MAX", task(), "WhkHelp", "CAROL")]
+        const before = readsLesson("MAX", recordId)
+        const {error} = doing("BOB", HOME, "mantle.party.HouseholdServices.change#MemberKind", {
+            organizationPartyId: HOME,
+            householdMemberId: id("MAX") + "_" + HOME,
+            memberKindEnumId: "HmkGuest",
+            householdBundleId: prefix + "_GUEST"
+        })
+        return {error: error || "", before, over: ids.map(isOver), after: readsLesson("MAX", recordId)}
+    },
+    then({error, before, over, after}) {
+        error == ""
+        before == true
+        over == [true, true]
+        after == false
+    }
+})
+
 feature("who asked and is out of the household, or sees the record no more, is not told of the answer", {
     when() {
         const about = {recordEntityName: LESSON}
@@ -512,8 +649,10 @@ feature("who asked and is out of the household, or sees the record no more, is n
         const {workEffortPartyId} = system(() =>
             make(WORK + "Party", {workEffortId: given, partyId: id("DAN"), roleTypeId: "Assignee", fromDate: 0})
         )
-        const byGuest = asks("DAN", given, "WhkHelp", "BOB")
-        const stillTheirs = asks("DAN", given, "WhkSwap", "BOB")
+        const [byGuest, stillTheirs] = asksAll("DAN", [
+            [given, "WhkHelp", "BOB"],
+            [given, "WhkSwap", "BOB"]
+        ])
         answer("BOB", stillTheirs, true)
         system(() => call("update#" + WORK + "Party", {workEffortPartyId, thruDate: ec.user.nowTimestamp}))
         answer("BOB", byGuest, true)
@@ -527,7 +666,11 @@ feature("who asked and is out of the household, or sees the record no more, is n
 
 feature("a notice names nobody and nothing, and says which kind of question it is", {
     when() {
-        const ids = ["WhkHelp", "WhkReview", "WhkSwap"].map(kind => asks("BOB", task(), kind, "LEE", {message: "Secret"}))
+        const kinds = ["WhkHelp", "WhkReview", "WhkSwap"]
+        const ids = asksAll(
+            "BOB",
+            kinds.map(kind => [task(), kind, "LEE", {message: "Secret"}])
+        )
         const notices = rows("moqui.security.user.NotificationMessageByUser", {topic: "WorkHelpAsked", userId: id("LEE")}).filter(
             row => ids.includes(JSON.parse(row.messageJson).workHelpRequestId)
         )
@@ -542,44 +685,76 @@ feature("a notice names nobody and nothing, and says which kind of question it i
     }
 })
 
-feature(
-    "a closed household has no more questions, an owner that fails hides its own alone, and a merged person has what the other had",
-    {
-        when() {
-            const profile = closedDate =>
-                system(() => call("update#mantle.party.HouseholdProfile", {organizationPartyId: OTHER, closedDate}))
-            profile(ec.user.nowTimestamp)
-            const closed = code(ask("FINN", task({ownerPartyId: OTHER, organizationPartyId: OTHER}), "WhkHelp", null, {}, OTHER))
-            profile(null)
-
-            const owner = helpService =>
-                system(() => call("update#mantle.record.RecordLinkType", {recordEntityName: LESSON, helpService}))
-            const ofLesson = asks("SAM", lesson("SAM"), "WhkReview", "CAROL", {recordEntityName: LESSON})
-            const ofTask = asks("SAM", task(), "WhkReview", "CAROL")
-            const listed = () => [ofLesson, ofTask].map(workHelpRequestId => finds("CAROL", workHelpRequestId))
-            const before = listed()
-            owner(APP + "define#NoOwner")
-            const failing = listed()
-            owner(APP + "define#LessonHelpOwner")
-
-            // Lee and Sam are one person, who asks themself nothing
-            const between = asks("SAM", task(), "WhkHelp", "LEE")
-            const toLee = asks("BOB", task(), "WhkHelp", "LEE")
-            const merge = () =>
-                ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js").mergeParties(id("SAM"), id("LEE"))
-            system(() => ec.transaction.runRequireNew(null, "The spec's merge failed", merge))
-            return {
-                closed,
-                before,
-                failing,
-                merged: [nameOf(stored(toLee).askedPartyId), isOver(toLee), isOver(between)]
-            }
-        },
-        then({closed, before, failing, merged}) {
-            closed == "HOUSEHOLD_CLOSED"
-            before == [true, true]
-            failing == [false, true]
-            merged == ["SAM", false, true]
-        }
+feature("a closed household asks and answers no more", {
+    when() {
+        const open = asks("BOB", task(), "WhkHelp", "CAROL")
+        const recordId = task()
+        const profile = closedDate =>
+            system(() => call("update#mantle.party.HouseholdProfile", {organizationPartyId: HOME, closedDate}))
+        profile(ec.user.nowTimestamp)
+        const closed = [code(ask("BOB", recordId, "WhkHelp", "CAROL")), code(answer("CAROL", open, true))]
+        profile(null)
+        return {closed, answered: stored(open).answeredDate}
+    },
+    then({closed, answered}) {
+        closed == ["HOUSEHOLD_CLOSED", "HOUSEHOLD_CLOSED"]
+        answered == null
     }
-)
+})
+
+feature("an owner that fails hides its own questions alone, and keeps nobody from finishing a task", {
+    when() {
+        const owner = (recordEntityName, helpService) =>
+            system(() => call("update#mantle.record.RecordLinkType", {recordEntityName, helpService}))
+        const recordId = task()
+        const ids = asksAll("SAM", [
+            [lesson("SAM"), "WhkReview", "CAROL", {recordEntityName: LESSON}],
+            [recordId, "WhkReview", "CAROL"],
+            [recordId, "WhkHelp", "CAROL"]
+        ])
+        const listed = () => {
+            const shown = found("CAROL").map(row => row.workHelpRequestId)
+            return ids.map(workHelpRequestId => shown.includes(workHelpRequestId))
+        }
+        const before = listed()
+        owner(LESSON, APP + "define#NoOwner")
+        const failing = listed()
+        owner(LESSON, APP + "define#LessonHelpOwner")
+        const {helpService} = rows("mantle.record.RecordLinkType", {recordEntityName: WORK})[0]
+        owner(WORK, APP + "define#NoOwner")
+        const closed = setStatus(recordId, "WeComplete").error || ""
+        owner(WORK, helpService)
+        return {before, failing, closed, statusId: rows(WORK, {workEffortId: recordId})[0].statusId, over: ids.map(isOver)}
+    },
+    then({before, failing, closed, statusId, over}) {
+        before == [true, true, true]
+        failing == [false, true, true]
+        closed == ""
+        statusId == "WeComplete"
+        over == [false, false, true]
+    }
+})
+
+feature("a merged person has what the other was asked and asked, asks themself nothing, and keeps one open question of a kind", {
+    when() {
+        const recordId = task()
+        const ids = [
+            asks("BOB", task(), "WhkHelp", "LEE"),
+            asks("SAM", task(), "WhkHelp", "LEE"),
+            asks("LEE", task(), "WhkHelp", "CAROL"),
+            asks("LEE", recordId, "WhkHelp", "CAROL"),
+            asks("SAM", recordId, "WhkHelp", "CAROL")
+        ]
+        const merge = () =>
+            ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js").mergeParties(id("SAM"), id("LEE"))
+        system(() => ec.transaction.runRequireNew(null, "The spec's merge failed", merge))
+        return {
+            merged: ids
+                .map(stored)
+                .map(row => nameOf(row.askedByPartyId) + " " + nameOf(row.askedPartyId) + (row.thruDate ? " over" : ""))
+        }
+    },
+    then({merged}) {
+        merged == ["BOB SAM", "SAM SAM over", "SAM CAROL", "SAM CAROL over", "SAM CAROL"]
+    }
+})

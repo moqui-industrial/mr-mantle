@@ -962,8 +962,8 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="WorkHelpRequest" package="mantle.work.effort" cache="never" generic-access="none">
         <description>A question of a person of a household about a task or a registered record: for help, for a look at it, or to swap it. To one person, or
             to nobody by name, which is anyone whom the owner of the kind of record lets answer (RecordLinkType.helpService). It stands until thruDate. The
-            first answer closes it and it still stands, as who was asked reads the record until its owner ends it. A record has one unanswered question of a
-            kind. It is found by who asked and by who was asked. Written only by mantle.work.HelpServices (service/mantle/work/WorkHelp.js).</description>
+            first answer closes it and it still stands, as who was asked reads the record until its owner ends it. Each asker has one unanswered
+            question of a kind about a record. It is found by who asked and by who was asked. Written only by mantle.work.HelpServices (service/mantle/work/WorkHelp.js).</description>
         <field name="workHelpRequestId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" not-null="true" create-only="true"><description>The household it was asked in, also where the
             record names none.</description></field>
@@ -991,6 +991,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="answeredByPartyId" related="partyId"/></relationship>
         <index name="WORK_HELP_RECORD"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
         <index name="WORK_HELP_OPEN" unique="true"><index-field name="recordEntityName"/><index-field name="recordId"/><index-field name="helpKindEnumId"/>
+            <index-field name="askedByPartyId"/>
             <econdition field-name="answeredDate" operator="is-null"/><econdition field-name="thruDate" operator="is-null"/></index>
         <seed-data>
             <moqui.basic.EnumerationType enumTypeId="WorkHelpKind" description="What a person of a household is asked for"/>

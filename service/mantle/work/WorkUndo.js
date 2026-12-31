@@ -3,7 +3,8 @@
 // the transaction of the change, and taken back with it: the resolution, the percent, the dates of a finished item, the next one of a
 // repeating item when nobody touched it, and a request that followed the item. A reminder needs nothing: one of an open item is due
 // again. What other items had of it stays: duplicates that were completed with it are items of their own, whose change the user takes
-// back there, and somebody who was told of it was told. The audit log keeps both changes, this one with its reason.
+// back there, and somebody who was told of it was told. A question for help or a swap that ended as the
+// item closed stays ended (WorkHelp.js), and is asked again. The audit log keeps both changes, this one with its reason.
 //
 // The service has asked whether the user may change the item, and that it is no managed work. CC0 plus patent grant.
 const {find, one, toMillis, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")

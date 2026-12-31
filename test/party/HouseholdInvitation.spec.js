@@ -83,6 +83,7 @@ const joined = (home, name, kind, bundle, managesSignIn = false) =>
         householdBundleId: id(bundle),
         managesSignIn
     }).householdMemberId
+const QUESTION = "mantle.work.effort.WorkHelpRequest"
 // What an action answers in a transaction that is rolled back
 function rolledBack(action) {
     login("john.doe")
@@ -344,7 +345,7 @@ feature("a child who was there without a sign-in gets one by the invitation, whi
     }
 })
 
-feature("somebody with an account of their own takes the place made for them, with what was shared with it", {
+feature("somebody with an account of their own takes the place made for them, with what was shared with it and asked of it", {
     when() {
         const place = as("BOB", "mantle.party.HouseholdServices.add#Member", {
             organizationPartyId: homes.JONES,
@@ -364,6 +365,17 @@ feature("somebody with an account of their own takes the place made for them, wi
                 partyId: place.partyId,
                 fromDate: Date.now()
             })
+            // the one that stands to Fran is from before: asked while Fran left, by somebody who still saw Fran there
+            for (const [name, askedPartyId] of [["BEFORE", id("FRAN")], ["PLACE", place.partyId]])
+                make(QUESTION, {
+                    workHelpRequestId: id(name),
+                    organizationPartyId: homes.JONES,
+                    recordEntityName: "mantle.work.effort.WorkEffort",
+                    recordId: id(name),
+                    helpKindEnumId: "WhkReview",
+                    askedByPartyId: id("BOB"),
+                    askedPartyId
+                })
         })
         const link = invited("BOB", "JONES", {householdMemberId: place.householdMemberId})
         const mode = summary(link.token, "FRAN").signedInMode
@@ -381,15 +393,20 @@ feature("somebody with an account of their own takes the place made for them, wi
                 .sort()
                 .join(),
             chosen: rows("mantle.party.RecordAudienceParty", {recordId: prefix}).map(row => row.partyId).join(),
+            questions: ["BEFORE", "PLACE"]
+                .map(name => rows(QUESTION, {workHelpRequestId: id(name)})[0])
+                .map(row => row.askedPartyId + (row.thruDate ? " over" : ""))
+                .join(),
             managesSignIn: mine?.managesSignIn,
             member: holder("FRAN", "accept#Invitation", {token: invited("BOB", "JONES", newPerson("Hal", "Guest", "GUEST")).token})
         }
     },
-    then({mode, accepted, again, left, disabled, apps, chosen, managesSignIn, member}) {
+    then({mode, accepted, again, left, disabled, apps, chosen, questions, managesSignIn, member}) {
         mode == "accept" && accepted.step == "done" && accepted.retried == false
         again.applied == true && again.retried == true
         left == 0 && disabled == "Y"
         apps == "lab,today" && chosen == id("FRAN") && managesSignIn == "N"
+        questions == id("FRAN") + " over," + id("FRAN")
         member.reasonCode == "ALREADY_MEMBER"
     }
 })
