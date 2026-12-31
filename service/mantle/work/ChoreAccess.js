@@ -8,6 +8,7 @@ const {find, one, denied, active} = ec.resource.script("component://mr-mantle/se
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const access = () => ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const times = () => ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
+const looks = () => ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
 const WORK = "mantle.work.effort.WorkEffort"
 const CHORE = "mantle.work.chore.Chore"
 const PARTICIPANT = "mantle.work.chore.ChoreParticipant"
@@ -22,8 +23,8 @@ const ONLY_THERE = "A chore is changed in Chores"
 const me = () => ec.user.userAccount?.partyId || null
 
 // ===== the table =====
-// What a person may do with one occurrence, as {sees, works, start, done, take, move, skip, swap, help, release, undo}, each true or false. It is asked
-// with plain values and reads nothing:
+// What a person may do with one occurrence, as {sees, works, start, done, ready, look, take, move, skip, swap, help, release, undo}, each true or false. It
+// is asked with plain values and reads nothing:
 //   isHere         the person is of the chore's household, as who asks counts it: the request is that household's (a page, a service), or they are in it
 //                  now whatever the request is (a phone)
 //   isNamed        they are on the chore
@@ -36,7 +37,11 @@ const me = () => ec.user.userAccount?.partyId || null
 //   isPressedInTime   what is asked was pressed before that, and only comes now
 //   isCloser       they closed it, whoever did it
 //   isUndoTime     it may still be taken back: nobody has done anything with the next one, and the day after has not ended
-// A guest has no CHORE_VIEW, so what they do is with the chores that name them. Who is asked to look at a chore's work is not of this table.
+//   asksLook       somebody looks at the work before it is done (ChoreLooks.js): "Ready to look at" is there in place of Done, once it is started
+//   isStarted      somebody is working on it
+//   isWaiting      it is said to be ready, and waits for the look
+//   mayLook        they may give that look, as ChoreLooks.js has it
+// A guest has no CHORE_VIEW, so what they do is with the chores that name them.
 function may({
     isHere,
     isNamed,
@@ -50,7 +55,11 @@ function may({
     isPassed,
     isPressedInTime,
     isCloser,
-    isUndoTime
+    isUndoTime,
+    asksLook,
+    isStarted,
+    isWaiting,
+    mayLook
 }) {
     const sees = !!isHere && !!(hasView || isNamed || isAssignee)
     const does = sees && !!(isAssignee || hasDo)
@@ -63,12 +72,15 @@ function may({
         works: does || arranges,
         start: does && !!isOpen,
         // of somebody else's it is "I did it"
-        done: does && closes,
+        done: does && closes && !asksLook,
+        ready: does && !!isOpen && !!asksLook && !!isStarted && !isWaiting,
+        look: sees && !!isOpen && !!isWaiting && !!mayLook,
         take: sees && !!hasDo && !!isForAnyone && !!isOpen,
         move: arranges && !!isOpen,
         skip: arranges && closes,
-        swap: has,
-        help: has,
+        // what is ready to look at needs neither
+        swap: has && !isWaiting,
+        help: has && !isWaiting,
         release: has,
         undo: sees && !isOpen && !isPassed && !isWithdrawn && !!isUndoTime && !!(isCloser || hasEdit)
     }
@@ -100,11 +112,14 @@ const assigneesOf = workEffortId =>
         .filter(row => active(row) && isOn(row))
         .map(row => row.partyId)
 // What the values of an occurrence are for the user. work: the task; occurrence: its row, null for none; namedIds and assigneeIds: the people on the
-// chore and those who have this one; rights: as rightsIn answers. The three that nothing here knows are the asker's own: isHere, isPressedInTime, isUndoTime
-function valuesOf({work, occurrence, namedIds, assigneeIds, rights}) {
+// chore and those who have this one; rights: as rightsIn answers; look: {asksLook, isWaiting, mayLook}, none for one that asks for none. The three that
+// nothing here knows are the asker's own: isHere, isPressedInTime, isUndoTime
+function valuesOf({work, occurrence, namedIds, assigneeIds, rights, look = {}}) {
     const mine = me()
     return {
         ...rights,
+        ...look,
+        isStarted: work.statusId === "WeInProgress",
         isNamed: !!mine && namedIds.includes(mine),
         isAssignee: !!mine && assigneeIds.includes(mine),
         isForAnyone: !assigneeIds.length,
@@ -113,6 +128,11 @@ function valuesOf({work, occurrence, namedIds, assigneeIds, rights}) {
         isPassed: occurrence?.outcomeEnumId === "ChoPassed",
         isCloser: !!mine && occurrence?.closedByPartyId === mine
     }
+}
+// The same of a look, for one task, without who gives it, which the lists and the answer to its question ask for themselves (ChoreLooks.js mayAnswer)
+function lookAt({workEffortId, statusId}) {
+    const asksLook = !!looks().reasonOf(workEffortId)
+    return {asksLook, isWaiting: asksLook && statusId === "WeInProgress" && !!looks().waitingOf(workEffortId)}
 }
 // The household whose request it is; null in a business's and in HOME with none
 const homeHere = () => households.mode()?.householdPartyId || null
@@ -124,7 +144,8 @@ function mayWith(work, asked = {}, occurrence = one(OCCURRENCE, {workEffortId: w
         occurrence,
         namedIds: peopleOf(occurrence?.choreId).map(row => row.partyId),
         assigneeIds: assigneesOf(work.workEffortId),
-        rights: rightsIn(work.organizationPartyId)
+        rights: rightsIn(work.organizationPartyId),
+        look: lookAt(work)
     })
     return may({...values, isHere: homeHere() === work.organizationPartyId, ...asked})
 }
@@ -199,6 +220,8 @@ function guard(row, original) {
     const closed = CLOSED.includes(original.statusId)
     if (changed.includes("statusId") && closed) denied("NOT_UNDONE_HERE", L("This is taken back where it was done"))
     const can = mayWith(original, {isHere: !!households.membershipOf(original.organizationPartyId, me())})
+    // one that somebody looks at is changed by the chores' services alone, as every service of tasks says by its policy (WorkProcesses.js)
+    if (can.sees && looks().reasonOf(row.workEffortId)) denied("MANAGED_WORK", L(looks().ELSEWHERE))
     const isStatus = changed.includes("statusId")
     const isAfter = field => closed || (field === "actualStartDate" && original.statusId === "WeInProgress")
     const follows = field => WITH_STATUS.includes(field) && (isStatus || (!plain(original[field]) && isAfter(field)))

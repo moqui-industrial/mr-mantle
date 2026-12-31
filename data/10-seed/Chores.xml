@@ -12,6 +12,8 @@
         tasks leaves the group out (service/mantle/work/WorkScope.js) -->
     <moqui.basic.Enumeration enumId="WepChore" description="Chore" enumTypeId="WorkEffortPurpose"/>
     <moqui.basic.EnumGroupMember enumId="WepChore" enumGroupEnumId="EngTaskOwnService"/>
+    <!-- One that asks for a look before it is done is managed work: every generic service of tasks refuses it (service/mantle/work/WorkProcesses.js, ChoreLooks.js) -->
+    <moqui.basic.Enumeration enumId="WppChoreLook" description="Look at a chore before it is done" sequenceNum="3" enumTypeId="WorkProcessPolicy"/>
     <!-- With no managedBy: the moves of a flow that has it are open to all other work (service/mantle/work/WorkRules.js) -->
     <moqui.basic.StatusFlow statusFlowId="WorkEffortChore" statusTypeId="WorkEffort" description="Chore"/>
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortChore" statusId="WeInPlanning" toStatusId="WeInProgress" transitionName="Start"/>

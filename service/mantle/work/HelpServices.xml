@@ -17,7 +17,8 @@
             as the owner says it, as for others beside them; seesRecord, whether partyId sees the record where everyMember does
             not say it, as a guest or the one whose thing it is: who asked is told of the answer only then; endsWithRecord,
             whether a question of the kind ends as the record closes; without it help and a swap do and a look does
-            not.</description>
+            not; goesOn, whether a look that nobody has given is asked of anyone once the one asked has left, for a record that
+            everyMember may see; without it the question ends then.</description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
             <parameter name="recordIds" type="List" required="true"/>

@@ -13,7 +13,7 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <!-- The chores of a household (entity/work/ChoreEntities.xml; mr-home plan/design-home-auto.md §4, §10.3): Chores.js writes what a chore is, ChoreTimes.js
-    its times by the rule of ChoreRule.js, ChoreActs.js has what a person does with one, ChoreFinds.js reads them, and ChoreAccess.js says who may. Each service answers for the household whose request it is and checks its caller, whatever the
+    its times by the rule of ChoreRule.js, ChoreActs.js has what a person does with one, ChoreLooks.js who looks at the work, ChoreFinds.js reads them, and ChoreAccess.js says who may. Each service answers for the household whose request it is and checks its caller, whatever the
     authorization; organizationPartyId is the household that a form was opened in, and with another in use it is refused as not available. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="store" noun="Chore">
@@ -21,6 +21,8 @@ along with this software (see the LICENSE.md file). If not, see
             the user themself or for anyone: they change one that only they are on, or one for anyone that they added. Only CHORE_EDIT names somebody else and
             says that somebody looks at the work, a child puts no other child on it, and a place or a thing is one of the household's chosen by who has
             MAINTENANCE_RESOURCE_VIEW there. The fields of another kind of schedule than the one chosen are emptied.
+            A look that is turned on or off holds from the next time on, and who looks from now on. For each who does it somebody else has to be there who may
+            look (LOOK_NOBODY).
             Its open time is made, or brought in step: a new schedule moves it while it is to do and nobody moved it, and else counts from the next. One with no day
             left is refused (SCHEDULE_OVER).</description>
         <in-parameters>
@@ -45,7 +47,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="helpNote"/>
             <parameter name="lookRequired"><description>Y needs lookReason</description></parameter>
             <parameter name="lookReason"/>
-            <parameter name="lookPartyId"><description>Who holds CHORE_ACCEPT; empty for any of them</description></parameter>
+            <parameter name="lookPartyId"><description>Who holds CHORE_ACCEPT; empty for any of them, who also look in place of one who
+                is away, may no more or did the work</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="choreId"/>
@@ -163,8 +166,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="pageNoLimit"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="occurrenceList" type="List"><description>{workEffortId, choreId, choreName, placeName, thingName, helpNote, lookReason, state (todo, started, done, skipped, passed), dueDate, dueTime,
-                isMoved, isLate, personList ({partyId, name, isMe}), isMine, isForAnyone, turnPartyId, turnName, doneByPartyId, doneByName, doneDay, outcomeNote, coveredCount, lookedByName, may
+            <parameter name="occurrenceList" type="List"><description>{workEffortId, choreId, choreName, placeName, thingName, helpNote, lookReason (why
+                somebody looks at it before it is done; empty where nobody does), lookPersonList (who can, {partyId, name, isMe}; those whom the user may know of), isReady (it waits for the
+                look), lookRequestId (the question, for who asked and for who may answer it), lookNote (the one more thing, for who did it), state (todo, started, done, skipped, passed), dueDate, dueTime,
+                isMoved, isLate, personList ({partyId, name, isMe}), isMine, isForAnyone, turnPartyId, turnName, doneByPartyId, doneByName, doneDay (when it was said to be ready where somebody looked), outcomeNote, coveredCount, lookedByName, may
                 (what the user may do with it, ChoreAccess.js), undoThruDate (until when the user may take it back, while may.undo), revision}</description></parameter>
             <parameter name="occurrenceListCount" type="Integer"/>
             <parameter name="occurrenceListPageIndex" type="Integer"/>
@@ -209,7 +214,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="complete" noun="ChoreOccurrence">
         <description>Done, by who has it, or who does chores in the household: of somebody else's it is "I did it", and whose turn it was stays. One that nobody had is theirs. The next
-            time is made. One that closed because its day passed takes a Done that was pressed before that, and the next one stays as it is.</description>
+            time is made. One that somebody looks at first is refused (LOOK_REQUIRED): ask#ChoreQuestion says that it is ready. One that closed because its day passed takes a Done that was pressed before that, and the next one stays as it is.</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
             <parameter name="pressedDate"><description>When the person pressed it, for one that waited for a network or comes from a phone; now when empty, and
@@ -254,7 +259,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreActs.js').release(context))</script></actions>
     </service>
     <service verb="reopen" noun="ChoreOccurrence">
-        <description>Undo, by who closed it or CHORE_EDIT: it is to do again, with whoever had it, and the next time is withdrawn. Until the end of the day after it was closed (UNDO_OVER), and
+        <description>Undo, by who closed it, which is who said that it looks good where somebody looked, or CHORE_EDIT: it is to do again, with whoever had it, and the next time is withdrawn. Until the end of the day after it was closed (UNDO_OVER), and
             while nobody has done anything about the next one (CHANGED_SINCE). A day that passed is not opened again (NOTHING_TO_UNDO).</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
@@ -264,11 +269,16 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="ask" noun="ChoreQuestion">
         <description>Who has the time asks one person of the household who does chores, or anyone, to swap or to help (HelpServices.request#WorkHelp, which tells the one asked). It stays theirs
-            until somebody says yes. The question ends with the time, or as they give it up; withdraw#WorkHelp takes it back.</description>
+            until somebody says yes. The question ends with the time, or as they give it up; withdraw#WorkHelp takes it back.
+            WhkReview is "Ready to look at", for a time that somebody looks at (KIND_INVALID for any other), by whoever may say Done, once it is started (NOT_STARTED). Of who may look,
+            with CHORE_ACCEPT and no part in the work, the one that the chore names is asked, else askedPartyId or anyone; with nobody it is refused (LOOK_NOBODY). It ends
+            what was asked about help and a swap, and while it is open neither is asked (LOOK_WAITS). Said again to somebody else it goes to them. Its time does not pass
+            with its day meanwhile.</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
-            <parameter name="helpKindEnumId" required="true"><description>WhkSwap or WhkHelp</description></parameter>
+            <parameter name="helpKindEnumId" required="true"><description>WhkSwap, WhkHelp or WhkReview</description></parameter>
             <parameter name="askedPartyId"><description>Empty for anyone, of which nobody is told</description></parameter>
+            <parameter name="doneByPartyId"><description>For a look: who did it, as complete#ChoreOccurrence has it</description></parameter>
             <parameter name="message" allow-html="any"><text-length max="2000"/></parameter>
         </in-parameters>
         <out-parameters>
@@ -279,7 +289,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="answer" noun="ChoreQuestion">
         <description>The answer to such a question, by the one asked, or by who does chores to one that names nobody. Yes to a swap: the user has the time in place of who asked, the turns stay
-            as they are, and what else was asked about it ends. Yes to help: they have it together. The first answer counts (ANSWERED_ALREADY), and one that who asked gave up has
+            as they are, and what else was asked about it ends. Yes to help: they have it together. Yes to a look, "Looks good": it is done, by who did it, and the next time is made; no,
+            "One more thing", needs answerText, and it stays with them. Nobody who had a part in the work gives it (PERMISSION_DENIED). The first answer counts (ANSWERED_ALREADY), and one that who asked gave up has
             none (QUESTION_ENDED).</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>

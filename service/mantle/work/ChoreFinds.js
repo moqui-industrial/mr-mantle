@@ -13,6 +13,7 @@ const access = ec.resource.script("component://mr-mantle/service/mantle/Access.j
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const rules = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const definitions = ec.resource.script("component://mr-mantle/service/mantle/work/Chores.js")
+const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
 const {undoOf} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
 const {CHORE, PARTICIPANT, OCCURRENCE, CLOSED, rightsIn, isOn} = rules
 const DETAIL = "mantle.work.chore.ChoreOccurrenceDetail"
@@ -194,26 +195,45 @@ function timesOf(rows, {organizationPartyId, rights}) {
     if (!rows.length) return []
     const chores = byKey(rowsIn(CHORE, "choreId", unique(rows.map(row => row.choreId))), "choreId")
     const assigned = assignments(rows.map(row => row.workEffortId))
-    const others = rows.flatMap(row => [row.turnPartyId, row.doneByPartyId, row.lookedByPartyId])
+    const looked = looks.lookOf(rows, chores, organizationPartyId, me())
+    const others = rows.flatMap(row => [
+        ...[row.turnPartyId, row.doneByPartyId, row.lookedByPartyId],
+        ...(looked.get(row.workEffortId)?.who || [])
+    ])
     const about = around(Array.from(chores.values()), organizationPartyId, [...others, ...Array.from(assigned.values()).flat()])
     return rows.map(row => {
         const chore = chores.get(row.choreId)
         const zone = definitions.zoneOf(chore)
         const assigneeIds = assigned.get(row.workEffortId) || []
         const namedIds = (about.people.get(row.choreId) || []).map(each => each.partyId)
-        const values = rules.valuesOf({work: row, occurrence: row, namedIds, assigneeIds, rights})
+        const look = looked.get(row.workEffortId)
+        const {question = null, note = null, who = [], mayLook = false} = look || {}
+        const values = rules.valuesOf({
+            ...{work: row, occurrence: row, namedIds, assigneeIds, rights},
+            look: {asksLook: !!look, isWaiting: !!question, mayLook}
+        })
         const isOpen = values.isOpen
         // asked only for who might, as it reads what became of the next one
         const isTheirs = !isOpen && (values.isCloser || values.hasEdit)
         const undoThruDate = (isTheirs && undoOf({chore, work: row, time: row}).thruDate) || null
-        const known = {rights, knownIds: [...namedIds, ...assigneeIds], nameOf: about.nameOf}
+        const knownIds = [...namedIds, ...assigneeIds]
+        const known = {rights, knownIds, nameOf: about.nameOf}
+        const isAsker = !!question && question.askedByPartyId === me()
         return {
             workEffortId: row.workEffortId,
             choreId: row.choreId,
             choreName: row.workEffortName || chore.choreName,
             ...resourcesOf(chore, about),
             helpNote: chore.helpNote,
-            lookReason: yes(chore.lookRequired) ? chore.lookReason : null,
+            // as it was when the time was made; who looks, those whom the user may know of
+            lookReason: look?.reason || null,
+            lookPersonList: personsOf(
+                who.filter(partyId => rights.hasView || knownIds.includes(partyId)),
+                about.nameOf
+            ),
+            isReady: !!question,
+            lookRequestId: isAsker || mayLook ? question.workHelpRequestId : null,
+            lookNote: note && (values.isAssignee || note.askedByPartyId === me()) ? note.text : null,
             state: isOpen
                 ? row.statusId === "WeInProgress"
                     ? "started"
@@ -224,7 +244,8 @@ function timesOf(rows, {organizationPartyId, rights}) {
             isMine: values.isAssignee,
             isForAnyone: isOpen && values.isForAnyone,
             ...told(row.turnPartyId, ["turnPartyId", "turnName"], known),
-            ...told(row.doneByPartyId, ["doneByPartyId", "doneByName"], known),
+            // of one that waits for a look too it is kept, and said when it is done
+            ...told(isOpen ? null : row.doneByPartyId, ["doneByPartyId", "doneByName"], known),
             // the day and never the time of day
             doneDay: zones.dayIn(row.doneDate, zone) || null,
             outcomeNote: row.outcomeNote,
