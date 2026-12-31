@@ -489,12 +489,15 @@ function checkMerge(toPartyId, fromPartyId, told) {
     if (!told) denied("PERMISSION_DENIED", "You may not merge these parties")
     denied("HOUSEHOLD_PLACE_CONFLICT", "Both have a place in one household: an organizer ends one of them there first")
 }
+// Before a merge locks the two parties (DuplicateServices.xml): the households of both are held first, as every change of a household does,
+// since the merged one's accounts get what the kept one has in theirs
+const holdForMerge = (toPartyId, fromPartyId) => holdHouseholds(placesOf(fromPartyId).concat(placesOf(toPartyId)))
 // Every place of the merged party in a household, the ended ones too, and what it was chosen to read become the kept one's as they are,
 // with their apps. Called before the accounts and relationships move; the function answered, called after, gives each account
 // of the person what the person has.
 function mergeParties(toPartyId, fromPartyId) {
+    holdForMerge(toPartyId, fromPartyId)
     const places = rows(MEMBER, {partyId: fromPartyId})
-    holdHouseholds(places.map(row => row.organizationPartyId))
     for (const {householdMemberId} of places) change(MEMBER, {householdMemberId, partyId: toPartyId})
     for (const {organizationPermissionId} of rows(PERMISSION, {partyId: fromPartyId}))
         change(PERMISSION, {organizationPermissionId, partyId: toPartyId})
@@ -1151,6 +1154,7 @@ function getMember(p) {
     start,
     holdHouseholds,
     holdForAccount,
+    holdForMerge,
     accountChanged,
     seatChanged,
     checkMerge,

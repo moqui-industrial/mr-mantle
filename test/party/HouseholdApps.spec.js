@@ -692,3 +692,57 @@ feature("an account goes to nobody as its person's place ends, and neither waits
         memberRow("MAX").thruDate != null
     }
 })
+
+feature("an app that goes off leaves nothing to an account the person gets meanwhile, given or by a merge", {
+    when() {
+        system(() => {
+            for (const name of ["NED", "NED_TWICE"]) person(name)
+            at.NED = joined("NED", "Member", "MEMBER")
+            account("NED_GIVEN", null)
+        })
+        const before = held("NED")
+        const work = (thread, {home, member, bob, person, twice, given}) => {
+            ec.user.internalLoginUser(bob)
+            signedInAgo(0)
+            ec.artifactExecution.disableAuthz()
+            const run = (name, parameters) => ec.service.sync().name(name).parameters(parameters).call()
+            if (thread) sleep(100)
+            ec.transaction.runRequireNew(null, null, () => {
+                if (thread === 1) run("update#moqui.security.UserAccount", {userId: given, partyId: person})
+                else if (thread) run("mantle.party.DuplicateServices.merge#Parties", {toPartyId: person, fromPartyId: twice})
+                else {
+                    run("mantle.party.HouseholdServices.store#MemberApps", {
+                        organizationPartyId: home,
+                        householdMemberId: member,
+                        appList: [{appKey: "chores", on: false}]
+                    })
+                    // not yet written for the others
+                    sleep(500)
+                }
+            })
+            return ec.message.getErrorsString() || ""
+        }
+        const about = {
+            home: at.HOME,
+            member: at.NED,
+            bob: id("BOB"),
+            person: id("NED"),
+            twice: id("NED_TWICE"),
+            given: id("NED_GIVEN")
+        }
+        const said = Array.from(parallel(3, work, about, {transaction: false}))
+        const accounts = ["NED", "NED_GIVEN", "NED_TWICE"]
+        return {
+            before,
+            said,
+            theirs: accounts.map(name => rows("moqui.security.UserAccount", {userId: id(name)})[0].partyId === id("NED")),
+            has: accounts.map(held)
+        }
+    },
+    then({before, said, theirs, has}) {
+        before == "DO,EDIT,VIEW"
+        said == ["", "", ""]
+        theirs == [true, true, true]
+        has == ["VIEW", "VIEW", "VIEW"]
+    }
+})
