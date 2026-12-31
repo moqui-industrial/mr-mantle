@@ -230,15 +230,19 @@ function timeEntryMap(organizationIds) {
 const OWN_SERVICE = "EngTaskOwnService"
 const ownServicePurposes = () =>
     Array.from(find("moqui.basic.EnumGroupMember", {enumGroupEnumId: OWN_SERVICE}).useCache(true).list(), row => row.enumId)
+// For every list of tasks: a condition of the find that leaves those of such a purpose out
+const withoutOwnService = () => {
+    const purposes = ownServicePurposes()
+    return purposes.length ? except("purposeEnumId", purposes) : {}
+}
 // As a condition of the find of tasks: those of the organizations the request may know and of none, and no task of such a purpose
 function onToday() {
-    const purposes = ownServicePurposes()
     // what does not reach them by their part in it (WorkGiven.js), for the badge too
     const apart = ec.resource.script(base + "work/WorkGiven.js").partsApart(ec.user.userAccount?.partyId)
     const parts = [
         households.here(),
         ofHome(),
-        purposes.length ? except("purposeEnumId", purposes) : {},
+        withoutOwnService(),
         apart.length ? {workEffortId: apart.map(part => part.workEffortId), _comp: "not-in"} : {}
     ]
     return all(...parts.filter(part => Object.keys(part).length))
@@ -305,4 +309,4 @@ function eventsHere(events, partyId) {
     const apart = new Set(eventsElsewhere(list, partyId))
     return list.filter(({workEffortId, organizationPartyId}) => !apart.has(workEffortId) && !households.elsewhere(organizationPartyId))
 }
-;({filterMap, writeMap, timesheetMap, timeEntryMap, itemsMap, issueProjects, withoutHidden, allUsers, onToday, ownServicePurposes, calendarsOf, eventsElsewhere, eventsHere})
+;({filterMap, writeMap, timesheetMap, timeEntryMap, itemsMap, issueProjects, withoutHidden, allUsers, onToday, ownServicePurposes, withoutOwnService, calendarsOf, eventsElsewhere, eventsHere})
