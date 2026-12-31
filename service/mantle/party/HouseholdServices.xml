@@ -50,7 +50,7 @@
             phoneNumber, each only when they let the others see it, and all of it for themself with showsBirthday and showsContact.
             For themself and an organizer also the apps and permissions they have or may have: [{appKey or userPermissionId, on,
             fromBundle}], and of an app permissionIds, the permissions that come with it: what ends as it is turned off, or comes as it is
-            turned on. For an organizer, of a child, signInHelp: {isKept (this household helps them sign in), isElsewhere, isOffered,
+            turned on; and byHandIds, those of the app that were given by hand and stay. For an organizer, of a child, signInHelp: {isKept (this household helps them sign in), isElsewhere, isOffered,
             isOfferedHere, hasEmail}.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>

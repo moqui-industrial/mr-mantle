@@ -111,11 +111,13 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     <entity entity-name="HouseholdMemberApp" package="mantle.party" cache="never" generic-access="read">
         <description>An app that is on for a person in one household for a period, by the key of its root screen. isAdjustment is
-            Y when an organizer, or a rule of the app for whoever something of it is given to, turned it on beside the person's bundle.</description>
+            Y when it was turned on beside the person's bundle, by an organizer or a rule of the app.</description>
         <field name="householdMemberAppId" type="id" is-pk="true"/>
         <field name="householdMemberId" type="id" not-null="true" create-only="true"/>
         <field name="appKey" type="text-short" not-null="true" create-only="true"/>
         <field name="isAdjustment" type="text-indicator"/>
+        <field name="byRule" type="text-indicator" enable-audit-log="true"><description>Y where a rule of the app turned it on, as something of
+            it was given to the person (party/Household.js keepApp). Only such a one ends by itself, with a guest's last thing.</description></field>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.party.HouseholdMember" short-alias="member" filter-through="all"/>

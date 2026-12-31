@@ -83,15 +83,23 @@ const offAndOn = (name, appKey) => {
     return [said + turn("BOB", name, appKey, true), between, held(name)].join(" / ")
 }
 const inOne = body => ec.transaction.runRequireNew(null, null, body)
-const keep = (name, appKey, isWanted) => system(() => inOne(() => Household().keepApp(memberRow(name), appKey, isWanted)))
-const gives = (by, name, appKey) =>
-    Array.from(
-        Array.from(as(by, S + "get#Member", {...JONES(), householdMemberId: at[name]}).appList).find(row => row.appKey === appKey)
-            .permissionIds
-    )
-        .map(each => each.replace(prefix + "_", ""))
-        .sort()
-        .join()
+const keep = (name, appKey, what) => system(() => inOne(() => Household().keepApp(memberRow(name), appKey, what)))
+// What a rule of an app says: a thing is given now, one that was there is written again, and the last is gone
+const [GIVEN, THERE, NONE] = [{isGiven: true}, {isWanted: true}, {isWanted: false}]
+// What an action answers in a transaction that is rolled back
+function rolledBack(action) {
+    const began = ec.transaction.begin(null)
+    try {
+        return system(action)
+    } finally {
+        ec.transaction.rollback(began, "Household apps spec", null)
+    }
+}
+const gives = (by, name, appKey, field = "permissionIds") => {
+    const {appList} = as(by, S + "get#Member", {...JONES(), householdMemberId: at[name]})
+    const ids = Array.from(Array.from(appList).find(row => row.appKey === appKey)[field])
+    return names(ids.map(userPermissionId => ({userPermissionId})))
+}
 const newPerson = (firstName, kind, bundle) => ({
     ...JONES(),
     firstName,
@@ -169,7 +177,7 @@ spec({
                 "MEMBER",
                 "Member",
                 ["HOUSEHOLD_VIEW", "?HOUSEHOLD_MEMBER_MANAGE", "chores:DO", "chores:EDIT", "home:SEE"],
-                ["today", "chores", "?home"]
+                ["today", "chores", "?home", "?garden"]
             )
             // the last three are mistakes, which give nothing
             bundle(
@@ -187,7 +195,8 @@ spec({
                 ],
                 ["today", "chores", "?home", "?purse"]
             )
-            bundle("GUEST", "Guest", ["chores:DO"], ["today", "?chores"])
+            bundle("TEEN", "Child", ["HOUSEHOLD_VIEW", "purse:OWN"], ["today", "?purse"])
+            bundle("GUEST", "Guest", ["chores:DO"], ["today", "?chores", "?garden"])
             bundle("MANAGER", "Member", ["MONEY"], [], "Y")
             for (const name of ["BOB", "RUTH", "CAROL", "SAM", "DAN", "ERIN", "FAY"]) person(name)
             at.HOME = call(S + "create#Household", {householdName: "Jones Household"}).organizationPartyId
@@ -279,6 +288,67 @@ feature("nobody gives by an app, or by a start with it, what they could not give
     }
 })
 
+feature(
+    "for a place with an app an organizer invites whatever it brings, and who only adds people what they may give themselves",
+    {
+        when() {
+            const add = name => {
+                const made = as("BOB", S + "add#Member", newPerson(name, "Child", "CHILD"), 0)
+                at[name] = made.householdMemberId
+                return made.partyId
+            }
+            const invite = (by, name) => as(by, I + "invite#Person", {...JONES(), householdMemberId: at[name]}, 0)
+            const link = (by, {householdInvitationId}) =>
+                as(by, I + "reveal#Link", {householdInvitationId, baseUrl: "https://home.example.com/"}, 0).invitationUrl.split(
+                    "/h/"
+                )[1]
+            const step = token => as(null, I + "get#InvitationSummary", {token}).step
+            // Carol has the link: what the place gets after it, and she does not have, is not hers by it
+            add("KIT")
+            const byCarol = invite("CAROL", "KIT")
+            const token = link("CAROL", byCarol)
+            const steps = [step(token)]
+            turn("BOB", "KIT", "home", true)
+            steps.push(step(token))
+            // nor one that she makes then, which would go where she says
+            add("LEA")
+            turn("BOB", "LEA", "home", true)
+            const refused = invite("CAROL", "LEA").error
+            // Bob could not turn purse on
+            keep("LEA", "purse", GIVEN)
+            const byBob = link("BOB", invite("BOB", "LEA"))
+            as(null, I + "accept#Invitation", {
+                token: byBob,
+                username: id("LEA"),
+                newPassword: password,
+                newPasswordVerify: password
+            })
+            const [{userId}] = rows("moqui.security.UserAccount", {username: id("LEA")})
+            // the same right by hand, which waits for an account of theirs, is asked for
+            const partyId = add("NED")
+            system(() =>
+                make(PERMISSION, {
+                    ...JONES(),
+                    userId: id("FAY"),
+                    partyId,
+                    userPermissionId: id("OWN"),
+                    fromDate: Date.now(),
+                    thruDate: Date.now(),
+                    endedWithAccount: "Y"
+                })
+            )
+            keep("NED", "purse", GIVEN)
+            return {steps, refused, has: names(open(rows(PERMISSION, {userId}))), byHand: invite("BOB", "NED").error}
+        },
+        then({steps, refused, has, byHand}) {
+            steps.join() == "invitation,spent"
+            refused.includes("PERMISSION_DENIED")
+            has == "DO,OWN,SEE,VIEW"
+            byHand.includes("PERMISSION_DENIED")
+        }
+    }
+)
+
 feature("what an organizer took away does not come back with the app, and what they added stays without it", {
     when() {
         const took = give("BOB", "CAROL", "EDIT", false)
@@ -292,15 +362,23 @@ feature("what an organizer took away does not come back with the app, and what t
         const added = give("BOB", "SAM", "DO", true) + give("BOB", "SAM", "ADD", true)
         turn("BOB", "SAM", "chores", true)
         const stays = offAndOn("SAM", "chores")
-        return {said: took + back + added, taken, shown, again, stays, home: offAndOn("SAM", "home")}
+        const byHand = gives("BOB", "SAM", "chores", "byHandIds")
+        const home = offAndOn("SAM", "home")
+        // given and taken while the app is off: it does not come, and the page does not say so
+        turn("BOB", "SAM", "home", false)
+        const undone = give("BOB", "SAM", "SEE", true) + give("BOB", "SAM", "SEE", false)
+        const without = [gives("BOB", "SAM", "home"), offAndOn("SAM", "home")].join()
+        return {said: took + back + added + undone, taken, shown, again, stays, home, byHand, without}
     },
-    then({said, taken, shown, again, stays, home}) {
+    then({said, taken, shown, again, stays, home, byHand, without}) {
         said == ""
         taken == " / MEMBER_MANAGE,VIEW / DO,MEMBER_MANAGE,VIEW"
         shown == "DO"
         again == " / MEMBER_MANAGE,VIEW / DO,EDIT,MEMBER_MANAGE,VIEW"
         stays == " / ADD,DO,SEE,VIEW / ADD,DO,SEE,VIEW"
         home == " / ADD,DO,VIEW / ADD,DO,SEE,VIEW"
+        byHand == "DO"
+        without == ", / ADD,DO,VIEW / ADD,DO,VIEW"
     }
 })
 
@@ -327,8 +405,10 @@ feature(
             const member = to("SAM", "Member", "MEMBER")
             const off = turn("BOB", "SAM", "home", false) + turn("BOB", "SAM", "chores", false)
             const without = held("SAM")
-            // a guest is given no app that the guest's bundle only allows
+            // a guest is given no app that the guest's bundle only allows, and one that a rule turned on ends with the last thing still
+            keep("CAROL", "garden", GIVEN)
             const guest = to("CAROL", "Guest", "GUEST")
+            keep("CAROL", "garden", NONE)
             return {member, off, without, guest, back: to("CAROL", "Member", "MEMBER")}
         },
         then({member, off, without, guest, back}) {
@@ -336,53 +416,79 @@ feature(
             member == "true chores,home,today DO,EDIT,SEE,VIEW"
             off == ""
             without == "VIEW"
-            guest == "true today "
+            guest == "true garden,today "
             back == "true chores,today DO,EDIT,VIEW"
         }
     }
 )
 
-feature("a rule of an app turns it on for a guest with the first thing and off with the last, and for a member only on", {
+feature("a rule of an app turns it on for a guest with a thing that is given and off with the last, and for a member only on", {
     when() {
         const said = []
-        const say = (name, answer) => said.push([answer, apps(name), held(name)].join(" "))
-        say("DAN", keep("DAN", "chores", true))
-        say("DAN", keep("DAN", "chores", true))
+        const say = (name, appKey, what) => said.push([keep(name, appKey, what), apps(name), held(name)].join(" "))
+        say("DAN", "chores", GIVEN)
         // asked while the household is held
-        say(
-            "DAN",
-            keep("DAN", "chores", () => false)
-        )
+        say("DAN", "chores", {isWanted: () => false})
+        // one that an organizer turned on by hand stays, and one that an organizer turned off waits for the next thing
+        const byHand = turn("BOB", "DAN", "chores", true)
+        say("DAN", "chores", NONE)
+        const off = turn("BOB", "DAN", "chores", false)
+        say("DAN", "chores", THERE)
+        say("DAN", "chores", GIVEN)
         // an app that a guest may not have, and one that they start with
-        say("DAN", keep("DAN", "home", true))
-        say("DAN", keep("DAN", "today", false))
+        say("DAN", "home", GIVEN)
+        say("DAN", "today", NONE)
+        // a closed household is only read
+        const closed = rolledBack(() => {
+            change("mantle.party.HouseholdProfile", {...JONES(), closedDate: Date.now()})
+            const rule = what => Household().keepApp(memberRow("DAN"), "chores", what)
+            return [rule(NONE), apps("DAN")].join(" ")
+        })
         // what was taken from them stays taken
-        keep("DAN", "chores", true)
         give("BOB", "DAN", "DO", false)
-        keep("DAN", "chores", false)
-        say("DAN", keep("DAN", "chores", true))
+        keep("DAN", "chores", NONE)
+        say("DAN", "chores", GIVEN)
         // of a child, as by a child who organizes nothing; purse brings what no organizer could give
-        const child = system(() => joined("FAY", "Child", "CHILD"))
-        at.FAY = child
+        at.FAY = system(() => joined("FAY", "Child", "CHILD"))
         ec.user.internalLoginUser(id("SAM"))
-        const on = inOne(() => Household().keepApp(memberRow("FAY"), "purse", true))
+        inOne(() => Household().keepApp(memberRow("FAY"), "purse", GIVEN))
         login("john.doe")
-        say("FAY", on)
-        say("FAY", keep("FAY", "purse", false))
-        return {said}
+        say("FAY", "purse", NONE)
+        return {said, closed, switched: byHand + off}
     },
-    then({said}) {
+    then({said, closed, switched}) {
+        switched == ""
+        closed == "false chores,today"
         said ==
             [
                 "true chores,today DO",
+                "false today ",
                 "true chores,today DO",
                 "false today ",
-                "false today ",
-                "true today ",
+                "true chores,today DO",
+                "false chores,today DO",
+                "true chores,today DO",
                 "true chores,today ",
-                "true chores,purse,today DO,OWN,VIEW",
                 "true chores,purse,today DO,OWN,VIEW"
             ]
+    }
+})
+
+feature("a change of kind with an app that stays gives by it only what who makes the change may give", {
+    when() {
+        const taken = give("BOB", "FAY", "OWN", false)
+        const changed = as("BOB", S + "change#MemberKind", {
+            ...JONES(),
+            householdMemberId: at.FAY,
+            memberKindEnumId: "HmkChild",
+            householdBundleId: id("TEEN")
+        }).error
+        return {taken, changed}
+    },
+    then({taken, changed}) {
+        taken == ""
+        changed.includes("PERMISSION_DENIED")
+        held("FAY") == "DO,VIEW"
     }
 })
 
@@ -392,7 +498,7 @@ feature("who left has nothing, and no rule of an app gives them anything", {
         const ended = as("BOB", S + "end#Member", {...JONES(), householdMemberId: at.FAY, endReason: "Moved"}).error || ""
         return {
             ended,
-            on: system(() => inOne(() => Household().keepApp(left, "home", true))),
+            on: system(() => inOne(() => Household().keepApp(left, "home", GIVEN))),
             has: [apps("FAY"), held("FAY")].join("|")
         }
     },
@@ -421,22 +527,35 @@ feature("for a person with no account what waits goes by the apps that are on fo
         const second = held("LOU")
         become(null)
         turn("BOB", "LOU", "home", true)
-        turn("BOB", "LOU", "chores", false)
-        turn("BOB", "LOU", "chores", true)
         become(partyId)
         const third = held("LOU")
         become(null)
+        // what waits again as the app is on again is there to be taken
+        turn("BOB", "LOU", "chores", false)
+        turn("BOB", "LOU", "chores", true)
         const took = give("BOB", "LOU", "DO", false)
         become(partyId)
-        return {switched, waits, first, none, second, third, took, taken: offAndOn("LOU", "chores")}
+        const taken = offAndOn("LOU", "chores")
+        // a bundle that has more later on gives it to no second account
+        const other = rolledBack(() => {
+            make("mantle.party.HouseholdBundlePermission", {
+                householdBundleId: id("CHILD"),
+                userPermissionId: id("EDIT"),
+                appKey: "chores"
+            })
+            account("LOU2", partyId)
+            return held("LOU2")
+        })
+        return {switched, waits, first, none, second, third, took, taken, other}
     },
-    then({switched, waits, first, none, second, third, took, taken}) {
+    then({switched, waits, first, none, second, third, took, taken, other}) {
         switched + took == ""
         waits == "SEE"
         first == "SEE,VIEW"
         none == ""
         second == "DO,VIEW"
         third == "DO,SEE,VIEW"
+        other == "SEE,VIEW"
         taken == " / SEE,VIEW / SEE,VIEW"
     }
 })
@@ -468,16 +587,20 @@ feature(
             const [{userId}] = rows("moqui.security.UserAccount", {username: id("MAX")})
             const has = names(open(rows(PERMISSION, {userId})))
             // Lou's account is somebody else's, and Erin, who has one, takes the place
+            // with home off, which brings back what ended with it
+            turn("BOB", "LOU", "home", false)
             const lou = memberRow("LOU")
             system(() => change("moqui.security.UserAccount", {userId: id("LOU"), partyId: null}))
             at.ERIN = system(() => Household().takePlace(lou, id("ERIN"))).householdMemberId
-            return {before, after, has, erin: held("ERIN"), taken: offAndOn("ERIN", "chores")}
+            const erin = held("ERIN")
+            turn("BOB", "ERIN", "home", true)
+            return {before, after, has, erin, taken: offAndOn("ERIN", "chores")}
         },
         then({before, after, has, erin, taken}) {
             before == "DO,VIEW"
             after == "SEE,VIEW"
             has == "SEE,VIEW"
-            erin == "SEE,VIEW"
+            erin == "VIEW"
             taken == " / SEE,VIEW / SEE,VIEW"
         }
     }
@@ -524,5 +647,48 @@ feature("of switches and a change of kind at once the second sees the first", {
         places[0].memberKindEnumId == "HmkMember"
         on.length == 1
         grants.sort() == ["HOUSEHOLD_VIEW", id("DO"), id("EDIT"), id("SEE")].sort()
+    }
+})
+
+feature("an account goes to nobody as its person's place ends, and neither waits for the other", {
+    when() {
+        const [{userId}] = rows("moqui.security.UserAccount", {username: id("MAX")})
+        const kept = memberRow("MAX").managesSignIn
+        const work = (thread, {home, member, bob, userId}) => {
+            ec.user.internalLoginUser(bob)
+            signedInAgo(0)
+            ec.artifactExecution.disableAuthz()
+            const run = (name, parameters) => ec.service.sync().name(name).parameters(parameters).call()
+            ec.transaction.runRequireNew(null, null, () => {
+                if (thread) {
+                    sleep(50)
+                    run("update#moqui.security.UserAccount", {userId, partyId: null})
+                } else {
+                    // the end of the child's sign-in codes writes the account, with the household held
+                    ec.resource.script("component://mr-mantle/service/mantle/party/Household.js").open(home)
+                    sleep(150)
+                    run("mantle.party.HouseholdServices.end#Member", {
+                        organizationPartyId: home,
+                        householdMemberId: member,
+                        endReason: "Moved"
+                    })
+                }
+            })
+            return true
+        }
+        const done = Array.from(parallel(2, work, {home: at.HOME, member: at.MAX, bob: id("BOB"), userId}, {transaction: false}))
+        return {
+            kept,
+            done,
+            partyId: rows("moqui.security.UserAccount", {userId})[0].partyId,
+            has: open(rows(PERMISSION, {userId})).length
+        }
+    },
+    then({kept, done, partyId, has}) {
+        kept == "Y"
+        done == [true, true]
+        partyId == null
+        has == 0
+        memberRow("MAX").thruDate != null
     }
 })
