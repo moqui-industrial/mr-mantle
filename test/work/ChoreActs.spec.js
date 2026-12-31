@@ -359,9 +359,9 @@ feature("Undo gives it back to do, until the next day ends or somebody has done 
             )
         // One done, and what Undo says after something was done about the next one: each in a transaction that is taken back
         const sams = {...daily, ...one("SAM")}
-        const [done, before, first, second, theirs, taken, others] = opened([
+        const [done, before, first, second, theirs, taken, others, helped] = opened([
             ...["Vacuum", "Renamed", "Long ago", "Yesterday"].map(name => [name, sams]),
-            ...[turns("CAROL", "SAM"), anyone, turns("SAM", "CAROL")].map(people => ["Left", {...daily, ...people}])
+            ...[turns("CAROL", "SAM"), anyone, turns("SAM", "CAROL"), turns("CAROL", "BOB")].map(people => ["Left", {...daily, ...people}])
         ])
         const next = act("SAM", "complete", done).next.workEffortId
         soon()
@@ -406,6 +406,12 @@ feature("Undo gives it back to do, until the next day ends or somebody has done 
                 all({
                     begun: write({percentComplete: 20}),
                     dated: write({actualStartDate: NOON}),
+                    // a mail that is older than the closing, linked to it since
+                    mailed: () => {
+                        const communicationEventId = id("MAIL")
+                        make("mantle.party.communication.CommunicationEvent", {communicationEventId, entryDate: NOON - DAY})
+                        make(WORK + "CommEvent", {workEffortId: next, communicationEventId})
+                    },
                     filed: () => make(WORK + "Content", {workEffortId: next, contentLocation: "dbresource://note.txt"}),
                     reminded: () =>
                         make(REMINDER, {workEffortId: next, partyId: id("SAM"), reminderSeqId: "01", offsetMinutes: 5})
@@ -421,7 +427,7 @@ feature("Undo gives it back to do, until the next day ends or somebody has done 
         const expectedRevision = Number(chore(choreId).revision)
         doing("BOB", C + "store#Chore", {choreId, expectedRevision, choreName: "Renamed later", dueTime: "09:00"})
         const [inStep, withdrawn] = session("SAM", () => [
-            [doneBy("SAM", "reopen", before), now(choreId), openOf(choreId) === before],
+            [doneBy("SAM", "reopen", before), now(choreId), openOf(choreId) === before, task(before).workEffortName],
             ["start", "complete", "skip", "take"].map(verb => doneBy("SAM", verb, after))
         ])
         // the place of who had it, of who took it and of who has the next one ended: it is for whose turn it is, or for anyone
@@ -431,8 +437,11 @@ feature("Undo gives it back to do, until the next day ends or somebody has done 
             act("CAROL", "complete", theirs),
             act("CAROL", "complete", others)
         ])
+        // one that Sam helped with, and did
+        answer("SAM", ask("CAROL", helped, "WhkHelp", "SAM").workHelpRequestId)
+        doneBy("SAM", "complete", helped)
         place("CAROL", ec.user.nowTimestamp)
-        const left = session("BOB", () => [theirs, taken, others].map(each => [doneBy("BOB", "reopen", each), who(each)]))
+        const left = session("BOB", () => [theirs, taken, others, helped].map(each => [doneBy("BOB", "reopen", each), who(each)]))
         place("CAROL", null)
         // for anyone, by who took it and by who did it at once; what was worked on is to do
         const back = session("SAM", () => {
@@ -462,16 +471,17 @@ feature("Undo gives it back to do, until the next day ends or somebody has done 
     },
     then({nothing, touched, refused, inStep, withdrawn, left, back, by, notTheirs, old, twice, listed, tooLate}) {
         nothing == "to do"
-        Object.keys(touched).length == 12
+        Object.keys(touched).length == 13
         Object.entries(touched).filter(([, said]) => said !== "CHANGED_SINCE") == []
         refused == "CHANGED_SINCE"
-        inStep == [true, "01-06 09:00 SAM", true]
+        inStep == [true, "01-06 09:00 SAM", true, "Renamed later"]
         withdrawn == Array(4).fill("NOT_TO_DO")
         left ==
             [
                 [true, "SAM"],
                 [true, "anyone"],
-                [true, "SAM"]
+                [true, "SAM"],
+                [true, "BOB+SAM"]
             ]
         back ==
             [
@@ -766,10 +776,24 @@ feature("each person's own reminder goes with the time that they have, and its n
         system(() => ec.transaction.runRequireNew(60, "Not settled", () => chores.own(() => times.settle(bed))))
         sent.push(send(), send())
         remind("BOB", {})
+        // the household moves east, and the job the due time with it, to a moment that is over
+        const zoned = add("Lock up", {...daily, dueTime: "18:00", ...one("SAM")})
+        doing("SAM", C + "store#ChoreReminder", {choreId: zoned, reminderMinutes: 30})
+        const moveTo = settingValue => {
+            system(() =>
+                rows("mantle.party.PartySetting", {partyId: HOME, partySettingTypeId: "OrganizationTimeZone"})[0]
+                    .set("settingValue", settingValue)
+                    .update()
+            )
+            job()
+        }
+        moveTo("Europe/Berlin")
+        over.push([wall(task(openOf(zoned)).estimatedCompletionDate), ...of(openOf(zoned))])
+        moveTo(CHICAGO)
         return {steps, off: of(openOf(walk)), bed: of(openOf(bed)), over, sent}
     },
     then({steps, off, bed, over, sent}) {
-        over == [["SAM 30 false"], ["SAM 30 true"], ["SAM 450 false"], ["SAM 330 true"]]
+        over == [["SAM 30 false"], ["SAM 30 true"], ["SAM 450 false"], ["SAM 330 true"], ["01-06 11:00", "SAM 30 true"]]
         steps ==
             {
                 set: [true, true, ["SAM 30 false"]],

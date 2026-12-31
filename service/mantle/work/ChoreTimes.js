@@ -292,7 +292,7 @@ function settle(choreId, {before = null, now = ec.user.nowTimestamp, isAgain = f
     const isChanged = !!before && SCHEDULE.some(field => plain(before[field]) !== plain(chore[field]))
     const openId = openOf(choreId)
     let held = openId ? hold(openId) : null
-    const wasDue = before && held?.work.estimatedCompletionDate
+    const wasDue = held?.work.estimatedCompletionDate
     if (!held || (isChanged && held.work.statusId === "WeInPlanning" && !held.time.movedDate)) {
         const {day, isEnded} = openingOf(chore, about, isChanged)
         if (isEnded) return {isEnded}
@@ -308,6 +308,7 @@ function settle(choreId, {before = null, now = ec.user.nowTimestamp, isAgain = f
         }
     }
     words(chore, held.work, before)
+    if (before) wordsOfLast(chore, before, now)
     seat(chore, held, about)
     putDue(chore, openId, about)
     remind(chore, openId, {wasDue, isAgain})
@@ -322,6 +323,14 @@ function words(chore, work, before) {
         field => plain(was[field]) !== plain(is[field]) && plain(work[field]) === plain(was[field])
     )
     if (changed.length) writeTask(work.workEffortId, lib.pick(is, changed))
+}
+// The same for the time that was closed last, while that can be taken back, as it is then to do under the name that the chore has now
+function wordsOfLast(chore, before, now) {
+    const [was, is] = [taskOf(before), taskOf(chore)]
+    if (Object.keys(is).every(field => plain(was[field]) === plain(is[field]))) return
+    const [last] = Array.from(closedOf(chore.choreId).limit(1).list())
+    const held = last ? hold(last.workEffortId) : null
+    if (held && undoOf(held, now).thruDate) words(chore, held.work, before)
 }
 // Whose turn it is, when who had it is away, gone or on the chore no more. It stays as it is for who has begun, for somebody else who took it, and when it was
 // given up for anyone to take
@@ -448,8 +457,9 @@ function isUntouched(chore, workEffortId, closedDate) {
     if (partyIds.join() !== (hasTurn ? turnPartyId : "")) return false
     if (find(REMINDER, {workEffortId}).condition("reminderSeqId", "not-equals", COPIED).count()) return false
     const about = {recordEntityName: WORK, recordId: workEffortId}
+    // a note or a mail says when it was written, and not when it came here
+    if (find(WORK + "CommEvent", {workEffortId}).count()) return false
     return [
-        [WORK + "CommEventDetail", {workEffortId}, "entryDate"],
         [WORK + "Content", {workEffortId}, "contentDate"],
         [HELP, about, "fromDate"]
     ].every(([entity, conditions, field]) => !find(entity, conditions).condition(field, "greater-equals", closedDate).count())
@@ -470,7 +480,8 @@ function takeBack(workEffortId) {
         if (chore.statusId === "ChoreEnded") writeChore(chore, {statusId: "ChoreActive"})
         openAgain(work)
         const hasLeft = row => !households.membershipOf(chore.organizationPartyId, row.partyId)
-        const isOff = row => row.expectationEnumId === DID || hasLeft(row)
+        // whose turn it was and who left is left for settle(), which gives the turn on
+        const isOff = row => row.expectationEnumId === DID || (row.partyId !== time.turnPartyId && hasLeft(row))
         take(assignees(workEffortId).filter(isOff), now)
         write(time, EMPTY)
         // the time of day, the zone or who is away may have changed since
