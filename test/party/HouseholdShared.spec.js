@@ -317,13 +317,19 @@ feature("the others see a birthday and an address of mail when the person lets t
         const before = about("BOB")
         const own = about("CAROL")
         by("CAROL", "store#MemberSharing", {showsBirthday: "Y"})
-        return {before, own, after: about("BOB")}
+        // a day is the same one for who reads it far west of the server
+        const inZone = timeZone => system(() => call("update#moqui.security.UserAccount", {userId: id("BOB"), timeZone}))
+        inZone("Pacific/Honolulu")
+        const west = about("BOB").birthday
+        inZone(null)
+        return {before, own, west, after: about("BOB")}
     },
-    then({before, own, after}) {
+    then({before, own, west, after}) {
         Object.keys(before).length == 0
         own.emailAddress == "carol.jones@example.com"
         Object.keys(after).join() == "birthday"
         after.birthday == "04-09"
+        west == "04-09"
     }
 })
 

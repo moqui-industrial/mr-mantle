@@ -9,7 +9,7 @@ const {text, yes: truthy} = ec.resource.script("component://framework/service/or
 // Once the caller's right is checked, what other services write is the system's work: who runs the server has a household that is not theirs
 // to set up, which the filters of their page keep from them
 const asSystem = body => ec.artifactExecution.runAsSystem(body)
-const {find, one, uncheckedCall, denied} = lib
+const {find, one, uncheckedCall, denied, calendarDateText} = lib
 const PROFILE = "mantle.party.HouseholdProfile"
 const MEMBER = "mantle.party.HouseholdMember"
 const [VIEW, SETTINGS] = ["HOUSEHOLD_VIEW", "HOUSEHOLD_SETTINGS_MANAGE"]
@@ -150,8 +150,7 @@ function aboutOf(member, isSelf) {
     const showsContact = member.showsContact === "Y"
     const out = isSelf ? {showsBirthday, showsContact} : {}
     if (isSelf || showsBirthday) {
-        const birthDate = one("mantle.party.Person", {partyId})?.birthDate
-        out.birthday = birthDate ? ec.l10n.format(birthDate, "MM-dd") : null
+        out.birthday = calendarDateText(one("mantle.party.Person", {partyId})?.birthDate).slice(5) || null
     }
     if (isSelf || showsContact) {
         const email = contactOf(partyId, "EmailPrimary")
