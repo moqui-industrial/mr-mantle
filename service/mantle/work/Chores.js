@@ -13,6 +13,7 @@ const zones = ec.resource.script("component://mr-mantle/service/mantle/party/Tim
 const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const times = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
 const rule = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreRule.js")
+const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
 const {CHORE, PARTICIPANT, rightsIn, peopleOf} = chores
 const {zoneOf} = times
 const RESOURCES = "MAINTENANCE_RESOURCE_VIEW"
@@ -180,8 +181,8 @@ function scheduleOf(values, organizationPartyId) {
         refuse("SCHEDULE_INVALID", "Say how many days, weeks, months or years after it was last done")
     return {...when, intervalQuantity, intervalUomId: values.intervalUomId}
 }
-// Whether somebody looks at the work: set, changed and taken off by who arranges the chores, always with a reason that the person reads
-function lookOf(values, row, {hasEdit}, organizationPartyId, partyIds) {
+// Whether somebody looks at the work: set, changed and taken off by who arranges the chores, always with a reason that the person reads. before: who was on it
+function lookOf(values, row, {hasEdit}, organizationPartyId, partyIds, before = []) {
     const isAsked = yes(values.lookRequired)
     const look = isAsked
         ? {lookRequired: "Y", lookReason: textOrNull(values.lookReason), lookPartyId: textOrNull(values.lookPartyId)}
@@ -190,19 +191,29 @@ function lookOf(values, row, {hasEdit}, organizationPartyId, partyIds) {
     if (!isSame && !hasEdit) refuse("PERMISSION_DENIED", "Who arranges the chores says whether somebody looks at the work")
     if (isAsked && !look.lookReason) refuse("REASON_REQUIRED", "Say why somebody looks at the work")
     requireOther(look.lookPartyId, partyIds)
-    if (!look.lookPartyId || look.lookPartyId === row?.lookPartyId) return look
-    const accounts = Array.from(find("moqui.security.UserAccount", {partyId: look.lookPartyId}).list(), account => account.userId)
+    if (look.lookPartyId && look.lookPartyId !== row?.lookPartyId) requireMayLook(look.lookPartyId, organizationPartyId)
+    if (isAsked && !(isSame && isSamePeople(partyIds, before))) requireLookers(organizationPartyId, partyIds)
+    return look
+}
+function requireMayLook(partyId, organizationPartyId) {
+    const accounts = Array.from(find("moqui.security.UserAccount", {partyId}).list(), account => account.userId)
     if (
-        !households.membershipOf(organizationPartyId, look.lookPartyId) ||
+        !households.membershipOf(organizationPartyId, partyId) ||
         !access.heldIn(accounts, "CHORE_ACCEPT", organizationPartyId).length
     )
         refuse("PARTY_UNAVAILABLE", "Choose somebody who may look over the work of others")
-    return look
 }
 // Who looks at the work (none: null) is not the only one who does it
 function requireOther(lookPartyId, partyIds) {
     if (lookPartyId && partyIds.length === 1 && partyIds[0] === lookPartyId)
         refuse("PARTY_UNAVAILABLE", "Somebody else than who does it looks at the work")
+}
+const isSamePeople = (partyIds, before) => partyIds.length === before.length && partyIds.every(id => before.includes(id))
+// For each of those who do it there is somebody else who may look at it, or it would wait for nobody
+function requireLookers(organizationPartyId, partyIds) {
+    const {accepting} = looks.people(organizationPartyId)
+    if (!accepting.length || (accepting.length === 1 && partyIds.includes(accepting[0])))
+        refuse("LOOK_NOBODY", "Nobody else here may look at what one of them does: choose other people, or leave the look out")
 }
 // The fields of a chore as p has them, those that p does not name as the row has them
 function definition(p, row, organizationPartyId) {
@@ -321,7 +332,7 @@ function change(p) {
     uncheckedCall("update#" + CHORE, {
         choreId,
         ...fields,
-        ...lookOf(values, row, rights, organizationPartyId, partyIds),
+        ...lookOf(values, row, rights, organizationPartyId, partyIds, before),
         revision: Number(row.revision) + 1
     })
     storePeople(choreId, partyIds)
@@ -343,6 +354,7 @@ function storeParticipants(p) {
         const named = asked.map(each => each.partyId)
         const partyIds = peopleFor(named, row.assignmentEnumId, {before: ids, rights, organizationPartyId})
         requireOther(row.lookPartyId, partyIds)
+        if (yes(row.lookRequired) && !isSamePeople(partyIds, ids)) requireLookers(organizationPartyId, partyIds)
         storePeople(choreId, partyIds, awayBy)
     } else {
         const mine = me()

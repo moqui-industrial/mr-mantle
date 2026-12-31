@@ -58,7 +58,7 @@ const helpServiceOf = recordEntityName => {
         : null
     return type && type.disabled !== "Y" ? type.helpService || null : null
 }
-// What the owner says of records for a kind of question, by id: {everyMember, mayAnswer, seesRecord, endsWithRecord}
+// What the owner says of records for a kind of question, by id: {everyMember, mayAnswer, seesRecord, endsWithRecord, goesOn}
 // (define#WorkHelpOwner). partyId: the person it is about, askedPartyId: whom the question names. A record it leaves out is not
 // there
 function ownerAnswers(
@@ -315,10 +315,21 @@ function remove(recordEntityName, recordId) {
         uncheckedCall("delete#" + HELP, {workHelpRequestId: row.workHelpRequestId})
 }
 // A person's place in the household ended (party/HouseholdLeaving.js): what they asked and nobody has answered, and what they
-// were asked, answered too, so that they read nothing by it when they come back
+// were asked, answered too, so that they read nothing by it when they come back. A look that nobody has given yet goes on to
+// anyone, where its owner says so
 function endOfPerson(organizationPartyId, partyId) {
     endAll({organizationPartyId, askedByPartyId: partyId}, row => !row.answeredDate)
+    const looks = current({organizationPartyId, askedPartyId: partyId, helpKindEnumId: REVIEW, answeredDate: null})
+    for (const before of Array.from(looks.orderBy("recordEntityName,recordId,workHelpRequestId").list())) handOn(before)
     endAll({organizationPartyId, askedPartyId: partyId})
+}
+function handOn(before) {
+    const {recordId, askedPartyId, askedByPartyId: partyId} = before
+    const answer = ownerAnswersOrNone({...pickOf(before), recordIds: [recordId], partyId})[recordId]
+    if (answer?.goesOn !== true || answer.everyMember !== true) return
+    const row = hold(before)
+    if (!row || row.thruDate || row.answeredDate || row.askedPartyId !== askedPartyId) return
+    uncheckedCall("update#" + HELP, {workHelpRequestId: row.workHelpRequestId, askedPartyId: null})
 }
 // Two parties are one person, everywhere or in one household (party/Household.js mergeParties, takePlace). The records are locked
 // before their questions, as everywhere, in one order, so that of a task that closes and this one waits for the other
@@ -458,6 +469,7 @@ function requireOwner() {
 
 ;({
     requireOwner,
+    canBeAsked,
     request,
     answer,
     withdraw,

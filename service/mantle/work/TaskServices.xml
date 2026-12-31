@@ -21,8 +21,8 @@ along with this software (see the LICENSE.md file). If not, see
             Whether the current user may see and change a task: found (a WetTask), visible (get#RecordLinkInfo with
             checkOnly), the user's current roles on it (not declined or unassigned), isOwner, isAssignee, isWatcher (the Watcher
             role or a RecordFollower row) and canUpdate (owner or assignee; with app projects, of a task of no project also ADMIN, and a
-            holder of PROJECT_MANAGE when the task is of one of the user's organizations; one of no organization is its own people's; a household's task of no project, for a member or child in a request of that household and for a guest it is given to, and for nobody else, to whom it is not available (HouseholdTasks.js); never in a closed project or for a production run's operation, F38, which is not found in Projects; a maintenance work order and its steps are not
-            found at all, MANAGED_WORK naming the work order to open in Maintenance, impl-maintenance P3). need: check answers without an error, view adds
+            holder of PROJECT_MANAGE when the task is of one of the user's organizations; one of no organization is its own people's; a household's task of no project, for a member or child in a request of that household and for a guest it is given to, and for nobody else, to whom it is not available (HouseholdTasks.js); never in a closed project or for a production run's operation, F38, which is not found in Projects; managed work, a maintenance work order with its steps or a household's chore that somebody looks at, is not
+            found at all, MANAGED_WORK naming the work order to open in Maintenance, impl-maintenance P3, or in a household the record's own page). need: check answers without an error, view adds
             "not available" when it is not found or not visible, update adds an error also when the user may not change it.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -102,7 +102,13 @@ along with this software (see the LICENSE.md file). If not, see
             // a maintenance work order and its steps (managed work, impl-maintenance P3) are no task here: they are worked from
             // their work order in Maintenance, and the generic task services refuse them (MANAGED_WORK)
             if (ec.resource.script('component://mr-mantle/service/mantle/work/WorkProcesses.js').managedIds([workEffortId]).length) {
-                if (need !== 'check') ec.message.addError(ec.resource.expand('MANAGED_WORK: Work ${workEffortId} is a maintenance work order\'s; open it in Maintenance (/qapps/Maintenance/WorkOrders/WorkOrderDetail?workEffortId=${rootId})', '',
+                // a household's by the record's own page there, where it has one, and in a business from its work order
+                if (need !== 'check' && householdPartyId) {
+                    const reason = ec.resource.script('component://mr-mantle/service/mantle/work/WorkProcesses.js').managedReason([workEffortId])
+                    const {url} = ec.resource.script('component://mr-mantle/service/mantle/record/RecordRoutes.js')
+                            .recordRoute({recordEntityName: 'mantle.work.effort.WorkEffort', recordId: workEffortId})
+                    ec.message.addError('MANAGED_WORK: ' + reason + (url ? ` (${url})` : ''))
+                } else if (need !== 'check') ec.message.addError(ec.resource.expand('MANAGED_WORK: Work ${workEffortId} is a maintenance work order\'s; open it in Maintenance (/qapps/Maintenance/WorkOrders/WorkOrderDetail?workEffortId=${rootId})', '',
                         {workEffortId: workEffortId, rootId: row.rootWorkEffortId || workEffortId}))
                 return
             }

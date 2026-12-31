@@ -1173,13 +1173,15 @@ function getChecklist(p) {
 }
 
 // ===== evidence =====
+// Whether work is managed and its files may be a check's evidence. A chore that somebody looks at has no checks, and its files are as those of any other
+const hasChecks = ({workEffortId, purposeEnumId}) => purposeEnumId !== "WepChore" && !!workProcesses.managedReason([workEffortId])
 // get#EvidencePolicy: a work effort's files for RecordFiles. For managed work: whether files may be added or changed (not on
 // closed or cancelled work) and the files checks name as evidence, which are never removed or replaced; ordinary work answers
 // managed false and RecordFiles keeps its own rules.
 function evidencePolicy(p) {
     const id = text(p.workEffortId)
     const node = id ? one(WORK, {workEffortId: id}) : null
-    if (!node || !workProcesses.managedReason([id])) return {managed: false, canChange: true, protectedContentIds: []}
+    if (!node || !hasChecks(node)) return {managed: false, canChange: true, protectedContentIds: []}
     const root = node.rootWorkEffortId ? one(WORK, {workEffortId: node.rootWorkEffortId}) : node
     // who may change or remove another person's file on it (SEC-BAP-95): a party on the work or its root (its assignee, its
     // owner), or a maintenance planner or supervisor of the root's organization; any other viewer only their own files
@@ -1250,7 +1252,7 @@ function guardEvidence(p) {
     if (
         !(reportFile && passed) &&
         ["WeClosed", "WeCancelled"].includes(root?.statusId) &&
-        workProcesses.managedReason([node.workEffortId])
+        hasChecks(node)
     )
         throw new Error("WORK_CLOSED: Work " + rootId + " is " + statusText(root.statusId) + "; it takes no new file")
     return {}

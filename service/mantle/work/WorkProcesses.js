@@ -52,6 +52,16 @@ const policies = {
         permission: "WORK_PROCESS_EDIT",
         instantiatePermissions: ["MAINTENANCE_PLAN", "MAINTENANCE_SUPERVISE"],
         checkedPath: "component://mr-mantle/service/mantle/work/MaintenanceProcedures.js"
+    },
+    // mr-home plan/design-home-auto.md §4.6: one time of a household's chore that asks for a look. It has no template and no steps, so no permission makes
+    // one here: ChoreLooks.js gives it the policy, and only the chores' services, which write its task themselves (ChoreAccess.js own), work it. reason:
+    // what is said in place of the general words; requireSeen refuses who does not see the work, as if it were not there
+    WppChoreLook: {
+        reason: () => ec.l10n.localize(ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js").ELSEWHERE),
+        requireSeen: workEffortId => {
+            if (ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js").seenTask(workEffortId)) return
+            denied("RECORD_UNAVAILABLE", ec.resource.script("component://mr-mantle/service/mantle/work/StatusWords.js").missing(workEffortId))
+        }
     }
 }
 // The step policy's fields beyond People's (impl-maintenance P6, design-maintenance §4.3): a change of any starts the next policy
@@ -111,7 +121,7 @@ function stepPeriod(workEffortId, all = rows(STEP, {workEffortId}), at = nowMs()
 function requirePolicy(templateId) {
     const policy = processPolicyOf(templateId)
     const known = policy ? policies[policy.processPolicyEnumId] : null
-    if (!policy || !known) denied("PROCESS_UNAVAILABLE", "Process " + templateId + " is not available")
+    if (!policy || !known?.permission) denied("PROCESS_UNAVAILABLE", "Process " + templateId + " is not available")
     if (!ec.user.hasPermission(known.permission)) denied("PERMISSION_DENIED", "Changing this process needs " + known.permission)
     if (known.requireProcess) known.requireProcess(templateId)
     return policy
@@ -408,7 +418,9 @@ function asManagedOwner(workEffortIds, body) {
 // Whether work is managed (impl-people §4, impl-maintenance §4): its own process policy, its root's or its parent's guards
 // execution, or its root has a work order (Maintenance's record, when it is defined). Refused with MANAGED_WORK. Work of a root
 // its owner passes through (asManagedOwner) is not refused.
-function managedReason(workEffortIds) {
+const managedReason = workEffortIds => managedBy(workEffortIds)?.reason ?? null
+// The same with the policy's own answers: {reason, policy, workEffortId}, the last two for work that a policy guards; null for work that is not managed
+function managedBy(workEffortIds) {
     let ids = Array.from(new Set(workEffortIds.filter(Boolean)))
     if (!ids.length) return null
     const at = nowMs()
@@ -428,14 +440,18 @@ function managedReason(workEffortIds) {
     const related = Array.from(
         new Set(ids.concat(work.flatMap(row => [row.rootWorkEffortId, row.parentWorkEffortId]).filter(Boolean)))
     )
-    const guarded = Array.from(
+    const guard = Array.from(
         find(PROCESS).condition("workEffortId", "in", related).condition("guardsExecution", "Y").list()
-    ).some(row => openAt(row, at))
-    if (guarded) return "This work follows its process; change it there"
+    ).find(row => openAt(row, at))
+    if (guard) {
+        const policy = policies[guard.processPolicyEnumId]
+        const reason = policy?.reason?.() || "This work follows its process; change it there"
+        return {reason, policy, workEffortId: guard.workEffortId}
+    }
     if (ec.entity.isEntityDefined(WORK_ORDER)) {
         const roots = Array.from(new Set(work.map(row => row.rootWorkEffortId || row.workEffortId)))
         if (roots.length && find(WORK_ORDER).condition("workEffortId", "in", roots).count())
-            return "This work is a work order's; change it from the work order"
+            return {reason: "This work is a work order's; change it from the work order"}
     }
     return null
 }
@@ -475,8 +491,9 @@ function managedIds(workEffortIds) {
 }
 function checkManagedWork(p) {
     const ids = [text(p.workEffortId)].concat(Array.from(p.workEffortIdList || []).map(text))
-    const reason = managedReason(ids)
-    if (reason) denied("MANAGED_WORK", reason)
+    const managed = managedBy(ids)
+    managed?.policy?.requireSeen?.(managed.workEffortId)
+    if (managed) denied("MANAGED_WORK", managed.reason)
     return {managed: false}
 }
 

@@ -16,6 +16,7 @@ const households = ec.resource.script("component://mr-mantle/service/mantle/part
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const rule = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreRule.js")
+const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
 const {CHORE, OCCURRENCE, CLOSED, PURPOSE, FLOW, peopleOf, isOn, timeOf, own} = chores
 const DETAIL = OCCURRENCE + "Detail"
 const WORK = "mantle.work.effort.WorkEffort"
@@ -80,11 +81,13 @@ const closedOf = choreId =>
         .condition("outcomeEnumId", "in", [DONE, SKIPPED, PASSED])
         .orderBy("-doneDate,-scheduledDate,-workEffortId")
         .useCache(false)
+// The moment a time closed: that of the press, or of the look, for which its Done waited (doneDate is then when it was said to be ready)
+const closedAt = time => time.lookedDate || time.doneDate
 function lastOf(time, zone) {
     const isPassed = time.outcomeEnumId === PASSED
     return {
         scheduledDay: dayText(time.scheduledDate),
-        closedDay: (isPassed && dueDayOf(time)) || zones.dayIn(time.doneDate, zone),
+        closedDay: (isPassed && dueDayOf(time)) || zones.dayIn(closedAt(time), zone),
         isDone: time.outcomeEnumId === DONE
     }
 }
@@ -209,6 +212,7 @@ function open({chore, day, about, before, turnPartyId, due, occurrenceKey}) {
         openAgain(work, {...taskOf(chore), estimatedCompletionDate: due, estimatedStartDate: null, priority: null})
         write(time, {...EMPTY, movedDate: null, movedTime: null, turnPartyId, timeZone: about.zone})
         take(assignees(workEffortId), about.now)
+        looks.put(workEffortId, chore, about.now)
         if (turnPartyId) give(workEffortId, turnPartyId)
         remind(chore, workEffortId, {isAgain: true})
         return workEffortId
@@ -234,6 +238,7 @@ function open({chore, day, about, before, turnPartyId, due, occurrenceKey}) {
         turnPartyId,
         revision: 1
     })
+    looks.put(workEffortId, chore, about.now, true)
     if (turnPartyId) give(workEffortId, turnPartyId)
     remind(chore, workEffortId)
     return workEffortId
@@ -426,14 +431,14 @@ function undoOf({chore, work, time}, now = ec.user.nowTimestamp) {
     const no = (reason, words) => ({reason, words})
     if (!isClosed(work) || ![DONE, SKIPPED].includes(time.outcomeEnumId)) return no("NOTHING_TO_UNDO", NOT_DONE)
     const zone = zoneOf(chore)
-    const lastDay = lib.addDays(zones.dayIn(time.doneDate, zone), 1)
+    const lastDay = lib.addDays(zones.dayIn(closedAt(time), zone), 1)
     if (rule.isOver({dueDay: lastDay, today: zones.dayIn(now, zone)}))
         return no("UNDO_OVER", "It could be taken back until the end of the next day")
     if (isStopped(chore, time, now)) return no("CHORE_NOT_ACTIVE", STOPPED)
     const [last] = Array.from(closedOf(chore.choreId).limit(1).list())
     if (last?.workEffortId !== time.workEffortId) return no("CHANGED_SINCE", "The next one is done or skipped already")
     const openId = openOf(chore.choreId)
-    if (openId && !isUntouched(chore, openId, time.doneDate))
+    if (openId && !isUntouched(chore, openId, closedAt(time)))
         return no("CHANGED_SINCE", "Somebody has done something about the next one already")
     return {thruDate: rule.endOf(lastDay, zone)}
 }
@@ -513,9 +518,9 @@ function moved(row, {chore, work, time}) {
 
 // ===== the job =====
 // run#ChoreAdvance, every quarter of an hour: the open times whose zone is another now get their day and time in it, those of a chore that moves on are
-// closed when their day is over, what a closing left undone is done, and an active chore with nothing open gets its next time. Each is one find of what
-// there is to do; of the times it reads the open ones alone, by their index, and never the history. One that fails is logged by its chore and the others
-// go on. A closed household is left as it is. Sends nothing. Out: {movedCount, passedCount, madeCount}
+// closed when their day is over, unless a look keeps them open (ChoreLooks.js), what a closing left undone is done, and an active chore with nothing open
+// gets its next time. Each is one find of what there is to do; of the times it reads the open ones alone, by their index, and never the history. One that
+// fails is logged by its chore and the others go on. A closed household is left as it is. Sends nothing. Out: {movedCount, passedCount, madeCount}
 function run() {
     const counts = {movedCount: 0, passedCount: 0, madeCount: 0}
     if (!households.ids().length) return counts
@@ -548,7 +553,12 @@ function run() {
     // a day that is over began before now
     const due = open().condition({passedEnumId: "ChpMovesOn"}).condition("statusId", "not-in", CLOSED)
     const over = list(due.condition("estimatedCompletionDate", "less-than", now)).filter(time => isPassed(time, now))
-    each(over, "passedCount", ({workEffortId}) => pass(workEffortId, now))
+    const kept = over.length ? looks.stayOpen(over, now) : new Set()
+    each(
+        over.filter(time => !kept.has(time.workEffortId)),
+        "passedCount",
+        ({workEffortId}) => pass(workEffortId, now)
+    )
     each(list(open().condition("statusId", "in", CLOSED)), "madeCount", ({workEffortId}) => {
         advance(workEffortId, null, now)
         return true
@@ -564,7 +574,9 @@ function pass(workEffortId, now) {
     const {chore, work, time} = hold(workEffortId)
     if (isClosed(work) || chore.statusId !== "ChoreActive" || chore.passedEnumId !== "ChpMovesOn" || !isPassed(time, now))
         return false
-    write(time, {outcomeEnumId: PASSED, doneDate: rule.endOf(dueDayOf(time), time.timeZone)})
+    if (looks.stayOpen([time], now).has(workEffortId)) return false
+    // nobody did it, though it may have been said to be ready
+    write(time, {outcomeEnumId: PASSED, doneByPartyId: null, doneDate: rule.endOf(dueDayOf(time), time.timeZone)})
     writeTask(workEffortId, {statusId: "WeCancelled", resolutionEnumId: "WerWontComplete"})
     return true
 }
@@ -590,6 +602,7 @@ function alone(choreId, body) {
 }
 ;({
     zoneOf,
+    closedAt,
     apart,
     holdChoreOf,
     hold,
