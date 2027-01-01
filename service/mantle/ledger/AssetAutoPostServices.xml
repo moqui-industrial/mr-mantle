@@ -494,7 +494,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="transactionDate" type="Timestamp"/>
             <parameter name="usefulLifeYears" type="Integer"/>
             <parameter name="yearsRemaining" type="Integer"><description>Years to the expected end of life with the one the
-                transaction is in, 0 from the month of the end of life on</description></parameter>
+                transaction is in, 0 from the month of the end of life on, or from the month after it for an end given as the last
+                day of a year (Dec 31 of an asset acquired on Jan 1), which is whole</description></parameter>
             <parameter name="isLastYearPeriod" type="Boolean"><description>The next month is in the next year, or after the end
                 of life</description></parameter>
             <parameter name="annualDepreciation" type="BigDecimal"/>
@@ -518,7 +519,8 @@ along with this software (see the LICENSE.md file). If not, see
             <check-errors/>
 
             <!-- the days are book days of the organization that owns the asset, whoever asks and wherever the server runs, so the useful
-                life years of an asset acquired at 2020-01-01 UTC is 11 for an organization in a zone behind UTC and 10 elsewhere -->
+                life years of an asset acquired at 2020-01-01 UTC, to the middle of 2030, is 11 for an organization in a zone behind UTC
+                and 10 elsewhere -->
             <set field="year" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/DepreciationYears.js').assetYear(asset, transactionDate)"/>
             <set field="usefulLifeYears" from="year.usefulLifeYears"/>
             <set field="yearsRemaining" from="year.yearsRemaining"/>
@@ -713,12 +715,17 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- update Asset.depreciation and Asset.yearBeginDepreciation (put right first when an earlier year did not move it) -->
+            <set field="isYearMoved" from="false"/>
             <if condition="asset.acquiredDate &amp;&amp; asset.expectedEndOfLife">
-                <set field="asset.yearBeginDepreciation" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/DepreciationYears.js')
-                        .assetYear(asset, transactionDate).yearBeginDepreciation"/></if>
+                <set field="postedYear" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/DepreciationYears.js')
+                        .assetYear(asset, transactionDate)"/>
+                <set field="asset.yearBeginDepreciation" from="postedYear.yearBeginDepreciation"/>
+                <set field="isYearMoved" from="postedYear.isYearMoved"/></if>
             <set field="asset.depreciation" from="toDecimal(asset.depreciation ?? 0).add(monthlyDepreciation)"/>
+            <!-- a year that an earlier month moved already is not moved twice: the next begins with what is posted -->
             <if condition="isLastYearPeriod">
-                <set field="asset.yearBeginDepreciation" from="toDecimal(asset.yearBeginDepreciation ?? 0).add(annualDepreciation)"/></if>
+                <set field="asset.yearBeginDepreciation" from="isYearMoved ? asset.depreciation
+                        : toDecimal(asset.yearBeginDepreciation ?? 0).add(annualDepreciation)"/></if>
             <entity-update value-field="asset"/>
 
             <!-- create the AssetDepreciation history record -->

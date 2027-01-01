@@ -686,17 +686,77 @@ feature("a depreciation year runs between the anniversaries of the end of life, 
             first: life("2026-07-01", "2029-07-01"),
             last: life("2026-12-31", "2029-12-31"),
             leapDay: life("2029-02-28", "2032-02-29"),
+            // ends given as the last day of the last year, not its anniversary
+            calendar: life("2026-01-01", "2028-12-31"),
+            lastOfJune: life("2026-07-01", "2029-06-30"),
+            years: [
+                ["2027-01-01", "2031-12-31"],
+                ["2027-01-01", "2032-01-01"],
+                ["2027-01-01", "2031-12-30"],
+                ["2027-01-01", "2027-12-31"]
+            ].map(([acquiredDay, endDay]) => yearOf(acquiredDay, endDay, "2027-01-31").usefulLifeYears).join(),
             // posted before the day of the month that the asset was acquired on
             fifteenth: life("2026-06-16", "2029-06-16", "15")
         }
     },
-    then({middle, january, first, last, leapDay, fifteenth}) {
+    then({middle, january, first, last, leapDay, calendar, lastOfJune, years, fifteenth}) {
         middle == "12,12,12,4 27-05,28-05,29-05"
         january == "12,12,12,4 26-12,27-12,28-12"
         first == "12,12,12,4 27-06,28-06,29-06"
         last == "12,12,12,4 27-11,28-11,29-11"
         leapDay == "12,12,12,4 30-01,31-01,32-01"
+        calendar == "12,12,12,4 26-12,27-12,28-12"
+        lastOfJune == first
+        years == "5,5,4,1"
         fifteenth == middle
+    }
+})
+
+feature("a life that ends on the last day of a year takes the whole of it, and a year the month before moved is not moved twice", {
+    when() {
+        const {addDays} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+        const values = (acquiredDay, expectedEndOfLife) => ({
+            acquireCostUomId: "USD",
+            acquiredDate: ec.l10n.parseTimestamp(acquiredDay + " 12:00:00", "yyyy-MM-dd HH:mm:ss"),
+            expectedEndOfLife,
+            depreciationTypeEnumId: "DtpStraightLine"
+        })
+        newAsset("P12_CALENDAR", {...values("2027-01-01", "2031-12-31"), acquireCost: "18500", salvageValue: "1500"})
+        const out = call("mantle.ledger.AssetAutoPostServices.calculate#FixedAssetDepreciation", {
+            assetId: "P12_CALENDAR",
+            transactionDate: ec.l10n.parseTimestamp("2027-01-31 12:00:00", "yyyy-MM-dd HH:mm:ss")
+        })
+        // three years whose second ends with this month, and was moved by the month before when the end was a day earlier
+        const nextMonth = addDays(f.day.slice(0, 8) + "28", 4).slice(0, 8) + "01"
+        newAsset("P12_MOVED_EARLY", {
+            ...values(yearsLater(nextMonth, -2), addDays(yearsLater(nextMonth, 1), -1)),
+            acquireCost: "36000",
+            yearBeginDepreciation: "24000",
+            depreciation: "23000"
+        })
+        call("create#mantle.product.asset.AssetDepreciation", {
+            assetId: "P12_MOVED_EARLY",
+            timePeriodId: f.lastMonthId,
+            monthlyDepreciation: "1000",
+            annualDepreciation: "12000",
+            isLastYearPeriod: "Y"
+        })
+        call("mantle.ledger.AssetAutoPostServices.calculateAndPost#FixedAssetDepreciation", {
+            assetId: "P12_MOVED_EARLY",
+            timePeriodId: f.monthId
+        })
+        const row = one("mantle.product.asset.AssetDepreciation", {assetId: "P12_MOVED_EARLY", timePeriodId: f.monthId})
+        return {
+            calendar: [out.usefulLifeYears, toDecimal(out.annualDepreciation), toDecimal(out.monthlyDepreciation)].join(),
+            row,
+            moved: asset("P12_MOVED_EARLY")
+        }
+    },
+    then({calendar, row, moved}) {
+        calendar == "5,3400,283.33"
+        row.isLastYearPeriod == "Y" && toDecimal(row.monthlyDepreciation).toNumber() == 1000
+        toDecimal(moved.depreciation).toNumber() == 24000
+        toDecimal(moved.yearBeginDepreciation).toNumber() == 24000
     }
 })
 

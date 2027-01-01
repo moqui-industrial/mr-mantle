@@ -782,8 +782,8 @@ feature("depreciate Fixed Assets", {
     },
 })
 
-// acquired 2020-01-01 00:00 UTC, to the end of 2030: ten years for an organization in UTC and eleven for one behind it, the
-// same whoever asks
+// acquired 2020-01-01 00:00 UTC, to the middle of 2030: ten years for an organization in UTC and eleven for one behind it, where
+// it was acquired in 2019, the same whoever asks
 feature("a useful life is counted in the zone of the organization that owns the asset", {
     when() {
         const years = (zone) => {
@@ -792,13 +792,16 @@ feature("a useful life is counted in the zone of the organization that owns the 
         }
         const asked = () => [years("UTC"), years("US/Central"), years("Asia/Tokyo")].join()
         const own = ec.user.timeZone
+        const setEnd = (expectedEndOfLife) => call("update#mantle.product.asset.Asset", { assetId: "EQUIP_AB4_1", expectedEndOfLife })
         try {
+            setEnd("2030-06-30")
             const inUtc = asked()
             setRetailZone("America/Chicago")
             return { inUtc, inChicago: asked() }
         } finally {
             setRetailZone("UTC")
             ec.user.setTimeZone(own)
+            setEnd("2030-12-31")
         }
     },
     then({ inUtc, inChicago }) {
@@ -975,9 +978,9 @@ feature("sell Depreciated Asset Gain", {
                     postedCredits="20000" postedDebits="20000" endingBalance="0" organizationPartyId="ORG_ZIZI_RETAIL"/>
 
             <mantle.ledger.account.GlAccountOrgTimePeriod glAccountId="182000000" timePeriodId="${currentFiscalMonthId}"
-                    postedCredits="491.66" postedDebits="425" endingBalance="66.66" organizationPartyId="ORG_ZIZI_RETAIL"/>
+                    postedCredits="485.60" postedDebits="425" endingBalance="60.60" organizationPartyId="ORG_ZIZI_RETAIL"/>
             <mantle.ledger.account.GlAccountOrgTimePeriod glAccountId="672000000" timePeriodId="${currentFiscalMonthId}"
-                    postedDebits="491.66" endingBalance="491.66" organizationPartyId="ORG_ZIZI_RETAIL"/>
+                    postedDebits="485.60" endingBalance="485.60" organizationPartyId="ORG_ZIZI_RETAIL"/>
             <mantle.ledger.account.GlAccountOrgTimePeriod glAccountId="814100000" timePeriodId="${currentFiscalMonthId}"
                     postedCredits="1141.67" endingBalance="1141.67" organizationPartyId="ORG_ZIZI_RETAIL"/>
             <mantle.ledger.account.GlAccountOrgTimePeriod glAccountId="793100000" timePeriodId="${currentFiscalMonthId}"

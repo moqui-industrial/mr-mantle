@@ -58,6 +58,9 @@ the month a run is dated. These change:
   end. Each year now takes its own amount.
 - **The sum of the years' digits**, for a life that ends on the first of a month (or on the second, in some years): the last month of
   each year took the next year's smaller amount, and the last month of all nothing. Each now takes its own year's.
+- **A life given by the last day of its last year**, the day before an anniversary of the day acquired (acquired on Jan 1, ending on
+  Dec 31): the last year is whole now. From Jan 1, 2027 to Dec 31, 2031 is five years, where it was four, so each month is smaller and
+  the last year is depreciated too. To the last day of another month (Jul 1 to Jun 30) the years stay, and the last month is posted.
 - **The sum of the years' digits after the end of life**: nothing is posted any more. An asset with a rest got negative months from a
   year after its end on. Straight line and double declining still go on after the end of life, but only while the asset's
   `yearBeginDepreciation` is below its cost less its residual value.
@@ -74,6 +77,10 @@ next month posted stores that as `Asset.yearBeginDepreciation`. By the double de
 too much before is not taken back, so it may still end early. An asset without posted months of an earlier year keeps the
 `yearBeginDepreciation` it was given: check it for assets that were imported. A year whose last month was not posted moves when that
 month is.
+
+**An asset in service whose life ends on such a last day** goes on with the smaller months from the next one on. What it posted too
+much before is not taken back, so its last months are smaller or it ends early, as it did before. A rest of up to a month of its
+first year may stay, like the rests below.
 
 **A depreciation run calculated before the upgrade** and not yet posted may have other amounts: calculate it again.
 

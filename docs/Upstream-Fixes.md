@@ -4,6 +4,19 @@ Defects found here in behaviour that Mantle carries over from the Java component
 [mantle-udm](https://github.com/moqui/mantle-udm) and [mantle-usl](https://github.com/moqui/mantle-usl), with what was
 changed here. Each is a candidate to take back upstream. Add one entry per fix, newest first.
 
+## A useful life that ends on the last day of a year (Dec 31, 2026)
+
+- **Behavior:** `calculate#FixedAssetDepreciation` takes the useful life as the difference of the calendar years, so an asset acquired
+  on Jan 1, 2027 with an end of life of Dec 31, 2031 had four years and not five: too much in each month, and nothing in the last
+  year (an asset of one year had a life of 0). For an end on the last day of any other month the years were right and the last month
+  was not posted.
+- **Fixed here:** an end of life on the day before an anniversary of the day acquired ends on that anniversary
+  (`ledger/DepreciationYears.js`). A year that the month before moved already, by the rule before, is not moved again.
+- **Not changed:** months posted, and any other end of life. A part of a year is still not counted.
+- **Verification:** Mantle `AccountingFixedAssets`; whole lives of three years by the three methods, from Jan 1 and from Jul 1, posted
+  month by month: 36 months that add up to the cost.
+- **Upstream candidate:** the same in the service's script; no schema change.
+
 ## Depreciation years that never moved, negative months and the last cents (Dec 27, 2026)
 
 - **Behavior:** `calculate#FixedAssetDepreciation` compared days of the year. By the sum of the years' digits `yearsRemaining` went
@@ -18,8 +31,7 @@ changed here. Each is a candidate to take back upstream. Add one entry per fix, 
   (`ledger/DepreciationYears.js`), `yearsRemaining` is 0 from the month of the end of life on, and the last month takes the rounding's
   rest in every currency. An asset with an earlier year whose last month did not move it begins its year with what was posted before it.
   A disposal no longer waits for months that post nothing.
-- **Not changed:** months posted, and months never posted, which the last month does not catch up. The useful life is still the
-  difference of the calendar years, so a life ending on Dec 31 of an asset acquired on Jan 1 counts one year less.
+- **Not changed:** months posted, and months never posted, which the last month does not catch up.
 - **Verification:** Mantle `AccountingFixedAssets`; whole lives of one to ten years by the three methods, month by month against
   the old calculation: 12 months a year that add up to the cost less the residual, and the same months where the old ones were right.
 - **Upstream candidate:** the same date arithmetic in the service's script and the last month's rest; no schema change.
