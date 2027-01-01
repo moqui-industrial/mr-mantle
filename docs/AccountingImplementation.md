@@ -88,7 +88,7 @@ P4 and P5 use Mantle's existing services and extend them with parameters; the re
   payables is what we owe). An open credit is minus in the aging, statements and reconciliation, under the party credited; it is
   never overdue, collected or dunned, and with the customer's unapplied payments it may cover what is overdue (`COVERED`).
 - **Approved time.** `find#ApprovedTimeBilling` and `create#InvoiceFromApprovedTime` bill a project's approved time
-  and worker expenses at their billing rates (`ApprovedTimeBilling.js`).
+  and worker expenses at their billing rates (`ApprovedTimeBilling.js`), through now, a time, or all of a day of the organization.
 - **Statements.** `CollectionServices.get#Statements` gives one statement per customer and currency over
   `get#ReceivableStatementInfo`: today's open items with their aging as of a date, printed by
   `template/account/ReceivableStatement.print.html.fancy`. There is no opening balance and no stored snapshot.
@@ -98,6 +98,8 @@ P4 and P5 use Mantle's existing services and extend them with parameters; the re
   treasury. `store#CustomerIdentification`, `store#CustomerBankAccount` and `store#CustomerTaxRegistration` write the
   finance details.
 - **Book day.** `create#Invoice` records the invoice's book day (`Invoice.accountingDate`) and drafter, both audited.
+  The date given to it, or to the draft, bill, credit, journal entry, bank line and financial account services, may be a day
+  (yyyy-MM-dd), which is the organization's whatever the user's zone, or a time (`EntityLib.momentOf`).
 
 ## Payments and settlement (P5)
 
@@ -358,7 +360,8 @@ book and `GatDueFromOrg` in the seller's, each entry naming the other organizati
 a day, and says where the two books differ. `mantle.account.OrganizationSettlementServices` settles a pair's net balance in
 a currency with one delivered `PtOrgSettlement` payment from the one that owes: `preview#`, `get#...Preview` and
 `create#OrganizationSettlement` review and confirm it as a transfer is, in full or for an amount, for what is due through a
-day. `OrganizationSettlements.js` posts it for `post#Payment`, so it has no `PaymentTypeGlAccount`: each book clears its own
+day. A day given as its date, or as its reversal's, is the day both books post on, whatever their time zones and the user's.
+`OrganizationSettlements.js` posts it for `post#Payment`, so it has no `PaymentTypeGlAccount`: each book clears its own
 due accounts, both ways, at the base amounts they were booked at, against its cash at the day's rate, and books the
 difference to its own `GatForExGain` or `GatForExLoss`. A payment that no longer fits the balance is refused
 (`DUE_CHANGED`), also when it is made another way. What earlier settlements paid counts whatever day is asked for, so the
@@ -1531,7 +1534,9 @@ single-currency refusal of P4 and P19 (D18) is gone. The logic is in `ledger/Cur
 
 - `ledger/EntityLib.js`: the helpers the finance modules share: entity reads without artifact authorization (each
   module checks its permissions first), calls and probes, dates and book days (`bookDay`: the calendar day, else the
-  timestamp's day in the user's zone), display values, amounts, refusals with reason codes (`denied`, `reasonCode`),
+  timestamp's day in the organization's zone; `momentOf`: the moment of a date a user chose, a day being that day in the
+  organization's zone, for a parameter of `type="Object"`, since a Timestamp one reads a day in the user's zone, the day
+  before for an organization west of it), display values, amounts, refusals with reason codes (`denied`, `reasonCode`),
   party names that leave out private parties, paging and operation keys. Nothing in it authorizes.
 - `ledger/AccountingPolicy.js`: permissions, organization scope and record checks; a refusal has a reason code.
 - `ledger/Currencies.js`: rates by day, document rates, the base-currency conversion of a posting and of an

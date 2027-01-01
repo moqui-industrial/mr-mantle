@@ -16,7 +16,10 @@ const call = (name, fields) => lib.call(name, versioned(name, fields))
 function grantInvoiceSend(f) {
     ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(f.users.ar, ["mantle.account.InvoiceServices.send#Invoice"])
 }
-function fixtures(prefix) {
+// An organization with its books, a customer and users. Its fiscal periods are all of those from last year through the next: a spec
+// posts on a day before today too, which early in a year is last year's, and early in a month another month's. With allPeriods
+// false they are today's and the next, for a spec that makes the months before itself.
+function fixtures(prefix, {allPeriods = true} = {}) {
     const org = prefix + "_ORG",
         customer = prefix + "_CUSTOMER"
     call("create#mantle.party.Party", {partyId: org, partyTypeEnumId: "PtyOrganization"})
@@ -28,11 +31,8 @@ function fixtures(prefix) {
     call("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {
         organizationPartyId: org,
         sourcePartyId: "DefaultSettings",
-        baseCurrencyUomId: "USD"
-    })
-    call("mantle.ledger.LedgerServices.get#OrganizationFiscalTimePeriods", {
-        organizationPartyId: org,
-        filterDate: ec.user.nowTimestamp
+        baseCurrencyUomId: "USD",
+        startYear: allPeriods ? String(Number(ec.l10n.format(ec.user.nowTimestamp, "yyyy")) - 1) : null
     })
     call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {postingGuardEnabled: "Y"}, changeReason: "Spec switch"})
     call("create#mantle.party.Party", {partyId: customer, partyTypeEnumId: "PtyOrganization"})

@@ -405,6 +405,7 @@ function record(p, need = "read", lock = false) {
     calendarDateText,
     bookDay: lib.bookDay,
     dayStartOf: lib.dayStartOf,
+    momentOf: lib.momentOf,
     todayOf: lib.todayOf,
     internalOrganizationOf: lib.internalOrganizationOf,
     postingDay,

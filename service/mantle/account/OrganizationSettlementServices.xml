@@ -70,7 +70,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="thruDate" type="Date"/>
             <parameter name="amount" type="BigDecimal"><description>Defaults to all that is due through the day</description>
             </parameter>
-            <parameter name="effectiveDate" type="Timestamp" default="ec.user.nowTimestamp"/>
+            <parameter name="effectiveDate" type="Object" default="ec.user.nowTimestamp"><description>A day (yyyy-MM-dd), which
+                both books post on whatever their time zones and the user's, or a time; now by default</description></parameter>
             <parameter name="fromPaymentMethodId" required="true"/>
             <parameter name="fromMethodVersion"/>
             <parameter name="toPaymentMethodId" required="true"/>
@@ -173,8 +174,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="reason" required="true"/>
-            <parameter name="reversalDate" type="Timestamp"><description>Defaults to the day each book posted it</description>
-            </parameter>
+            <parameter name="reversalDate" type="Object"><description>A day (yyyy-MM-dd), the same in both books, or a time;
+                defaults to the day each book posted it</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="paymentId"/>

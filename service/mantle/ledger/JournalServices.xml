@@ -36,7 +36,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="acctgTransId"/>
             <parameter name="acctgTransTypeEnumId"/>
-            <parameter name="transactionDate" type="Timestamp"/>
+            <parameter name="transactionDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="amountUomId"/>
             <parameter name="description"/>
             <parameter name="glJournalId"/>
@@ -203,7 +204,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="acctgTransId"/>
-            <parameter name="reversalDate" type="Timestamp"/>
+            <parameter name="reversalDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="operationKey"/>
             <parameter name="changeReason"/>
         </in-parameters>
@@ -496,7 +498,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="acctgTransTemplateId"/>
-            <parameter name="transactionDate" type="Timestamp"/>
+            <parameter name="transactionDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="amounts" type="Map"/>
         </in-parameters>
         <out-parameters>

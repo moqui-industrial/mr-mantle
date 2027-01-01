@@ -3472,7 +3472,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="partyId" required="true"/>
             <parameter name="direction" default="'receivable'"/>
             <parameter name="currencyUomId" required="true"/>
-            <parameter name="asOfDate" type="Timestamp"/>
+            <parameter name="asOfDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
         </in-parameters>
     </service>
     <!-- hemp: mr-mantle:process/SettleOpenItems -->
@@ -3531,7 +3532,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="direction" default-value="receivable"/>
-            <parameter name="effectiveDate" type="Timestamp" required="true"/>
+            <parameter name="effectiveDate" type="Object" required="true"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="text"/>
             <parameter name="selectedIdList" type="List"/>
             <parameter name="pageIndex" type="Integer" default="0"/>
@@ -3551,6 +3553,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="settlement" value="component://mr-mantle/service/mantle/account/PaymentSettlement.js"/>
             <set field="scope" from="ec.resource.script(settlement).execute('scope',
                     {organizationPartyId:organizationPartyId, direction:direction, write:true, requireParty:false})"/>
+            <set field="effectiveDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .momentOf(effectiveDate, scope.organizationPartyId)"/>
             <set field="policy" value="component://mr-mantle/service/mantle/ledger/AccountingPolicy.js"/>
             <set field="organizationIds"
                     from="ec.resource.script(policy).organizationChain(scope.organizationPartyId, effectiveDate)"/>
@@ -3635,7 +3639,8 @@ along with this software (see the LICENSE.md file). If not, see
         <implements service="mantle.account.PaymentServices.define#SettlementScope"/>
         <implements service="mantle.account.PaymentServices.define#SettlementPreviewResult"/>
         <in-parameters>
-            <parameter name="effectiveDate" type="Timestamp" required="true"/>
+            <parameter name="effectiveDate" type="Object" required="true"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="allocations" type="List"/>
             <parameter name="adjustments" type="List"/>
             <parameter name="sourceVersions" type="Map" required="true"/>
@@ -3814,7 +3819,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="paymentId" required="true"/>
-            <parameter name="effectiveDate" type="Timestamp" required="true"/>
+            <parameter name="effectiveDate" type="Object" required="true"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="sourceVersion" required="true"/>
         </in-parameters>
         <actions>
@@ -3965,7 +3971,8 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
             <parameter name="partyId"/>
             <parameter name="currencyUomId"/>
-            <parameter name="effectiveDate" type="Timestamp" default="ec.user.nowTimestamp"/>
+            <parameter name="effectiveDate" type="Object" default="ec.user.nowTimestamp"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="text"/>
             <parameter name="selectedPaymentMethodIdList" type="List"/>
             <parameter name="paymentMethodTypeEnumIdList" type="List"><description>Only methods of these types</description>
@@ -4079,7 +4086,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="partyId" required="true"/>
             <parameter name="amount" type="BigDecimal" required="true"/>
             <parameter name="currencyUomId" required="true"/>
-            <parameter name="effectiveDate" type="Timestamp" required="true"/>
+            <parameter name="effectiveDate" type="Object" required="true"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="paymentInstrumentEnumId" required="true"/>
             <parameter name="organizationPaymentMethodId" required="true"/>
             <parameter name="organizationMethodVersion" required="true"/>
@@ -4173,7 +4181,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentId" required="true"/>
             <parameter name="sourceVersion" required="true"/>
             <parameter name="action" required="true"/>
-            <parameter name="settlementDate" type="Timestamp"/>
+            <parameter name="settlementDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="referenceNumber"/>
             <parameter name="reason"/>
             <parameter name="evidenceContentIdList" type="List"/>
@@ -4284,7 +4293,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentId" required="true"/>
             <parameter name="organizationPartyId"/>
             <parameter name="sourceVersion" required="true"/>
-            <parameter name="effectiveDate" type="Timestamp"/>
+            <parameter name="effectiveDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="referenceNumber"/>
         </in-parameters>
         <out-parameters><parameter name="statusId"/></out-parameters>
@@ -5152,7 +5162,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="paymentId" required="true"/>
             <parameter name="amount" type="BigDecimal" required="true"/>
-            <parameter name="effectiveDate" type="Timestamp" required="true"/>
+            <parameter name="effectiveDate" type="Object" required="true"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="reason" required="true"/>
             <parameter name="referenceNumber"/>
             <parameter name="paymentInstrumentEnumId"/>
@@ -5172,6 +5183,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <service-call name="mantle.account.PaymentServices.get#PaymentAccess" out-map="access"
                     in-map="{paymentId:paymentId, organizationPartyId:organizationPartyId}"/>
+            <set field="effectiveDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .momentOf(effectiveDate, access.organizationPartyId)"/>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" disable-authz="true"/>
             <set field="currencyUomId" from="payment.amountUomId"/>
             <set field="refundableAmount" from="toDecimal(refundOut.refundSummary.refundableAmount)"/>
@@ -5236,7 +5249,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="paymentId" required="true"/>
             <parameter name="amount" type="BigDecimal" required="true"/>
-            <parameter name="effectiveDate" type="Timestamp" required="true"/>
+            <parameter name="effectiveDate" type="Object" required="true"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="reason" required="true"/>
             <parameter name="referenceNumber"/>
             <parameter name="paymentInstrumentEnumId"/>
@@ -5586,7 +5600,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="currencyUomId"/>
-            <parameter name="effectiveDate" type="Timestamp" default="ec.user.nowTimestamp"/>
+            <parameter name="effectiveDate" type="Object" default="ec.user.nowTimestamp"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="text"/>
             <parameter name="selectedIdList" type="List"/>
             <parameter name="pageIndex" type="Integer" default="0"/>
@@ -5619,7 +5634,8 @@ along with this software (see the LICENSE.md file). If not, see
             payment edit authority.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
-            <parameter name="effectiveDate" type="Timestamp" default="ec.user.nowTimestamp"/>
+            <parameter name="effectiveDate" type="Object" default="ec.user.nowTimestamp"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="text"/>
             <parameter name="selectedIdList" type="List"/>
             <parameter name="pageIndex" type="Integer" default="0"/>
@@ -5640,6 +5656,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.account.PaymentServices.check#InternalTransferAccess"
                     in-map="{organizationPartyId:organizationPartyId}"/>
+            <set field="effectiveDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .momentOf(effectiveDate, organizationPartyId) || ec.user.nowTimestamp"/>
             <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="context"
                     in-map="{organizationPartyId:organizationPartyId}"/>
             <entity-find entity-name="moqui.basic.Enumeration" list="classList" cache="true">
@@ -5755,7 +5773,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="toMethodVersion"/>
             <parameter name="amount" type="BigDecimal" required="true"/>
             <parameter name="currencyUomId" required="true"/>
-            <parameter name="effectiveDate" type="Timestamp" required="true"/>
+            <parameter name="effectiveDate" type="Object" required="true"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="feeAmount" type="BigDecimal" default="0"/>
             <parameter name="feeGlAccountId"/>
             <parameter name="feePartyId"><description>Who is paid the fee; defaults to the from bank (BankAccount.bankPartyId)
@@ -5773,6 +5792,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.account.PaymentServices.check#InternalTransferAccess"
                     in-map="{organizationPartyId:organizationPartyId}"/>
+            <set field="effectiveDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .momentOf(effectiveDate, organizationPartyId)"/>
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="preferenceOut"
                     in-map="{organizationPartyId:organizationPartyId}"/>
             <if condition="currencyUomId !== (preferenceOut.partyAcctgPreference?.baseCurrencyUomId ?? null)">
@@ -5937,7 +5958,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="toMethodVersion"/>
             <parameter name="amount" type="BigDecimal" required="true"/>
             <parameter name="currencyUomId" required="true"/>
-            <parameter name="effectiveDate" type="Timestamp" required="true"/>
+            <parameter name="effectiveDate" type="Object" required="true"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="feeAmount" type="BigDecimal"/>
             <parameter name="feeGlAccountId"/>
             <parameter name="feePartyId"/>
@@ -6195,7 +6217,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="paymentIdList" type="List" required="true"><description>The payments, with
                 paymentId:paymentLegId for one capture of a shared payment</description></parameter>
-            <parameter name="depositDate" type="Timestamp" default="ec.user.nowTimestamp"/>
+            <parameter name="depositDate" type="Object" default="ec.user.nowTimestamp"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="referenceNumber"/>
             <parameter name="operationKey" required="true"/>
         </in-parameters>
@@ -6209,6 +6232,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.account.ReconciliationServices.check#BankAccess" out-map="access"
                     in-map="{paymentMethodId:paymentMethodId, need:'deposit'}"/>
+            <set field="depositDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .momentOf(depositDate, access.organizationPartyId) || ec.user.nowTimestamp"/>
             <!-- one bank's deposits are made one at a time -->
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="method" for-update="true"
                     disable-authz="true"/>

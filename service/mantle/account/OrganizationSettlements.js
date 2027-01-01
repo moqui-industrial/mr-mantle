@@ -3,7 +3,7 @@
 // ledger/GroupPosting.js). A settlement is a PtOrgSettlement payment from the one that owes to the other: each book clears
 // its own due accounts against its cash, at what they were booked at, and takes the exchange difference itself.
 // hemp: mr-mantle:process/MoveMoney
-const {one, find, call, denied, reasonCode, pick, hash, ms, money, calendarDateText, bookDay, dayStartOf} = ec.resource.script(
+const {one, find, call, denied, reasonCode, pick, hash, ms, money, calendarDateText, bookDay, dayStartOf, momentOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/ledger/EntityLib.js"
 )
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
@@ -203,6 +203,11 @@ const baseCurrency = organizationPartyId => {
     const {baseCurrencyUomId} = policy.preference(organizationPartyId)
     return baseCurrencyUomId || denied("ORGANIZATION_UNAVAILABLE", "Set up the accounting of " + organizationPartyId)
 }
+// The moment of a day chosen for both books, which each posts on the day it is in its own zone: the later of the day's two starts,
+// so that it is the chosen day in both. A time stays as it is.
+function sharedMoment(value, organizationPartyIds) {
+    return new Date(Math.max(...organizationPartyIds.map(partyId => Number(momentOf(value, partyId)))))
+}
 // One side of the settlement as it posts: its book's day, rate and lines
 function sidePlan(found, outgoing, {amount, currencyUomId, effectiveDate, cashGlAccountId}) {
     const organizationPartyId = outgoing ? found.fromPartyId : found.toPartyId
@@ -228,7 +233,7 @@ function sidePlan(found, outgoing, {amount, currencyUomId, effectiveDate, cashGl
 function plan(p) {
     const {organizationPartyId, otherOrganizationPartyId, currencyUomId, fromPaymentMethodId, toPaymentMethodId} = p
     authority(organizationPartyId, otherOrganizationPartyId)
-    const effectiveDate = p.effectiveDate || ec.user.nowTimestamp
+    const effectiveDate = sharedMoment(p.effectiveDate || ec.user.nowTimestamp, [organizationPartyId, otherOrganizationPartyId])
     const thruDay = p.thruDate ? calendarDateText(p.thruDate) : null
     const found = standing({organizationPartyId, otherOrganizationPartyId, currencyUomId, thruDay})
     const amount = toDecimal(p.amount ?? found.due)
@@ -399,7 +404,10 @@ function reverse(p) {
         denied("PAYMENT_STATE_INVALID", "Only a delivered settlement can be reversed")
     if (books.hasMatch(paymentId)) denied("PAYMENT_RECONCILED", "A reconciled settlement needs a reconciliation correction first")
     const beforeStatusId = payment.statusId
-    call("mantle.ledger.PaymentAutoPostServices.revert#PaymentPost", {paymentId, reversalDate: p.reversalDate})
+    call("mantle.ledger.PaymentAutoPostServices.revert#PaymentPost", {
+        paymentId,
+        reversalDate: p.reversalDate ? sharedMoment(p.reversalDate, [fromPartyId, toPartyId]) : null
+    })
     call("update#" + PAYMENT, {
         paymentId,
         statusId: "PmntVoid",

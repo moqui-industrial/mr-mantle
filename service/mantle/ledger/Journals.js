@@ -39,7 +39,8 @@ function draft(p) {
             recordId: values.glJournalId,
             organizationPartyId: s.organizationPartyId
         })
-    values.transactionDate = p.transactionDate || old?.transactionDate || ec.user.nowTimestamp
+    values.transactionDate =
+        lib.momentOf(p.transactionDate, s.organizationPartyId) || old?.transactionDate || ec.user.nowTimestamp
     if (!Number.isFinite(ms(values.transactionDate))) throw new Error("Choose a transaction date")
     if (!values.acctgTransTypeEnumId) values.acctgTransTypeEnumId = old?.acctgTransTypeEnumId || "AttInternal"
     refuseClosingType(values.acctgTransTypeEnumId)
@@ -255,7 +256,8 @@ function reverse(p) {
     refuseClosingType(initial.acctgTransTypeEnumId)
     find("mantle.party.Party", {partyId: initial.organizationPartyId}).forNoKeyUpdate(true).one()
     const tx = transaction(p)
-    if (!p.reversalDate || !Number.isFinite(ms(p.reversalDate))) throw new Error("Choose a reversal date")
+    const reversalDate = lib.momentOf(p.reversalDate, tx.organizationPartyId)
+    if (!reversalDate) throw new Error("Choose a reversal date")
     if (!p.operationKey || p.operationKey.length > 40) throw new Error("An operation key is required")
     find("mantle.party.Party", {partyId: tx.organizationPartyId}).forNoKeyUpdate(true).one()
     // the posting claims its OperationReceipt before the reversal (M6): a retry answers the first reversal, another
@@ -263,13 +265,13 @@ function reverse(p) {
     const operations = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
     const op = operations.operation(p, "JournalReverse", tx.organizationPartyId, {
         acctgTransId: tx.acctgTransId,
-        reversalDate: p.reversalDate,
+        reversalDate,
         why
     })
     if (op.old) return {acctgTransId: op.old.resultRecordId, alreadyPosted: true}
     const result = call("mantle.ledger.LedgerServices.post#ReverseAcctgTrans", {
         acctgTransId: tx.acctgTransId,
-        reversalDate: p.reversalDate,
+        reversalDate,
         changeReason: why
     })
     if (one(T, {acctgTransId: result.acctgTransId})?.isPosted !== "Y") throw new Error("Reversal was not posted")
@@ -647,12 +649,13 @@ function instantiate(p) {
         "glPost",
         true
     )
-    if (header.isPublished !== "Y" || !lib.active(header, p.transactionDate || ec.user.nowTimestamp))
+    const transactionDate = lib.momentOf(p.transactionDate, header.organizationPartyId)
+    if (header.isPublished !== "Y" || !lib.active(header, transactionDate || ec.user.nowTimestamp))
         throw new Error("Choose an effective published template")
     refuseClosingType(header.acctgTransTypeEnumId)
     const out = draft({
         organizationPartyId: header.organizationPartyId,
-        transactionDate: p.transactionDate,
+        transactionDate,
         amountUomId: header.amountUomId,
         acctgTransTypeEnumId: header.acctgTransTypeEnumId,
         description: header.description

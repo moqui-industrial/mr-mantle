@@ -242,10 +242,7 @@ function importBill(p) {
     const filled = Object.keys(billFields).filter(field => blank(p[field]) && read.proposal[field])
     const given = Object.assign({}, p)
     for (const field of filled)
-        given[field] =
-            field === "invoiceDate"
-                ? ec.l10n.parseTimestamp(read.proposal.invoiceDate + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
-                : read.proposal[field]
+        given[field] = read.proposal[field]
     if (filled.length && !p.description)
         given.description =
             "Supplier bill " +
@@ -493,7 +490,7 @@ function invoiceSource(p, {part, payable, organizationPartyId}) {
           )
         : null
     if (operation?.old) return lib.previous(operation)
-    const invoiceDate = p.invoiceDate || ec.user.nowTimestamp
+    const invoiceDate = lib.entityLib.momentOf(p.invoiceDate, organizationPartyId) || ec.user.nowTimestamp
     // some lines of the part (fulfillment's): the lines named and their adjustments, keyed by the sorted line ids
     const itemSeqIds = Array.from(p.orderItemSeqIds || [])
         .map(String)
@@ -624,7 +621,7 @@ function holds(p) {
         holdReasonEnumId: row.holdReasonEnumId,
         reasonText: reasons[row.holdReasonEnumId] || row.holdReasonEnumId,
         holdComment: row.holdComment,
-        reviewDateText: lib.policy.dateText(row.reviewDate),
+        reviewDateText: row.reviewDate ? lib.policy.bookDay(null, row.reviewDate, scope.organizationPartyId) : "",
         placedByName: users[row.placedByUserId] || row.placedByUserId,
         placedDateText: lib.policy.dateText(row.placedDate),
         releaseRequestedByName: users[row.releaseRequestedByUserId] || "",

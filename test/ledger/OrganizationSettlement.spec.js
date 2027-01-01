@@ -557,6 +557,29 @@ feature("a settlement is voided by a user of both organizations alone, and after
         !open && closed && refused.includes("PERIOD_CLOSED") && last === "PmntVoid"
     }
 })
+feature("a settlement and its reversal post on the day chosen in both books, whatever the zones of the organizations and the user", {
+    when() {
+        const {call, lib} = helper()
+        const [c, d] = pair("DAYS")
+        // the start of the user's day is the day before in Honolulu, and the start of Honolulu's is the same day in Tokyo
+        for (const [f, settingValue] of [[c, "Pacific/Honolulu"], [d, "Asia/Tokyo"]])
+            call("store#mantle.party.PartySetting", {partyId: f.org, partySettingTypeId: "OrganizationTimeZone", settingValue})
+        const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
+        const {addDays} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+        const day = addDays(c.day, -3), reversalDay = addDays(c.day, -2)
+        owe(c, d, "12", {at: new Date(Number(c.timestamp) - 5 * DAY)})
+        const {review, made} = settle(request(c, d, {effectiveDate: day}))
+        call(S + "reverse#OrganizationSettlement", {paymentId: made.paymentId, reason: "Wrong bank", reversalDate: reversalDay})
+        const days = reversal => lib.rows(T, {paymentId: made.paymentId}).filter(tx => !!tx.reverseOfAcctgTransId === reversal)
+            .map(tx => policy.postingDay(tx)).join()
+        return {day, reversalDay, previewed: review.ledgerPreview.map(side => side.accountingDateText).join(), posted: days(false), reversed: days(true)}
+    },
+    then({day, reversalDay, previewed, posted, reversed}) {
+        previewed === [day, day].join()
+        posted === [day, day].join()
+        reversed === [reversalDay, reversalDay].join()
+    }
+})
 feature("a delivered payment loaded without its movement is refused by its posting, and any later update completes its books", {
     when() {
         const {call, lib, rejected} = helper()

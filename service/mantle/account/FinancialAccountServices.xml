@@ -158,7 +158,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="movement" required="true"><description>deposit, withdraw or adjust</description></parameter>
             <parameter name="amount" type="BigDecimal" required="true"/>
             <parameter name="reasonEnumId"/>
-            <parameter name="transactionDate" type="Timestamp"/>
+            <parameter name="transactionDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="finAccountTransId"/>
@@ -168,6 +169,11 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.account.FinancialAccountServices.check#FinancialAccountAccess"
                     in-map="{finAccountId:finAccountId, need:'edit'}"/>
+            <if condition="transactionDate">
+                <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
+                <set field="transactionDate" from="entityLib.momentOf(transactionDate,
+                    entityLib.one('mantle.account.financial.FinancialAccount', {finAccountId:finAccountId})?.organizationPartyId)"/>
+            </if>
             <set field="moveParameters" from="Object.fromEntries(Object.entries({finAccountId:finAccountId, amount:amount,
                     reasonEnumId:reasonEnumId, transactionDate:transactionDate}).filter(([, value]) =&gt; value != null
                     &amp;&amp; value !== ''))"/>
