@@ -211,6 +211,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentMethodId" required="true"/>
             <parameter name="fitId"/>
             <auto-parameters entity-name="mantle.account.method.PaymentMethodTrans" include="nonpk"/>
+            <parameter name="postedDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
         </in-parameters>
         <actions>
             <!-- a person's call (a screen, REST) needs bank reconciliation in the bank account's organization (check#BankAccess
@@ -222,12 +224,17 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="!fitId">
                 <set field="fitId" from="ec.entity.sequencedIdPrimary('mantle.account.method.PaymentMethodTrans.' + paymentMethodId, 1, 10)"/></if>
+            <if condition="postedDate != null">
+                <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
+                <set field="postedDate" from="entityLib.momentOf(postedDate,
+                    entityLib.one('mantle.account.method.PaymentMethod', {paymentMethodId:paymentMethodId})?.ownerPartyId)"/>
+            </if>
             <service-call name="mantle.account.ReconciliationServices.check#BankLineDay"
                     in-map="{paymentMethodId:paymentMethodId, postedDate:postedDate}"/>
 
             <!-- update everything except paymentId, acctgTransId, acctgTransEntrySeqId -->
             <set field="createMap" from="Object.assign({}, context)"/>
-            <script>delete createMap.paymentId; delete createMap.paymentLegId; delete createMap.paymentDepositId; delete createMap.acctgTransId; delete createMap.acctgTransEntrySeqId; delete createMap.noReconcile</script>
+            <script>delete createMap.paymentId; delete createMap.paymentLegId; delete createMap.paymentDepositId; delete createMap.acctgTransId; delete createMap.acctgTransEntrySeqId; delete createMap.noReconcile; delete createMap.entityLib</script>
             <service-call name="create#mantle.account.method.PaymentMethodTrans" in-map="createMap"/>
 
             <!-- call reconcile service to update payment and acctgTrans/Entry -->
@@ -241,6 +248,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentMethodId" required="true"/>
             <parameter name="fitId" required="true"/>
             <auto-parameters entity-name="mantle.account.method.PaymentMethodTrans" include="nonpk"/>
+            <parameter name="postedDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
         </in-parameters>
         <actions>
             <!-- a person's call (a screen, REST) needs bank reconciliation in the bank account's organization (check#BankAccess
@@ -253,11 +262,16 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a finished statement's line does not change, and no line moves into a finished statement's period -->
             <service-call name="mantle.account.ReconciliationServices.check#BankLineOpen"
                     in-map="{paymentMethodId:paymentMethodId, fitId:fitId}"/>
+            <if condition="postedDate != null">
+                <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
+                <set field="postedDate" from="entityLib.momentOf(postedDate,
+                    entityLib.one('mantle.account.method.PaymentMethod', {paymentMethodId:paymentMethodId})?.ownerPartyId)"/>
+            </if>
             <service-call name="mantle.account.ReconciliationServices.check#BankLineDay"
                     in-map="{paymentMethodId:paymentMethodId, postedDate:postedDate}"/>
             <!-- update everything except paymentId, acctgTransId, acctgTransEntrySeqId -->
             <set field="updateMap" from="Object.assign({}, context)"/>
-            <script>delete updateMap.paymentId; delete updateMap.paymentLegId; delete updateMap.paymentDepositId; delete updateMap.acctgTransId; delete updateMap.acctgTransEntrySeqId; delete updateMap.noReconcile</script>
+            <script>delete updateMap.paymentId; delete updateMap.paymentLegId; delete updateMap.paymentDepositId; delete updateMap.acctgTransId; delete updateMap.acctgTransEntrySeqId; delete updateMap.noReconcile; delete updateMap.entityLib</script>
             <service-call name="update#mantle.account.method.PaymentMethodTrans" in-map="updateMap"/>
 
             <!-- call reconcile service to update payment and acctgTrans/Entry -->

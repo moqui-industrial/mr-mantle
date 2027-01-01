@@ -692,7 +692,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceTypeEnumId" default-value="InvoiceSales"/>
             <parameter name="financeOrganizationPartyId"/>
             <parameter name="financeDirection"/>
-            <parameter name="invoiceDate" type="Timestamp" default="ec.user.nowTimestamp"/>
+            <parameter name="invoiceDate" type="Object" default="ec.user.nowTimestamp"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="currencyUomId"><description>Defaults to PartyAcctgPreference.baseCurrencyUomId for whichever
                 Party (from or to) is an internal organization with an accounting preference record.</description></parameter>
             <parameter name="operationKey"><description>At most 40 characters, one for each invoice wanted: a repeat of the same request
@@ -734,6 +735,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="organizationPartyId" from="financeOrganizationPartyId"/>
                 <set field="statusId" from="financeDirection === 'payable' ? 'InvoiceIncoming' : 'InvoiceInProcess'"/>
             </if>
+            <!-- a day is the organization's, whatever the user's zone -->
+            <set field="invoiceDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .momentOf(invoiceDate, organizationPartyId) || ec.user.nowTimestamp"/>
             <!-- a person's call: the side's edit permission in an organization of the user's (InvoiceWorkflow.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('creation',
                 {organizationPartyId:organizationPartyId, receivable:statusId === 'InvoiceInProcess', fields:context})</script>
@@ -778,6 +782,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <exclude field-name="accountingDate"/>
             </auto-parameters>
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
+            <parameter name="invoiceDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="organizationPartyId"><description>The organization the user works for, of the invoice's two</description></parameter>
         </in-parameters>
         <actions>
@@ -789,9 +795,13 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').editable(invoice))">
                 <return error="true" message="Invoice ${invoiceId} is not in a status that allows change"/></if>
 
+            <if condition="invoiceDate != null">
+                <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
+                <set field="invoiceDate" from="entityLib.momentOf(invoiceDate,
+                    organizationPartyId || entityLib.internalOrganizationOf(invoice))"/>
+            </if>
             <!-- the book day in the zone of the organization (the one the user works for, else the invoice's internal one) -->
             <if condition="invoice.accountingDate != null &amp;&amp; invoiceDate != null">
-                <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
                 <set field="accountingDate" from="entityLib.bookDay(null, invoiceDate,
                     organizationPartyId || entityLib.internalOrganizationOf(invoice))"/>
             </if>
@@ -2654,7 +2664,8 @@ along with this software (see the LICENSE.md file). If not, see
             the side's edit permission or PAYMENT_EDIT (a payment run's executor).</description>
         <in-parameters>
             <parameter name="originalInvoiceId" required="true"/>
-            <parameter name="invoiceDate" type="Timestamp"/>
+            <parameter name="invoiceDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="invoiceTypeEnumId" default-value="InvoiceCreditMemo"/>
 
             <parameter name="quantity" type="BigDecimal" default="1.0"/>
@@ -2686,6 +2697,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="scope" from="ec.resource.script(workflow).execute('scope',
                     {invoiceId:originalInvoiceId, organizationPartyId:organizationPartyId,
                         need:promptDiscount ? 'read' : 'write'})"/>
+                <set field="invoiceDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .momentOf(invoiceDate, scope.organizationPartyId)"/>
                 <if condition="promptDiscount">
                     <set field="paymentTerms" value="component://mr-mantle/service/mantle/account/PaymentTerms.js"/>
                     <set field="checkedDiscount" from="ec.resource.script(paymentTerms).checkPromptDiscount({
@@ -4070,7 +4083,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceId" required="true"/>
             <parameter name="organizationPartyId"/>
             <parameter name="lastUpdatedStamp" type="Timestamp" required="true"/>
-            <parameter name="invoiceDate" type="Timestamp"/>
+            <parameter name="invoiceDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="dueDate" type="Date"/>
             <parameter name="settlementTermId"/>
             <parameter name="referenceNumber"/>
@@ -4087,6 +4101,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="scope" from="ec.resource.script(workflow).execute('scope', {invoiceId:invoiceId,
                 organizationPartyId:organizationPartyId, need:'draft', checkRevision:true, lastUpdatedStamp:lastUpdatedStamp,
                 periodDate:invoiceDate})"/>
+            <if condition="invoiceDate">
+                <set field="invoiceDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .momentOf(invoiceDate, scope.organizationPartyId)"/>
+            </if>
             <if condition="settlementTermId">
                 <entity-find-one entity-name="mantle.account.invoice.SettlementTerm" value-field="settlementTerm"
                         disable-authz="true"/>
@@ -4126,7 +4144,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="quantity" type="BigDecimal"/>
             <parameter name="amount" type="BigDecimal"/>
             <parameter name="description"/>
-            <parameter name="itemDate" type="Timestamp"/>
+            <parameter name="itemDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="invoiceId"/>
@@ -4137,6 +4156,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="workflow" value="component://mr-mantle/service/mantle/account/InvoiceWorkflow.js"/>
             <set field="scope" from="ec.resource.script(workflow).execute('scope',
                 {invoiceId:invoiceId, organizationPartyId:organizationPartyId, need:'draft'})"/>
+            <if condition="itemDate">
+                <set field="itemDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .momentOf(itemDate, scope.organizationPartyId)"/>
+            </if>
             <if condition="invoiceItemSeqId">
                 <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="original" for-update="true"
                         disable-authz="true"/>
@@ -4571,7 +4594,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="customerPartyId" required="true"/>
             <parameter name="invoiceTypeEnumId" default-value="InvoiceSales"/>
             <parameter name="currencyUomId"/>
-            <parameter name="invoiceDate" type="Timestamp" default="ec.user.nowTimestamp"/>
+            <parameter name="invoiceDate" type="Object" default="ec.user.nowTimestamp"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="dueDate" type="Date"/>
             <parameter name="settlementTermId"/>
             <parameter name="referenceNumber"/>
@@ -5169,7 +5193,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="supplierPartyId" required="true"/>
             <parameter name="referenceNumber"><description>The supplier's bill number.</description></parameter>
-            <parameter name="invoiceDate" type="Timestamp"/>
+            <parameter name="invoiceDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="currencyUomId"/>
             <parameter name="amount" type="BigDecimal"/>
             <parameter name="itemTypeEnumId"/>
@@ -5257,7 +5282,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="basis"><description>ordered (the default) or received.</description></parameter>
             <parameter name="shipmentId"/>
-            <parameter name="invoiceDate" type="Timestamp"/>
+            <parameter name="invoiceDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
@@ -5283,7 +5309,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"/>
             <parameter name="orderItemSeqIds" type="List"/>
-            <parameter name="invoiceDate" type="Timestamp"/>
+            <parameter name="invoiceDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
@@ -5422,13 +5449,16 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="holdReasonEnumId" required="true"/>
             <parameter name="holdComment"/>
-            <parameter name="reviewDate" type="Timestamp"/>
+            <parameter name="reviewDate" type="Object"><description>A day (yyyy-MM-dd) of the
+                organization, or a time</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="invoiceHoldId"/></out-parameters>
         <actions>
             <set field="invoiceLib" value="component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js"/>
             <set field="scope" from="ec.resource.script(invoiceLib).invoice({invoiceId:invoiceId,
                 organizationPartyId:organizationPartyId}, 'INVOICE_HOLD', true)"/>
+            <set field="reviewDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .momentOf(reviewDate, scope.organizationPartyId)"/>
             <set field="invoiceHoldId" from="ec.resource.script(invoiceLib).placeHold(scope, holdReasonEnumId, holdComment,
                 {reviewDate:reviewDate}).invoiceHoldId"/>
         </actions>

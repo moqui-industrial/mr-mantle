@@ -98,6 +98,8 @@ P4 and P5 use Mantle's existing services and extend them with parameters; the re
   treasury. `store#CustomerIdentification`, `store#CustomerBankAccount` and `store#CustomerTaxRegistration` write the
   finance details.
 - **Book day.** `create#Invoice` records the invoice's book day (`Invoice.accountingDate`) and drafter, both audited.
+  The date given to it, or to the draft, bill, credit, journal entry, bank line and financial account services, may be a day
+  (yyyy-MM-dd), which is the organization's whatever the user's zone, or a time (`EntityLib.momentOf`).
 
 ## Payments and settlement (P5)
 

@@ -245,7 +245,10 @@ function scope(p) {
     if (need === "draft") {
         requireDraft(found)
         if (p.checkRevision) lib.revision(record, p.lastUpdatedStamp)
-        period(found, p.periodDate ? Object.assign(lib.map(record), {invoiceDate: p.periodDate, accountingDate: null}) : record)
+        period(found, p.periodDate ? Object.assign(lib.map(record), {
+            invoiceDate: lib.entityLib.momentOf(p.periodDate, found.organizationPartyId),
+            accountingDate: null
+        }) : record)
     }
     const names = lib.partyNames([record.fromPartyId, record.toPartyId])
     const status = one("moqui.basic.StatusItem", {statusId: record.statusId})

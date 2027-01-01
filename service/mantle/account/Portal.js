@@ -635,9 +635,12 @@ function submitSupplierBill(p) {
         }
     let invoiceDate = null
     if (p.invoiceDate != null && String(p.invoiceDate).trim() !== "") {
-        const millis = lib.ms(p.invoiceDate)
-        if (millis == null || !Number.isFinite(millis)) fail("Unprocessable", "Enter the bill date as a date")
-        invoiceDate = new Date(millis)
+        // a day is the buying organization's
+        try {
+            invoiceDate = lib.entityLib.momentOf(String(p.invoiceDate).trim(), checked.organizationPartyId)
+        } catch (error) {
+            fail("Unprocessable", "Enter the bill date as a date")
+        }
     }
     const staged = stage(p.file)
     let imported
