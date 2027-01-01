@@ -13,13 +13,13 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <!-- The chores of a household (entity/work/ChoreEntities.xml; mr-home plan/design-home-auto.md §4, §10.3): Chores.js writes what a chore is, ChoreTimes.js
-    its times by the rule of ChoreRule.js, ChoreActs.js has what a person does with one, ChoreLooks.js who looks at the work, ChorePeople.js whom one may name and ask, ChoreFinds.js reads them, and ChoreAccess.js says who may. Each service answers for the household whose request it is and checks its caller, whatever the
+    its times by the rule of ChoreRule.js, ChoreActs.js has what a person does with one, ChoreLooks.js who looks at the work, ChorePlaces.js what becomes of them as people come and go, ChoreGuests.js when a guest has Chores, ChorePeople.js whom one may name and ask, ChoreFinds.js reads them, and ChoreAccess.js says who may. Each service answers for the household whose request it is and checks its caller, whatever the
     authorization; organizationPartyId is the household that a form was opened in, and with another in use it is refused as not available. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="store" noun="Chore">
         <description>Makes a chore, or changes one (choreId), whose fields that are not given stay as they are. By CHORE_EDIT in the household, or by CHORE_DO one for
-            the user themself or for anyone: they change one that only they are on, or one for anyone that they added. Only CHORE_EDIT names somebody else and
-            says that somebody looks at the work, a child puts no other child on it, and a place or a thing is one of the household's chosen by who has
+            the user themself or for anyone: they change one that only they are on, or one for anyone that they added. Only CHORE_EDIT names somebody else, but a
+            guest, whom also one with CHORE_DO names who may invite a guest, and says that somebody looks at the work, a child puts no other child on it, and a place or a thing is one of the household's chosen by who has
             MAINTENANCE_RESOURCE_VIEW there. The fields of another kind of schedule than the one chosen are emptied.
             A look that is turned on or off holds from the next time on, and who looks from now on. For each who does it somebody else has to be there who may
             look (LOOK_NOBODY).
@@ -71,6 +71,32 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="revision" type="Integer"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/Chores.js').storeParticipants(context))</script></actions>
+    </service>
+    <!-- A guest's chore, as their invitation gives it and their page takes it away (party/HouseholdInvited.js, HouseholdGuests.js) -->
+    <service verb="change" noun="ChoreGuest" type="interface">
+        <description>What add# and remove#ChoreGuest take and answer: by CHORE_EDIT in the household, or by who has CHORE_DO there and may invite a guest (HOUSEHOLD_GUEST_INVITE or
+            HOUSEHOLD_MEMBER_MANAGE), for a chore that they see. Chores and CHORE_DO come to a guest with their first chore and end with the last, as with every other
+            change of who is on one.</description>
+        <in-parameters>
+            <parameter name="choreId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="partyId" required="true"><description>A guest who is in the household now</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="choreId"/>
+            <parameter name="isChanged" type="Boolean"/>
+        </out-parameters>
+    </service>
+    <service verb="add" noun="ChoreGuest" allow-remote="false">
+        <description>Puts a guest on a chore, after those who are on it: they take turns then, also where one person did it alone. On one that is for anyone they are named, so that
+            they find it, and anyone still does it. Once: one who is on it stays as they are.</description>
+        <implements service="mantle.work.ChoreServices.change#ChoreGuest"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChorePlaces.js').addGuest(context))</script></actions>
+    </service>
+    <service verb="remove" noun="ChoreGuest" allow-remote="false">
+        <description>Takes a guest off a chore and off its open time, if they have it. The turns of the others go on.</description>
+        <implements service="mantle.work.ChoreServices.change#ChoreGuest"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChorePlaces.js').removeGuest(context))</script></actions>
     </service>
     <service verb="change" noun="ChoreState" type="interface">
         <description>What pause#, resume# and end#Chore take and answer: by who may change the chore (store#Chore).</description>
@@ -148,6 +174,29 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="choreListPageRangeHigh" type="Integer"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreFinds.js').findChores(context))</script></actions>
+    </service>
+    <service verb="search" noun="Chores" read-only="true">
+        <description>The chores with these words in their name, for a list of what is found anywhere: those that find#Chores answers for the user, the ended ones last. Nothing is said
+            of their times.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="text"><description>None finds nothing</description></parameter>
+            <parameter name="limit" type="Integer"><description>At most 50; 10 when not given</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="choreList" type="List"><description>{choreId, choreName, statusId}</description></parameter>
+            <parameter name="hasMore" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreFinds.js').search(context))</script></actions>
+    </service>
+    <service verb="find" noun="UnassignedChores" allow-remote="false" read-only="true">
+        <description>The chores of the household that need someone: nobody does one now, or somebody who is here no more had its open time and nobody has it. One that is for anyone is
+            not one of them while nobody left it behind. Needs HOUSEHOLD_MEMBER_MANAGE, and answers none to who does not see the household's chores.</description>
+        <in-parameters><parameter name="organizationPartyId"/></in-parameters>
+        <out-parameters>
+            <parameter name="choreList" type="List"><description>{choreId, choreName, formerName: who did it last, if anybody}</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChorePlaces.js').findUnassigned(context))</script></actions>
     </service>
     <service verb="find" noun="ChoreDates" read-only="true">
         <description>The next days of a schedule, for a form that shows them before it is saved: each as if the one before is done on its day, by the one rule of the dates (ChoreRule.js).

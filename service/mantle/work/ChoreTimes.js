@@ -138,6 +138,21 @@ const give = (workEffortId, partyId, more = {}) =>
 const take = (rows, now, more = {}) => {
     for (const {workEffortPartyId} of rows) uncheckedCall("update#" + PARTY, {workEffortPartyId, thruDate: now, ...more})
 }
+const isHelp = row => row.expectationEnumId === HELPS
+// Takes a time, which is held, off somebody who has it, with what was asked about it: anyone may take it then, and nobody has it, who helped neither. Who only
+// helps takes themself off alone. Whose turn it was stays as it is. By a service inside apart()
+function giveUp({chore, work, time}, partyId) {
+    const {workEffortId, statusId} = work
+    const all = assignees(workEffortId)
+    const own = all.filter(row => row.partyId === partyId)
+    const isHelper = own.every(isHelp) && !all.every(isHelp)
+    take(isHelper ? own : all, ec.user.nowTimestamp)
+    endQuestions(workEffortId, row => !isHelper || [row.askedByPartyId, row.answeredByPartyId].includes(partyId))
+    write(time, {})
+    // who had it worked on it, and nobody has begun with it now
+    if (!isHelper && statusId === "WeInProgress") writeTask(workEffortId, {statusId: "WeInPlanning", actualStartDate: null})
+    remind(chore, workEffortId)
+}
 // Ends the questions about a time that isOver says of, answered ones too: who has it no more asks nothing about it
 function endQuestions(workEffortId, isOver) {
     const about = {recordEntityName: WORK, recordId: workEffortId}
@@ -631,7 +646,7 @@ function moved(row, {chore, work, time}) {
 // run#ChoreAdvance, every quarter of an hour: the open times whose zone is another now get their day and time in it, those of a chore that moves on are
 // closed when their day is over, unless a look keeps them open (ChoreLooks.js), what a closing left undone is done, and an active chore with nothing open
 // gets its next time. Each is one find of what there is to do; of the times it reads the open ones alone, by their index, and never the history. One that
-// fails is logged by its chore and the others go on. A closed household is left as it is. Sends nothing. Out: {movedCount, passedCount, madeCount}
+// fails is logged by its chore and the others go on. At the end Chores goes from the guests whose last one is over (ChoreGuests.js). A closed household is left as it is. Sends nothing. Out: {movedCount, passedCount, madeCount}
 function run() {
     const counts = {movedCount: 0, passedCount: 0, madeCount: 0}
     if (!households.ids().length) return counts
@@ -672,6 +687,9 @@ function run() {
     each(list(find("mantle.work.chore.ChoreWithNothingOpen", {statusId: "ChoreActive"})), "madeCount", ({choreId}) =>
         mend(choreId, now)
     )
+    // the household before its chores, so not with them
+    const guests = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreGuests.js")
+    guests.sweep((who, body) => alone(who, body))
     return counts
 }
 const isPassed = (time, now) => rule.isOver({dueDay: dueDayOf(time), today: zones.dayIn(now, time.timeZone)})
@@ -694,7 +712,7 @@ function mend(choreId, now) {
     const [last] = Array.from(closedOf(choreId).limit(1).list())
     return last ? !!goOn(following(chore, last.workEffortId, now)) : !!settle(choreId, {now}).workEffortId
 }
-// Runs body in a transaction of its own; false for one that failed, which is logged
+// Runs body in a transaction of its own; false for one that failed, which is logged. choreId: whose chore it is, or the guest whose Chores it is about
 function alone(choreId, body) {
     ec.message.pushErrors()
     try {
@@ -711,6 +729,7 @@ function alone(choreId, body) {
     zoneOf,
     closedAt,
     apart,
+    holdChore,
     holdChoreOf,
     hold,
     openOf,
@@ -721,6 +740,7 @@ function alone(choreId, body) {
     give,
     giveDoer,
     take,
+    giveUp,
     HELPS,
     DID,
     OFF_LIST,

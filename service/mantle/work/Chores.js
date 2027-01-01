@@ -15,6 +15,8 @@ const times = ec.resource.script("component://mr-mantle/service/mantle/work/Chor
 const rule = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreRule.js")
 const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/work/ChorePeople.js")
+const guests = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreGuests.js")
+const household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 const {CHORE, PARTICIPANT, rightsIn, peopleOf} = chores
 const {zoneOf} = times
 const RESOURCES = "MAINTENANCE_RESOURCE_VIEW"
@@ -38,27 +40,48 @@ function openHome(organizationPartyId) {
         refuse("HOUSEHOLD_CLOSED", "This household is closed and can only be read")
     return here
 }
+// The same, held until the transaction ends. Every change of a chore and of who is on it holds it before the chore, as Chores comes to a guest and goes with them
+// (ChoreGuests.js). What a person does with one time holds the chore alone
+function holdHome(organizationPartyId) {
+    const here = openHome(organizationPartyId)
+    household().holdHouseholds([here])
+    return here
+}
 // A chore that the user sees in this request
 function seen(choreId, organizationPartyId) {
     const row = text(choreId) ? one(CHORE, {choreId: text(choreId)}) : null
     if (!row || row.organizationPartyId !== home(organizationPartyId) || !chores.sees(row)) missing()
     return row
 }
-// Whether somebody with these rights changes a chore (its row) whose people are these (ids)
-function mayEdit(row, partyIds, {hasDo, hasEdit}) {
+// Whether somebody with these rights changes a chore (its row) whose people are these (ids). A guest may be named on one for anyone, which says no more than that they
+// find it; and one that somebody made for a guest, or for a guest and themself, stays theirs to change while they may name guests
+function mayEdit(row, partyIds, rights) {
+    const {hasDo, hasEdit} = rights
     if (!households.mode() || !households.inside(households.mode())) return false
     if (hasEdit) return true
     const mine = me()
-    return hasDo && !!mine && (partyIds.length ? partyIds.every(id => id === mine) : row.createdByPartyId === mine)
+    if (!hasDo || !mine) return false
+    const isMaker = row.createdByPartyId === mine
+    if (isForAnyone(row) || !partyIds.length) return isMaker
+    const others = partyIds.filter(id => id !== mine)
+    const {organizationPartyId} = row
+    const isGuest = partyId => households.membershipOf(organizationPartyId, partyId)?.memberKindEnumId === "HmkGuest"
+    return !others.length || (isMaker && people.mayNameGuests(organizationPartyId, rights) && others.every(isGuest))
 }
+const isForAnyone = ({assignmentEnumId}) => assignmentEnumId === "ChaAnyone"
 const idsOn = choreId => peopleOf(choreId).map(row => row.partyId)
 function requireEdit(row, rights) {
     if (!mayEdit(row, idsOn(row.choreId), rights))
         refuse("PERMISSION_DENIED", "Somebody else is on this chore: who arranges the chores changes it")
 }
+// Those on a chore and those who have its open time (ids)
+function aroundOf(choreId) {
+    const openId = times.openOf(choreId)
+    return unique([...idsOn(choreId), ...(openId ? chores.assigneesOf(openId) : [])])
+}
 // The chore for a change of what it is, locked, as it was read by the user
 function forChange(p) {
-    const organizationPartyId = openHome(p.organizationPartyId)
+    const organizationPartyId = holdHome(p.organizationPartyId)
     const {choreId, choreName} = seen(p.choreId, organizationPartyId)
     const row = lib.lockRevision(CHORE, {choreId}, p.expectedRevision, choreName, chore => String(chore.revision))
     if (row.statusId === "ChoreEnded") refuse("CHORE_ENDED", "This chore has ended")
@@ -239,9 +262,13 @@ function definition(p, row, organizationPartyId) {
 }
 
 // ===== its people =====
-// Who is on it, in their order: what a change asks for (null: as it is), as its kind of assignment and the person's rights allow
-function peopleFor(asked, assignmentEnumId, {before, rights, organizationPartyId}) {
-    if (assignmentEnumId === "ChaAnyone") return []
+// Who is on it, in their order: what a change asks for (null: as it is), as its kind of assignment and the person's rights allow. row: the chore as it was, null for a
+// new one. One that is for anyone and stays so keeps the guests who are named on it
+function peopleFor(asked, assignmentEnumId, {row, on = [], rights, organizationPartyId}) {
+    const wasForAnyone = !!row && isForAnyone(row)
+    if (assignmentEnumId === "ChaAnyone") return wasForAnyone ? on : []
+    // a new one, and one that was for anyone, has nobody to go on with
+    const before = row && !wasForAnyone ? on : null
     const mine = me()
     const partyIds = asked ? unique(Array.from(asked, text)) : before || [mine]
     if (partyIds.length > PEOPLE) refuse("PEOPLE_TOO_MANY", "That is more people than a chore has")
@@ -284,7 +311,7 @@ function store(p) {
     return text(p.choreId) ? change(p) : create(p)
 }
 function create(p) {
-    const organizationPartyId = openHome(p.organizationPartyId)
+    const organizationPartyId = holdHome(p.organizationPartyId)
     const rights = rightsIn(organizationPartyId)
     const mine = me()
     if (!households.inside(households.mode()) || !(rights.hasDo || rights.hasEdit))
@@ -296,7 +323,7 @@ function create(p) {
         return {...answerOf(earlier.choreId), alreadyApplied: true}
     }
     const {values, fields} = definition(p, null, organizationPartyId)
-    const partyIds = peopleFor(p.partyIdList, fields.assignmentEnumId, {before: null, rights, organizationPartyId})
+    const partyIds = peopleFor(p.partyIdList, fields.assignmentEnumId, {row: null, rights, organizationPartyId})
     const {choreId} = uncheckedCall("create#" + CHORE, {
         ...fields,
         ...lookOf(values, null, rights, organizationPartyId, partyIds),
@@ -308,7 +335,9 @@ function create(p) {
         operationKey
     })
     storePeople(choreId, partyIds)
-    return stored(choreId)
+    const out = stored(choreId)
+    guests.settle(organizationPartyId, [], partyIds)
+    return out
 }
 function change(p) {
     const {row, rights} = forChange(p)
@@ -316,13 +345,9 @@ function change(p) {
     requireEdit(row, rights)
     const {values, fields} = definition(p, row, organizationPartyId)
     const before = idsOn(choreId)
+    const had = aroundOf(choreId)
     const asked = given(p, "partyIdList") ? p.partyIdList || [] : null
-    // one that was for anyone has nobody to go on with
-    const partyIds = peopleFor(asked, fields.assignmentEnumId, {
-        before: before.length ? before : null,
-        rights,
-        organizationPartyId
-    })
+    const partyIds = peopleFor(asked, fields.assignmentEnumId, {row, on: before, rights, organizationPartyId})
     uncheckedCall("update#" + CHORE, {
         choreId,
         ...fields,
@@ -330,7 +355,9 @@ function change(p) {
         revision: Number(row.revision) + 1
     })
     storePeople(choreId, partyIds)
-    return stored(choreId, row)
+    const out = stored(choreId, row)
+    guests.settle(organizationPartyId, had, aroundOf(choreId))
+    return out
 }
 // store#ChoreParticipants: the order of those who take turns, and who is away. Somebody on the chore who does not arrange it says when they are away
 // themself, and nothing else
@@ -344,9 +371,10 @@ function storeParticipants(p) {
     }))
     const awayBy = new Map(asked.map(each => [each.partyId, each.awayThruDate]))
     const ids = before.map(each => each.partyId)
+    const had = aroundOf(choreId)
     if (mayEdit(row, ids, rights)) {
         const named = asked.map(each => each.partyId)
-        const partyIds = peopleFor(named, row.assignmentEnumId, {before: ids, rights, organizationPartyId})
+        const partyIds = peopleFor(named, row.assignmentEnumId, {row, on: ids, rights, organizationPartyId})
         requireOther(row.lookPartyId, partyIds)
         if (yes(row.lookRequired) && !isSamePeople(partyIds, ids)) requireLookers(organizationPartyId, partyIds)
         storePeople(choreId, partyIds, awayBy)
@@ -358,36 +386,43 @@ function storeParticipants(p) {
         storePeople(choreId, ids, awayBy)
     }
     uncheckedCall("update#" + CHORE, {choreId, revision: Number(row.revision) + 1})
-    return stored(choreId)
+    const out = stored(choreId)
+    guests.settle(organizationPartyId, had, aroundOf(choreId))
+    return out
 }
 // pause#Chore, resume#Chore, end#Chore, by who changes it. The open time of one that is paused or has ended is withdrawn, as if it had not been. One that goes
 // on has its next time from today on; one that ended does not go on
 const STATE_NOW = {ChoreActive: "This chore is not paused", ChorePaused: "This chore is paused already"}
 function changeState(p, statusId, from) {
     const {row, rights} = forChange(p)
-    const {choreId} = row
+    const {choreId, organizationPartyId} = row
     requireEdit(row, rights)
     if (!from.includes(row.statusId)) refuse("CHORE_STATE", STATE_NOW[row.statusId])
+    const had = aroundOf(choreId)
     if (statusId !== "ChoreActive") times.apart(() => times.withdrawOpen(choreId))
     uncheckedCall("update#" + CHORE, {choreId, statusId, revision: Number(row.revision) + 1})
-    return stored(choreId)
+    const out = stored(choreId)
+    guests.settle(organizationPartyId, had, statusId === "ChoreEnded" ? [] : idsOn(choreId))
+    return out
 }
 const pause = p => changeState(p, "ChorePaused", ["ChoreActive"])
 const resume = p => changeState(p, "ChoreActive", ["ChorePaused"])
 const end = p => changeState(p, "ChoreEnded", ["ChoreActive", "ChorePaused"])
 // delete#Chore: one of which nothing was ever done, with its files, by who changes it. Any other is ended, and keeps its history
 function remove(p) {
-    const organizationPartyId = openHome(p.organizationPartyId)
+    const organizationPartyId = holdHome(p.organizationPartyId)
     const {choreId, choreName} = seen(p.choreId, organizationPartyId)
     const row = lib.lockRevision(CHORE, {choreId}, p.expectedRevision, choreName, chore => String(chore.revision))
     requireEdit(row, rightsIn(organizationPartyId))
     if (!isUnused(choreId)) refuse("CHORE_DONE", "This chore was done before, or skipped: end it, and its history stays")
+    const had = aroundOf(choreId)
     times.apart(() => {
         if (!times.remove(choreId)) refuse("CHORE_IN_USE", "Somebody has added something to this chore: end it instead")
         for (const file of Array.from(files().find(CHORE, choreId, true).list())) files().remove(file)
         for (const each of Array.from(find(PARTICIPANT, {choreId}).useCache(false).list())) each.delete()
         uncheckedCall("delete#" + CHORE, {choreId})
     })
+    guests.settle(organizationPartyId, had, [])
     return {choreId}
 }
 const files = () => ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
@@ -434,30 +469,6 @@ function storeReminder(p) {
     times.apart(() => times.remindOpen(choreId))
     return {choreId}
 }
-// Two parties that are one person (DuplicateServices merge#Parties, which has asked who may): the kept one is on the chores of the merged one, looks at
-// them and has their turns and what they did. Who is on a chore as both keeps the place of the kept one. A chore keeps who added it.
-function mergeParties(toPartyId, fromPartyId) {
-    const now = ec.user.nowTimestamp
-    for (const row of Array.from(find(PARTICIPANT, {partyId: fromPartyId}).useCache(false).list())) {
-        const isTwice = lib.active(row) && idsOn(row.choreId).includes(toPartyId)
-        const moved = row.cloneValue()
-        moved.set("partyId", toPartyId)
-        if (isTwice) moved.set("thruDate", now)
-        row.delete()
-        if (!one(PARTICIPANT, moved.getPrimaryKeys())) moved.create()
-    }
-    for (const [entity, key, fields] of [
-        [CHORE, "choreId", ["lookPartyId", "createdByPartyId"]],
-        [chores.OCCURRENCE, "workEffortId", ["turnPartyId", "doneByPartyId", "closedByPartyId", "lookedByPartyId"]]
-    ])
-        for (const field of fields)
-            for (const row of Array.from(
-                find(entity, {[field]: fromPartyId})
-                    .useCache(false)
-                    .list()
-            ))
-                uncheckedCall("update#" + entity, {[key]: row[key], [field]: toPartyId})
-}
 // The rules of the chore's record link (RecordLinkType), each an answer and no error
 const visible = ({recordId}) => !!chores.seenChore(text(recordId))
 const editable = ({recordId}) => {
@@ -474,7 +485,10 @@ const editable = ({recordId}) => {
     remove,
     findDates,
     addFile,
-    mergeParties,
+    storePeople,
+    idsOn,
+    aroundOf,
+    holdHome,
     visible,
     editable,
     home,

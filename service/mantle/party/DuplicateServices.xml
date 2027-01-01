@@ -1080,7 +1080,6 @@ along with this software (see the LICENSE.md file). If not, see
                 // UserAccount
                 moveAll("moqui.security.UserAccount", "partyId", "partyId")
                 settleHouseholds()
-                ec.resource.script('component://mr-mantle/service/mantle/work/Chores.js').mergeParties(toPartyId, fromPartyId)
                 // what is still to come for the account or the person: a closing on its date or that waits, an open invitation; on
                 // the date the closing asks where the kept person works
                 for (const [entityName, statusIds] of [

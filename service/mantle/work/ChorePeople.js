@@ -7,10 +7,13 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const {text, yes, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {closed: isAccountClosed} = ec.resource.script("component://framework/service/org/moqui/impl/AccountMail.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
 const {HELPS} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
 const [CHILD, GUEST] = ["HmkChild", "HmkGuest"]
+// Who invites a guest holds one of these
+const INVITES = ["HOUSEHOLD_MEMBER_MANAGE", "HOUSEHOLD_GUEST_INVITE"]
 const TASK = "mantle.work.effort.WorkEffort"
 const [ASK_HELP, NOT_HERE] = ["WhkHelp", ["PARTY_UNAVAILABLE", "Choose somebody of the household"]]
 // The app of HOME that has the chores, as HouseholdMemberApp names it
@@ -25,13 +28,19 @@ function withAccount(partyIds) {
 }
 
 // ===== on a chore =====
+// Whether the user, whose rights these are, puts a guest on a chore: who arranges the chores, and who may invite a guest and does chores themself. Chores and
+// CHORE_DO come with it (ChorePlaces.js), so nobody gives them to somebody they chose who has not got them
+const mayNameGuests = (organizationPartyId, {hasDo, hasEdit}) =>
+    hasEdit || (hasDo && INVITES.some(permission => access.hasIn(permission, organizationPartyId)))
 // Why a person cannot be put on a chore by the user, whose rights these are: a function of the person's party id
-function naming(organizationPartyId, {hasEdit}) {
+function naming(organizationPartyId, rights) {
+    const {hasEdit} = rights
     const mine = me()
     const kindOf = partyId => households.membershipOf(organizationPartyId, partyId)?.memberKindEnumId
     const isChild = kindOf(mine) === CHILD
+    const namesGuests = mayNameGuests(organizationPartyId, rights)
     return partyId => {
-        if (partyId !== mine && !hasEdit)
+        if (partyId !== mine && !hasEdit && !(namesGuests && kindOf(partyId) === GUEST))
             return ["PERMISSION_DENIED", "Add it for yourself or for anyone: who arranges the chores names other people"]
         const kind = kindOf(partyId)
         if (!kind) return NOT_HERE
@@ -218,4 +227,4 @@ function toAsk(workEffortIds, organizationPartyId, rights) {
         }
     })
 }
-;({naming, receiving, doing, doers, find})
+;({APP_KEY, mayNameGuests, naming, receiving, doing, doers, find})

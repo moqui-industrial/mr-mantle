@@ -290,7 +290,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="HouseholdInvitationShare" package="mantle.party" cache="never" generic-access="read">
         <description>One thing a guest is invited to with an invitation, of whoever invites or theirs to manage
             (service/mantle/party/HouseholdInvited.js): a chat room, a drive or a folder or file in it, a calendar, an event, a
-            task, or a library or an album of Media. As they accept, the service that owns the thing gives it to them, as who invited, whose right to it is asked again
+            task, a chore, or a library or an album of Media. As they accept, the service that owns the thing gives it to them, as who invited, whose right to it is asked again
             then.</description>
         <field name="householdInvitationShareId" type="id" is-pk="true"/>
         <field name="householdInvitationId" type="id" not-null="true" create-only="true"/>

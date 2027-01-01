@@ -1,5 +1,5 @@
 // What a person who leaves a household leaves behind (mr-home plan/design-core-apps.md §4.6): the open tasks of the household that
-// were theirs to do have nobody and wait for an organizer to give them on, what they asked and were asked about its work ends, what
+// were theirs to do have nobody and wait for an organizer to give them on, their turns at its chores end and the round goes on, what they asked and were asked about its work ends, what
 // they shared with it is shared no more, and the help for a child to sign in passes to another household of the child. What each app
 // of the application keeps besides is asked of the app before (mr-home get#LeavingItems). Called by Household.js endMember, in its
 // transaction. CC0 plus patent grant.
@@ -33,6 +33,9 @@ function assignments(organizationPartyId, conditions = {}) {
     )
 }
 const theirs = (organizationPartyId, partyId) => assignments(organizationPartyId, {partyId}).filter(row => active(row))
+// Their turns, reminders and open times of the household's chores, before its other tasks (work/ChorePlaces.js)
+const endChores = (organizationPartyId, partyId) =>
+    ec.resource.script("component://mr-mantle/service/mantle/work/ChorePlaces.js").leave(organizationPartyId, partyId)
 // Nobody does them for now: the household's history keeps who did. Who leaves by themselves is in the household's request no more, where
 // those that follow the task are told of the change, so that is the system's work.
 function unassign(organizationPartyId, partyId) {
@@ -66,7 +69,7 @@ function handTasks(organizationPartyId, fromPartyId, toPartyId) {
     }
 }
 // find#UnassignedTasks: those that somebody who is here no more had and nobody has now, for who manages the people. One that the user may
-// not see is left out, as it is anywhere else, and so is one that an app gives on by a service of its own, as a chore.
+// not see is left out, as it is anywhere else, and so is one that an app gives on by a service of its own, as a chore (find#UnassignedChores).
 function findUnassigned(p) {
     const {id} = household.reading(p.organizationPartyId)
     household.requireIn("HOUSEHOLD_MEMBER_MANAGE", id)
@@ -109,4 +112,4 @@ function passSignIn(member, isAdultNow = false) {
     if (changed.length && !isAdultNow) household.tell(member, null, LET_GO)
 }
 
-;({unassign, endQuestions, handTasks, findUnassigned, passSignIn})
+;({endChores, unassign, endQuestions, handTasks, findUnassigned, passSignIn})

@@ -1,8 +1,8 @@
 // What a guest of a household is invited to (mantle.party.HouseholdInvitationShare; mr-home plan/design-core-apps.md §4.3, §13.3;
-// HouseholdInvitationServices.xml): chat rooms, drives with their folders and files, calendars, events, tasks, and libraries and albums of
+// HouseholdInvitationServices.xml): chat rooms, drives with their folders and files, calendars, events, tasks, chores, and libraries and albums of
 // Media. Who invites names only what is their own or theirs to manage in the household, by the answer of the service that owns the thing: a
 // room they moderate that only people of the household are in, something in a drive they manage, a calendar they manage, an event they may
-// change, a task of the household, and with MEDIA_SHARE_OUTSIDE a library or an album they manage. To be a guest gives none of the
+// change, a task of the household, a chore that they may put a guest on, and with MEDIA_SHARE_OUTSIDE a library or an album they manage. To be a guest gives none of the
 // household's things by itself.
 //
 // Once the guest is in, and that is committed, each thing is given by the service that owns it, in a login of who invited, whose right
@@ -10,7 +10,7 @@
 // the others nor the join. What a child asks somebody in for by trust alone (TrustedGuests.js) is of the child's own: a file or a folder of their drive, a calendar, an
 // event, or a library or an album of Media, for which that right is not asked. What ends with the guest's place is HouseholdThings.js's.
 //
-// A thing is known to a form by its key: room:<id>, drive:<id>, calendar:<id>, event:<id>, task:<id>, library:<id>, collection:<id>, or
+// A thing is known to a form by its key: room:<id>, drive:<id>, calendar:<id>, event:<id>, task:<id>, chore:<id>, library:<id>, collection:<id>, or
 // drive:<id>:<path> for a folder or a file, with the path URI-encoded, so that no key has a comma. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
@@ -237,6 +237,19 @@ const task = {
             .map(({workEffortId}) => ({recordId: workEffortId}))
     }
 }
+// A chore as a whole, whichever of its times is open: the guest does it in turn with who is on it, and has Chores by it (work/ChorePlaces.js)
+const chore = {
+    entity: "mantle.work.chore.Chore",
+    read({recordId}) {
+        const found = script("work/ChorePlaces.js").forGuest(recordId)
+        return found && {name: found.choreName, type: "Chore", takesTurns: found.takesTurns, canEdit: false}
+    },
+    give: ({recordId}, {partyId}) => call("mantle.work.ChoreServices.add#ChoreGuest", {choreId: recordId, partyId}),
+    list: term =>
+        script("work/ChoreFinds.js")
+            .going(term)
+            .map(({choreId}) => ({recordId: choreId}))
+}
 // Of Media, for who may share with somebody from outside: a library of the household's or of one's own that one manages, or an album. The guest sees it, and has
 // neither the originals nor where a photo was taken: a share made in Media gives more
 const mediaKind = ({kind, all, type}) => {
@@ -288,7 +301,7 @@ const collection = mediaKind({
     all: "collections",
     type: row => COLLECTIONS[row.collectionTypeEnumId] || "Album"
 })
-const KINDS = {room, drive, calendar, event, task, library, collection}
+const KINDS = {room, drive, calendar, event, task, chore, library, collection}
 const kindOf = ({recordEntityName, recordId}) => {
     const type = recordEntityName === WORK ? one(WORK, {workEffortId: recordId})?.workEffortTypeEnumId : undefined
     return Object.values(KINDS).find(kind => kind.entity === recordEntityName && kind.type === type) || null
@@ -316,8 +329,9 @@ function readRow(row, byTrust = false) {
 }
 const isByTrust = invitation => !!invitation.trustedPartyId
 // A thing in the words of who reads it, {name, typeText, whereText, canEdit}; an event's name has its day at the household's
-function said({name, type, whereText, startDate, canEdit}, organizationPartyId) {
+function said({name, type, whereText: where, startDate, takesTurns, canEdit}, organizationPartyId) {
     const typeText = L(type)
+    const whereText = takesTurns ? L("in turn with who does it") : where
     const title = name || (type === "Chat room" ? typeText : L("(no title)"))
     const day = startDate && ec.l10n.format(new Date(startDate), "MMM d, yyyy", null, zones.organizationZone(organizationPartyId))
     return {name: day ? title + ", " + day : title, typeText, whereText, canEdit}

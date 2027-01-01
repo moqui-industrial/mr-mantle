@@ -270,21 +270,10 @@ const take = p =>
 const release = p =>
     acting("release", p, held => {
         const {work, time} = held
-        const {workEffortId} = work
         if (isClosed(work)) return toldOf(held)
         if (!mayWith(work, {}, time).release) refuse("PERMISSION_DENIED", "That is for who has the chore")
         const mine = me()
-        const now = ec.user.nowTimestamp
-        const all = times.assignees(workEffortId)
-        const own = all.filter(row => row.partyId === mine)
-        const isHelper = own.every(isHelp) && !all.every(isHelp)
-        times.apart(() => {
-            times.take(isHelper ? own : all, now)
-            times.endQuestions(workEffortId, row => !isHelper || [row.askedByPartyId, row.answeredByPartyId].includes(mine))
-            times.write(time, {})
-            if (!isHelper) toDo(work)
-            reminded(held)
-        })
+        times.apart(() => times.giveUp(held, mine))
         return true
     })
 // give#ChoreOccurrence: somebody else has this one time, in place of who had it and who helped, by who arranges the chores. The turns and the chore's own people

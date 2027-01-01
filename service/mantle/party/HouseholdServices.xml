@@ -110,7 +110,7 @@
     </service>
     <service verb="end" noun="Member" allow-remote="false">
         <description>End a person's place in the household now: the member row, the relationship, their apps and permissions there,
-            and what they had of the household's drive, calendar, contact book, room and pages. Their open tasks of the household
+            and what they had of the household's drive, calendar, contact book, room and pages. Their turns at its chores end and the round goes on without them, their open tasks of the household
             have nobody (find#UnassignedTasks), and what they shared with it is shared no more; both stay theirs or the household's.
             The help for a child to sign in passes to another household of the child. What its people shared with them by name ends
             too, and of a guest the rooms they were taken into, their part in its events and the location shares between them and

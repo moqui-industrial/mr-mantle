@@ -1018,7 +1018,7 @@ const atOnce = (choreId, calls) =>
         {timeout: 30, transaction: false}
     )
 
-// A merge of Bob, who added a chore and asks about it, into Lee, beside a Done of it that comes after the merge had the question. The merge is taken back
+// A merge of Bob, who added a chore and asks about it, into Lee, beside a Done of it that comes after the merge had the chore. The merge is taken back
 function beside() {
     at(NOON)
     const choreId = add("Merged", {...daily, ...one("SAM")})
@@ -1047,11 +1047,11 @@ function beside() {
         try {
             if (!threadNum)
                 return ec.transaction.runRequireNew(30, "Not merged", () => {
-                    script("work/WorkHelp.js").mergeParties(lee, bob)
+                    script("work/ChorePlaces.js").mergeParties(lee, bob)
                     held.put(choreId, 1)
                     const sql = "SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted"
                     until(() => Number(ec.entity.runSqlStatement("transactional", sql, 1).records[0][0]) > 0)
-                    script("work/Chores.js").mergeParties(lee, bob)
+                    script("work/WorkHelp.js").mergeParties(lee, bob)
                     merged = "merged"
                     throw new Error("It was only tried")
                 })

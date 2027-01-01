@@ -31,6 +31,8 @@ const me = () => ec.user.userAccount?.partyId || null
 const things = () => ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdThings.js")
 const settings = () => ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdSettings.js")
 const leaving = () => ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdLeaving.js")
+const choreGuests = () => ec.resource.script("component://mr-mantle/service/mantle/work/ChoreGuests.js")
+const chorePlaces = () => ec.resource.script("component://mr-mantle/service/mantle/work/ChorePlaces.js")
 
 // ===== reading =====
 const current = (entity, conditions) =>
@@ -144,7 +146,8 @@ const tiedTo = (bundleRows, appKeys) =>
     bundleRows.filter(row => row.appKey && appKeys.includes(row.appKey)).map(row => row.userPermissionId)
 // The permissions whose giving asks for a recent sign-in: an organizer's, and those of the extra bundles (the money)
 const asksWho = (householdBundleId, userPermissionId) =>
-    userPermissionId === ACCESS || choices("Permission", "userPermissionId", bundleOf(householdBundleId)).extras.includes(userPermissionId)
+    userPermissionId === ACCESS ||
+    choices("Permission", "userPermissionId", bundleOf(householdBundleId)).extras.includes(userPermissionId)
 // Who gives something: the user, or as an invitation is accepted who invited, whose rights then are read from the records
 const user = () => ({userId: ec.user.userId, partyId: me()})
 const holdsIn = (permission, organizationPartyId, {userId}) =>
@@ -175,8 +178,7 @@ function requireGive(organizationPartyId, userPermissionIds, self = false) {
 }
 // Whether somebody adds people of a kind: a guest also with the permission for guests alone
 const addsPeople = (organizationPartyId, memberKindEnumId, giver = user()) =>
-    holdsIn(MEMBERS, organizationPartyId, giver) ||
-    (memberKindEnumId === GUEST && holdsIn(INVITE, organizationPartyId, giver))
+    holdsIn(MEMBERS, organizationPartyId, giver) || (memberKindEnumId === GUEST && holdsIn(INVITE, organizationPartyId, giver))
 const requireAdds = (organizationPartyId, memberKindEnumId) =>
     addsPeople(organizationPartyId, memberKindEnumId) || requireIn(MEMBERS, organizationPartyId)
 // The same of who invited, as the invitation is accepted, or of the user: whether they may give a place of the kind with these
@@ -493,8 +495,8 @@ function checkMerge(toPartyId, fromPartyId, told) {
 // since the merged one's accounts get what the kept one has in theirs
 const holdForMerge = (toPartyId, fromPartyId) => holdHouseholds(placesOf(fromPartyId).concat(placesOf(toPartyId)))
 // Every place of the merged party in a household, the ended ones too, and what it was chosen to read become the kept one's as they are,
-// with their apps. Called before the accounts and relationships move; the function answered, called after, gives each account
-// of the person what the person has.
+// with their apps. What they have to do with chores goes along, each chore held before the questions about it. Called before the accounts and relationships
+// move; the function answered, called after, gives each account of the person what the person has.
 function mergeParties(toPartyId, fromPartyId) {
     holdForMerge(toPartyId, fromPartyId)
     const places = rows(MEMBER, {partyId: fromPartyId})
@@ -505,6 +507,7 @@ function mergeParties(toPartyId, fromPartyId) {
     for (const {householdInvitationId} of rows(INVITATION, {partyId: fromPartyId}).filter(row => waiting.includes(row.statusId)))
         change(INVITATION, {householdInvitationId, partyId: toPartyId})
     ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").mergeChosen(toPartyId, fromPartyId)
+    chorePlaces().mergeParties(toPartyId, fromPartyId)
     ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js").mergeParties(toPartyId, fromPartyId)
     return () => {
         // two children with a sign-in kept by two households: one keeps it, as join has it
@@ -572,8 +575,9 @@ function keepSignIn({householdMemberId, partyId, memberKindEnumId}) {
     if (memberKindEnumId === CHILD && !keeperOf(partyId)) change(MEMBER, {householdMemberId, managesSignIn: "Y"})
 }
 // Somebody who has an account of their own takes the place that was made for them without one: they are one person. They have what
-// waited there, not what was taken from them there, and are chosen for what was shared with it. The person made for the place is out
-// of use, and stays where a record names it.
+// waited there, not what was taken from them there, and are chosen for what was shared with it. Their chores and their turns are those of
+// the place, and what was done by who had it is done by them, in this household alone. The person made for the place is out of use, and
+// stays where a record names it.
 function takePlace(member, toPartyId) {
     const {organizationPartyId, partyId, memberKindEnumId, householdBundleId} = member
     const given = comesWith(member)
@@ -595,7 +599,10 @@ function takePlace(member, toPartyId) {
                 endedWithAccount: "N",
                 endedWithApp: "N"
             })
-    ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").mergeChosen(toPartyId, partyId, organizationPartyId)
+    ec.resource
+        .script("component://mr-mantle/service/mantle/party/Audience.js")
+        .mergeChosen(toPartyId, partyId, organizationPartyId)
+    chorePlaces().mergeParties(toPartyId, partyId, organizationPartyId)
     leaving().handTasks(organizationPartyId, partyId, toPartyId)
     const help = ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js")
     help.mergeParties(toPartyId, partyId, organizationPartyId)
@@ -629,14 +636,18 @@ function send(topic, userIds, message, title = null) {
 // it names.
 function tell(member, endReason = null, title = null, more = {}) {
     if (member.partyId === me()) return
-    const userIds = accountsOf(member.partyId).filter(mayAct).map(row => row.userId)
+    const userIds = accountsOf(member.partyId)
+        .filter(mayAct)
+        .map(row => row.userId)
     const changedByName = lib.partyName(me(), {stored: true}) || ec.user.username
     const message = {...placeOf(member), changedByName, endReason, ...more}
     send(
         "HouseholdAccessChanged",
         userIds,
         message,
-        endReason ? "${changedByName} ended your place in ${householdName}: ${endReason} (What you shared with one person by name stays until you end it)" : title
+        endReason
+            ? "${changedByName} ended your place in ${householdName}: ${endReason} (What you shared with one person by name stays until you end it)"
+            : title
     )
 }
 // Somebody accepted an invitation and is in: told to who invited them and to the organizers
@@ -816,6 +827,7 @@ function changeKind(p) {
     requireGive(organizationPartyId, added, member.partyId === me())
     confirmGive(bundle, added)
     const before = organizers(organizationPartyId)
+    const appKeys = appKeysOf(appsOf(member.householdMemberId))
     finish(member, null)
     if (memberKindEnumId !== CHILD) endSignInHelp(member)
     if (memberKindEnumId === GUEST) {
@@ -832,6 +844,9 @@ function changeKind(p) {
         managesSignIn: member.managesSignIn === "Y",
         given
     })
+    // their chores stay, and with them the app, unless an organizer had turned it off
+    if (memberKindEnumId === GUEST)
+        choreGuests().becameGuest(organizationPartyId, member.partyId, appKeys.includes(choreGuests().APP_KEY))
     if (member.managesSignIn === "Y" && memberKindEnumId !== CHILD) leaving().passSignIn(member, memberKindEnumId === "HmkMember")
     for (const {userId} of accountsOf(member.partyId)) for (const id of byHand) grant(next, userId, id)
     // what they let the others see is their own, and stays as they had it
@@ -893,6 +908,7 @@ function endPlace(member, endReason, left = () => {}) {
         member.memberKindEnumId === GUEST
     )
     ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").endChosen(organizationPartyId, partyId)
+    leaving().endChores(organizationPartyId, partyId)
     leaving().unassign(organizationPartyId, partyId)
     leaving().endQuestions(organizationPartyId, partyId)
 }
@@ -982,8 +998,7 @@ function storePermissions(p) {
     confirmGive(bundle, changes.on)
     const before = organizers(organizationPartyId)
     for (const id of changes.on)
-        for (const {userId} of accounts)
-            grant(member, userId, id, starts.includes(id) ? member.householdBundleId : null)
+        for (const {userId} of accounts) grant(member, userId, id, starts.includes(id) ? member.householdBundleId : null)
     for (const row of held) if (changes.off.includes(row.userPermissionId)) endGrant(row)
     keepOrganizer(organizationPartyId, before)
     things().settle(organizationPartyId)

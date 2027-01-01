@@ -120,6 +120,24 @@ function findChores(p) {
     delete result.rows
     return result
 }
+// search#Chores: the chores that find#Chores answers for these words, for a list of what is found: no more is read of them than their row. Those that go on come
+// before the ones that ended, whoever asks for a few. {choreList: [{choreId, choreName, statusId}], hasMore}
+function search(p) {
+    const words = text(p.text)
+    const most = Math.min(50, Math.max(1, Number(p.limit) || 10))
+    if (!words) return {choreList: [], hasMore: false}
+    const found = named(words, scope(p))
+    const isOver = row => Number(row.statusId === "ChoreEnded")
+    return {choreList: found.sort((a, b) => isOver(a) - isOver(b)).slice(0, most), hasMore: found.length > most}
+}
+// The ones that go on, for what a guest may be invited to (party/HouseholdInvited.js)
+const going = words => named(words, scope({})).filter(row => row.statusId !== "ChoreEnded")
+function named(words, asked) {
+    if (asked.choreIds && !asked.choreIds.length) return []
+    const query = within(find(CHORE), asked).selectField("choreId,choreName,statusId").orderBy("choreName,choreId")
+    if (words) query.condition(is().makeCondition("choreName", "like", likeText(words)).ignoreCase())
+    return Array.from(query.limit(FEW).useCache(false).list(), row => lib.pick(row, ["choreId", "choreName", "statusId"]))
+}
 function dressed(chores, {organizationPartyId, rights}) {
     if (!chores.length) return []
     const choreIds = chores.map(row => row.choreId)
@@ -418,4 +436,4 @@ function findTimes(p) {
     delete result.rows
     return result
 }
-;({findChores, findMine, countDue, findTimes, timesById})
+;({findChores, search, going, findMine, countDue, findTimes, timesById})
