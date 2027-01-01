@@ -294,7 +294,7 @@ feature("legacy variants and case-priced offers are reported and dated catalog r
             })
             call("create#mantle.product.ProductCatalogSetting", {
                 organizationPartyId: "CHK_ORG",
-                fromDate: "2027-01-01T00:00:00Z",
+                fromDate: "2100-01-01T00:00:00Z",
                 requiredFields: "productName,description"
             })
         })
@@ -309,7 +309,7 @@ feature("legacy variants and case-priced offers are reported and dated catalog r
             future: call(S + "validate#Catalog", {
                 productIds: ["CHK_GOOD"],
                 checkIds: ["requiredFields"],
-                asOfDate: "2027-01-01T00:00:00Z"
+                asOfDate: "2100-01-01T00:00:00Z"
             })
         }))
     },

@@ -1,7 +1,8 @@
 // GL accounts, transactions, journals, period closing and reposting (mantle.ledger.LedgerServices and the auto post
 // services) for a new organization. New spec, no Groovy original.
 const effectiveTime = Date.now()
-const year = String(new Date(effectiveTime).getUTCFullYear())
+// last year, so that the first month of its periods is over, in January too
+const year = String(new Date(effectiveTime).getUTCFullYear() - 1)
 let orgId, cashAccountId, expenseAccountId, newAccountId, transId, entrySeqId, journalId, monthId, invoiceId
 
 spec({

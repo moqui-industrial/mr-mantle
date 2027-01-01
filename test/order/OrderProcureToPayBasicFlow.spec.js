@@ -205,9 +205,10 @@ feature("receive Purchase Order Shipment", {
 
         // receive equipment with depreciation settings, in real use more likely set after receive with an update of the Asset record
         const eolCal = new Date(effectiveTime) // effectiveTime, which will be the acquiredDate
-        eolCal.setFullYear(eolCal.getFullYear() + 5) // depreciate over 5 years
+        // depreciate over 5 years, by the day in UTC, which is the zone of ORG_ZIZI_RETAIL here
+        eolCal.setUTCFullYear(eolCal.getUTCFullYear() + 5)
         const p2 = n => String(n).padStart(2, "0")
-        eolDate = eolCal.getFullYear() + "-" + p2(eolCal.getMonth() + 1) + "-" + p2(eolCal.getDate())
+        eolDate = eolCal.getUTCFullYear() + "-" + p2(eolCal.getUTCMonth() + 1) + "-" + p2(eolCal.getUTCDate())
         const receiveEquip1Out = call("mantle.shipment.ShipmentServices.receive#ShipmentProduct",
                 { shipmentId: shipResult.shipmentId, productId: "EQUIP_1",
                     quantityAccepted: 1, facilityId, serialNumber: "PB2000AZQRTFP",
