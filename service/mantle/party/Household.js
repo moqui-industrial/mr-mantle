@@ -248,7 +248,15 @@ function endSignInCodes(partyId, issuedByUserId = null) {
 }
 const turnOn = (householdMemberId, {appKey, isAdjustment, byRule = null}) =>
     make(APP, {householdMemberId, appKey, fromDate: now(), isAdjustment, byRule})
-const endApp = row => change(APP, {householdMemberAppId: row.householdMemberAppId, thruDate: now()})
+const endApp = (row, endedByUserId = null) =>
+    change(APP, {householdMemberAppId: row.householdMemberAppId, thruDate: now(), endedByUserId})
+// The apps that an organizer turned off for a person who is here, and nobody on since: the last row of each, by its key
+function offByHand(householdMemberId) {
+    const last = new Map()
+    const until = row => (active(row) ? Infinity : lib.ms(row.thruDate))
+    for (const row of rows(APP, {householdMemberId}).sort((a, b) => until(a) - until(b))) last.set(row.appKey, row)
+    return new Map(Array.from(last).filter(([, row]) => !active(row) && row.endedByUserId))
+}
 // The rows of what the person of a member has had there since they came in, by any account
 const hadBy = ({organizationPartyId, partyId, fromDate}) =>
     rows(PERMISSION, {organizationPartyId, partyId}).filter(row => lib.ms(row.fromDate) >= lib.ms(fromDate))
@@ -359,15 +367,15 @@ function besideApps({householdBundleId}, {apps, permissions}) {
         .filter(row => !row.householdBundleId || !tied.includes(row.userPermissionId))
         .map(row => row.userPermissionId)
 }
-// Turn apps of a person who is here on ([{appKey, isAdjustment, byRule}]) and off (their rows), with what comes and ends with them. The caller has
+// Turn apps of a person who is here on ([{appKey, isAdjustment, byRule}]) and off (their rows; byUserId: by whose hand), with what comes and ends with them. The caller has
 // checked who may, holds the household's profile and has read the place since.
-function switchApps(member, {on = [], off = []}) {
+function switchApps(member, {on = [], off = [], byUserId = null}) {
     const {organizationPartyId, householdMemberId, householdBundleId, partyId} = member
     const last = lastOf(hadBy(member))
     const brought = broughtBy(householdBundleId, appKeysOf(on), Array.from(last.values()))
     const tied = tiedTo(permissionRows(householdBundleId), appKeysOf(off))
     const ending = grantsOf(member).filter(row => row.householdBundleId && tied.includes(row.userPermissionId))
-    for (const row of off) endApp(row)
+    for (const row of off) endApp(row, byUserId)
     for (const row of ending) endGrant(row, {withApp: true})
     for (const app of on) turnOn(householdMemberId, app)
     const accounts = accountsOf(partyId)
@@ -386,8 +394,8 @@ function switchApps(member, {on = [], off = []}) {
 // so, which is asked once the household is held, so that of two changes at once the second sees the first. isGiven: whether a thing is given
 // to them now, also where a change of kind ended the app and their things remain; no other write is that. Answers whether the app is on.
 //
-// It turns the app on with a thing that is given (HouseholdMemberApp.byRule), so one that an organizer turned off stays off until the next.
-// For a guest it turns it off with the last thing, where a rule turned it on: one that an organizer turned on, or that they start with, stays.
+// An organizer's hand wins in both directions: an app that they turned off stays off whatever is given, until they turn it on, and one that they turned on stays.
+// Else it turns the app on with a thing that is given (HouseholdMemberApp.byRule). For a guest it turns it off with the last thing, where a rule turned it on: one that an organizer turned on, or that they start with, stays.
 // Of a member or a child it is only turned on.
 //
 // What comes with the app comes as by a rule: nobody is asked here whether they may give it (requireGive), nor who they are, and the person is
@@ -409,7 +417,7 @@ function keepApp(member, appKey, {isGiven = false, isWanted = isGiven}) {
         switchApps(here, {off: [row]})
         return false
     }
-    if (!wanted || !isGiven) return false
+    if (!wanted || !isGiven || offByHand(here.householdMemberId).has(appKey)) return false
     const apps = choices("App", "appKey", bundleOf(here.householdBundleId))
     if (!mayHave(apps, appKey)) {
         const whom = here.householdMemberId + " with bundle " + here.householdBundleId
@@ -828,6 +836,7 @@ function changeKind(p) {
     confirmGive(bundle, added)
     const before = organizers(organizationPartyId)
     const appKeys = appKeysOf(appsOf(member.householdMemberId))
+    const handOff = offByHand(member.householdMemberId)
     finish(member, null)
     if (memberKindEnumId !== CHILD) endSignInHelp(member)
     if (memberKindEnumId === GUEST) {
@@ -844,6 +853,13 @@ function changeKind(p) {
         managesSignIn: member.managesSignIn === "Y",
         given
     })
+    // what was turned off by hand is so for a rule of the app there too, unless they start with it
+    const onNow = appKeysOf(appsOf(next.householdMemberId))
+    for (const [appKey, {isAdjustment, endedByUserId}] of handOff)
+        if (!onNow.includes(appKey)) {
+            const {householdMemberId} = next
+            make(APP, {householdMemberId, appKey, isAdjustment, fromDate: now(), thruDate: now(), endedByUserId})
+        }
     // their chores stay, and with them the app, unless an organizer had turned it off
     if (memberKindEnumId === GUEST)
         choreGuests().becameGuest(organizationPartyId, member.partyId, appKeys.includes(choreGuests().APP_KEY))
@@ -1024,7 +1040,8 @@ function storeApps(p) {
     requireGive(organizationPartyId, brought, member.partyId === me())
     switchApps(member, {
         on: changes.on.map(appKey => ({appKey, isAdjustment: apps.starts.includes(appKey) ? "N" : "Y"})),
-        off: on.filter(row => changes.off.includes(row.appKey))
+        off: on.filter(row => changes.off.includes(row.appKey)),
+        byUserId: ec.user.userId
     })
     tell(member)
     return {}

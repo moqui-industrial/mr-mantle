@@ -45,7 +45,7 @@
     </service>
     <service verb="find" noun="InvitationThings" allow-remote="false" read-only="true">
         <description>What the caller, who may invite a guest, may invite them to: [{thingKey, kind (room, drive, calendar, event,
-            task, chore, library or collection), typeText, name, whereText (the drive of a folder or file, or that a chore is done in turn with others), canEdit (whether it may be given to change)}], by a
+            task, chore, library or collection), typeText, name, whereText (the drive of a folder or file, or that a chore is done in turn with others), canEdit (whether it may be given to change), and of those given by key appKey, the app that comes with it}], by a
             part of the name (term), the first of each kind with none, or those of the keys given (thingKeyList). Rooms they
             moderate that only people of the household are in, drives they manage with what is in them, calendars they manage,
             events they may change, open tasks of the household, the chores that go on where they may put a guest on one (add#ChoreGuest), and with MEDIA_SHARE_OUTSIDE the libraries and albums of Media that

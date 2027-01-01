@@ -429,10 +429,6 @@ feature("a rule of an app turns it on for a guest with a thing that is given and
         say("DAN", "chores", GIVEN)
         // asked while the household is held
         say("DAN", "chores", {isWanted: () => false})
-        // one that an organizer turned on by hand stays, and one that an organizer turned off waits for the next thing
-        const byHand = turn("BOB", "DAN", "chores", true)
-        say("DAN", "chores", NONE)
-        const off = turn("BOB", "DAN", "chores", false)
         say("DAN", "chores", THERE)
         say("DAN", "chores", GIVEN)
         // an app that a guest may not have, and one that they start with
@@ -447,6 +443,13 @@ feature("a rule of an app turns it on for a guest with a thing that is given and
         // what was taken from them stays taken
         give("BOB", "DAN", "DO", false)
         keep("DAN", "chores", NONE)
+        say("DAN", "chores", GIVEN)
+        // an organizer's hand wins: what they turned on stays without a thing, and what they turned off stays off whatever is given
+        keep("DAN", "chores", NONE)
+        const byHand = turn("BOB", "DAN", "chores", true)
+        say("DAN", "chores", NONE)
+        const off = turn("BOB", "DAN", "chores", false)
+        say("DAN", "chores", THERE)
         say("DAN", "chores", GIVEN)
         // of a child, as by a child who organizes nothing; purse brings what no organizer could give
         at.FAY = system(() => joined("FAY", "Child", "CHILD"))
@@ -463,12 +466,14 @@ feature("a rule of an app turns it on for a guest with a thing that is given and
             [
                 "true chores,today DO",
                 "false today ",
-                "true chores,today DO",
                 "false today ",
                 "true chores,today DO",
                 "false chores,today DO",
                 "true chores,today DO",
                 "true chores,today ",
+                "true chores,today ",
+                "false today ",
+                "false today ",
                 "true chores,purse,today DO,OWN,VIEW"
             ]
     }

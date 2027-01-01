@@ -388,7 +388,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="reopen" noun="ChoreOccurrence">
         <description>Undo, by who closed it, which is who said that it looks good where somebody looked, or CHORE_EDIT: it is to do again, with whoever had it, and the next time is withdrawn. Until the end of the day after it was closed (UNDO_OVER), and
-            while nobody has done anything about the next one (CHANGED_SINCE). Chores comes back to a guest with it. A day that passed is not opened again (NOTHING_TO_UNDO).</description>
+            while nobody has done anything about the next one (CHANGED_SINCE). Chores comes back to a guest with it, if no organizer turned it off. A day that passed is not opened again (NOTHING_TO_UNDO).</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
             <parameter name="expectedRevision"><description>The occurrence's revision that was read: when somebody has changed it since, nothing is changed and message says so (isStale); not asked when empty</description></parameter>

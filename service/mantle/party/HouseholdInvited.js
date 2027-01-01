@@ -426,7 +426,7 @@ function chosen(organizationPartyId, thingKeys) {
     const read = thingKey => {
         const row = parsed(thingKey)
         const thing = row && readRow(row)
-        return thing && {thingKey, ...said(thing, organizationPartyId)}
+        return thing && {thingKey, appKey: kindOf(row).appKey || null, ...said(thing, organizationPartyId)}
     }
     return (here(organizationPartyId, () => Array.from(thingKeys).slice(0, MOST).map(read)) || []).filter(Boolean)
 }

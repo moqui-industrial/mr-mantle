@@ -1,5 +1,5 @@
 // Chores of a guest (mr-home plan/design-home-auto.md §1.1): the app, and CHORE_DO with it, come with the first chore that names them and end with the last,
-// by the rule of an app that is given with a thing (party/Household.js keepApp), whose comment says what of it an organizer's own switch keeps. A chore is theirs
+// by the rule of an app that is given with a thing (party/Household.js keepApp): what an organizer switched by hand stays as they have it. A chore is theirs
 // while it names them, paused too, or while they have the open time of one. Every writer of a chore's people is a service of chores and calls settle(): who may
 // name them was asked before (ChorePeople.js naming). It is called with the household held, which comes before the chore (Chores.js). Chores stays while a Done or a Skip may
 // bring something of theirs back, so what one ends, which holds the chore alone, is left to the job; an Undo (ChoreActs.js reopen) calls settle() too.
@@ -92,8 +92,7 @@ function settle(organizationPartyId, before, after) {
     for (const partyId of after.filter(id => !before.includes(id))) keep(organizationPartyId, partyId, true)
     for (const partyId of before.filter(id => !after.includes(id))) keep(organizationPartyId, partyId, false)
 }
-// After somebody became a guest, whose chores stay (party/Household.js changeKind). hadApp: whether Chores was on for them until then: one that an organizer had turned
-// off stays off
+// After somebody became a guest, whose chores stay (party/Household.js changeKind). hadApp: whether Chores was on for them until then
 const becameGuest = (organizationPartyId, partyId, hadApp) => keep(organizationPartyId, partyId, hadApp)
 // For the job (ChoreTimes.js run): of the guests whom a rule gave Chores those who have no chore any more, as the last one was done, or its day passed, and cannot be taken
 // back. Each in a transaction of its own by alone(who, body); one that fails is logged and keeps no other
