@@ -31,7 +31,10 @@ function facilityAllowed(userScope, facility) {
 }
 function assetAllowed(userScope, asset) {
     if (!asset) return false
-    if (userScope.organizationIds == null) return true
+    if (userScope.organizationIds == null)
+        return !ec.resource
+            .script("component://mr-mantle/service/mantle/facility/HouseholdResources.js")
+            .isForeign("mantle.product.asset.Asset", asset)
     if (ownerAllowed(userScope, asset.ownerPartyId)) return true
     const facility = asset.facilityId ? one("mantle.facility.Facility", {facilityId: asset.facilityId}) : null
     return facilityAllowed(userScope, facility)

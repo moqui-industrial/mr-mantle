@@ -106,6 +106,17 @@ const kept = {
     "mantle.record.RecordContent": "",
     "mantle.party.communication.CommunicationEvent": "",
     "mantle.work.chore.Chore": "",
+    // found as such an administrator finds them, and as the household does, in facility/HouseholdPlaces.spec.js
+    "mantle.facility.Facility": "",
+    "mantle.product.asset.Container": "",
+    "mantle.product.asset.Asset": "",
+    "mantle.request.Request": "",
+    "mantle.work.maintenance.MaintenanceSchedule": "",
+    "mantle.work.maintenance.MaintenancePolicy": "",
+    "mantle.facility.FacilityContactMech": "found by its facility (filter-through)",
+    "mantle.product.asset.AssetIdentification": "found by its asset (filter-through)",
+    "mantle.product.asset.AssetPartyAssignment": "found by its asset (filter-through)",
+    "mantle.request.RequestParty": "found by its request (filter-through)",
     "mantle.work.chore.ChoreParticipant": "found by its chore (filter-through)",
     "mantle.work.chore.ChoreOccurrence": "found by its chore (filter-through)",
     "mantle.party.HouseholdMemberApp": "found by the member's row (filter-through)",
@@ -126,6 +137,7 @@ spec({
             // the household made the party of one who works at the business too
             person("CAROL", HOME, [HOME, BUSINESS])
             member("CAROL", HOME, "HmkMember")
+            make("mantle.facility.Facility", {facilityId: id("PLACE"), facilityName: "Household view"})
             for (const [name, organizationPartyId] of Object.entries(owners)) {
                 const key = id("R_" + name)
                 make("mantle.party.Party", {partyId: key, partyTypeEnumId: "PtyPerson", ownerPartyId: organizationPartyId})
@@ -134,7 +146,9 @@ spec({
                     workEffortId: key,
                     workEffortTypeEnumId: "WetTask",
                     workEffortName: name,
-                    ownerPartyId: organizationPartyId
+                    ownerPartyId: organizationPartyId,
+                    // a place of no organization, as WorkEffortShipmentLoadFind has only work at one once a filter compares the place's owner
+                    facilityId: id("PLACE")
                 })
                 make("mantle.party.contact.ContactBook", {
                     contactBookId: key,

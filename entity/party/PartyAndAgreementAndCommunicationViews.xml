@@ -273,6 +273,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="emailContactMechTypeEnumId" entity-alias="EMCM" field="contactMechTypeEnumId"/>
 
         <alias name="assetSerialNumber" entity-alias="ASST" field="serialNumber"/>
+        <!-- for the filter of households' records, only compared -->
+        <alias name="assetOwnerPartyId" entity-alias="ASST" field="ownerPartyId" default-select="false"/>
 
         <alias name="anyRoleTypeId" entity-alias="ANYRL" field="roleTypeId"/>
     </view-entity>

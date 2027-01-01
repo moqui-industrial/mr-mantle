@@ -1,0 +1,183 @@
+// What a household on the server costs a business: nothing. An administrator held to no organization has MANTLE_PRIVATE_CONTACT alone, whose
+// household rows find nothing in a view that has no alias of the field they compare, and say so in the log only. So every view over a
+// place, a thing, a box, a request or maintenance is counted as that administrator with no household on the server, and again with one
+// that has a record of each: the numbers are the same (receipts, orders, shipments, inventory, maintenance and service of the demo data).
+// A view that is new to this list and not the same wants an alias (data/10-seed/01OrganizationFilterSets.xml).
+// Run: ./moq test mr-mantle --spec HouseholdBusinessViews
+const prefix = "HBV"
+const HOME = prefix + "_HOME"
+const ROLE = "mantle.party.PartyRole"
+const {id, system, make, organization, as, grant} = ec.resource
+    .script("component://mr-mantle/test/party/HouseholdFixture.js")
+    .fixture({prefix, artifact: "mantle.spec.HouseholdBusinessViews", call, login})
+const Households = () => ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const held = [
+    "mantle.facility.Facility",
+    "mantle.product.asset.Asset",
+    "mantle.product.asset.Container",
+    "mantle.request.Request",
+    "mantle.work.maintenance.MaintenanceSchedule",
+    "mantle.work.maintenance.MaintenancePolicy"
+]
+// asks for a date in the context, and is counted nowhere
+const unasked = ["mantle.product.asset.AssetOnHandSummary"]
+// views of work or parties, which the demo household has too: asked only that they are open. The first is of no place or thing; the rows of
+// households' work closed it
+const ofHomes = [
+    "mantle.work.effort.WorkEffortPartyAsset",
+    "mantle.work.effort.WorkEffortShipmentLoadFind",
+    "mantle.party.FindPartyView"
+]
+// Views that join a place or a thing as one each row must have. The database joins it only for a find that names a field of it, or for a filter on
+// it: so with a household on the server a find of these that names none has no more the rows without a place, as it has none for a person held to
+// one organization. They are counted by all their fields alone here. Most are read with a field of the place, or past the filters. One is not:
+// Marble's list of assets (AssetFindView) then leaves out stock at no facility for an administrator held to no organization
+const joinedAlways = [
+    "mantle.product.asset.AssetFindView",
+    "mantle.work.effort.WorkEffortShipmentLoadFind",
+    "mantle.facility.FacilityShippingReservationSummary",
+    "mantle.facility.FacilityShippingSummary",
+    "mantle.ledger.transaction.AcctgTransEntryReceiptSummary",
+    "mantle.humanres.employment.TimeEntryRiskClass",
+    "mantle.request.RequestAndFacilityAndStatus",
+    // by the route segment, which a shipment may be without
+    "mantle.shipment.ShipmentFindView",
+    "mantle.shipment.ShipmentReceiveFindView",
+    "mantle.shipment.ShipmentShipFindView",
+    // and by a third record, which a find of keys under any filter does not join
+    "mantle.facility.FacilityGlApplAccountOrg",
+    "mantle.product.asset.AssetGlApplAccountOrg"
+]
+function viewNames() {
+    return Array.from(ec.entity.getAllEntityNames()).filter(name => {
+        if (!name.startsWith("mantle.") || unasked.includes(name)) return false
+        const definition = ec.entity.getEntityDefinition(name)
+        return definition.isViewEntity && Array.from(definition.memberEntities).some(member => held.includes(member.entityName))
+    })
+}
+// views that a business's pages list by, each with records of the demo data, so that the comparison says something
+const withRows = [
+    "mantle.order.return.ReturnableReceiptView",
+    "mantle.product.receipt.AssetReceiptDetail",
+    "mantle.order.OrderHeaderPartFacilityStatus",
+    "mantle.shipment.ShipmentFindView",
+    "mantle.shipment.ShipmentReceiveFindView",
+    "mantle.shipment.ShipmentShipFindView",
+    "mantle.product.asset.AssetFindView",
+    "mantle.product.asset.AssetQuantitySummary",
+    "mantle.product.asset.ContainerAndAsset",
+    "mantle.facility.FacilityLocationDetail",
+    "mantle.work.maintenance.MaintenanceRequestDetail",
+    "mantle.work.maintenance.MaintenanceSchedule",
+    "mantle.request.RequestAndParty",
+    "mantle.request.support.CaseRequest"
+]
+// as the administrator: how many records each has, and how many the find has that names their keys alone, which joins no other record but one
+// that a filter compares
+const keyOnly = name => {
+    if (joinedAlways.includes(name)) return 0
+    const key = Array.from(ec.entity.getEntityDefinition(name).pkFieldNames)[0]
+    const find = ec.entity.find(name)
+    return key ? Array.from(find.selectField(key).list()).length : 0
+}
+const counts = names =>
+    as("john.doe", undefined, () =>
+        Object.fromEntries(names.map(name => [name, Number(ec.entity.find(name).count()) + " and " + keyOnly(name)]))
+    )
+const roles = (partyIds, verb) => partyIds.forEach(partyId => call(verb + "#" + ROLE, {partyId, roleTypeId: "OrgHousehold"}))
+
+let names, without
+
+spec({
+    setupSpec() {
+        names = viewNames().concat(held, ofHomes[0])
+        system(() => {
+            grant(prefix + "_ADMIN", "ADMIN", ["MANTLE_ACTIVE_ORG", "MANTLE_PRIVATE_CONTACT"], "AUTHZT_ALWAYS")
+            // the households of the demo data are none for as long as it takes to count
+            const others = Households().ids()
+            roles(others, "delete")
+            try {
+                without = counts(names)
+            } finally {
+                roles(others, "create")
+            }
+            organization(HOME, "Jones Household", true)
+            const key = id("R")
+            make("mantle.facility.Facility", {facilityId: key, facilityName: "Home", ownerPartyId: HOME})
+            make("mantle.product.asset.Container", {containerId: key, description: "Box", facilityId: key})
+            make("mantle.product.asset.Asset", {
+                assetId: key,
+                // of a product, as the views that list stock have only such a thing
+                productId: "DEMO_UNIT",
+                assetTypeEnumId: "AstTpEquipment",
+                statusId: "AstInUse",
+                hasQuantity: "N",
+                ownerPartyId: HOME,
+                facilityId: key,
+                containerId: key
+            })
+            make("mantle.request.Request", {
+                requestId: key,
+                requestName: "Leak",
+                requestTypeEnumId: "RqtMaintenance",
+                statusId: "ReqSubmitted",
+                organizationPartyId: HOME
+            })
+            make("mantle.request.RequestParty", {requestId: key, partyId: "EX_JOHN_DOE", roleTypeId: "Assignee", fromDate: 0})
+            make("mantle.work.maintenance.MaintenanceSchedule", {maintenanceScheduleId: key, organizationPartyId: HOME})
+            make("mantle.work.maintenance.MaintenancePolicy", {maintenancePolicyId: key, organizationPartyId: HOME, fromDate: 0})
+        })
+    },
+    cleanup() {
+        ec.message.clearErrors()
+    }
+})
+
+feature(
+    "an administrator held to no organization finds as many of a business's records in each view as with no household on the server",
+    {
+        when() {
+            let now
+            const closed = closedFilters(() => (now = counts(names)))
+            return {
+                closed: closed.map(({entityName, message}) => entityName + ": " + message).join("\n"),
+                differ: names
+                    .filter(name => !ofHomes.includes(name) && now[name] !== without[name])
+                    .map(name => name + " " + without[name] + " to " + now[name])
+                    .join(", "),
+                empty: withRows.filter(name => without[name].startsWith("0")).join(", "),
+                views: names.length
+            }
+        },
+        then({closed, differ, empty, views}) {
+            closed === ""
+            differ === ""
+            empty === ""
+            // as a list that found no view would say that all is well
+            views > 80
+        }
+    }
+)
+
+feature("on a server with no household the filters are no condition, and with one they name it alone", {
+    when() {
+        const Limits = Households()
+        const maps = () => [Limits.limit("ownerPartyId"), Limits.limitPlace()].map(map => JSON.stringify(map))
+        const others = Limits.ids()
+        let none
+        const one = maps()
+        system(() => {
+            roles(others, "delete")
+            try {
+                none = maps()
+            } finally {
+                roles(others, "create")
+            }
+        })
+        return {none, one}
+    },
+    then({none, one}) {
+        none.join() === "{},{}"
+        one.every(map => map.includes(HOME))
+    }
+})

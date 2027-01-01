@@ -411,6 +411,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="WEAA" entity-name="mantle.work.effort.WorkEffortAssetAssign" join-from-alias="WEFF" join-optional="true">
             <key-map field-name="workEffortId"/></member-entity>
         <alias entity-alias="WEAA" name="weaaAssetId" field="assetId" default-select="false"/>
+        <!-- for the filter of households' records, only compared -->
+        <alias entity-alias="WEAA" name="weaaWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="WEFF"><exclude field="workTypeEnumId"/></alias-all>
         <alias-all entity-alias="WEP"><exclude field="fromDate"/><exclude field="thruDate"/><exclude field="statusId"/></alias-all>
         <alias-all entity-alias="WEAA"><exclude field="fromDate"/><exclude field="thruDate"/><exclude field="statusId"/>

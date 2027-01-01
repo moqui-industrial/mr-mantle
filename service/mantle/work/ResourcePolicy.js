@@ -278,6 +278,13 @@ function bookingsOver(resource, fromMs, thruMs) {
 function availability(p) {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "Sign in to read a resource's availability")
     const resource = resourceOf(p)
+    // a household's is no other's to ask about
+    const homeResources = ec.resource.script("component://mr-mantle/service/mantle/facility/HouseholdResources.js")
+    if (!homeResources.sees(resource.assetId ? ASSET : FACILITY, resource.row))
+        denied(
+            "RECORD_UNAVAILABLE",
+            (resource.assetId ? "Equipment " + resource.assetId : "Facility " + resource.facilityId) + " is not available"
+        )
     const fromMs = ms(p.fromDate) ?? nowMs()
     const thruMs = ms(p.thruDate) ?? fromMs + 14 * dayMs
     if (!(thruMs > fromMs) || thruMs - fromMs > 92 * dayMs)

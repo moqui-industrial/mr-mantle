@@ -247,6 +247,20 @@
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_RecordContent" someRecordsOnly="Y" entityName="mantle.record.RecordContent"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
+    <!-- a household's places, boxes, belongings, reported problems and care (mr-home plan/design-home-auto.md §10.2). What names one of these
+         by a filter-through="all" mark (an address of a place, a serial number of a thing, a person on a request) is held with it -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_Facility" someRecordsOnly="Y" entityName="mantle.facility.Facility"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('ownerPartyId')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_Container" someRecordsOnly="Y" entityName="mantle.product.asset.Container"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limitPlace()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_Asset" someRecordsOnly="Y" entityName="mantle.product.asset.Asset"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('ownerPartyId')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_Request" someRecordsOnly="Y" entityName="mantle.request.Request"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_MaintenanceSchedule" someRecordsOnly="Y" entityName="mantle.work.maintenance.MaintenanceSchedule"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_MaintenancePolicy" someRecordsOnly="Y" entityName="mantle.work.maintenance.MaintenancePolicy"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
     <!-- the questions of a household about its work, as above -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_WorkHelpRequest" entityName="mantle.work.effort.WorkHelpRequest"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkHelp.js').ownRows()"/>

@@ -23,6 +23,11 @@ function ids() {
     return households.filter(partyId => internal.has(partyId)).sort()
 }
 const isHousehold = partyId => !!partyId && ids().includes(String(partyId))
+// The enumeration types a field's value may be of, in a record of this organization: a household has kinds of places, things and boxes
+// that no list of a business's offers, each in a type beside the one that every organization has
+const homeKinds = {FacilityType: "HomeFacilityType", AssetClass: "HomeAssetClass", ContainerType: "HomeContainerType"}
+const kindTypes = (enumTypeId, partyId) =>
+    homeKinds[enumTypeId] && isHousehold(partyId) ? [enumTypeId, homeKinds[enumTypeId]] : [enumTypeId]
 // The internal organizations that are businesses, for a list that offers or counts them
 function businessIds() {
     const households = new Set(ids())
@@ -89,6 +94,22 @@ function limit(field, own = null) {
     }
     return either({[field]: null}, ...(inside(now) ? [{[field]: now.householdPartyId}] : []), ...(own ? [own] : []))
 }
+// A find of every organization's records, by somebody held to none, past the filters: every organization is every business, so a household's are left
+// out. fields name the organization, of the record or of what it is joined to
+const ofBusinesses = (query, ...fields) =>
+    ids().length ? fields.reduce((narrowed, field) => narrowed.condition(conditionOf(limit(field))), query) : query
+// The same of records that name a place alone (a box)
+const inBusinessPlaces = (query, field = "facilityId") =>
+    ids().length
+        ? query.condition(
+              conditionOf(
+                  either(
+                      {[field]: null},
+                      {_exists: "mantle.facility.Facility", _on: {[field]: "facilityId"}, _where: limit("ownerPartyId")}
+                  )
+              )
+          )
+        : query
 // Where a person's own work is shown (what they own or are on, whatever organization filter finds): that of the household in use
 // in its request, a guest's too, that of no household in a business's, and what is of no organization in every one
 function here(field = "organizationPartyId") {
@@ -96,20 +117,30 @@ function here(field = "organizationPartyId") {
     if (!now) return limit(field)
     return either({[field]: null}, ...(now.householdPartyId ? [{[field]: now.householdPartyId}] : []))
 }
-// Of a record that names the work it is of, and nothing of an organization itself: as that work
-function limitWork(field = "workEffortId") {
+// Of a record that names no organization itself, but another record that does: as that one. Asked as "none that is another's", so a row whose
+// record is missing, or names no organization, stays. used is the household whose records the request finds
+function limitBy(entityName, key, owner, field, used) {
     const now = mode()
     const households = ids()
     if (!now && !households.length) return {}
-    const used = now?.householdPartyId
     const others = now
-        ? {
-              _list: [{organizationPartyId: null, _comp: "is-not-null"}].concat(
-                  used ? [{organizationPartyId: used, _comp: "!="}] : []
-              )
-          }
-        : {organizationPartyId: households}
-    return {_exists: "mantle.work.effort.WorkEffort", _on: {[field]: "workEffortId"}, _not: true, _where: others}
+        ? {_list: [{[owner]: null, _comp: "is-not-null"}].concat(used ? [{[owner]: used, _comp: "!="}] : [])}
+        : {[owner]: households}
+    return {_exists: entityName, _on: {[field]: key}, _not: true, _where: others}
+}
+// A record of a piece of work, as that work
+const limitWork = (field = "workEffortId") =>
+    limitBy("mantle.work.effort.WorkEffort", "workEffortId", "organizationPartyId", field, mode()?.householdPartyId)
+// What stands in a place, as that place (a box, Container): a guest finds none of the household's, as they find none of its places
+function limitPlace(field = "facilityId") {
+    const now = mode()
+    return limitBy(
+        "mantle.facility.Facility",
+        "facilityId",
+        "ownerPartyId",
+        field,
+        now && inside(now) ? now.householdPartyId : null
+    )
 }
 // The household's tasks that a guest in its request has (HouseholdTasks.js) and those of the chores they are on (ChoreAccess.js), which are all of
 // its work that they see; none for anybody else
@@ -304,9 +335,13 @@ function enter(organizationPartyId) {
     foreign,
     elsewhere,
     here,
+    kindTypes,
     conditionOf,
     limit,
     limitWork,
+    limitPlace,
+    ofBusinesses,
+    inBusinessPlaces,
     limitParty,
     limitRelationship,
     HOME_RELATIONSHIPS,

@@ -406,6 +406,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="statusDescription" entity-alias="STSI" field="description"/>
         <alias name="facilityName" entity-alias="FAC"/>
         <alias name="pseudoId" entity-alias="FAC"/>
+        <!-- for the filter of households' records, only compared -->
+        <alias entity-alias="FAC" name="facilityOwnerPartyId" field="ownerPartyId" default-select="false"/>
         <alias name="customerRoleTypeId" entity-alias="CSTRL" field="roleTypeId"/>
         <alias name="vendorRoleTypeId" entity-alias="VNDRL" field="roleTypeId"/>
         <alias name="customerClassificationId" entity-alias="CSCLS" field="partyClassificationId"/>

@@ -250,7 +250,7 @@ feature("a view with a record a household may have has an alias of each field it
             const named = Array.from(rule.matchAll(/'(\w+)'|(\w+):/g), found => found[1] || found[2]).filter(name => known.includes(name))
             const fields = rule.startsWith("limitParty") ? ["ownerPartyId", "partyId", "privateOwnerUserId"]
                 : rule.startsWith("limitRelationship") ? ["toPartyId", "fromPartyId", "relationshipTypeEnumId"]
-                : rule.startsWith("limitWork") ? ["workEffortId"] : named.length ? named : ["organizationPartyId"]
+                : rule.startsWith("limitWork") ? ["workEffortId"] : rule.startsWith("limitPlace") ? ["facilityId"] : named.length ? named : ["organizationPartyId"]
             compared.set(row.entityName, fields)
         }
         const missing = viewNodes().flatMap(node => node.children("member-entity").flatMap(member => {

@@ -40,7 +40,8 @@ function scope(p = {}, need = "read") {
     if (
         !organizationPartyId ||
         !one("mantle.party.PartyRole", {partyId: organizationPartyId, roleTypeId: "OrgInternal"}) ||
-        (!a.systemAdmin && !s.ownerPartyIds.includes(organizationPartyId))
+        (!a.systemAdmin && !s.ownerPartyIds.includes(organizationPartyId)) ||
+        ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").foreign(organizationPartyId)
     )
         throw new Error("Cost organization is not available")
     const out = Object.assign({}, s, a, {organizationPartyId})
