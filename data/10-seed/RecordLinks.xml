@@ -23,6 +23,9 @@
     <mantle.record.RecordLinkType recordEntityName="mantle.product.category.ProductCategory" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
     <mantle.record.RecordLinkType recordEntityName="mantle.shipment.Shipment" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
     <mantle.record.RecordLinkType recordEntityName="mantle.product.asset.Asset" contentPath="asset" contentEnumTypeId="AssetContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+    <!-- a container names no organization: who sees its facility sees it, and its files are of that facility's organization (RecordContent.js) -->
+    <mantle.record.RecordLinkType recordEntityName="mantle.product.asset.Container" contentPath="container" contentEnumTypeId="AssetContentType" ownerText="Mantle: a container, by its facility"
+            parentEntityName="mantle.facility.Facility" parentField="facilityId"/>
     <mantle.record.RecordLinkType recordEntityName="mantle.product.quality.QualityInspection" contentPath="inspection" contentEnumTypeId="QualityInspectionContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
     <mantle.record.RecordLinkType recordEntityName="mantle.order.return.ReturnHeader" contentPath="return" contentEnumTypeId="ReturnContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
     <mantle.record.RecordLinkType recordEntityName="mantle.humanres.employment.Employment" contentPath="employment" contentEnumTypeId="EmploymentContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>

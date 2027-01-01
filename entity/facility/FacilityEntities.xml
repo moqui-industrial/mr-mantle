@@ -115,6 +115,15 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Dock" enumId="FcTpDock" enumTypeId="FacilityType"/>
             <moqui.basic.Enumeration description="Production Line" enumId="FcTpLine" enumTypeId="FacilityType"/>
 
+            <!-- The kinds of places that homes have beside those above. A type of their own, as no list of a business's offers them; for the
+                field a place of a household takes both (mantle/party/Households.js kindTypes) -->
+            <moqui.basic.EnumerationType description="Kind of Place at Home" enumTypeId="HomeFacilityType"/>
+            <moqui.basic.Enumeration description="Home" enumId="FcTpHome" enumTypeId="HomeFacilityType" sequenceNum="1"/>
+            <moqui.basic.Enumeration description="Yard" enumId="FcTpYard" enumTypeId="HomeFacilityType" sequenceNum="2"/>
+            <moqui.basic.Enumeration description="Garage" enumId="FcTpGarage" enumTypeId="HomeFacilityType" sequenceNum="3"/>
+            <moqui.basic.Enumeration description="Shed" enumId="FcTpShed" enumTypeId="HomeFacilityType" sequenceNum="4"/>
+            <moqui.basic.Enumeration description="Storage Unit" enumId="FcTpStorageUnit" enumTypeId="HomeFacilityType" sequenceNum="5"/>
+
             <!-- Facility Status -->
             <moqui.basic.StatusType description="Facility" statusTypeId="Facility"/>
         </seed-data>
