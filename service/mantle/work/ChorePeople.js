@@ -9,8 +9,12 @@ const {closed: isAccountClosed} = ec.resource.script("component://framework/serv
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
-const CHILD = "HmkChild"
+const {HELPS} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
+const [CHILD, GUEST] = ["HmkChild", "HmkGuest"]
 const [ASK_HELP, NOT_HERE] = ["WhkHelp", ["PARTY_UNAVAILABLE", "Choose somebody of the household"]]
+// The app of HOME that has the chores, as HouseholdMemberApp names it
+const APP_KEY = "Chores"
+const PARTY = "mantle.work.effort.WorkEffortParty"
 const me = () => ec.user.userAccount?.partyId || null
 
 // The party ids of those of a household who have an account they can sign in with, a Set
@@ -35,6 +39,35 @@ function naming(organizationPartyId, {hasEdit}) {
             : null
     }
 }
+
+// ===== who is given one time =====
+// Why one time of a chore cannot be given to a person by the user, whose rights these are: a function of the person's party id and of who is on the chore. It is
+// given to whom they may put on a chore, where that person finds it: with Chores and an account to sign in with, or with no account at all, as who lives with them
+// tells them. A guest has it only of a chore that names them already. The household is read once for all of these questions
+function receiving(organizationPartyId, rights) {
+    const refusal = naming(organizationPartyId, rights)
+    const here = households.peopleOf(organizationPartyId, true)
+    const members = new Map(here.map(partyId => [partyId, households.membershipOf(organizationPartyId, partyId)]))
+    const accounts = Array.from(rowsIn("moqui.security.UserAccount", "partyId", here))
+    const signedUp = new Set(accounts.map(row => row.partyId))
+    const signsIn = new Set(accounts.filter(row => !isAccountClosed(row)).map(row => row.partyId))
+    const memberIds = Array.from(members.values(), row => row.householdMemberId)
+    const apps = rowsIn("mantle.party.HouseholdMemberApp", "householdMemberId", memberIds, {appKey: APP_KEY})
+    const on = new Set(
+        Array.from(apps)
+            .filter(row => lib.active(row))
+            .map(row => row.householdMemberId)
+    )
+    const findsIt = partyId => !signedUp.has(partyId) || (signsIn.has(partyId) && on.has(members.get(partyId).householdMemberId))
+    const refusals = new Map(here.map(partyId => [partyId, refusal(partyId) || (findsIt(partyId) ? null : NO_CHORES)]))
+    return (partyId, namedIds) =>
+        !members.has(partyId)
+            ? NOT_HERE
+            : refusals.get(partyId) ||
+              (members.get(partyId).memberKindEnumId === GUEST && !namedIds.includes(partyId) ? NOT_ON_IT : null)
+}
+const NO_CHORES = ["PARTY_UNAVAILABLE", "Choose somebody who uses Chores, or who has no account"]
+const NOT_ON_IT = ["PARTY_UNAVAILABLE", "Choose somebody of the household, or a guest who is on this chore"]
 
 // ===== who did it =====
 // Why a person cannot be said by the user to have done a time: a function of the person's party id. It is the user themself, or somebody with no account, who
@@ -105,22 +138,27 @@ function ofTimes(workEffortIds, organizationPartyId, rights) {
     const {canBeAsked} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js")
     const works = workEffortIds.map(chores.seenTask).filter(Boolean)
     const doersOf = doers(organizationPartyId, rights)
-    const no = naming(organizationPartyId, rights)
-    const named = rights.hasEdit ? households.peopleOf(organizationPartyId, true).filter(partyId => !no(partyId)) : []
-    const times = works.map(work => {
+    const here = rights.hasEdit ? households.peopleOf(organizationPartyId, true) : []
+    const no = rights.hasEdit ? receiving(organizationPartyId, rights) : null
+    const assigned = Array.from(rowsIn(PARTY, "workEffortId", workEffortIds)).filter(row => lib.active(row) && chores.isOn(row))
+    const found = works.map(work => {
         const {workEffortId} = work
         const may = chores.mayWith(work)
-        const assigneeIds = chores.assigneesOf(workEffortId)
+        const assignees = assigned.filter(row => row.workEffortId === workEffortId)
+        const assigneeIds = assignees.map(row => row.partyId)
         const {choreId} = lib.one(chores.OCCURRENCE, {workEffortId})
-        const knownIds = [...chores.peopleOf(choreId).map(row => row.partyId), ...assigneeIds]
+        const namedIds = chores.peopleOf(choreId).map(row => row.partyId)
+        const knownIds = [...namedIds, ...assigneeIds]
         // also of one that is done, whose doer who arranges the chores corrects
         const isNamed = may.done || may.ready || rights.hasEdit
         const doerIds = isNamed ? [me(), ...doersOf(knownIds)].filter(Boolean) : []
-        const giveIds = may.give ? named.filter(partyId => !assigneeIds.includes(partyId)) : []
+        // who helps with it may have it alone
+        const hasIt = assignees.filter(row => row.expectationEnumId !== HELPS).map(row => row.partyId)
+        const giveIds = may.give ? here.filter(partyId => !hasIt.includes(partyId) && !no(partyId, namedIds)) : []
         const asks = may.swap || may.help
         return {work, workEffortId, asks, assigneeIds, knownIds, doerIds, giveIds, hasOthers: false, askIds: []}
     })
-    const asking = times.filter(each => each.asks)
+    const asking = found.filter(each => each.asks)
     const others = asking.length ? households.peopleOf(organizationPartyId, true) : []
     for (const partyId of others.filter(id => canBeAsked(organizationPartyId, id))) {
         const asked = {organizationPartyId, askedPartyId: partyId, partyId, helpKindEnumId: ASK_HELP}
@@ -135,6 +173,6 @@ function ofTimes(workEffortIds, organizationPartyId, rights) {
             if (rights.hasView || time.knownIds.includes(partyId)) time.askIds.push(partyId)
         }
     }
-    return times
+    return found
 }
-;({naming, doing, doers, find})
+;({naming, receiving, doing, doers, find})

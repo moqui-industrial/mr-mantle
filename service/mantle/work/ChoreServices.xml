@@ -134,12 +134,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="text"><description>A part of the name</description></parameter>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>
-            <parameter name="pageNoLimit"/>
+            <parameter name="pageNoLimit"><description>true: all of them on one page, as for a file</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="choreList" type="List"><description>The fields of store#Chore, with days and times as text in the chore's zone, and {placeName, thingName, lookName, personList
                 ({partyId, name, isMe, awayThruDate}), isMine, reminder (the user's own: {reminderTime, reminderMinutes, reminderMethodEnumId}), lastDoneDay, next ({workEffortId, dueDate, dueTime,
-                isMoved, isLate, isStarted, personList}), mayEdit, revision}. facilityId and assetId with MAINTENANCE_RESOURCE_VIEW alone</description></parameter>
+                isMoved, isLate, isDue (its day has come where the chore is), isStarted, personList}), mayEdit, revision}. facilityId and assetId with MAINTENANCE_RESOURCE_VIEW alone</description></parameter>
             <parameter name="choreListCount" type="Integer"/>
             <parameter name="choreListPageIndex" type="Integer"/>
             <parameter name="choreListPageSize" type="Integer"/>
@@ -215,14 +215,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="doneThruDate"><description>yyyy-MM-dd: the same, on that day or before it</description></parameter>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>
-            <parameter name="pageNoLimit"/>
+            <parameter name="pageNoLimit"><description>true: one page of the first 500; occurrenceListCount says whether there are more</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="occurrenceList" type="List"><description>{workEffortId, choreId, choreName, placeName, thingName, helpNote, lookReason (why
                 somebody looks at it before it is done; empty where nobody does), lookPersonList (who can, {partyId, name, isMe}; those whom the user may know of), isReady (it waits for the
                 look), lookRequestId (the question, which answer#ChoreQuestion and withdraw#WorkHelp take, for who asked and for who may answer it), isLookForAnyone (it is asked of nobody by name; while it is not, who asked may open it to anyone), lookProblem (why the user can neither start it nor say that it is ready: nobody else could look),
                 lookNote (the one more thing, for who did it), state (todo, started, done, skipped, passed), dueDate, dueTime,
-                isMoved, isLate, personList ({partyId, name, isMe}), isMine, isForAnyone, turnPartyId, turnName, doneByPartyId, doneByName (while it waits for a look: who is said to have done it, for who asked and for who may look), doneDay (when it was said to be ready where somebody looked), outcomeNote, coveredCount, lookedByName, may
+                isMoved, isLate, isDue (its day has come where the chore is), personList ({partyId, name, isMe}), isMine, isForAnyone, turnPartyId, turnName, doneByPartyId, doneByName (while it waits for a look: who is said to have done it, for who asked and for who may look), doneDay (when it was said to be ready where somebody looked), outcomeNote, coveredCount, lookedByName, may
                 (what the user may do with it, ChoreAccess.js), mayNameDoer (they may say that somebody else did it: find#ChorePeople doerList), undoThruDate (until when the user may take it back, while may.undo), revision}</description></parameter>
             <parameter name="occurrenceListCount" type="Integer"/>
             <parameter name="occurrenceListPageIndex" type="Integer"/>
@@ -250,6 +250,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId"/>
             <parameter name="isChanged" type="Boolean"><description>Whether this act did it, also as it is sent again. false: it was so already</description></parameter>
             <parameter name="alreadyApplied" type="Boolean"><description>This act was sent before</description></parameter>
+            <parameter name="isStale" type="Boolean"><description>true: nothing changed, as somebody has changed the time since the expectedRevision was read</description></parameter>
             <parameter name="message"><description>Words for the person when nothing changed, as "Noah did this"; empty else</description></parameter>
             <parameter name="occurrence" type="Map"><description>The time as it is now, as find#ChoreOccurrences has it: who did it, and by may.undo and undoThruDate whether and
                 until when the user may take it back. Empty when they do not see the chore any more</description></parameter>
@@ -292,7 +293,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Another day for this time alone, by who has it or CHORE_EDIT. The schedule stays as it is.</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
-            <parameter name="expectedRevision"><description>The occurrence's revision that was read: REVISION_CHANGED when somebody has changed it since; not asked when empty</description></parameter>
+            <parameter name="expectedRevision"><description>The occurrence's revision that was read: when somebody has changed it since, nothing is changed and message says so (isStale); not asked when empty</description></parameter>
             <parameter name="dueDate"><description>yyyy-MM-dd in the chore's zone, today or later (DATE_PASSED). With neither this nor dueTime it is back where the schedule had it</description></parameter>
             <parameter name="dueTime"><description>HH:mm; the chore's own when empty</description></parameter>
         </in-parameters>
@@ -302,7 +303,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>"I'll do it": who does chores in the household has it from then on, when nobody has it.</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
-            <parameter name="expectedRevision"><description>The occurrence's revision that was read: REVISION_CHANGED when somebody has changed it since; not asked when empty</description></parameter>
+            <parameter name="expectedRevision"><description>The occurrence's revision that was read: when somebody has changed it since, nothing is changed and message says so (isStale); not asked when empty</description></parameter>
         </in-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreActs.js').take(context))</script></actions>
     </service>
@@ -317,8 +318,9 @@ along with this software (see the LICENSE.md file). If not, see
             ends, and whose turn it was and who is on the chore stay as they are. One that waits for a look is not given on (LOOK_WAITS).</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
-            <parameter name="toPartyId" required="true"><description>Whom store#Chore takes from the user: find#ChorePeople giveList</description></parameter>
-            <parameter name="expectedRevision"><description>The occurrence's revision that was read: REVISION_CHANGED when somebody has changed it since; not asked when empty</description></parameter>
+            <parameter name="toPartyId" required="true"><description>A member of the household whose Chores is on and who can sign in, somebody of it with no account, or a guest of those two kinds
+                who is on the chore (PARTY_UNAVAILABLE): find#ChorePeople giveList</description></parameter>
+            <parameter name="expectedRevision"><description>The occurrence's revision that was read: when somebody has changed it since, nothing is changed and message says so (isStale); not asked when empty</description></parameter>
         </in-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreActs.js').give(context))</script></actions>
     </service>
@@ -327,7 +329,7 @@ along with this software (see the LICENSE.md file). If not, see
             while nobody has done anything about the next one (CHANGED_SINCE). A day that passed is not opened again (NOTHING_TO_UNDO).</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
-            <parameter name="expectedRevision"><description>The occurrence's revision that was read: REVISION_CHANGED when somebody has changed it since; not asked when empty</description></parameter>
+            <parameter name="expectedRevision"><description>The occurrence's revision that was read: when somebody has changed it since, nothing is changed and message says so (isStale); not asked when empty</description></parameter>
         </in-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreActs.js').reopen(context))</script></actions>
     </service>
@@ -336,7 +338,7 @@ along with this software (see the LICENSE.md file). If not, see
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
             <parameter name="doneByPartyId" required="true"/>
-            <parameter name="expectedRevision"/>
+            <parameter name="expectedRevision"><description>The occurrence's revision that was read: when somebody has changed it since, nothing is changed and message says so (isStale); not asked when empty</description></parameter>
         </in-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreActs.js').correct(context))</script></actions>
     </service>

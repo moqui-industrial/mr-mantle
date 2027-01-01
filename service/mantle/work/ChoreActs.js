@@ -3,7 +3,7 @@
 //
 // Each act is asked in the household whose request it is; a service with no such request, as a phone's, enters it (Access.js inHousehold). It holds the chore,
 // its task and the time (ChoreTimes.js hold) before it looks what is there, so of two at once the second finds what the first did. It is told that, as
-// "Noah did this", with no error and nothing changed. A page may send an act again that it kept without a network: by its operation key it is done once,
+// "Noah did this", with no error and nothing changed. So is one from a page that is older than what somebody did, where it says the revision it read. A page may send an act again that it kept without a network: by its operation key it is done once,
 // and answered as the first time. Who may not see the chore learns nothing, not that there is one.
 //
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
@@ -60,16 +60,17 @@ function acting(verb, p, body, scopeKey = text(p.workEffortId)) {
     const held = times.hold(workEffortId)
     if (!held) missing()
     const claimed = keyed.claim(request)
-    if (claimed?.earlier) return answerOf(verb, held, {...JSON.parse(claimed.earlier.resultJson || "{}"), alreadyApplied: true})
+    if (claimed?.earlier)
+        return answerOf(verb, p, held, {...JSON.parse(claimed.earlier.resultJson || "{}"), alreadyApplied: true})
     if (!chores.seenTask(workEffortId)) missing()
     const out = body(held)
     const result = typeof out === "object" ? {isChanged: true, ...out} : {isChanged: out !== false}
     keyed.complete(claimed, OCCURRENCE, workEffortId, result)
-    return answerOf(verb, held, {...result, alreadyApplied: false})
+    return answerOf(verb, p, held, {...result, alreadyApplied: false})
 }
 // What a page needs with no second call: the time as find#ChoreOccurrences has it, with who did it and until when it can be taken back, and the open
 // one after it. Nothing of what they do not see: a guest who has this time alone, or who gave it up
-function answerOf(verb, {chore, work}, result) {
+function answerOf(verb, p, {chore, work}, result) {
     const {workEffortId} = work
     const out = {...result, workEffortId, message: null, occurrence: null, next: null}
     if (!chores.seenTask(workEffortId)) return out
@@ -78,11 +79,11 @@ function answerOf(verb, {chore, work}, result) {
     const found = finds.timesById([workEffortId, nextId].filter(Boolean), chore.organizationPartyId)
     out.occurrence = found.get(workEffortId)
     out.next = found.get(nextId) || null
-    if (!result.isChanged) out.message = messageOf(verb, out.occurrence)
+    if (!result.isChanged) out.message = (result.isStale ? olderText : messageOf)(verb, out.occurrence, p)
     return out
 }
 // What a person is told whose act changed nothing. Somebody whom they may not know of is not named
-function messageOf(verb, {workEffortId, state, doneByPartyId, doneByName: personName, personList, isMine, isReady}) {
+function messageOf(verb, {workEffortId, state, doneByPartyId, doneByName: personName, personList, isMine, isReady}, {toPartyId}) {
     const by = (mine, theirs, anybodys) =>
         doneByPartyId === me() && doneByPartyId ? says(mine) : personName ? says(theirs, {personName}) : says(anybodys)
     if (verb === "correct") return null
@@ -94,9 +95,23 @@ function messageOf(verb, {workEffortId, state, doneByPartyId, doneByName: person
     if (verb === "ask") return says("There is one more thing to do first")
     if (verb === "start")
         return says(isStarter(workEffortId) ? "You have started this already" : "Somebody works on this already")
-    if (!["take", "give"].includes(verb)) return null
+    if (verb === "give") {
+        const {isMe, name} = personList.find(row => row.partyId === text(toPartyId)) || {}
+        return isMe ? says("You have this already") : name ? says("${personName} has this already", {personName: name}) : null
+    }
+    if (verb !== "take") return null
     if (isMine) return says("You have this already")
     return personList.length ? says("${personName} does this", {personName: personList[0].name}) : null
+}
+// What a person is told whose page was older than what somebody did, and who changed nothing by it: of a time that two give at once, who has it
+function olderText(verb, {workEffortId, personList}) {
+    if (verb !== "give") return says("This changed meanwhile. Look at it again")
+    const holder = times.assignees(workEffortId).find(row => !isHelp(row))
+    const {isMe, name: personName} = personList.find(row => row.partyId === holder?.partyId) || {}
+    if (isMe) return says("This changed meanwhile: you have it now")
+    return personName
+        ? says("This changed meanwhile: ${personName} has it now", {personName})
+        : says("This changed meanwhile: anyone can do it now")
 }
 const isStarter = workEffortId => looks.starterUserId(workEffortId) === ec.user.userId
 // For an act on what is closed already: false, so that who may do something with it is told what became of it. One that was withdrawn nobody did, so
@@ -108,11 +123,9 @@ function toldOf({work, time}) {
     return false
 }
 const OF_ARRANGERS = "That is for who has the chore, or for who arranges the chores"
-// The revision that a page read, where it says one
-function requireRead({expectedRevision}, time) {
-    const read = text(expectedRevision)
-    if (read && read !== String(time.revision)) refuse("REVISION_CHANGED", "This changed since you read it; open it again")
-}
+// Whether somebody has changed the time since the page read it, where it says the revision. Such an act changes nothing (OLDER), and is told so
+const isOlder = ({expectedRevision}, {revision}) => ![String(revision), ""].includes(text(expectedRevision))
+const OLDER = {isChanged: false, isStale: true}
 
 // ===== start, done, skip =====
 // When the person pressed it, as p.pressedDate says: {pressed, isInTime}. It is held between the making of the time, or the closing of the one before
@@ -217,7 +230,7 @@ const move = p =>
         const {chore, work, time} = held
         if (isClosed(work)) return toldOf(held)
         if (!mayWith(work, {}, time).move) refuse("PERMISSION_DENIED", OF_ARRANGERS)
-        requireRead(p, time)
+        if (isOlder(p, time)) return OLDER
         const about = times.around(chore, ec.user.nowTimestamp)
         const scheduledDay = lib.calendarDateText(time.scheduledDate) || null
         const dueTime = definitions.timeOf(p.dueTime)
@@ -242,7 +255,7 @@ const take = p =>
             if (!can.start) refuse("PERMISSION_DENIED", "That is for who does the chores here")
             return false
         }
-        requireRead(p, time)
+        if (isOlder(p, time)) return OLDER
         chores.own(() => {
             times.give(work.workEffortId, me(), {fromDate: ec.user.nowTimestamp})
             times.write(time, {})
@@ -285,11 +298,12 @@ const give = p =>
         if (!rights.hasEdit) refuse("PERMISSION_DENIED", "Who arranges the chores gives one to somebody else")
         if (!mayWith(work, {}, time).give)
             refuse("LOOK_WAITS", "This waits for a look. Who said that it is ready can take that back")
-        const no = people.naming(organizationPartyId, rights)(toPartyId)
+        const namedIds = chores.peopleOf(chore.choreId).map(row => row.partyId)
+        const no = people.receiving(organizationPartyId, rights)(toPartyId, namedIds)
         if (no) refuse(...no)
-        requireRead(p, time)
         const all = times.assignees(workEffortId)
         if (all.some(row => row.partyId === toPartyId && !isHelp(row))) return false
+        if (isOlder(p, time)) return OLDER
         const now = ec.user.nowTimestamp
         times.apart(() => {
             times.take(all, now)
@@ -325,7 +339,7 @@ const reopen = p =>
             refuse("PERMISSION_DENIED", "Who closed it, or who arranges the chores, takes it back")
         if (reason) refuse(reason, words)
         if (!mayWith(work, {isUndoTime: true}, time).undo) missing()
-        requireRead(p, time)
+        if (isOlder(p, time)) return OLDER
         times.apart(() => times.takeBack(work.workEffortId))
         return true
     })
@@ -339,7 +353,7 @@ const correct = p =>
         if (!rightsIn(chore.organizationPartyId).hasEdit)
             refuse("PERMISSION_DENIED", "Who arranges the chores corrects who did one")
         if (time.outcomeEnumId !== DONE) refuse("NOT_DONE", "This one is not done")
-        requireRead(p, time)
+        if (isOlder(p, time)) return OLDER
         const doneByPartyId = doerOf(p, held)
         if (doneByPartyId === time.doneByPartyId) return false
         if (doneByPartyId === time.lookedByPartyId)

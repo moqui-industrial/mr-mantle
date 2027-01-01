@@ -19,6 +19,10 @@ const C = "mantle.work.ChoreServices.",
 const WORK = "mantle.work.effort.WorkEffort"
 const HELP = "mantle.work.effort.WorkHelpRequest"
 const REMINDER = WORK + "Reminder"
+const MEMBER_APP = "mantle.party.HouseholdMemberApp"
+const memberId = name => id(name) + "_" + HOME
+// What one is told whose page is older than what somebody did
+const OLD = "This changed meanwhile. Look at it again"
 const CHICAGO = "America/Chicago"
 const [HOUR, DAY] = [3600000, 86400000]
 const NOON = Date.UTC(2049, 0, 6, 18)
@@ -135,6 +139,8 @@ spec({
             ])
                 for (const permission of permissions) allow(name, HOME, permission)
             allow("FINN", OTHER, "CHORE_EDIT")
+            for (const name of ["BOB", "CAROL", "SAM", "LEE", "DAN"])
+                make(MEMBER_APP, {householdMemberId: memberId(name), appKey: "Chores", fromDate: 0})
             make("moqui.security.UserGroupMember", {userGroupId: prefix + "_USERS", userId: ec.user.userId, fromDate: 0})
         })
     },
@@ -494,7 +500,7 @@ feature("Undo gives it back to do, until the next day ends or somebody has done 
             ]
         by == [true, true]
         notTheirs == "PERMISSION_DENIED"
-        old == "REVISION_CHANGED"
+        old == OLD
         twice == [true, "This is to do already"]
         listed == true
         tooLate == "UNDO_OVER"
@@ -513,11 +519,13 @@ feature("one time is moved, taken and given up, and the schedule and the turns s
         const moves = session("SAM", () => [
             move("SAM", {dueDate: "2049-01-11"}),
             move("SAM", {dueDate: "2049-01-12", dueTime: "17:30"}),
+            // of an older page, which changes nothing and says so
             move("SAM", {dueDate: "2049-01-13", expectedRevision: read}),
             move("SAM", {dueDate: "2049-01-05"}),
             move("SAM", {dueDate: "2049-01-10", dueTime: "9"}),
             move("SAM", {})
         ])
+        const older = doneBy("SAM", "move", first, {dueDate: "2049-01-13", expectedRevision: read})
         const freezer = openOf(add("Defrost", anyone))
         const undated = session("BOB", () => [
             doneBy("BOB", "move", freezer, {dueTime: "10:00"}),
@@ -568,10 +576,19 @@ feature("one time is moved, taken and given up, and the schedule and the turns s
                 ]
             })
         )
-        return {moves, undated, givenUp, taken, after: [after.dueDate, after.personList.map(each => nameOf(each.partyId))], guest}
+        return {
+            moves,
+            older,
+            undated,
+            givenUp,
+            taken,
+            after: [after.dueDate, after.personList.map(each => nameOf(each.partyId))],
+            guest
+        }
     },
-    then({moves, undated, givenUp, taken, after, guest}) {
-        moves == ["01-11 09:00", "01-12 17:30", "REVISION_CHANGED", "DATE_PASSED", "TIME_INVALID", "01-09 09:00"]
+    then({moves, older, undated, givenUp, taken, after, guest}) {
+        moves == ["01-11 09:00", "01-12 17:30", "01-12 17:30", "DATE_PASSED", "TIME_INVALID", "01-09 09:00"]
+        older == OLD
         undated == ["DATE_REQUIRED", "2049-01-07"]
         givenUp == [true, "anyone", "WeInPlanning", "SAM", true]
         taken == [true, "You have this already", "CAROL Household mode does this", true, "CAROL"]
@@ -584,47 +601,119 @@ feature("one time is moved, taken and given up, and the schedule and the turns s
 
 feature("who arranges the chores gives one time to somebody else, and the schedule and the turns stay", {
     when() {
-        const mop = add("Mop given", {...daily, ...turns("SAM", "CAROL")})
+        const mop = add("Mop given", {...daily, ...turns("SAM", "CAROL", "DAN")})
         const first = openOf(mop)
         const [swap, helps] = session("SAM", () => [ask("SAM", first, "WhkSwap"), ask("SAM", first, "WhkHelp", "CAROL")])
         answer("CAROL", helps.workHelpRequestId)
         doneBy("SAM", "start", first)
         const both = who(first)
-        const read = Number(time(first).revision)
-        const give = (to, more) => doneBy("BOB", "give", first, {toPartyId: id(to), ...more})
+        const key = {toPartyId: id("DAN"), expectedRevision: Number(time(first).revision), operationKey: prefix + "-GIVE"}
         const given = session("BOB", () => [
-            give("FINN"),
-            give("LEO"),
-            give("SAM"),
-            give("DAN", {expectedRevision: read - 1}),
-            give("DAN", {expectedRevision: read, operationKey: prefix + "-GIVE"}),
-            act("BOB", "give", first, {toPartyId: id("DAN"), operationKey: prefix + "-GIVE"}).alreadyApplied
+            doneBy("BOB", "give", first, {toPartyId: id("SAM")}),
+            doneBy("BOB", "give", first, key),
+            act("BOB", "give", first, key).alreadyApplied
         ])
         const after = [who(first), task(first).statusId, nameOf(time(first).turnPartyId), isOver(swap.workHelpRequestId)]
-        // who helps has it alone then
-        const helped = openOf(add("Mop helped", one("SAM")))
-        answer("CAROL", ask("SAM", helped, "WhkHelp", "CAROL").workHelpRequestId)
-        const alone = [doneBy("BOB", "give", helped, {toPartyId: id("CAROL")}), who(helped)]
-        const {next} = act("DAN", "complete", first)
+        act("DAN", "complete", first)
         return {
             both,
             given,
             after,
-            alone,
-            seesNext: next,
             next: now(mop),
             late: doneBy("BOB", "give", first, {toPartyId: id("SAM")})
         }
     },
-    then({both, given, after, alone, seesNext, next, late}) {
+    then({both, given, after, next, late}) {
         both == "CAROL+SAM"
-        given == ["PARTY_UNAVAILABLE", "PARTY_UNAVAILABLE", "SAM Household mode does this", "REVISION_CHANGED", true, true]
+        given == ["SAM Household mode has this already", true, true]
         after == ["DAN", "WeInPlanning", "SAM", true]
-        alone == [true, "CAROL"]
-        // a guest has this one time and not the chore, and whose turn is next is as it was
-        seesNext == null
+        // whose turn is next is as it was
         next == "01-07 00:00 CAROL"
         late == "DAN Household mode did this"
+    }
+})
+feature("one is given to who finds it in Chores or has no account, as the list of the page has it", {
+    when() {
+        const [plain, dans, helped] = opened([
+            ["Mop plain", one("SAM")],
+            ["Mop of two", turns("SAM", "DAN")],
+            ["Mop helped", one("SAM")]
+        ])
+        answer("CAROL", ask("SAM", helped, "WhkHelp", "CAROL").workHelpRequestId)
+        const all = ["CAROL", "DAN", "FINN", "GRAN", "LEE", "LEO", "SAM"]
+        // whom the list offers, and whom the service takes of everybody, each from Bob
+        const taken = workEffortId =>
+            session("BOB", () => {
+                const {timeList} = doing("BOB", C + "find#ChorePeople", {workEffortIdList: [workEffortId]})
+                const [{giveList}] = Array.from(timeList)
+                const takes = name => {
+                    const out = doneBy("BOB", "give", workEffortId, {toPartyId: id(name)})
+                    doneBy("BOB", "give", workEffortId, {toPartyId: id("BOB")})
+                    return out === true
+                }
+                return [Array.from(giveList, row => nameOf(row.partyId)).join(), all.filter(takes).join()]
+            })
+        const open = taken(plain)
+        const named = taken(dans)
+        const change = (entity, conditions, field, value) => system(() => rows(entity, conditions)[0].set(field, value).update())
+        const app = ["LEE", "DAN"].map(name => ({householdMemberId: memberId(name), appKey: "Chores"}))
+        for (const conditions of app) change(MEMBER_APP, conditions, "thruDate", NOON - HOUR)
+        const without = taken(dans)
+        at(NOON + 1000)
+        for (const conditions of app) change(MEMBER_APP, conditions, "thruDate", null)
+        change("moqui.security.UserAccount", {userId: id("LEE")}, "disabled", "Y")
+        const disabled = taken(plain)
+        change("moqui.security.UserAccount", {userId: id("LEE")}, "disabled", "N")
+        // who helps with it may have it alone, and who has it already is not offered
+        const ofHelped = session("BOB", () => {
+            const {timeList} = doing("BOB", C + "find#ChorePeople", {workEffortIdList: [helped]})
+            return Array.from(Array.from(timeList)[0].giveList, row => nameOf(row.partyId)).join()
+        })
+        return {
+            open,
+            named,
+            without,
+            disabled,
+            ofHelped,
+            alone: [doneBy("BOB", "give", helped, {toPartyId: id("CAROL")}), who(helped)]
+        }
+    },
+    then({open, named, without, disabled, ofHelped, alone}) {
+        // who has it, Sam at first and then Bob, is in no list
+        open == ["BOB,CAROL,GRAN,LEE", "CAROL,GRAN,LEE,SAM"]
+        named == ["BOB,CAROL,DAN,GRAN,LEE", "CAROL,DAN,GRAN,LEE,SAM"]
+        without == ["CAROL,GRAN,SAM", "CAROL,GRAN,SAM"]
+        disabled == ["CAROL,GRAN,SAM", "CAROL,GRAN,SAM"]
+        ofHelped == "BOB,CAROL,GRAN,LEE"
+        alone == [true, "CAROL"]
+    }
+})
+feature("of two who give one at once the second is told who has it, and nothing is undone", {
+    when() {
+        const [mop] = opened([["Mop twice", one("SAM")]])
+        const read = Number(time(mop).revision)
+        const give = (to, more) => doneBy("BOB", "give", mop, {toPartyId: id(to), ...more})
+        const older = {expectedRevision: read}
+        const told = session("BOB", () => [
+            give("GRAN", older),
+            give("CAROL", older),
+            who(mop),
+            // what they wanted is so already
+            give("GRAN", older),
+            give("BOB"),
+            give("BOB"),
+            give("CAROL", older),
+            doneBy("BOB", "release", mop),
+            give("CAROL", older),
+            who(mop)
+        ])
+        return {told}
+    },
+    then({told}) {
+        told.slice(0, 3) == [true, "This changed meanwhile: Gran Jones has it now", "GRAN"]
+        told.slice(3, 6) == ["Gran Jones has this already", true, "You have this already"]
+        told.slice(6) ==
+            ["This changed meanwhile: you have it now", true, "This changed meanwhile: anyone can do it now", "anyone"]
     }
 })
 
@@ -1030,7 +1119,7 @@ feature("a page offers whom the services take: on a chore, to ask, and as who di
         offered.sam == ["SAM", ""]
         offered.guest == ["", ""]
         offered.finn == ["FINN"]
-        offered.asBob == ["CAROL,SAM", "BOB,CAROL,DAN,GRAN,LEE,SAM", "CAROL,DAN,GRAN,LEE,SAM"]
+        offered.asBob == ["CAROL,SAM", "BOB,CAROL,DAN,GRAN,LEE,SAM", "CAROL,GRAN,LEE,SAM"]
         offered.asSam == ["BOB,CAROL", "SAM,GRAN", ""]
         offered.samOfBob == ["", "SAM,GRAN", ""]
         offered.asGuest == ["", "DAN", ""]
