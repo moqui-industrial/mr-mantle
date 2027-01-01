@@ -283,6 +283,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Not this time, by who has it or CHORE_EDIT. The turn is used and the next time is made. A day that passed takes it as complete# says.</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
+            <parameter name="expectedRevision"><description>The occurrence's revision that was read: when somebody has changed it since, nothing is changed and message says so (isStale); not asked when empty, nor of one whose day passed</description></parameter>
             <parameter name="pressedDate"><description>When the person pressed it, for one that waited for a network or comes from a phone; now when empty, and
                 one that cannot be read is refused (DATE_INVALID). It is held between the making of this time, or the closing of the one before it, and now</description></parameter>
             <parameter name="outcomeNote" allow-html="any"><description>Why; text as written, 255 characters at the most</description></parameter>

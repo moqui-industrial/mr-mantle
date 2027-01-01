@@ -180,6 +180,8 @@ function close(verb, p, outcomeEnumId) {
             refuse("LOOK_REQUIRED", "Somebody looks at this before it is done: start it, and say that it is ready to look at")
         if (!(isDone ? can.done : can.skip))
             refuse("PERMISSION_DENIED", isDone ? "That is for who does the chores here" : OF_ARRANGERS)
+        // a Skip would set aside a start or a Ready that came after the page, and Undo brings neither back. That the day passed meanwhile sets nothing aside
+        if (!isDone && !isClosed(work) && isOlder(p, time)) return OLDER
         const doneByPartyId = isDone ? doerOf(p, held) : me()
         const how = {outcomeEnumId, doneByPartyId, closedByPartyId: me(), doneDate: pressed, outcomeNote: noteOf(p)}
         if (isDone) finish(held, how)

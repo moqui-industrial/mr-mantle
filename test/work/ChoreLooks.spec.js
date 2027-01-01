@@ -822,6 +822,24 @@ const atOnce = (choreId, calls) =>
         {timeout: 30, transaction: false}
     )
 
+feature("a Skip from a page that is older than Ready leaves the look waiting, and one that has read it skips", {
+    when() {
+        const [first] = opened([one("SAM")])
+        act("SAM", "start", first)
+        const read = Number(time(first).revision)
+        const {workHelpRequestId} = ready("SAM", first)
+        const {isStale} = act("BOB", "skip", first, {expectedRevision: read})
+        const left = [isStale, task(first).statusId, listed("BOB", first).isReady, !!question(workHelpRequestId).thruDate]
+        const newer = did(act("BOB", "skip", first, {expectedRevision: Number(time(first).revision)}))
+        return {left, newer, over: !!question(workHelpRequestId).thruDate}
+    },
+    then({left, newer, over}) {
+        left == [true, "WeInProgress", true, false]
+        newer == true
+        over == true
+    }
+})
+
 feature("a look beside a Skip, and two looks, at the same moment: the second finds what the first did", {
     when() {
         const three = opened([one("SAM"), one("SAM"), one("SAM")])

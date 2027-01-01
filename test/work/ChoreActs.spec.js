@@ -290,6 +290,8 @@ feature("when it was pressed counts, and a day that passed takes a Done or a Ski
         const [kept, late, skipped, before] = session("BOB", () => [bins({passedEnumId: "ChpStays"}), bins(), bins(), bins()])
         const [keptTime, lateTime, skippedTime, beforeTime] = [kept, late, skipped, before].map(openOf)
         const evening = Date.UTC(2049, 0, 7, 5, 50)
+        // of the page that Skip is pressed on. That the day passed meanwhile is no reason to refuse it
+        const expectedRevision = Number(time(skippedTime).revision)
         // twenty minutes after midnight; the job has been there at ten past
         at(evening + 20 * 60000)
         job()
@@ -301,7 +303,7 @@ feature("when it was pressed counts, and a day that passed takes a Done or a Ski
             // before the time was made
             early: act("SAM", "complete", beforeTime, {pressedDate: 1}).occurrence.state,
             done: act("SAM", "complete", lateTime, {pressedDate}),
-            skip: doneBy("SAM", "skip", skippedTime, {pressedDate, outcomeNote: "Away"}),
+            skip: doneBy("SAM", "skip", skippedTime, {pressedDate, outcomeNote: "Away", expectedRevision}),
             again: doneBy("SAM", "complete", lateTime, {pressedDate}),
             unread: ["start", "complete", "skip"].map(verb => doneBy("SAM", verb, next, {pressedDate: "yesterday"})),
             // before the one before it was done
@@ -714,6 +716,25 @@ feature("of two who give one at once the second is told who has it, and nothing 
         told.slice(3, 6) == ["Gran Jones has this already", true, "You have this already"]
         told.slice(6) ==
             ["This changed meanwhile: you have it now", true, "This changed meanwhile: anyone can do it now", "anyone"]
+    }
+})
+
+feature("a Skip from a page that is older than a start closes nothing and says so", {
+    when() {
+        const [mop] = opened([["Mop later", one("SAM")]])
+        const read = Number(time(mop).revision)
+        const started = doneBy("SAM", "start", mop)
+        const older = act("BOB", "skip", mop, {expectedRevision: read})
+        const left = [older.isStale, older.message, task(mop).statusId, time(mop).outcomeEnumId]
+        const newer = doneBy("BOB", "skip", mop, {expectedRevision: Number(time(mop).revision)})
+        return {started, left, newer, told: doneBy("SAM", "skip", mop, {expectedRevision: read})}
+    },
+    then({started, left, newer, told}) {
+        started == true
+        left == [true, OLD, "WeInProgress", null]
+        newer == true
+        // one that is closed says who closed it, as ever
+        told == "BOB Household mode skipped this"
     }
 })
 
