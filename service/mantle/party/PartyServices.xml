@@ -2175,7 +2175,8 @@ along with this software (see the LICENSE.md file). If not, see
             Not the user who made the change, whom a feed's delivery runs as, nor whom a project's task (MantleTask) or a case
             (MantleRequest) was assigned to a moment ago: Mantle tells them of that (WorkItemAssigned, or the topic of People's or
             Maintenance's work; SupportCaseAssigned). Of a household's task nobody: it is on the day of whom it is given to, and
-            who chose to follow it has WorkItemChanged.
+            who chose to follow it has WorkItemChanged. Nor of a household's request, such as what somebody reported as broken: it has notices of
+            its own (RepairNotices.js), and this one says it by its id and leads to a page that is none of a home's.
         </description>
         <implements service="org.moqui.EntityServices.receive#DataFeed"/>
         <actions>
@@ -2215,7 +2216,7 @@ along with this software (see the LICENSE.md file). If not, see
             ]]></script>
             <set field="households" from="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')"/>
             <iterate list="documentList" entry="document">
-                <if condition="document._type === 'MantleTask' &amp;&amp; households.isHousehold(document.organizationPartyId)"><continue/></if>
+                <if condition="['MantleTask', 'MantleRequest'].includes(document._type) &amp;&amp; households.isHousehold(document.organizationPartyId)"><continue/></if>
                 <set field="userIdSet" from="[]"/>
                 <script>findAllFieldsNestedMap("userId", document, userIdSet)</script>
                 <script>findAllFieldsNestedMap("fromUserId", document, userIdSet)</script>
