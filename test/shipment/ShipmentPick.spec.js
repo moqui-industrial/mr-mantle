@@ -132,3 +132,14 @@ feature("a manual incoming shipment: items by hand, ensured remaining quantity a
         ship.statusId == "ShipDelivered"
     },
 })
+
+feature("a shipment's item is given its product and quantity; the invoice of its line is the billing's to set", {
+    when() {
+        const given = (name) => Array.from(ec.service.getServiceDefinition("mantle.shipment.ShipmentServices." + name).inParameterNames)
+        return { created: given("create#ShipmentItem"), updated: given("update#ShipmentItem") }
+    },
+    then({ created, updated }) {
+        ["shipmentId", "productId", "quantity", "orderId", "orderItemSeqId"].every(name => created.includes(name) && updated.includes(name))
+        !["invoiceId", "invoiceItemSeqId"].some(name => created.includes(name) || updated.includes(name))
+    },
+})

@@ -1397,7 +1397,8 @@ shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. A cost giv
 planned product of a run is changed or ended by `WorkEffortServices.update#WorkEffortProduct`, which asks what `add#WorkEffortProduct` does.
 
 `create#ShipmentItem` and `update#ShipmentItem` no longer take `returnId` and `returnItemSeqId`: a return's items go on a shipment by
-`add#ReturnToShipment`, which needs the return's edit permission or `STOCK_RECEIVE`, and the shipment's step. `receive#ReturnItem`
+`add#ReturnToShipment`, which needs the return's edit permission or `STOCK_RECEIVE`, and the shipment's step. Nor do they take
+`invoiceId` and `invoiceItemSeqId`: the services that make an invoice of a shipment or an order set them. `receive#ReturnItem`
 records what the receipts of the item's shipment have and no more than the return authorizes; without a shipment it is for who may
 change the return. A delivery that receives another organization's return records up to what was authorized; what came beyond that
 stays in the receipt.
