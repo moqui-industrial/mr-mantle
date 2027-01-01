@@ -182,6 +182,38 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="workEffortName" entity-alias="WORK"/>
         <alias name="estimatedCompletionDate" entity-alias="WORK"/>
     </view-entity>
+    <view-entity entity-name="ChoreOccurrenceOfPerson" package="mantle.work.chore" generic-access="none">
+        <description>The times of chores that somebody has, for the count of mantle.work.ChoreServices: a condition of partyId finds them by its index. lookRequestId is
+            the open question of a time that is said to be ready and waits for a look.</description>
+        <member-entity entity-alias="PART" entity-name="mantle.work.effort.WorkEffortParty"/>
+        <member-entity entity-alias="OCC" entity-name="mantle.work.chore.ChoreOccurrence" join-from-alias="PART"><key-map field-name="workEffortId"/></member-entity>
+        <member-relationship entity-alias="CHORE" join-from-alias="OCC" relationship="chore"/>
+        <member-relationship entity-alias="WORK" join-from-alias="OCC" relationship="workEffort"/>
+        <member-entity entity-alias="LOOK" entity-name="mantle.work.effort.WorkHelpRequest" join-from-alias="OCC" join-optional="true">
+            <key-map field-name="workEffortId" related="recordId"/>
+            <entity-condition>
+                <econdition field-name="recordEntityName" value="mantle.work.effort.WorkEffort"/><econdition field-name="helpKindEnumId" value="WhkReview"/>
+                <econdition field-name="answeredDate" operator="is-null"/><econdition field-name="thruDate" operator="is-null"/>
+            </entity-condition></member-entity>
+        <alias name="partyId" entity-alias="PART"/>
+        <alias name="roleTypeId" entity-alias="PART"/>
+        <alias name="fromDate" entity-alias="PART"/>
+        <alias name="thruDate" entity-alias="PART"/>
+        <alias name="partyStatusId" entity-alias="PART" field="statusId"/>
+        <alias name="snoozedThruDate" entity-alias="PART"/>
+        <alias name="workEffortId" entity-alias="OCC"/>
+        <alias name="scheduledDate" entity-alias="OCC"/>
+        <alias name="movedDate" entity-alias="OCC"/>
+        <alias name="movedTime" entity-alias="OCC"/>
+        <alias name="outcomeEnumId" entity-alias="OCC"/>
+        <alias name="organizationPartyId" entity-alias="CHORE"/>
+        <alias name="facilityId" entity-alias="CHORE"/>
+        <alias name="dueTime" entity-alias="CHORE"/>
+        <alias name="choreTimeZone" entity-alias="CHORE" field="timeZone"/>
+        <alias name="statusId" entity-alias="WORK"/>
+        <alias name="purposeEnumId" entity-alias="WORK"/>
+        <alias name="lookRequestId" entity-alias="LOOK" field="workHelpRequestId"/>
+    </view-entity>
     <view-entity entity-name="ChoreWithNothingOpen" package="mantle.work.chore" generic-access="none">
         <description>The chores that have no time without an outcome, for the job of mantle.work.ChoreServices, which gives an active one its next.</description>
         <member-entity entity-alias="CHORE" entity-name="mantle.work.chore.Chore"/>

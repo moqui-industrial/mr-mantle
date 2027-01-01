@@ -57,6 +57,15 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><service-call name="mantle.party.PartyServices.handle#ShellCountsChange" in-map="{entityName:'mantle.work.effort.WorkEffortSnooze',
                 eecaOperation:eecaOperation, partyId:partyId}"/></actions>
     </eeca>
+    <!-- A chore that waits for a look is on nobody's count until somebody says how it is, or who asked takes that back -->
+    <eeca id="WorkHelpRequestShellCounts" entity="mantle.work.effort.WorkHelpRequest" on-create="true" on-update="true" run-on-error="false"
+            get-entire-entity="true" get-original-value="true">
+        <condition><expression>helpKindEnumId === 'WhkReview' &amp;&amp; recordEntityName === 'mantle.work.effort.WorkEffort' &amp;&amp; (eecaOperation !== 'update' ||
+            originalValue == null || answeredDate !== originalValue.answeredDate || thruDate !== originalValue.thruDate)</expression></condition>
+        <actions><service-call name="mantle.party.PartyServices.handle#ShellCountsChange" in-map="{entityName:'mantle.work.effort.WorkHelpRequest',
+                eecaOperation:eecaOperation, workEffortId:recordId, newValues:{answeredDate:answeredDate, thruDate:thruDate},
+                oldValues:(originalValue == null ? null : {answeredDate:originalValue.answeredDate, thruDate:originalValue.thruDate})}"/></actions>
+    </eeca>
     <!-- Notifications: a new one for the user, and one viewed -->
     <eeca id="NotificationMessageUserShellCounts" entity="moqui.security.user.NotificationMessageUser" on-create="true"
             on-update="true" run-on-error="false" get-original-value="true">

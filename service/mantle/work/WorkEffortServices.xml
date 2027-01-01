@@ -1115,7 +1115,7 @@ along with this software (see the LICENSE.md file). If not, see
             Hides a task, activity or event from the current user's Today until snoozedThruDate, tomorrow 09:00 in the
             user's time zone by default, on the user's own WorkEffortParty rows of the work effort in effect now: the work
             effort's dates and every other party's Today stay as they are. What is on a home's Today with no such row, as a
-            private task that nobody is on or an event of the household's calendar, is put off by a row of WorkEffortSnooze,
+            private task that nobody is on, an event of the household's calendar or a chore that anyone can do, is put off by a row of WorkEffortSnooze,
             which gives the user no part in it and counts only until they have one. unsnooze shows it again. (An empty
             snoozedThruDate takes the default, as any blank parameter does, so unsnooze is its own flag.)
             Mark done and Reschedule are mantle.work.TaskServices.update#Task with statusId WeComplete or
@@ -1144,7 +1144,8 @@ along with this software (see the LICENSE.md file). If not, see
             const SNOOZE = 'mantle.work.effort.WorkEffortSnooze'
             const putOff = () => ec.entity.find(SNOOZE).condition({workEffortId, partyId})
             if (unsnooze) updatedCount = Number(putOff().deleteAll())
-            else if (rows.length === 0) {
+            // a chore that nobody has is on Today by the source of the app that has it (find#MyChores isPutOff), and not by the day here
+            else if (rows.length === 0 && !(isHome && ec.resource.script('component://mr-mantle/service/mantle/work/ChoreAccess.js').isForAnyone(workEffortId))) {
                 const day = isHome ? ec.service.sync().name('mantle.work.WorkEffortServices.get#UserTodayItems').call() : null
                 if (!Array.from(day?.groupList || []).some((group) => Array.from(group.items).some((item) => item.workEffortId === workEffortId))) {
                     ec.message.addError(isHome ? ec.l10n.localize('This is not on your Today') : `You are not on ${workEffortId}, so it is not on your Today`)

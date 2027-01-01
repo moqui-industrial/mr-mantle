@@ -478,11 +478,11 @@ along with this software (see the LICENSE.md file). If not, see
             did, the counts of the users it touches published (publish#PartyShellCounts). A create or a delete is a change;
             an update is one when a counted field of newValues differs from oldValues, the row before the write (none is a
             change). The counted fields: WorkEffortParty partyId, statusId, fromDate, thruDate and snoozedThruDate; WorkEffortSnooze
-            snoozedThruDate; WorkEffort statusId,
+            snoozedThruDate; WorkHelpRequest answeredDate and thruDate, of a question for a look at a task; WorkEffort statusId,
             workEffortTypeEnumId, estimatedStartDate, estimatedCompletionDate, allDayStart and allDayEnd;
             NotificationMessageUser viewedDate; CommunicationEventParty readDate, archivedDate and snoozedThruDate;
             EmailMessage isRead, archivedDate, emailFolderId and snoozedThruDate, of an unread message (before or after the
-            write; a read message changes no count). The users: those of the WorkEffortParty's or CommunicationEventParty's
+            write; a read message changes no count). The users: those of the parties in effect of the task that such a question is about; those of the WorkEffortParty's or CommunicationEventParty's
             party, the NotificationMessageUser's user, those of a WorkEffort's parties in effect and of a private task that has none to do it its owner, the owner and current
             members of an EmailMessage's account (emailAccountId). Never fails the write: a failure is logged.
         </description>
@@ -506,6 +506,7 @@ along with this software (see the LICENSE.md file). If not, see
             const counted = {
                 'mantle.work.effort.WorkEffortParty': ['partyId', 'fromDate', 'statusId', 'thruDate', 'snoozedThruDate'],
                 'mantle.work.effort.WorkEffortSnooze': ['snoozedThruDate'],
+                'mantle.work.effort.WorkHelpRequest': ['answeredDate', 'thruDate'],
                 'mantle.work.effort.WorkEffort': ['statusId', 'workEffortTypeEnumId', 'estimatedStartDate', 'estimatedCompletionDate',
                     'allDayStart', 'allDayEnd'],
                 'moqui.security.user.NotificationMessageUser': ['viewedDate'],
@@ -536,7 +537,7 @@ along with this software (see the LICENSE.md file). If not, see
                     for (const row of ec.entity.find('moqui.basic.email.EmailAccountUser').condition('emailAccountId', emailAccountId)
                             .conditionDate('fromDate', 'thruDate', null).disableAuthz().list()) users.add(row.userId)
                     parameters.userIdList = Array.from(users)
-                } else if (entityName === 'mantle.work.effort.WorkEffort') {
+                } else if (['mantle.work.effort.WorkEffort', 'mantle.work.effort.WorkHelpRequest'].includes(entityName)) {
                     const on = Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId)
                             .condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', ec.user.nowTimestamp))
                             .selectField('partyId').selectField('roleTypeId').disableAuthz().list())
