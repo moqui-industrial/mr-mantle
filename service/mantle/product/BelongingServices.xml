@@ -71,6 +71,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="text"><description>A part of the name, maker, model, serial number or comments, or a whole shop barcode or id</description></parameter>
+            <parameter name="code"><description>What a scanner read: a whole serial number, shop barcode or id</description></parameter>
+            <parameter name="isAddedByMe"><description>Y: what the user added within a day, and may take back (delete#Belonging)</description></parameter>
             <parameter name="assetIdList" type="List"/>
             <parameter name="classEnumId"/>
             <parameter name="facilityId"><description>At this place or one inside it, in a box or not</description></parameter>
@@ -110,6 +112,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="belonging" type="Map"><description>A row of find#Belongings with comments</description></parameter>
+            <parameter name="photoList" type="List"><description>Its photos, the one of the lists first: {recordContentId}</description></parameter>
             <parameter name="parent" type="Map"><description>What it is a part of: {assetId, assetName, photoContentId, isGone}</description></parameter>
             <parameter name="partList" type="List"><description>Its parts, as parent has it</description></parameter>
             <parameter name="openList" type="List"><description>What goes on about it, those the user sees: {kind (chore, plan, repair, or report, a problem that nobody has taken), recordId,
@@ -119,6 +122,18 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="mayEdit" type="Boolean"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingFinds.js').getThing(context))</script></actions>
+    </service>
+    <service verb="get" noun="BelongingPhoto" allow-remote="false" read-only="true">
+        <description>A photo of a belonging or of a box as a PNG picture, upright and made smaller, for a page that shows it: for who sees the belongings, asked at every call.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="assetId"/>
+            <parameter name="containerId"><description>Instead of assetId, for one of a box</description></parameter>
+            <parameter name="recordContentId"><description>One of its photos; the first when empty</description></parameter>
+            <parameter name="size" type="Integer" default="256"><description>Pixels that no side is over, 64 through 2048</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="photoLocation"><description>None where it has no such photo, or one that is not read as a picture</description></parameter></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingFinds.js').getPhoto(context))</script></actions>
     </service>
 
     <service verb="act" noun="Belongings" type="interface">
@@ -184,6 +199,17 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Belongings.js').restore(context))</script></actions>
     </service>
 
+    <service verb="delete" noun="Belonging">
+        <description>Takes back a belonging that was added by mistake, with its photos: by who added it, within a day of that (NOT_TAKEN_BACK), while nothing is about it, as a chore or a part of it
+            (BELONGING_IN_USE). Any other is retired (retire#Belonging), and its history stays.</description>
+        <in-parameters>
+            <parameter name="assetId" required="true"/>
+            <parameter name="organizationPartyId"/>
+        </in-parameters>
+        <out-parameters><parameter name="assetId"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Belongings.js').remove(context))</script></actions>
+    </service>
+
     <service verb="store" noun="Box">
         <description>Makes a box, or changes one (containerId), whose fields that are not given stay as they are. It always stands at a place of the household (PLACE_REQUIRED), and what is in it moves with it. Its number
             is its own among the boxes in use (NUMBER_TAKEN). One with something in it is not ended (BOX_NOT_EMPTY).</description>
@@ -216,6 +242,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="text"><description>A part of the name or number, or a whole id</description></parameter>
+            <parameter name="code"><description>What a scanner read: a whole number or id</description></parameter>
             <parameter name="containerId"><description>This one alone, in use or not</description></parameter>
             <parameter name="facilityId"><description>At this place or one inside it</description></parameter>
             <parameter name="isEnded"><description>Y: those that are no longer in use</description></parameter>

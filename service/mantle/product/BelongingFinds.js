@@ -7,17 +7,18 @@
 //
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one} = lib
+const {find, one, ms} = lib
 const {text, textOrNull, unique, yes, rowsIn, likeText, enumText} = ec.resource.script(
     "component://framework/service/org/moqui/ScriptLib.js"
 )
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const belongings = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
-const {nextNumber, OWNER, BARCODE} = ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js")
+const {nextNumber, OWNER, BARCODE, TAKEN_BACK} = ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js")
 const {ASSET, BOX, LEFT, home, isGone} = belongings
 const ASSIGNMENT = "mantle.product.asset.AssetPartyAssignment"
 const IDENTIFICATION = "mantle.product.asset.AssetIdentification"
+const AUDIT = "moqui.entity.EntityAuditLog"
 const is = () => ec.entity.conditionFactory
 const either = (...parts) => is().makeCondition(parts, "or")
 const like = (field, words) => is().makeCondition(field, "like", likeText(words)).ignoreCase()
@@ -58,6 +59,17 @@ const atPlace = (facilityId, all) => {
 }
 const withBarcode = words =>
     is().makeConditionExists(IDENTIFICATION, {assetId: "assetId"}, {identificationTypeEnumId: BARCODE, idValue: words})
+// Those that the user added within a day (ids), which delete#Belonging takes back
+function addedByMe(here) {
+    const since = new Date(ms(ec.user.nowTimestamp) - TAKEN_BACK)
+    const added = belongings.things(here).condition("receivedDate", "greater-equals", since).orderBy("-receivedDate").limit(200)
+    const ids = Array.from(added.selectField("assetId,receivedDate").useCache(false).list(), row => row.assetId)
+    const logged = find(AUDIT, {changedEntityName: ASSET, changedFieldName: "statusId", changeOperation: "create"})
+        .condition({changedByUserId: ec.user.userId})
+        .condition("pkPrimaryValue", "in", ids.length ? ids : [null])
+        .condition("changedDate", "greater-equals", since)
+    return Array.from(logged.list(), row => row.pkPrimaryValue)
+}
 // find#Belongings
 function findThings(p) {
     const here = home(p.organizationPartyId)
@@ -67,7 +79,12 @@ function findThings(p) {
     if (yes(p.isGone)) query.condition("statusId", "in", LEFT)
     else query.condition(is().makeCondition("statusId", "not-in", LEFT, true))
     if (p.assetIdList) query.condition(among(unique(Array.from(p.assetIdList, text))))
-    const words = text(p.text)
+    if (yes(p.isAddedByMe)) query.condition(among(addedByMe(here)))
+    const [words, code] = [text(p.text), text(p.code)]
+    if (code) {
+        const serial = is().makeCondition("serialNumber", "equals", code).ignoreCase()
+        query.condition(either(serial, is().makeCondition("assetId", "equals", code), withBarcode(code)))
+    }
     if (words)
         query.condition(
             either(
@@ -161,12 +178,42 @@ function getThing(p) {
     })
     return {
         belonging: {...belonging, comments: row.comments || null},
+        photoList: photoRows(ASSET, assetId).map(({recordContentId}) => ({recordContentId})),
         parent: around.length > parts.length + 1 ? named(others[parts.length]) : null,
         partList: others.slice(0, parts.length).map(named),
         openList: openOf(assetId, here),
         ...belongings.valueOf(here),
         mayEdit: belongings.mayEdit(here)
     }
+}
+// get#BelongingPhoto: one of a thing or a box, as a picture no side of which is over size. {photoLocation}, none where there is none or it is no picture that is read
+const photoRows = (recordEntityName, recordId) =>
+    Array.from(
+        ec.resource
+            .script("component://mr-mantle/service/mantle/record/RecordContent.js")
+            .find(recordEntityName, recordId)
+            .condition("contentTypeEnumId", "AcntPhoto")
+            .orderBy("sequenceNum,contentDate,recordContentId")
+            .list()
+    )
+function getPhoto(p) {
+    const here = home(p.organizationPartyId)
+    const [entity, recordId] = text(p.containerId)
+        ? [BOX, belongings.box(p.containerId, here).containerId]
+        : [ASSET, belongings.thing(p.assetId, here).assetId]
+    const rows = photoRows(entity, recordId)
+    const row = text(p.recordContentId) ? rows.find(({recordContentId}) => recordContentId === text(p.recordContentId)) : rows[0]
+    if (!row) return {photoLocation: null}
+    const size = Math.min(2048, Math.max(64, Number(p.size) || 256))
+    const key = ec.resource.digestText([row.recordContentId, row.contentLocation, size].join("\n"), "sha256").slice(0, 40)
+    const photoLocation = `runtime://tmp/preview/${key}.png`
+    if (ec.resource.getLocationReference(photoLocation).getExists()) return {photoLocation}
+    // one that no picture is made of is not read again at each view
+    const refused = ec.resource.getLocationReference(`runtime://tmp/preview/${key}.none`)
+    if (refused.getExists()) return {photoLocation: null}
+    if (ec.resource.makeThumbnail(row.contentLocation, photoLocation, size)) return {photoLocation}
+    refused.putText("none")
+    return {photoLocation: null}
 }
 // What goes on about a thing, for who no longer has it: each kind for who sees it. {kind: chore, plan, repair or report,
 // recordId, name}. Nothing ends by itself
@@ -237,6 +284,8 @@ function findBoxes(p) {
         query.condition(
             either(like("description", words), like("serialNumber", words), is().makeCondition("containerId", "equals", words))
         )
+    const code = text(p.code)
+    if (code) query.condition(either(...["serialNumber", "containerId"].map(name => is().makeCondition(name, "equals", code))))
     const [containerId, facilityId] = [textOrNull(p.containerId), textOrNull(p.facilityId)]
     if (containerId) query.condition("containerId", containerId)
     // one that is asked for by its id is found whether it is in use or not
@@ -269,4 +318,4 @@ function countsIn(containerIds, here) {
     return counts
 }
 
-;({findThings, getThing, findBoxes, openOf})
+;({findThings, getThing, getPhoto, findBoxes, openOf})

@@ -434,6 +434,39 @@ function boxBefore(assetId) {
     return row?.oldValueText || null
 }
 
+// delete#Belonging: one that was added by mistake. Who added it takes it back within a day, while nothing else is about it; any other is
+// retired, and keeps its history
+const TAKEN_BACK = 86400000
+const ABOUT = [
+    ["mantle.work.chore.Chore", "assetId"],
+    ["mantle.work.maintenance.MaintenanceSchedule", "assetId"],
+    ["mantle.work.maintenance.MaintenanceWorkOrder", "assetId"],
+    ["mantle.product.maintenance.AssetMaintenance", "assetId"],
+    ["mantle.product.maintenance.AssetMeter", "assetId"],
+    ["mantle.product.maintenance.AssetRegistration", "assetId"],
+    ["mantle.request.RequestRecord", "recordId", {recordEntityName: ASSET}],
+    [ASSET, "parentAssetId"]
+]
+function remove(p) {
+    const here = hold(p.organizationPartyId)
+    const {assetId} = belongings.lockThing(belongings.thing(p.assetId, here).assetId, here)
+    const logged = find(AUDIT, {changedEntityName: ASSET, pkPrimaryValue: assetId, changedFieldName: "statusId"})
+    const [added] = Array.from(logged.condition("changeOperation", "create").limit(1).list())
+    if (added?.changedByUserId !== ec.user.userId || ms(added.changedDate) < ms(ec.user.nowTimestamp) - TAKEN_BACK)
+        refuse("NOT_TAKEN_BACK", "Who added it takes it back, within a day. Use \"No longer ours\" instead")
+    if (ABOUT.some(([entity, field, more = {}]) => Number(find(entity, {[field]: assetId, ...more}).count()) > 0))
+        refuse("BELONGING_IN_USE", "Something is about it already. Use \"No longer ours\" instead")
+    for (const file of Array.from(content().find(ASSET, assetId, true).list())) {
+        const {contentLocation} = file
+        content().remove(file)
+        if (contentLocation) ec.resource.getLocationReference(contentLocation).delete()
+    }
+    for (const entity of [ASSIGNMENT, IDENTIFICATION])
+        for (const row of Array.from(find(entity, {assetId}).useCache(false).list())) row.delete()
+    uncheckedCall("delete#" + ASSET, {assetId})
+    return {assetId}
+}
+
 // ===== a box =====
 // store#Box
 function storeBox(p) {
@@ -508,4 +541,4 @@ function requireEmpty(containerId) {
         refuse("BOX_NOT_EMPTY", "There is something in this box. Take it out, or put it in another one first")
 }
 
-;({store, move, retire, restore, storeBox, nextNumber, WITH_BOX, LEFT_BOX, OWNER, BARCODE})
+;({store, move, retire, restore, remove, storeBox, nextNumber, TAKEN_BACK, WITH_BOX, LEFT_BOX, OWNER, BARCODE})
