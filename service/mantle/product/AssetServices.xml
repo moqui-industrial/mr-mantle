@@ -3514,8 +3514,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="container == null">
                     <entity-find-one entity-name="mantle.product.asset.Container" value-field="container"/></if>
                 <if condition="container == null">
-                    <entity-find-one entity-name="mantle.product.asset.Container" value-field="container">
-                        <field-map field-name="serialNumber" from="containerId"/></entity-find-one>
+                    <set field="container" from="ec.resource.script('component://mr-mantle/service/mantle/facility/HouseholdResources.js')
+                            .scanned('mantle.product.asset.Container', containerId)"/>
                     <if condition="container == null"><return error="true" message="Container not found with ID or serial number ${containerId}"/></if>
                     <set field="containerId" from="container.containerId"/>
                 </if>
@@ -3621,8 +3621,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- see if scanLocation is a Container.serialNumber -->
             <if condition="scanLocation">
-                <entity-find-one entity-name="mantle.product.asset.Container" value-field="container">
-                    <field-map field-name="serialNumber" from="scanLocation"/></entity-find-one>
+                <set field="container" from="ec.resource.script('component://mr-mantle/service/mantle/facility/HouseholdResources.js')
+                        .scanned('mantle.product.asset.Container', scanLocation)"/>
                 <if condition="container != null">
                     <set field="containerId" from="container.containerId"/>
                     <set field="scanLocation" from="null"/>
@@ -3633,8 +3633,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="container == null">
                     <entity-find-one entity-name="mantle.product.asset.Container" value-field="container"/></if>
                 <if condition="container == null">
-                    <entity-find-one entity-name="mantle.product.asset.Container" value-field="container">
-                        <field-map field-name="serialNumber" from="containerId"/></entity-find-one>
+                    <set field="container" from="ec.resource.script('component://mr-mantle/service/mantle/facility/HouseholdResources.js')
+                            .scanned('mantle.product.asset.Container', containerId)"/>
                     <if condition="container == null"><return error="true" message="Container not found with ID or serial number ${containerId}"/></if>
                     <set field="containerId" from="container.containerId"/>
                 </if>

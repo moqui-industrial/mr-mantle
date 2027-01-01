@@ -6,6 +6,7 @@ const households = ec.resource.script("component://mr-mantle/service/mantle/part
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const VIEW = "MAINTENANCE_RESOURCE_VIEW"
+const CONTAINER = "mantle.product.asset.Container"
 
 const ofPlace = facilityId => (facilityId ? facilityScope.facilityOrganization(facilityId) : null)
 const ofThing = ({ownerPartyId, facilityId}) => [ownerPartyId, ofPlace(facilityId)]
@@ -51,4 +52,28 @@ function atWork(holdings) {
     return holdings.filter(row => !atHome.has(row.assetId))
 }
 
-;({opens, sees, isForeign, atWork})
+// ===== numbers that people write on things =====
+// A serial number names one record among those of one side: a household's own, or those of all businesses. A household numbers its boxes 1, 2,
+// 3, which takes no number from a business, and a business's takes none from a household
+const sideOf = partyId => (households.isHousehold(partyId) ? String(partyId) : null)
+// Of these rows, which have one number, those on the side of an organization
+function beside(entityName, rows, organizationPartyId) {
+    if (!households.ids().length) return rows
+    const side = sideOf(organizationPartyId)
+    return rows.filter(row => {
+        const sides = organizationsOf[entityName](row).map(sideOf)
+        return side ? sides.includes(side) : sides.every(each => !each)
+    })
+}
+// Whether another container on the side of this one's place has the number
+const isNumberTaken = (serialNumber, containerId, facilityId) =>
+    beside(CONTAINER, numbered(CONTAINER, serialNumber, true), ofPlace(facilityId)).some(row => row.containerId !== containerId)
+function numbered(entityName, serialNumber, isPastFilters = false) {
+    const query = ec.entity.find(entityName).condition("serialNumber", serialNumber)
+    return Array.from((isPastFilters ? query.disableAuthz() : query).list())
+}
+// The container or asset that somebody scanned by its serial number, or null: of those that the caller finds, and where a service reads past
+// the filters, no household's but the one that the request is in
+const scanned = (entityName, serialNumber) => numbered(entityName, serialNumber).find(row => !isForeign(entityName, row)) || null
+
+;({opens, sees, isForeign, atWork, beside, isNumberTaken, scanned})

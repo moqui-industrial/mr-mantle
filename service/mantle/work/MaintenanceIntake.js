@@ -325,7 +325,6 @@ function resolveReportScan(p) {
                     factory().makeCondition("serialNumber", "equals", wanted)
                 ])
             )
-            .limit(10)
             .list()
     )
     const matches = []
@@ -339,7 +338,8 @@ function resolveReportScan(p) {
             detail: row.serialNumber || ""
         })
     }
-    return {matches}
+    // of those alone that the user may report on, as many things elsewhere may have that number
+    return {matches: matches.slice(0, 10)}
 }
 
 // ===== find#MaintenanceRequests =====

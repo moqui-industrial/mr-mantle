@@ -943,8 +943,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.product.asset.Container" value-field="toContainer">
                 <field-map field-name="containerId" from="toContainerId"/></entity-find-one>
             <if condition="toContainer == null">
-                <entity-find-one entity-name="mantle.product.asset.Container" value-field="toContainer">
-                    <field-map field-name="serialNumber" from="toContainerId"/></entity-find-one>
+                <set field="toContainer" from="ec.resource.script('component://mr-mantle/service/mantle/facility/HouseholdResources.js')
+                        .scanned('mantle.product.asset.Container', toContainerId)"/>
                 <if condition="toContainer != null"><then>
                     <set field="toContainerId" from="toContainer.containerId"/>
                 </then><else>
@@ -1025,8 +1025,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.product.asset.Container" value-field="toContainer">
                     <field-map field-name="containerId" from="toContainerId"/></entity-find-one>
                 <if condition="toContainer == null">
-                    <entity-find-one entity-name="mantle.product.asset.Container" value-field="toContainer">
-                        <field-map field-name="serialNumber" from="toContainerId"/></entity-find-one>
+                    <set field="toContainer" from="ec.resource.script('component://mr-mantle/service/mantle/facility/HouseholdResources.js')
+                            .scanned('mantle.product.asset.Container', toContainerId)"/>
                     <if condition="toContainer != null"><then>
                         <set field="toContainerId" from="toContainer.containerId"/>
                     </then><else>

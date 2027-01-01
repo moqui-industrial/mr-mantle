@@ -9,6 +9,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const {find, denied, call} = lib
+const CONTAINER = "mantle.product.asset.Container"
 const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // The container a move makes at the location moved to, {newContainerId, containerMade}: of a serial number no container has, or
@@ -20,7 +21,12 @@ function newContainer(p, facilityId) {
     if (!blank(p.toContainerId)) denied("CONTAINER_CHOICE", "Move into a new container or into one there is, not both")
     if (blank(p.toLocationSeqId)) denied("DESTINATION_REQUIRED", "Choose the location to make the container at")
     call("mantle.facility.FacilityServices.check#FacilityLocationOpen", {facilityId, locationSeqId: p.toLocationSeqId})
-    const same = field => find("mantle.product.asset.Container", {[field]: serialNumber}).limit(1).one()
+    // among the containers on the side of this facility, as a household numbers its boxes by itself
+    const {beside} = ec.resource.script("component://mr-mantle/service/mantle/facility/HouseholdResources.js")
+    const organizationPartyId = ec.resource
+        .script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+        .facilityOrganization(facilityId)
+    const same = field => beside(CONTAINER, Array.from(find(CONTAINER, {[field]: serialNumber}).list()), organizationPartyId)[0]
     const there = same("serialNumber") || same("containerId")
     if (
         there &&

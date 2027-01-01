@@ -155,7 +155,7 @@ along with this software (see the LICENSE.md file). If not, see
             facility owned by one of the user's organizations, or for one not yet placed the facility it is placed at
             (RECORD_UNAVAILABLE); refuses a location not of the facility (LOCATION_UNAVAILABLE), a facility or location other
             than the placed container's (USE_MOVE), a type that is not a container type and a serial number another container
-            has (SERIAL_DUPLICATE). A field not given keeps its value, an empty one is cleared.</description>
+            has (SERIAL_DUPLICATE), a household's box aside. A field not given keeps its value, an empty one is cleared.</description>
         <in-parameters>
             <parameter name="containerId" required="true"/>
             <parameter name="facilityId"/>
@@ -199,11 +199,9 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </if>
             <if condition="serialNumber">
-                <entity-find-count entity-name="mantle.product.asset.Container" count-field="sameSerial" disable-authz="true">
-                    <econdition field-name="serialNumber"/>
-                    <econdition field-name="containerId" operator="not-equals"/>
-                </entity-find-count>
-                <if condition="sameSerial">
+                <!-- among those of businesses, as a household numbers its boxes by itself -->
+                <if condition="ec.resource.script('component://mr-mantle/service/mantle/facility/HouseholdResources.js')
+                        .isNumberTaken(serialNumber, containerId, homeFacilityId)">
                     <return error="true" message="SERIAL_DUPLICATE: Another container has serial number ${serialNumber}"/>
                 </if>
             </if>

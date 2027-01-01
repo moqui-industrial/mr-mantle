@@ -325,8 +325,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="containerId" from="container.containerId"/>
                 </then><else>
                     <!-- see if scanId is a Container.serialNumber -->
-                    <entity-find-one entity-name="mantle.product.asset.Container" value-field="container">
-                        <field-map field-name="serialNumber" from="scanId"/></entity-find-one>
+                    <set field="container" from="ec.resource.script('component://mr-mantle/service/mantle/facility/HouseholdResources.js')
+                            .scanned('mantle.product.asset.Container', scanId)"/>
                     <if condition="container != null"><set field="containerId" from="container.containerId"/></if>
                 </else></if>
                 <if condition="facilityId">
