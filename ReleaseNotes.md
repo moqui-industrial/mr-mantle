@@ -6,6 +6,9 @@ MR Mantle 0.1.0 is the first release of Mantle Business Artifacts on MR Moqui, r
 0.1.0](https://github.com/moqui/mr-moqui/blob/master/ReleaseNotes.md): the data model of mantle-udm and the service
 library of mantle-usl, merged into one component with the history of both, their Groovy converted to JavaScript.
 
+It is for you to customize, with no institution behind it and no assurance that it is fit or safe for your use ([Read
+this first](https://github.com/moqui/mr-moqui#read-this-first)).
+
 What this release includes is recorded in these files:
 
 - [README.md](README.md): what Mantle is and [what is in it](README.md#what-is-in-it): the data model, the data files by
