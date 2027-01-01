@@ -4,7 +4,7 @@ const fixture = ec.resource
     .script("component://mr-mantle/test/product/BelongingFixture.js")
     .belongings({prefix: "HBT", artifact: "mantle.spec.BelongingTakenBack", call, login})
 const {HOME, ASSET} = fixture
-const {id, system, make, people, rows, doing, add, thing, as, allow, codeOf, list} = fixture
+const {id, system, make, people, rows, doing, must, add, addBox, thing, as, allow, codeOf, list} = fixture
 // a picture of one dot
 const DOT = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 const pixel = Array.from(StringUtilities.base64Decode(DOT), byte => String.fromCharCode(byte & 255)).join("")
@@ -127,5 +127,50 @@ feature("a chore is for a thing that the household has, no stock and nothing it 
         of.join() === "Sharpen it,PERMISSION_DENIED"
         inUse === "BELONGING_IN_USE"
         left === "Bench,Ladder,Mower"
+    }
+})
+
+feature("what somebody else has changed or added a file to is not taken back, and who adds it once more is told of that; that its box was moved is no change of it", {
+    when() {
+        const revision = assetId => doing("CAROL", "get#Belonging", {assetId}).belonging.revision
+        const change = (name, assetId, more) => must(doing(name, "store#Belonging", {assetId, expectedRevision: revision(assetId), ...more}))
+        const made = (operationKey, more = {}) => add(operationKey, {operationKey, ...more})
+        const again = operationKey => doing("BOB", "store#Belonging", {assetName: operationKey, operationKey}).isChangedByOthers
+        const ends = operationKey => [again(operationKey), takeBack("BOB", thingOf(operationKey))].join()
+        const thingOf = operationKey => rows(ASSET, {ownerPartyId: HOME, operationKey})[0].assetId
+        // each of what the log has by itself, and of what it is told
+        const changes = {
+            NAME: {assetName: "Hers"},
+            KIND: {classEnumId: "AsClsTool"},
+            CODE: {shopBarcode: "4006381333931"},
+            WHOSE: {whosePartyId: id("SAM")},
+            BOUGHT: {acquiredDate: "2024-03-05"}
+        }
+        const hers = Object.entries(changes).map(([name, more]) => {
+            change("CAROL", made("C" + name), more)
+            return ends("C" + name)
+        })
+        const mine = Object.entries(changes).map(([name, more]) => {
+            change("BOB", made("B" + name), more)
+            return ends("B" + name)
+        })
+        change("CAROL", made("FILE"), {})
+        const file = {contentTypeEnumId: "AcntPhoto", contentFile: uploadedFile("hers.png", pixel, "image/png", true)}
+        as("CAROL", HOME, () =>
+            ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js").create(ASSET, thingOf("FILE"), file)
+        )
+        const withFile = ends("FILE")
+        const files = rows("mantle.record.RecordContent", {recordEntityName: ASSET, recordId: thingOf("FILE")}).length
+        const containerId = addBox("GARAGE", {boxName: "Crate"})
+        made("BOXED", {containerId})
+        must(doing("CAROL", "move#Belongings", {containerIdList: [containerId], facilityId: id("ATTIC")}))
+        return {hers, mine, withFile, files, boxed: ends("BOXED")}
+    },
+    then({hers, mine, withFile, files, boxed}) {
+        hers == Array(5).fill("true,BELONGING_IN_USE")
+        mine == Array(5).fill("false,gone")
+        withFile == "false,BELONGING_IN_USE"
+        files == 1
+        boxed == "false,gone"
     }
 })

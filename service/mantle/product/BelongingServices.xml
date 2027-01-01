@@ -61,6 +61,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="isNew" type="Boolean"/>
             <parameter name="alreadyApplied" type="Boolean"><description>By operationKey: nothing was written, and this is what it made</description></parameter>
             <parameter name="isGone" type="Boolean"><description>With alreadyApplied: it is no longer the household's, as message says</description></parameter>
+            <parameter name="isChangedByOthers" type="Boolean"><description>With alreadyApplied: somebody else has changed it since it was added</description></parameter>
             <parameter name="message"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Belongings.js').store(context))</script></actions>
@@ -77,6 +78,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="classEnumId"/>
             <parameter name="facilityId"><description>At this place or one inside it, in a box or not</description></parameter>
             <parameter name="containerId"/>
+            <parameter name="exceptContainerId"><description>All but what is in this box</description></parameter>
+            <parameter name="exceptAssetId"><description>All but this one</description></parameter>
             <parameter name="parentAssetId"/>
             <parameter name="whosePartyId"/>
             <parameter name="warrantyFromDate"><description>yyyy-MM-dd: a warranty that ends on that day or later</description></parameter>
@@ -201,7 +204,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="delete" noun="Belonging">
         <description>Takes back a belonging that was added by mistake, with its photos: by who added it, within a day of that (NOT_TAKEN_BACK), while nothing is about it, as a chore or a part of it
-            (BELONGING_IN_USE). Any other is retired (retire#Belonging), and its history stays.</description>
+            and nobody else
+            has changed it or added a file (BELONGING_IN_USE). Any other is retired (retire#Belonging), and its history stays.</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
             <parameter name="organizationPartyId"/>

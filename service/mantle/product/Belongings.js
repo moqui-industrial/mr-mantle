@@ -189,7 +189,7 @@ function note(changedEntityName, pkPrimaryValue, values, {change = null, changeO
         changeId = changeId || auditHistorySeqId
         uncheckedCall("create#" + AUDIT, {
             ...{auditHistorySeqId, changeId, changeOperation, changedEntityName, changedFieldName, pkPrimaryValue},
-            newValueText: String(value),
+            newValueText: String(value ?? ""),
             changedDate,
             changedByUserId: ec.user.userId,
             changedInVisitId: ec.user.visitId || null
@@ -236,9 +236,11 @@ function setBarcode(assetId, value) {
     const key = {assetId, identificationTypeEnumId: BARCODE}
     const [row] = Array.from(find(IDENTIFICATION, key).useCache(false).list())
     const assetIdentificationId = row?.assetIdentificationId
-    if (!row && idValue) uncheckedCall("create#" + IDENTIFICATION, {...key, idValue})
-    else if (row && !idValue) uncheckedCall("delete#" + IDENTIFICATION, {assetIdentificationId})
-    else if (row && row.idValue !== idValue) uncheckedCall("update#" + IDENTIFICATION, {assetIdentificationId, idValue})
+    if ((row?.idValue || null) === idValue) return false
+    if (!row) uncheckedCall("create#" + IDENTIFICATION, {...key, idValue})
+    else if (!idValue) uncheckedCall("delete#" + IDENTIFICATION, {assetIdentificationId})
+    else uncheckedCall("update#" + IDENTIFICATION, {assetIdentificationId, idValue})
+    return true
 }
 const IMAGES = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff"]
 function addPhoto(recordEntityName, recordId, contentFile) {
@@ -261,7 +263,10 @@ function store(p) {
     if (earlier) {
         // somebody may have given it away meanwhile
         const left = isGone(earlier) ? {isGone: true, message: L("It is no longer the household's already")} : {isGone: false}
-        return thingAnswer(earlier.assetId, {isNew: true, alreadyApplied: true, ...left})
+        return thingAnswer(earlier.assetId, {
+            ...{isNew: true, alreadyApplied: true, ...left},
+            isChangedByOthers: isChangedByOthers(earlier.assetId)
+        })
     }
     const was = assetId ? belongings.thing(assetId, here) : null
     const asked = askedPlace(p, was)
@@ -280,9 +285,37 @@ function store(p) {
     if (row && Object.keys(fields).length) uncheckedCall("update#" + ASSET, {assetId, ...fields})
     if (row && place) put([row], place)
     if (given(p, "whosePartyId")) setWhose(id, p.whosePartyId, here)
-    if (given(p, "shopBarcode")) setBarcode(id, p.shopBarcode)
+    const unlogged = row ? unloggedOf(row, fields) : {}
+    if (given(p, "shopBarcode") && setBarcode(id, p.shopBarcode) && row) unlogged.shopBarcode = textOrNull(p.shopBarcode)
+    note(ASSET, id, unlogged)
     addPhoto(ASSET, id, p.photoFile)
     return thingAnswer(id, {isNew: !row, alreadyApplied: false})
+}
+// What of a change the log takes no row of by itself: it is written here, so that it says of each change whose it was
+// (isChangedByOthers)
+function unloggedOf(row, fields) {
+    const same = (name, read) => !(name in fields) || read(fields[name]) === read(row[name])
+    const names = ["classEnumId", "parentAssetId"].filter(name => !same(name, textOrNull))
+    return lib.pick(fields, same("acquiredDate", ms) ? names : [...names, "acquiredDate"])
+}
+// Whether somebody else has changed a thing, by the log of it and of whose it is. That its box was moved is no change of it
+function isChangedByOthers(assetId) {
+    const is = ec.entity.conditionFactory
+    const assigned = Array.from(find(ASSIGNMENT, {assetId}).useCache(false).list(), row => row.assetPartyAssignmentId)
+    return [
+        [ASSET, [assetId]],
+        [ASSIGNMENT, assigned]
+    ].some(
+        ([changedEntityName, ids]) =>
+            ids.length > 0 &&
+            Number(
+                find(AUDIT, {changedEntityName})
+                    .condition("pkPrimaryValue", "in", ids)
+                    .condition("changedByUserId", "not-equals", ec.user.userId)
+                    .condition(is.makeCondition("changeReason", "not-equals", WITH_BOX, true))
+                    .count()
+            ) > 0
+    )
 }
 // The record of the household that a create with this key has made, so that one sent again makes no second. Asked once the
 // household is held, and of its own records (query) alone
@@ -434,8 +467,8 @@ function boxBefore(assetId) {
     return row?.oldValueText || null
 }
 
-// delete#Belonging: one that was added by mistake. Who added it takes it back within a day, while nothing else is about it; any other is
-// retired, and keeps its history
+// delete#Belonging: one that was added by mistake. Who added it takes it back within a day, while nothing else is about it and
+// nobody else has done anything to it; any other is retired, and keeps its history
 const TAKEN_BACK = 86400000
 const ABOUT = [
     ["mantle.work.chore.Chore", "assetId"],
@@ -453,10 +486,13 @@ function remove(p) {
     const logged = find(AUDIT, {changedEntityName: ASSET, pkPrimaryValue: assetId, changedFieldName: "statusId"})
     const [added] = Array.from(logged.condition("changeOperation", "create").limit(1).list())
     if (added?.changedByUserId !== ec.user.userId || ms(added.changedDate) < ms(ec.user.nowTimestamp) - TAKEN_BACK)
-        refuse("NOT_TAKEN_BACK", "Who added it takes it back, within a day. Use \"No longer ours\" instead")
+        refuse("NOT_TAKEN_BACK", 'Who added it takes it back, within a day. Use "No longer ours" instead')
     if (ABOUT.some(([entity, field, more = {}]) => Number(find(entity, {[field]: assetId, ...more}).count()) > 0))
-        refuse("BELONGING_IN_USE", "Something is about it already. Use \"No longer ours\" instead")
-    for (const file of Array.from(content().find(ASSET, assetId, true).list())) {
+        refuse("BELONGING_IN_USE", 'Something is about it already. Use "No longer ours" instead')
+    const files = Array.from(content().find(ASSET, assetId, true).list())
+    if (files.some(file => file.userId !== ec.user.userId) || isChangedByOthers(assetId))
+        refuse("BELONGING_IN_USE", 'Somebody else has changed it or added a file since. Use "No longer ours" instead')
+    for (const file of files) {
         const {contentLocation} = file
         content().remove(file)
         if (contentLocation) ec.resource.getLocationReference(contentLocation).delete()

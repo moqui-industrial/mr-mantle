@@ -100,6 +100,25 @@ feature("who loses the right while they wait for the household changes nothing a
     }
 })
 
+feature("a thing that is put in a box while the box is moved ends up where the box is", {
+    when() {
+        const thing = name => add(name, {facilityId: id("GARAGE")})
+        const containerId = addBox("GARAGE", {boxName: "Moving"})
+        const [lamp, rug] = [thing("Lamp to box"), thing("Rug to box")]
+        must(doing("BOB", "move#Belongings", {assetIdList: [rug], containerId}))
+        const answers = whileLocked(HOUSEHOLD, [
+            [id("BOB"), B + "move#Belongings", {assetIdList: [lamp], containerId}],
+            [id("CAROL"), B + "move#Belongings", {containerIdList: [containerId], facilityId: id("ATTIC")}]
+        ]).map(({out}) => out)
+        const placed = [lamp, rug].map(assetId => rows(ASSET, {assetId})[0]).map(row => [row.facilityId, row.containerId].join())
+        return {answers, placed, there: [id("ATTIC"), containerId].join()}
+    },
+    then({answers, placed, there}) {
+        answers == ["done", "done"]
+        placed == [there, there]
+    }
+})
+
 feature("one create that is sent twice at the same moment makes one thing and one box", {
     when() {
         const twice = (verb, parameters) => {

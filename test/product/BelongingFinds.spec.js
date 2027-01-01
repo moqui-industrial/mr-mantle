@@ -10,7 +10,7 @@ const {id, system, people, session, doing, must, addBox} = fixture
 
 // How many of the two thousand each way finds: 100 are no longer the household's
 const expected = {
-    ...{all: 1900, last: 1900, name: 95, kind: 200, place: 500, whole: 1900, box: 250, whose: 400, both: 1, warranty: 29},
+    ...{all: 1900, last: 1900, name: 95, kind: 200, place: 500, whole: 1900, box: 250, notInIt: 1649, whose: 400, both: 1, warranty: 29},
     ...{gone: 100, price: 1900, dearest: 1999, file: 1900, rows: 1900}
 }
 
@@ -60,6 +60,7 @@ feature("each way of finding things finds those alone, and a page of them has th
             file: {pageNoLimit: "true"}
         }
         asked.box = {containerId: must(doing("BOB", "find#Boxes")).boxList[0].containerId}
+        asked.notInIt = {exceptContainerId: asked.box.containerId, exceptAssetId: prefix + "_T2"}
         return session("BOB", () => {
             doing("BOB", "find#Belongings", {})
             const [counts, times] = [{}, {}]

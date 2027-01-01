@@ -94,6 +94,11 @@ function findThings(p) {
             )
         )
     for (const name of ["classEnumId", "containerId", "parentAssetId"]) if (field(name)) query.condition(name, field(name))
+    for (const [name, other] of [
+        ["assetId", "exceptAssetId"],
+        ["containerId", "exceptContainerId"]
+    ])
+        if (field(other)) query.condition(is().makeCondition(name, "not-equals", field(other), true))
     if (field("facilityId")) query.condition("facilityId", "in", atPlace(field("facilityId"), all))
     if (field("whosePartyId")) query.condition(among(ofPerson(field("whosePartyId"))))
     for (const [name, operator] of [
