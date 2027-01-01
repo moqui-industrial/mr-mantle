@@ -131,3 +131,50 @@ feature("a bank line and a financial account's movement are of the day chosen", 
         deposited === day && posted === day
     }
 })
+feature("unbilled work and expenses through a day take in all of that day in the organization, in the list and on the invoice", {
+    when() {
+        const id = "INV_DAYS_PROJECT", sheet = {timesheetId: "INV_DAYS_SHEET", partyId: "EX_JOHN_DOE"}
+        call("update#mantle.party.Party", {partyId: f.customer, privateOwnerUserId: null})
+        call("create#mantle.work.effort.WorkEffort", {workEffortId: id, workEffortTypeEnumId: "WetProject", ownerPartyId: f.org, workEffortName: "Days"})
+        for (const [partyId, roleTypeId] of [[f.org, "Vendor"], [f.customer, "Customer"]])
+            call("create#mantle.work.effort.WorkEffortParty", {workEffortId: id, partyId, roleTypeId, fromDate: 0})
+        call("create#mantle.work.time.Timesheet", {...sheet, statusId: "TmshApproved", fromDate: 0})
+        // time that ends at the midnight of the day before, of the day and of the day after: an hour, two and four
+        const end = days => Number(entityLib().dayStartOf(entityLib().addDays(day, days), f.org))
+        for (const [days, hours] of [[0, 1], [1, 2], [2, 4]])
+            call("create#mantle.work.time.TimeEntry", {...sheet, timeEntryId: "INV_DAYS_TIME" + hours, vendorPartyId: f.org, clientPartyId: f.customer,
+                workEffortId: id, fromDate: end(days) - 1800000, thruDate: end(days), hours, clientHourRate: "10", hasModifiedRates: "Y"})
+        // an expense of the day, and one of the day after, from the same midnight
+        for (const [invoiceDate, amount] of [[day, "7"], [laterDay, "9"]]) {
+            const invoiceId = life().settlement.invoice(f, amount, "payable", {
+                invoiceDate: entityLib().dayStartOf(invoiceDate, f.org), accountingDate: invoiceDate
+            })
+            call("create#mantle.work.effort.WorkEffortInvoice", {workEffortId: id, invoiceId})
+            call("mantle.account.PaymentServices.create#InvoicePayment", {invoiceId, statusId: "PmntDelivered", effectiveDate: f.timestamp,
+                paymentInstrumentEnumId: "PiCompanyCheck"})
+        }
+        const found = throughDate => call(invoices + "find#ApprovedTimeBilling", {organizationPartyId: f.org, workEffortId: id, throughDate})
+            .records.reduce((sum, row) => [sum[0] + row.approvedHours.toNumber(), sum[1] + row.expenseAmount.toNumber()], [0, 0]).join(" h, ")
+        const list = {before: found(entityLib().addDays(day, -1)), day: found(day), moment: found(end(1) - 1), open: found(""), invalid: null}
+        try {
+            found("2026-02-30")
+        } catch (error) {
+            list.invalid = String(error.message)
+            ec.message.clearErrors()
+        }
+        const request = {organizationPartyId: f.org, workEffortId: id, throughDate: day, operationKey: "days-time"}
+        const made = call(invoices + "create#InvoiceFromApprovedTime", request)
+        const retry = call(invoices + "create#InvoiceFromApprovedTime", request)
+        return {list, lines: made.invoiceItemCreatedCount, total: one(I, {invoiceId: made.invoiceId}).invoiceTotal,
+            same: retry.alreadyApplied && retry.invoiceId === made.invoiceId, left: found(laterDay)}
+    },
+    then({list, lines, total, same, left}) {
+        list.before === "1 h, 0"
+        list.day === "3 h, 7"
+        // a time is that moment, and none is now
+        list.moment === "1 h, 7" && list.open === "7 h, 16"
+        list.invalid.includes("valid date")
+        lines == 3 && toDecimal(total).eq(37) && same
+        left === "4 h, 9"
+    }
+})

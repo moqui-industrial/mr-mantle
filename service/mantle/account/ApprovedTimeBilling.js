@@ -23,6 +23,15 @@ function project(p) {
         denied("PROJECT_UNAVAILABLE", "The project's customer is not available")
     return {record, vendorPartyId: vendor.partyId, customerPartyId: customer.partyId}
 }
+// The last moments billed through p.throughDate (now when it is empty; a time is itself). A day is all of it in the
+// organization's zone: time that ends by its midnight, and expenses dated before the next day's start.
+function lastBilled(p) {
+    const org = p.organizationPartyId
+    const moment = lib.entityLib.momentOf(p.throughDate, org) || ec.user.nowTimestamp
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.throughDate ?? ""))) return {time: moment, expenses: moment}
+    const nextDay = lib.entityLib.dayStartOf(lib.entityLib.addDays(p.throughDate, 1), org)
+    return {time: nextDay, expenses: new Date(Number(nextDay) - 1)}
+}
 function entries(p, projectIdList) {
     const cf = ec.entity.conditionFactory
     let query = find("mantle.work.time.TimeEntryAndWorkEffort")
@@ -35,7 +44,7 @@ function entries(p, projectIdList) {
                 "or"
             )
         )
-        .condition("thruDate", "less-equals", p.throughDate || ec.user.nowTimestamp)
+        .condition("thruDate", "less-equals", lastBilled(p).time)
         .condition("thruDate", "is-not-null", null)
         .condition(p.direction === "payable" ? "vendorInvoiceId" : "invoiceId", "is-null", null)
         .condition(
@@ -107,7 +116,7 @@ function expenses(p, ids) {
         .condition("statusId", "InvoicePmtSent")
         .condition("toPartyId", p.organizationPartyId)
         .condition("fromPartyId", "not-equals", p.organizationPartyId)
-        .condition("invoiceDate", "less-equals", p.throughDate || ec.user.nowTimestamp)
+        .condition("invoiceDate", "less-equals", lastBilled(p).expenses)
     if (p.workerPartyId) query = query.condition("fromPartyId", p.workerPartyId)
     const records = Array.from(query.orderBy("invoiceId").limit(5001).list())
     if (records.length > 5000) denied("BILLING_SCOPE_TOO_LARGE", "Narrow the expense selection")
@@ -296,7 +305,7 @@ function create(p) {
         workEffortId: p.workEffortId,
         direction: p.direction || "receivable",
         workerPartyId: p.workerPartyId || null,
-        throughDate: p.throughDate == null ? null : String(p.throughDate),
+        throughDate: p.throughDate == null || p.throughDate === "" ? null : String(p.throughDate),
         invoiceId: p.invoiceId || null,
         entryGrouping: p.entryGrouping || "entry",
         settlementTermId: p.settlementTermId || null
@@ -339,11 +348,13 @@ function create(p) {
         if ((p.direction === "payable" ? row.vendorHourRate : row.clientHourRate) == null)
             denied("BILLING_RATE_MISSING", "Approved time entry " + row.timeEntryId + " has no billing rate")
     }
+    const last = lastBilled(p)
     const made = call("mantle.account.InvoiceServices.create#ProjectInvoiceItems", {
         workEffortId: p.workEffortId,
         invoiceId: p.invoiceId,
         workerPartyId: p.workerPartyId,
-        thruDate: p.throughDate || ec.user.nowTimestamp,
+        thruDate: last.time,
+        expenseThruDate: last.expenses,
         entryGrouping: p.entryGrouping || "entry",
         ratePurposeEnumId: p.direction === "payable" ? "RaprVendor" : "RaprClient",
         approvedOnly: true,

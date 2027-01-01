@@ -88,7 +88,7 @@ P4 and P5 use Mantle's existing services and extend them with parameters; the re
   payables is what we owe). An open credit is minus in the aging, statements and reconciliation, under the party credited; it is
   never overdue, collected or dunned, and with the customer's unapplied payments it may cover what is overdue (`COVERED`).
 - **Approved time.** `find#ApprovedTimeBilling` and `create#InvoiceFromApprovedTime` bill a project's approved time
-  and worker expenses at their billing rates (`ApprovedTimeBilling.js`).
+  and worker expenses at their billing rates (`ApprovedTimeBilling.js`), through now, a time, or all of a day of the organization.
 - **Statements.** `CollectionServices.get#Statements` gives one statement per customer and currency over
   `get#ReceivableStatementInfo`: today's open items with their aging as of a date, printed by
   `template/account/ReceivableStatement.print.html.fancy`. There is no opening balance and no stored snapshot.

@@ -1982,6 +1982,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId" required="true"/>
             <parameter name="thruDate" type="Timestamp" default="ec.user.nowTimestamp">
                 <description>Only TimeEntry records before this date will be included. Defaults to now.</description></parameter>
+            <parameter name="expenseThruDate" type="Timestamp"><description>Only expense invoices dated up to this are included.
+                Defaults to thruDate.</description></parameter>
             <parameter name="invoiceDate" type="Timestamp" default="ec.user.nowTimestamp"/>
             <parameter name="currencyUomId"/>
             <parameter name="ratePurposeEnumId" default-value="RaprClient">
@@ -2095,7 +2097,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="organizationPartyId" from="billFromWep.partyId"/>
                     <econdition field-name="direction" value="payable"/>
                     <econdition field-name="statusId" value="InvoicePmtSent"/>
-                    <econdition field-name="invoiceDate" operator="less-equals" from="thruDate"/>
+                    <econdition field-name="invoiceDate" operator="less-equals" from="expenseThruDate || thruDate"/>
                     <!-- don't include invoices to project CustomerBillTo partyId -->
                     <econdition field-name="toPartyId" operator="not-equals" from="billToWep?.partyId"/>
                     <!-- don't include invoices from project VendorBillFrom partyId -->
@@ -5061,7 +5063,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="workEffortId"/>
             <parameter name="workerPartyId"/>
-            <parameter name="throughDate" type="Timestamp"/>
+            <parameter name="throughDate" type="Object"><description>Work and expenses up to it: all of a day (yyyy-MM-dd) of
+                the organization, or a time. Defaults to now.</description></parameter>
             <parameter name="direction">
                 <description>receivable (the default: the client's invoice) or payable (the worker's bill).</description>
             </parameter>
