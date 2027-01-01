@@ -23,18 +23,24 @@ const kinds = {
     [ASSET]: "assetId",
     "mantle.request.Request": "requestId",
     "mantle.work.maintenance.MaintenanceSchedule": "maintenanceScheduleId",
-    // one is always an organization's
     "mantle.work.maintenance.MaintenancePolicy": "maintenancePolicyId",
     // what names one of them
     "mantle.facility.FacilityContactMech": "facilityId",
     "mantle.product.asset.AssetIdentification": "assetId",
     "mantle.request.RequestParty": "requestId",
     "mantle.record.RecordContent": "recordId",
+    "mantle.product.maintenance.AssetMaintenance": "assetId",
+    "mantle.work.measurement.Measurement": "measurementId",
+    "mantle.work.effort.ResourceUnavailability": "assetId",
+    "mantle.work.effort.ResourceBookingPolicy": "facilityId",
+    "mantle.product.asset.PhysicalInventory": "physicalInventoryId",
     // and views of them
     "mantle.product.asset.ContainerAndAsset": "containerId",
     "mantle.facility.FacilityAndParty": "facilityId",
     "mantle.request.RequestAndParty": "requestId"
 }
+// one of these is always an organization's
+const ofSomebody = ["MaintenancePolicy", "PhysicalInventory"]
 const names = rows =>
     Array.from(new Set(rows))
         .map(key => key.substring(prefix.length + 3))
@@ -147,12 +153,22 @@ spec({
                 })
                 make("mantle.request.RequestParty", {requestId: key, partyId: id("NED"), roleTypeId: "Assignee", fromDate: 0})
                 make("mantle.work.maintenance.MaintenanceSchedule", {maintenanceScheduleId: key, organizationPartyId})
-                if (organizationPartyId)
-                    make("mantle.work.maintenance.MaintenancePolicy", {
-                        maintenancePolicyId: key,
-                        organizationPartyId,
-                        fromDate: 0
-                    })
+                make("mantle.product.maintenance.AssetMaintenance", {
+                    assetMaintenanceId: key,
+                    assetId: key,
+                    statusId: "AsMntScheduled"
+                })
+                // a reading of a place alone
+                make("mantle.work.measurement.Measurement", {measurementId: key, facilityId: key})
+                make("mantle.work.effort.ResourceUnavailability", {resourceUnavailabilityId: key, assetId: key, fromDate: 0})
+                make("mantle.work.effort.ResourceBookingPolicy", {resourceBookingPolicyId: key, facilityId: key, fromDate: 0})
+                if (!organizationPartyId) continue
+                make("mantle.product.asset.PhysicalInventory", {physicalInventoryId: key, organizationPartyId, facilityId: key})
+                make("mantle.work.maintenance.MaintenancePolicy", {
+                    maintenancePolicyId: key,
+                    organizationPartyId,
+                    fromDate: 0
+                })
             }
         })
     },
@@ -189,7 +205,7 @@ feature("an administrator held to no organization finds the records of a busines
     then({closed, all, count, byNumber, home, business, past, homeMaps, businessMaps, layers}) {
         closed.length === 0
         Object.entries(all)
-            .filter(([entity, list]) => list !== (entity === "MaintenancePolicy" ? "BUS" : "BUS,NONE"))
+            .filter(([entity, list]) => list !== (ofSomebody.includes(entity) ? "BUS" : "BUS,NONE"))
             .join("; ") === ""
         count === 2
         byNumber === 0

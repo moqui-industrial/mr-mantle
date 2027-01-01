@@ -142,6 +142,24 @@ function limitPlace(field = "facilityId") {
         now && inside(now) ? now.householdPartyId : null
     )
 }
+// A thing, as its owner
+function limitThing(field = "assetId") {
+    const now = mode()
+    return limitBy(
+        "mantle.product.asset.Asset",
+        "assetId",
+        "ownerPartyId",
+        field,
+        now && inside(now) ? now.householdPartyId : null
+    )
+}
+// Of a record that names a thing, a place or a piece of work, or more than one of them (a reading, a service of a thing): none of them is another's
+function limitParts({thing, place, work}) {
+    const parts = [thing && limitThing(thing), place && limitPlace(place), work && limitWork(work)].filter(
+        part => part && Object.keys(part).length
+    )
+    return parts.length ? {_join: "and", _list: parts} : {}
+}
 // The household's tasks that a guest in its request has (HouseholdTasks.js) and those of the chores they are on (ChoreAccess.js), which are all of
 // its work that they see; none for anybody else
 function guestTasks() {
@@ -340,6 +358,7 @@ function enter(organizationPartyId) {
     limit,
     limitWork,
     limitPlace,
+    limitParts,
     ofBusinesses,
     inBusinessPlaces,
     limitParty,

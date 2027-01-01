@@ -113,6 +113,13 @@ const kept = {
     "mantle.request.Request": "",
     "mantle.work.maintenance.MaintenanceSchedule": "",
     "mantle.work.maintenance.MaintenancePolicy": "",
+    "mantle.product.maintenance.AssetMaintenance": "",
+    "mantle.work.measurement.Measurement": "",
+    "mantle.work.effort.ResourceUnavailability": "",
+    "mantle.work.effort.ResourceBookingPolicy": "",
+    "mantle.product.asset.AssetDetail":
+        "the quantity of stock, which a household has none of (a row would join it to every find of AssetAndDetail)",
+    "mantle.product.asset.PhysicalInventory": "",
     "mantle.facility.FacilityContactMech": "found by its facility (filter-through)",
     "mantle.product.asset.AssetIdentification": "found by its asset (filter-through)",
     "mantle.product.asset.AssetPartyAssignment": "found by its asset (filter-through)",
@@ -137,7 +144,6 @@ spec({
             // the household made the party of one who works at the business too
             person("CAROL", HOME, [HOME, BUSINESS])
             member("CAROL", HOME, "HmkMember")
-            make("mantle.facility.Facility", {facilityId: id("PLACE"), facilityName: "Household view"})
             for (const [name, organizationPartyId] of Object.entries(owners)) {
                 const key = id("R_" + name)
                 make("mantle.party.Party", {partyId: key, partyTypeEnumId: "PtyPerson", ownerPartyId: organizationPartyId})
@@ -146,9 +152,7 @@ spec({
                     workEffortId: key,
                     workEffortTypeEnumId: "WetTask",
                     workEffortName: name,
-                    ownerPartyId: organizationPartyId,
-                    // a place of no organization, as WorkEffortShipmentLoadFind has only work at one once a filter compares the place's owner
-                    facilityId: id("PLACE")
+                    ownerPartyId: organizationPartyId
                 })
                 make("mantle.party.contact.ContactBook", {
                     contactBookId: key,

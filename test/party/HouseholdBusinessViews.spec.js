@@ -6,6 +6,7 @@
 // Run: ./moq test mr-mantle --spec HouseholdBusinessViews
 const prefix = "HBV"
 const HOME = prefix + "_HOME"
+const BUSINESS = "ORG_ZIZI_RETAIL"
 const ROLE = "mantle.party.PartyRole"
 const {id, system, make, organization, as, grant} = ec.resource
     .script("component://mr-mantle/test/party/HouseholdFixture.js")
@@ -17,7 +18,12 @@ const held = [
     "mantle.product.asset.Container",
     "mantle.request.Request",
     "mantle.work.maintenance.MaintenanceSchedule",
-    "mantle.work.maintenance.MaintenancePolicy"
+    "mantle.work.maintenance.MaintenancePolicy",
+    "mantle.product.maintenance.AssetMaintenance",
+    "mantle.work.measurement.Measurement",
+    "mantle.work.effort.ResourceUnavailability",
+    "mantle.work.effort.ResourceBookingPolicy",
+    "mantle.product.asset.PhysicalInventory"
 ]
 // asks for a date in the context, and is counted nowhere
 const unasked = ["mantle.product.asset.AssetOnHandSummary"]
@@ -28,25 +34,18 @@ const ofHomes = [
     "mantle.work.effort.WorkEffortShipmentLoadFind",
     "mantle.party.FindPartyView"
 ]
-// Views that join a place or a thing as one each row must have. The database joins it only for a find that names a field of it, or for a filter on
-// it: so with a household on the server a find of these that names none has no more the rows without a place, as it has none for a person held to
-// one organization. They are counted by all their fields alone here. Most are read with a field of the place, or past the filters. One is not:
-// Marble's list of assets (AssetFindView) then leaves out stock at no facility for an administrator held to no organization
-const joinedAlways = [
-    "mantle.product.asset.AssetFindView",
-    "mantle.work.effort.WorkEffortShipmentLoadFind",
+// Views that join a place or a thing by a record that each row must have, and not every one does (a reservation, a receipt, a route segment, an
+// account's use). A find that names their keys alone joins neither with no filter, and both with one: it has the rows without that record too,
+// or not. What reads them names a field of that record, so nothing is lost; they are counted by all their fields alone
+const joinedBetween = [
     "mantle.facility.FacilityShippingReservationSummary",
-    "mantle.facility.FacilityShippingSummary",
     "mantle.ledger.transaction.AcctgTransEntryReceiptSummary",
-    "mantle.humanres.employment.TimeEntryRiskClass",
-    "mantle.request.RequestAndFacilityAndStatus",
-    // by the route segment, which a shipment may be without
     "mantle.shipment.ShipmentFindView",
     "mantle.shipment.ShipmentReceiveFindView",
     "mantle.shipment.ShipmentShipFindView",
-    // and by a third record, which a find of keys under any filter does not join
     "mantle.facility.FacilityGlApplAccountOrg",
-    "mantle.product.asset.AssetGlApplAccountOrg"
+    "mantle.product.asset.AssetGlApplAccountOrg",
+    "mantle.work.effort.WorkEffortProductMeasurementAndType"
 ]
 function viewNames() {
     return Array.from(ec.entity.getAllEntityNames()).filter(name => {
@@ -75,10 +74,9 @@ const withRows = [
 // as the administrator: how many records each has, and how many the find has that names their keys alone, which joins no other record but one
 // that a filter compares
 const keyOnly = name => {
-    if (joinedAlways.includes(name)) return 0
     const key = Array.from(ec.entity.getEntityDefinition(name).pkFieldNames)[0]
-    const find = ec.entity.find(name)
-    return key ? Array.from(find.selectField(key).list()).length : 0
+    const found = key ? Array.from(ec.entity.find(name).selectField(key).list()).length : 0
+    return joinedBetween.includes(name) ? "read" : found
 }
 const counts = names =>
     as("john.doe", undefined, () =>
@@ -93,6 +91,26 @@ spec({
         names = viewNames().concat(held, ofHomes[0])
         system(() => {
             grant(prefix + "_ADMIN", "ADMIN", ["MANTLE_ACTIVE_ORG", "MANTLE_PRIVATE_CONTACT"], "AUTHZT_ALWAYS")
+            // stock, a request, hours and a load of a business at no place
+            make("mantle.product.asset.Asset", {
+                assetId: id("STOCK"),
+                productId: "DEMO_UNIT",
+                assetTypeEnumId: "AstTpInventory",
+                statusId: "AstAvailable",
+                hasQuantity: "Y",
+                ownerPartyId: BUSINESS
+            })
+            make("mantle.request.Request", {
+                requestId: id("ASKED"),
+                requestName: "Ask",
+                statusId: "ReqSubmitted",
+                organizationPartyId: BUSINESS
+            })
+            make("mantle.work.effort.WorkEffort", {
+                workEffortId: id("LOAD"),
+                purposeEnumId: "WepShipmentShip",
+                ownerPartyId: BUSINESS
+            })
             // the households of the demo data are none for as long as it takes to count
             const others = Households().ids()
             roles(others, "delete")
@@ -116,6 +134,16 @@ spec({
                 facilityId: key,
                 containerId: key
             })
+            make("mantle.product.maintenance.AssetMaintenance", {
+                assetMaintenanceId: key,
+                assetId: key,
+                statusId: "AsMntScheduled"
+            })
+            make("mantle.work.measurement.Measurement", {measurementId: key, facilityId: key})
+            make("mantle.work.measurement.Measurement", {measurementId: id("RT"), assetId: key})
+            make("mantle.work.effort.ResourceUnavailability", {resourceUnavailabilityId: key, assetId: key, fromDate: 0})
+            make("mantle.work.effort.ResourceBookingPolicy", {resourceBookingPolicyId: key, facilityId: key, fromDate: 0})
+            make("mantle.product.asset.PhysicalInventory", {physicalInventoryId: key, facilityId: key, organizationPartyId: HOME})
             make("mantle.request.Request", {
                 requestId: key,
                 requestName: "Leak",

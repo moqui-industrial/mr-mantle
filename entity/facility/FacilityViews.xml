@@ -70,9 +70,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="glAccountId"/></member-entity>
         <member-entity entity-alias="FGLA" entity-name="mantle.facility.FacilityGlAppl" join-from-alias="GLACT" join-optional="true">
             <key-map field-name="glAccountId"/></member-entity>
-        <member-entity entity-alias="GLEA" entity-name="mantle.ledger.account.GlAccountEnumAppl" join-from-alias="GLACT" join-optional="true">
-            <key-map field-name="glAccountId"/></member-entity>
-        <member-entity entity-alias="FAC" entity-name="mantle.facility.Facility" join-from-alias="FGLA">
+        <!-- joined from the one before, by the account of GLACT, so that a find which needs the facility alone (for a filter) has both that it is joined by -->
+        <member-entity entity-alias="GLEA" entity-name="mantle.ledger.account.GlAccountEnumAppl" join-from-alias="FGLA" join-optional="true">
+            <entity-condition><econdition entity-alias="GLEA" field-name="glAccountId" to-entity-alias="GLACT"/></entity-condition></member-entity>
+        <member-entity entity-alias="FAC" entity-name="mantle.facility.Facility" join-from-alias="GLEA">
             <entity-condition><econditions combine="or">
                 <econdition entity-alias="FGLA" field-name="facilityId" to-entity-alias="FAC" to-field-name="facilityId"/>
                 <econdition entity-alias="GLEA" field-name="enumId" to-entity-alias="FAC" to-field-name="facilityTypeEnumId"/>
@@ -236,12 +237,16 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="vendorPartyId" related="partyId"/></member-entity>
         <member-entity entity-alias="FAC" entity-name="mantle.facility.Facility" join-from-alias="OPRT">
             <key-map field-name="facilityId"/></member-entity>
+        <!-- the owner of the facility apart, and optional: the filter of households' records compares it, and is to leave out no row without one -->
+        <member-entity entity-alias="FOWN" entity-name="mantle.facility.Facility" join-from-alias="OPRT" join-optional="true">
+            <key-map field-name="facilityId"/></member-entity>
         <member-relationship entity-alias="SMEN" join-from-alias="OPRT" relationship="shipmentMethod" join-optional="true"/>
         <member-relationship entity-alias="OITM" join-from-alias="OPRT" relationship="items"/>
         <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false"/>
         <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
-        <alias-all entity-alias="FAC"/>
+        <alias-all entity-alias="FAC"><exclude field="ownerPartyId"/></alias-all>
+        <alias entity-alias="FOWN" name="ownerPartyId"/>
         <alias name="shipmentMethodEnumId" entity-alias="OPRT"/>
         <alias name="shipmentMethodSequenceNum" entity-alias="SMEN" field="sequenceNum"/>
         <alias name="carrierPartyId" entity-alias="OPRT"/>
