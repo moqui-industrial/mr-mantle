@@ -32,6 +32,8 @@ function withAccount(partyIds) {
 // chores themself. Chores and CHORE_DO come with it (ChoreGuests.js), and nobody gives what they have not got
 const mayNameGuests = (organizationPartyId, {hasDo, hasEdit}) =>
     hasDo && (hasEdit || INVITES.some(permission => access.hasIn(permission, organizationPartyId)))
+// To take one off gives them nothing, so who arranges the chores need not do any
+const mayTakeOff = (organizationPartyId, rights) => rights.hasEdit || mayNameGuests(organizationPartyId, rights)
 const NOT_BY_YOU = ["PERMISSION_DENIED", "Who does chores, and arranges them or may invite guests, puts a guest on one"]
 // Whether somebody is a child: by their place here or in any other household, or by an account that is guarded as a child's (party/HouseholdReach.js). A child who comes as
 // a guest is one by the other two alone
@@ -229,4 +231,4 @@ function namedFor(organizationPartyId, rights) {
         }
     }
 }
-;({APP_KEY, NOT_BY_YOU, mayNameGuests, naming, receiving, doing, doers, find})
+;({APP_KEY, NOT_BY_YOU, mayNameGuests, mayTakeOff, naming, receiving, doing, doers, find})

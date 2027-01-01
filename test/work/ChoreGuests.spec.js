@@ -211,7 +211,27 @@ feature(
                 revised("BOB", "end#Chore", choreId)
                 return answers.join()
             }
+            // the other two ways to change who is on one: Tim takes no guest off by them, and nobody leaves what somebody else added to guests alone
+            const onlyOn = name => ({assignmentEnumId: "ChaOne", ...one(name)})
+            const keeps = (name, changes) => {
+                const choreId = add("Kept with " + name, turns(name, "DAN", "MEG"))
+                const answers = changes.map(more =>
+                    revised(name, more.participantList ? "store#ChoreParticipants" : "store#Chore", choreId, more)
+                )
+                const kept = on(choreId)
+                revised("BOB", "end#Chore", choreId)
+                return [...answers, kept].join()
+            }
+            const kept = [
+                keeps("TIM", [onlyOn("TIM"), anyone, people(["TIM", "MEG"]), people(["MEG", "DAN", "TIM"])]),
+                keeps("CAROL", [onlyOn("DAN"), people(["DAN", "MEG"]), people(["CAROL", "MEG"])])
+            ]
+            const carolsGift = add("Kept by Carol", turns("CAROL", "DAN"), "CAROL")
+            const given = [revised("CAROL", "store#Chore", carolsGift, {assignmentEnumId: "ChaOne", ...one("DAN")}), on(carolsGift)]
+            revised("BOB", "end#Chore", carolsGift)
             return {
+                kept,
+                given,
                 named: ["CAROL", "SAM", "ANN", "RUTH", "TIM"].map(name => names(name, one("DAN"))),
                 shared: [shared("CAROL"), shared("TIM"), shared("CAROL", "MAY")],
                 listed: ["CAROL", "SAM", "ANN"].map(listed),
@@ -219,7 +239,7 @@ feature(
                 added,
                 anyones: [on(open), chore(open).assignmentEnumId, now(open)],
                 // a change that says nothing of its people keeps the guest who finds it
-                kept: [revised("CAROL", "store#Chore", open, {choreName: "Bring the mail in"}), on(open)],
+                renamed: [revised("CAROL", "store#Chore", open, {choreName: "Bring the mail in"}), on(open)],
                 refused: [
                     guestOn("DAN", "remove", open),
                     guestOn("WES", "add", samsOwn, "DAN", AT_WORK),
@@ -261,11 +281,13 @@ feature(
                     ["yes", no, no, "TIM,DAN"].join(),
                     [no, no, no, "CAROL,DAN,MAY"].join()
                 ]
+            it.kept == [[no, no, no, "yes", "MEG,DAN,TIM"].join(), [no, no, "yes", "CAROL,MEG"].join()]
+            it.given == ["yes", "DAN"]
             it.listed == ["CAROL,DAN,KIT,MEG,NED", "DAN,MEG,SAM", "ANN,BOB,CAROL,MAY,RUTH,SAM,TIM"]
             it.change == no
             it.added == "yes"
             it.anyones == ["DAN", "ChaAnyone", "nobody of null"]
-            it.kept == ["yes", "DAN"]
+            it.renamed == ["yes", "DAN"]
             it.refused == [no, "RECORD_UNAVAILABLE", "PARTY_UNAVAILABLE"]
             it.notTheirs == [no, no, no, "TIM", "DAN"]
             it.children == [no, no]

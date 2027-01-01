@@ -64,9 +64,10 @@ function mayEdit(row, partyIds, rights) {
     const isMaker = row.createdByPartyId === mine
     if (isForAnyone(row) || !partyIds.length) return isMaker
     const others = partyIds.filter(id => id !== mine)
-    const isGuest = partyId => households.membershipOf(row.organizationPartyId, partyId)?.memberKindEnumId === "HmkGuest"
-    return (isMaker || others.length < partyIds.length) && others.every(isGuest)
+    return (isMaker || others.length < partyIds.length) && others.every(partyId => isGuest(row.organizationPartyId, partyId))
 }
+const isGuest = (organizationPartyId, partyId) =>
+    households.membershipOf(organizationPartyId, partyId)?.memberKindEnumId === "HmkGuest"
 const isForAnyone = ({assignmentEnumId}) => assignmentEnumId === "ChaAnyone"
 const idsOn = choreId => peopleOf(choreId).map(row => row.partyId)
 function requireEdit(row, rights) {
@@ -266,6 +267,20 @@ function definition(p, row, organizationPartyId) {
 // Who is on it, in their order: what a change asks for (null: as it is), as its kind of assignment and the person's rights allow. row: the chore as it was, null for a
 // new one. One that is for anyone and stays so keeps the guests who are named on it
 function peopleFor(asked, assignmentEnumId, {row, on = [], rights, organizationPartyId}) {
+    const partyIds = chosenFor(asked, assignmentEnumId, {row, on, rights, organizationPartyId})
+    if (row) requireKept(row, on, partyIds, rights)
+    return partyIds
+}
+// Whom a change may not leave out: a guest, unless the user may take one off it (ChorePeople.js); and the last of the household by who does not arrange the chores, as one that
+// somebody else added is not theirs to leave to guests alone
+function requireKept({organizationPartyId, createdByPartyId}, before, partyIds, rights) {
+    const isOfGuest = partyId => isGuest(organizationPartyId, partyId)
+    if (!people.mayTakeOff(organizationPartyId, rights) && before.some(id => !partyIds.includes(id) && isOfGuest(id)))
+        refuse("PERMISSION_DENIED", "Who arranges the chores, or does them and may invite guests, takes a guest off one")
+    if (!rights.hasEdit && createdByPartyId !== me() && partyIds.length && partyIds.every(isOfGuest))
+        refuse("PERMISSION_DENIED", "Somebody else added this chore: stay on it, or ask who arranges the chores")
+}
+function chosenFor(asked, assignmentEnumId, {row, on, rights, organizationPartyId}) {
     const wasForAnyone = !!row && isForAnyone(row)
     if (assignmentEnumId === "ChaAnyone") return wasForAnyone ? on : []
     // a new one, and one that was for anyone, has nobody to go on with
