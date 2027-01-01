@@ -269,6 +269,22 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingFinds.js').findBoxes(context))</script></actions>
     </service>
 
+    <service verb="search" noun="Belongings" read-only="true">
+        <description>The places, boxes and things of the household by a part of their name, a thing also by its serial number and a box by its number, for a list of what is found anywhere (MAINTENANCE_RESOURCE_VIEW). Of these
+            no closed place, no box that is no longer in use and nothing that has left the household, which find#Belongings and the others answer where they are asked for. Nothing is said of a price, nor
+            of comments.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="text"><description>None finds nothing</description></parameter>
+            <parameter name="limit" type="Integer"><description>At most 50; 10 when not given</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="foundList" type="List"><description>{kind (place, box or thing), recordId, name, boxName (that a thing is in), placeName (where it is; of a place, what it is in)}</description></parameter>
+            <parameter name="hasMore" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingFinds.js').search(context))</script></actions>
+    </service>
+
     <service verb="read" noun="BelongingHistory" type="interface">
         <description>What get#AssetHistory and get#FacilityHistory take and answer: one list of what happened, the latest first, of the parts that the user sees (chores with CHORE_VIEW, what a thing
             cost with HOUSEHOLD_VALUE_VIEW). An entry has its day and no time.</description>

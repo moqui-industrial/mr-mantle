@@ -15,7 +15,7 @@ const access = ec.resource.script("component://mr-mantle/service/mantle/Access.j
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const belongings = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
 const {nextNumber, OWNER, BARCODE, TAKEN_BACK} = ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js")
-const {ASSET, BOX, LEFT, home, isGone} = belongings
+const {ASSET, BOX, FACILITY, LEFT, home, isGone} = belongings
 const ASSIGNMENT = "mantle.product.asset.AssetPartyAssignment"
 const IDENTIFICATION = "mantle.product.asset.AssetIdentification"
 const AUDIT = "moqui.entity.EntityAuditLog"
@@ -323,4 +323,83 @@ function countsIn(containerIds, here) {
     return counts
 }
 
-;({findThings, getThing, getPhoto, findBoxes, openOf})
+// ===== what is found by a few letters, anywhere =====
+// search#Belongings: open places, boxes in use and things that have not left, as the lists of the pages have them unasked. What begins with the words comes first, so that
+// one letter more finds it, and of what begins alike first the places, then the boxes and then the things. A row has what it is called and where it is, and no more
+const SOUGHT = {
+    place: {of: FACILITY, id: "facilityId", names: ["facilityName"]},
+    box: {of: BOX, id: "containerId", names: ["description", "serialNumber"]},
+    thing: {of: ASSET, id: "assetId", names: ["assetName", "serialNumber"]}
+}
+const openPlaces = here =>
+    find(FACILITY, {ownerPartyId: here}).condition(
+        either(
+            is().makeCondition("closedDate", "is-null", null),
+            is().makeCondition("closedDate", "greater", ec.user.nowTimestamp)
+        )
+    )
+const sought = {
+    place: openPlaces,
+    box: here => belongings.boxes(here).condition("thruDate", "is-null", null),
+    thing: here => belongings.things(here).condition(is().makeCondition("statusId", "not-in", LEFT, true))
+}
+// "Box 12" is the label of a box with no name of its own, and how people ask for any: the number in it
+const numberIn = words => {
+    const [before, after] = belongings.boxLabel({serialNumber: "\u0000"}).toLowerCase().split("\u0000")
+    const asked = words.toLowerCase()
+    return asked.startsWith(before) && asked.endsWith(after) ? asked.slice(before.length, asked.length - after.length).trim() : ""
+}
+function search(p) {
+    const here = home(p.organizationPartyId)
+    const words = text(p.text)
+    const most = Math.min(50, Math.max(1, Number(p.limit) || 10))
+    if (!words) return {foundList: [], hasMore: false}
+    const found = []
+    const boxNumber = numberIn(words)
+    const named = (kind, {of, id, names}, toMatch) => {
+        const query = sought[kind](here).condition(toMatch).orderBy([names[0], id].join())
+        const had = found.filter(row => row.kind === kind).map(row => row.row[id])
+        if (had.length) query.condition(id, "not-in", had)
+        const fields = unique([id, "facilityId", ...names, kind === "thing" ? "containerId" : null]).join()
+        const rows = query
+            .selectField(fields)
+            .limit(most + 1 - found.length)
+            .useCache(false)
+            .list()
+        found.push(...Array.from(rows, row => ({kind, row})))
+    }
+    const begins = name => is().makeCondition(name, "like", likeText(words).slice(1)).ignoreCase()
+    const passes = [
+        kind =>
+            either(
+                ...SOUGHT[kind].names.map(begins),
+                ...(kind === "box" && boxNumber ? [is().makeCondition("serialNumber", "equals", boxNumber)] : [])
+            ),
+        kind => either(...SOUGHT[kind].names.map(name => like(name, words)))
+    ]
+    for (const toMatch of passes)
+        for (const [kind, asked] of Object.entries(SOUGHT)) if (found.length <= most) named(kind, asked, toMatch(kind))
+    const shown = found.slice(0, most)
+    const all = belongings.places(here)
+    const boxes = belongings.boxesById(
+        shown.map(({row}) => row.containerId),
+        all
+    )
+    const nameOf = {
+        place: row => belongings.placeName(row),
+        box: belongings.boxLabel,
+        thing: row => row.assetName || row.assetId
+    }
+    return {
+        foundList: shown.map(({kind, row}) => ({
+            ...{kind, recordId: row[SOUGHT[kind].id], name: nameOf[kind](row)},
+            boxName: kind === "thing" && boxes.has(row.containerId) ? belongings.boxLabel(boxes.get(row.containerId)) : null,
+            placeName: belongings.placeName(
+                all.get(kind === "place" ? all.get(row.facilityId)?.parentFacilityId : row.facilityId)
+            )
+        })),
+        hasMore: found.length > most
+    }
+}
+
+;({findThings, getThing, getPhoto, findBoxes, openOf, search})
