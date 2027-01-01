@@ -164,10 +164,19 @@ function guard(row, original) {
     if (home) row.ownerPartyId = home
     else if (isPrivate(row) && !row.ownerPartyId) row.ownerPartyId = me()
 }
+// Who comes from outside to do a repair: a contact that the household shares, named on it and no more (HouseholdRepairs.js CONTRACTOR)
+function isCalled(row, {partyId, roleTypeId}) {
+    if (roleTypeId !== "Contractor" || !repairs.isRepair(row) || !householdOf(row)) return false
+    const party = one("mantle.party.Party", {partyId})
+    const {kindsOf} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdContacts.js")
+    return !!party && party.ownerPartyId === row.organizationPartyId && kindsOf([party]).get(partyId) === "household"
+}
 // The rule of a person newly on a task, whatever puts them there
-function guardParty({workEffortId, partyId}) {
+function guardParty(part) {
+    const {workEffortId, partyId} = part
     if (!ec.user.userId || !households.ids().length) return
     const row = one(WORK, {workEffortId})
+    if (isCalled(row, part)) return
     const refusal = ec.context.sharedMap[CARRIED] ? isOutside(row, partyId) && L(OUTSIDE) : partyRefusal(row, partyId)
     if (refusal) denied("PARTY_UNAVAILABLE", refusal)
 }

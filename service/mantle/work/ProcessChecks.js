@@ -26,6 +26,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const workProcesses = ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
+const {isRepair} = ec.resource.script("component://mr-mantle/service/mantle/work/RepairTasks.js")
 const procedures = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceProcedures.js")
 // The rows of managed work are written past the user's filters (uncheckedCall): People's checklists are of no organization, and
 // each service here answers for the step first.
@@ -1190,6 +1191,11 @@ function evidencePolicy(p) {
         !!partyId &&
         !!workEffortId &&
         find("mantle.work.effort.WorkEffortParty", {workEffortId, partyId}).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).count() > 0
+    // at home a file is no evidence, and the bill comes when the work is done (HouseholdRepairs.js filesOf)
+    if (isRepair(node)) {
+        const files = ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdRepairs.js").filesOf(WORK, id)
+        return {managed: true, canChange: files.adds, canChangeOthers: files.changesOthers || onWork(id), protectedContentIds: []}
+    }
     const userScope = maintenanceAccess.scope()
     const manager =
         !!(userScope.capabilities.plan || userScope.capabilities.supervise) &&
@@ -1252,6 +1258,7 @@ function guardEvidence(p) {
     if (
         !(reportFile && passed) &&
         ["WeClosed", "WeCancelled"].includes(root?.statusId) &&
+        !isRepair(node) &&
         hasChecks(node)
     )
         throw new Error("WORK_CLOSED: Work " + rootId + " is " + statusText(root.statusId) + "; it takes no new file")

@@ -19,4 +19,6 @@
             description="Planned care of something in your household is due" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="It is time for this: ${workName} (${targetName})"/>
+    <!-- who comes from outside to do a repair: named on it (WorkEffortParty), with no right by it (work/HouseholdRepairs.js) -->
+    <mantle.party.RoleType roleTypeId="Contractor" description="Contractor"/>
 </entity-facade-xml>

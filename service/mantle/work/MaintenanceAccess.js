@@ -16,8 +16,8 @@
 //   the WorkEffort's rootWorkEffortId (or itself), and its service organization the root's organizationPartyId.
 // - Assignment is a current WorkEffortParty row of the caller's party on the root, or on the step or the root for a step.
 // - Work to take: an open work order with no technician is there to be taken by the technicians of its organization, and one
-//   given to a team by that team's members (freeWork). A technician with the assigned view reads it as their own, so that they
-//   know what they take, and may note it as any reader of a record may; the services that work on it ask for the assignment,
+//   given to a team by that team's members (freeWork). A technician with the assigned view reads it as their own, but in a household
+//   (a child there has what somebody gave them), so that they know what they take, and may note it as any reader of a record may; the services that work on it ask for the assignment,
 //   which take#MaintenanceWorkOrder gives them.
 // - Refusals carry reason codes (EntityLib.js denied): a record that does not exist and one outside the scope alike
 //   RECORD_UNAVAILABLE, an organization outside it ORGANIZATION_DENIED, a missing permission PERMISSION_DENIED, an unassigned
@@ -249,6 +249,8 @@ function assignedTo(workEffortIds, partyId) {
         find("mantle.work.effort.WorkEffortParty")
             .condition("workEffortId", "in", ids)
             .condition("partyId", partyId)
+            // who comes from outside to do a household's repair is named on it, and no more (HouseholdRepairs.js)
+            .condition(ec.entity.conditionFactory.makeCondition("roleTypeId", "not-equals", "Contractor", true))
             .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
             .count() > 0
     )
@@ -270,6 +272,8 @@ const openStatuses = ["WeInPlanning", "WeApproved", "WeInProgress", "WeOnHold"]
 const freeLimit = 2000
 function freeWork(userScope, workEffortIds = null) {
     if (!userScope.capabilities.execute || !userScope.partyId || workEffortIds?.length === 0) return []
+    // in a household who does not see all repairs sees what somebody gave them, and nothing that waits for anybody
+    if (households.mode() && !userScope.capabilities.view) return []
     const orders = ofScope(
         userScope,
         find("mantle.work.maintenance.MaintenanceWorkOrderDetail").condition("statusId", "in", openStatuses)

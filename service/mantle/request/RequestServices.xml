@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="Request">
         <in-parameters>
             <auto-parameters include="nonpk"><exclude field-name="visitId"/></auto-parameters>
+            <parameter name="requestName" allow-html="any"><description>Text as written, which may have a &lt; too: what shows it escapes it</description></parameter>
             <parameter name="description" allow-html="any"><description>Text or markdown, so it may have a &lt;: what shows it escapes
                 or cleans it</description></parameter>
             <parameter name="statusId" default-value="ReqDraft"/>

@@ -858,6 +858,9 @@ function triageNotice(request) {
     if (request?.requestTypeEnumId !== requestType) return null
     const organizationPartyId = requestOrganization(request.requestId)
     const target = recordedTarget(request.requestId)
+    // one that whoever reported it has fixed already asks nobody for anything
+    if (households.isHousehold(organizationPartyId) && ["WeComplete", "WeClosed"].includes(linkedOrder(request.requestId)?.statusId))
+        return {toldUserIds: []}
     if (households.isHousehold(organizationPartyId))
         return {
             toldUserIds: ec.resource
