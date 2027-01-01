@@ -325,8 +325,8 @@ function countsIn(containerIds, here) {
 }
 
 // ===== what is found by a few letters, anywhere =====
-// search#Belongings: open places, boxes in use and things that have not left, as the lists of the pages have them unasked. What begins with the words comes first, so that
-// one letter more finds it, and of what begins alike first the places, then the boxes and then the things. A row has what it is called and where it is, and no more
+// search#Belongings: open places, boxes in use and things that have not left, as the lists of the pages have them unasked. What is called just that comes first, then what begins with the words, so that
+// one letter more finds it, and of what matches alike first the places, then the boxes and then the things. A row has what it is called and where it is, and no more
 const SOUGHT = {
     place: {of: FACILITY, id: "facilityId", names: ["facilityName"]},
     box: {of: BOX, id: "containerId", names: ["description", "serialNumber"]},
@@ -344,11 +344,16 @@ const sought = {
     box: here => belongings.boxes(here).condition("thruDate", "is-null", null),
     thing: here => belongings.things(here).condition(is().makeCondition("statusId", "not-in", LEFT, true))
 }
-// "Box 12" is the label of a box with no name of its own, and how people ask for any: the number in it
+// "Box 12" is the label of a box with no name of its own, and how people ask for any: the number in it. Asked for as that label reads for who asks,
+// or as the word Box, which the page and the row beside it say, with a number
 const numberIn = words => {
-    const [before, after] = belongings.boxLabel({serialNumber: "\u0000"}).toLowerCase().split("\u0000")
     const asked = words.toLowerCase()
-    return asked.startsWith(before) && asked.endsWith(after) ? asked.slice(before.length, asked.length - after.length).trim() : ""
+    for (const label of [belongings.boxLabel({serialNumber: "\u0000"}), ec.l10n.localize("Box##Home") + " \u0000"]) {
+        const [before, after] = label.toLowerCase().split("\u0000")
+        if (asked.startsWith(before) && asked.endsWith(after) && asked.length > before.length + after.length)
+            return asked.slice(before.length, asked.length - after.length).trim()
+    }
+    return ""
 }
 function search(p) {
     const here = home(p.organizationPartyId)
@@ -358,7 +363,9 @@ function search(p) {
     const found = []
     const boxNumber = numberIn(words)
     const named = (kind, {of, id, names}, toMatch) => {
-        const query = sought[kind](here).condition(toMatch).orderBy([names[0], id].join())
+        const query = sought[kind](here)
+            .condition(toMatch)
+            .orderBy(["^" + names[0], id].join())
         const had = found.filter(row => row.kind === kind).map(row => row.row[id])
         if (had.length) query.condition(id, "not-in", had)
         const fields = unique([id, "facilityId", ...names, kind === "thing" ? "containerId" : null]).join()
@@ -371,6 +378,7 @@ function search(p) {
     }
     const begins = name => is().makeCondition(name, "like", likeText(words).slice(1)).ignoreCase()
     const passes = [
+        kind => either(...SOUGHT[kind].names.map(name => is().makeCondition(name, "equals", words).ignoreCase())),
         kind =>
             either(
                 ...SOUGHT[kind].names.map(begins),
