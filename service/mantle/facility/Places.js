@@ -22,7 +22,7 @@ const EDIT = "FACILITY_EDIT"
 // their own
 const KINDS = {
     FcTpHome: "Home##Place",
-    FcTpRoom: "Room",
+    FcTpRoom: "Room##Place",
     FcTpYard: "Yard##Place",
     FcTpGarage: "Garage",
     FcTpShed: "Shed",

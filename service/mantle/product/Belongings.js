@@ -401,7 +401,7 @@ function move(p) {
     for (const row of boxes) movedCount += moveBox(row, {facilityId, locationSeqId}, here)
     // one that is in a box that was moved along is where the box is now
     movedCount += put(boxes.length && rows.length ? belongings.lockThings(assetIds, here) : rows, place)
-    return movedCount ? {isChanged: true, movedCount} : unchanged("It is there already", {movedCount})
+    return movedCount ? {isChanged: true, movedCount} : unchanged("It is there already##Belonging", {movedCount})
 }
 // retire#Belonging
 function retire(p) {
