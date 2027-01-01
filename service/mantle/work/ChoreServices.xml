@@ -18,7 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="store" noun="Chore">
         <description>Makes a chore, or changes one (choreId), whose fields that are not given stay as they are. By CHORE_EDIT in the household, or by CHORE_DO one for
-            the user themself or for anyone: they change one that only they are on, or one for anyone that they added. Only CHORE_EDIT names somebody else, but a
+            the user themself or for anyone: they change one that only they are on, with guests or without, or one for anyone or for guests that they added. Only CHORE_EDIT names somebody else, but a
             guest, whom only one with CHORE_DO names, who then arranges the chores or may invite a guest, and says that somebody looks at the work, a child puts no other child on it, here or at another household, and a place or a thing is one of the household's chosen by who has
             MAINTENANCE_RESOURCE_VIEW there. The fields of another kind of schedule than the one chosen are emptied.
             A look that is turned on or off holds from the next time on, and who looks from now on. For each who does it somebody else has to be there who may

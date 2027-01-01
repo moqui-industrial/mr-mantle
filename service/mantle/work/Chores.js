@@ -1,6 +1,6 @@
 // The chores of a household as they are written (ChoreServices.xml; mr-home plan/design-home-auto.md §4.1, §4.8, §10.3): what a chore is, its people and
 // each person's own reminder. A person with CHORE_EDIT changes any of the household; one with CHORE_DO adds a chore for themself or for anyone, and
-// changes one that only they are on, or one for anyone that they added. A guest adds and changes none, and sets a reminder of their own. Each is asked of
+// changes one that only they are on, with guests or without, or one for anyone or for guests that they added. A guest adds and changes none, and sets a reminder of their own. Each is asked of
 // the household whose request it is, whatever page asks. ChoreTimes.js makes the open time of a chore and what follows it, and ChoreFinds.js reads them.
 //
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
@@ -54,7 +54,7 @@ function seen(choreId, organizationPartyId) {
     return row
 }
 // Whether somebody with these rights changes a chore (its row) whose people are these (ids). A guest may be named on one for anyone, which says no more than that they
-// find it; and one that somebody made for a guest, or for a guest and themself, stays theirs to change while they may name guests
+// find it. One that only they and guests are on is theirs, whoever added it, and one that they added for guests alone; another member on it closes it to them
 function mayEdit(row, partyIds, rights) {
     const {hasDo, hasEdit} = rights
     if (!households.mode() || !households.inside(households.mode())) return false
@@ -64,9 +64,8 @@ function mayEdit(row, partyIds, rights) {
     const isMaker = row.createdByPartyId === mine
     if (isForAnyone(row) || !partyIds.length) return isMaker
     const others = partyIds.filter(id => id !== mine)
-    const {organizationPartyId} = row
-    const isGuest = partyId => households.membershipOf(organizationPartyId, partyId)?.memberKindEnumId === "HmkGuest"
-    return !others.length || (isMaker && people.mayNameGuests(organizationPartyId, rights) && others.every(isGuest))
+    const isGuest = partyId => households.membershipOf(row.organizationPartyId, partyId)?.memberKindEnumId === "HmkGuest"
+    return (isMaker || others.length < partyIds.length) && others.every(isGuest)
 }
 const isForAnyone = ({assignmentEnumId}) => assignmentEnumId === "ChaAnyone"
 const idsOn = choreId => peopleOf(choreId).map(row => row.partyId)
@@ -275,9 +274,9 @@ function peopleFor(asked, assignmentEnumId, {row, on = [], rights, organizationP
     if (assignmentEnumId === "ChaOne" && partyIds.length !== 1) refuse("PEOPLE_REQUIRED", "Choose the one person who does it")
     if (assignmentEnumId === "ChaTurns" && partyIds.length < 2)
         refuse("PEOPLE_REQUIRED", "Choose at least two people to take turns")
-    // who does not arrange the chores leaves nobody else on it either
+    // who is on it stays: of a chore that somebody changes who does not arrange the chores these are guests
     const refusal = people.naming(organizationPartyId, rights)
-    for (const partyId of partyIds.filter(id => !rights.hasEdit || !(before || []).includes(id))) {
+    for (const partyId of partyIds.filter(id => !(before || []).includes(id))) {
         const no = refusal(partyId)
         if (no) refuse(...no)
     }
