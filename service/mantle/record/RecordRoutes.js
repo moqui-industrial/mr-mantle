@@ -36,6 +36,7 @@ const ICONS = {
     "page.place": "sym_o_door_front",
     "page.belonging": "sym_o_package_2",
     "page.box": "sym_o_inventory_2",
+    "page.repair": "sym_o_build",
     "page.event": "sym_o_event",
     "page.note": "sym_o_sticky_note_2",
     "page.wiki": "sym_o_description",
@@ -112,18 +113,12 @@ const personPages = partyId => {
     const member = households.membershipOf(access.household(), partyId)
     return [...(member ? [["page.member", {householdMemberId: member.householdMemberId}]] : []), ["page.contact", {partyId}]]
 }
-// A household's repair, and a problem that was reported there, have no page yet, and a repair none as a task: until they do each opens on that of
-// the thing it is about, else of the place. With neither there is no link
+// A household's repair has one page from the report to the end, which takes the report or the work. A repair opens as no task, and a request of another kind nowhere
 const {isRepair} = ec.resource.script("component://mr-mantle/service/mantle/work/RepairTasks.js")
-function repairPages({workEffortId, facilityId}) {
-    const assetId = one("mantle.work.maintenance.MaintenanceWorkOrder", {workEffortId})?.assetId
-    return assetId ? PAGES[THING](assetId) : facilityId ? PAGES[PLACE](facilityId) : []
-}
-function problemPages(requestId) {
-    if (!householdOf(REQUEST, requestId)) return []
-    const about = find("mantle.request.RequestRecord", {requestId}).condition("recordEntityName", "in", [THING, PLACE])
-    return Array.from(about.list()).flatMap(({recordEntityName, recordId}) => PAGES[recordEntityName](recordId))
-}
+const repairs = () => ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdRepairs.js")
+const isProblem = row => row?.requestTypeEnumId === "RqtMaintenance" && !!households.isHousehold(row.organizationPartyId)
+const repairPages = ({workEffortId}) => [["page.repair", {workEffortId}]]
+const problemPages = requestId => (isProblem(one(REQUEST, {requestId})) ? [["page.repair", {requestId}]] : [])
 // The pages a record may have, in the order they are tried: [key, parameters]
 const PAGES = {
     [PARTY]: id => (id === access.household() ? [["page.household", {}]] : personPages(id)),
@@ -171,8 +166,12 @@ const SEEN = {
     [PLACE]: facilityId => one(PLACE, {facilityId})?.ownerPartyId === belongings.home(),
     [THING]: assetId => !!belongings.thing(assetId, belongings.home()),
     [BOX]: containerId => !!belongings.box(containerId, belongings.home()),
-    [WORK]: workEffortId =>
-        chores.isChore(one(WORK, {workEffortId})) ? !!chores.seenTask(workEffortId) : byLinkInfo(WORK, workEffortId),
+    [WORK]: workEffortId => {
+        const row = one(WORK, {workEffortId})
+        if (isRepair(row)) return repairs().sees({workEffortId})
+        return chores.isChore(row) ? !!chores.seenTask(workEffortId) : byLinkInfo(WORK, workEffortId)
+    },
+    [REQUEST]: requestId => (isProblem(one(REQUEST, {requestId})) ? repairs().sees({requestId}) : byLinkInfo(REQUEST, requestId)),
     [DRIVE]: (driveId, {file, path}) =>
         Number(answer("org.moqui.resource.FileServices.get#DriveAccess", {driveId, path: file || path || null}).level || 0) > 0,
     [ROOM]: chatRoomId => !!answer("org.moqui.chat.ChatServices.get#RoomAccess", {chatRoomId}).canRead
