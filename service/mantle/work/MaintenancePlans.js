@@ -340,6 +340,9 @@ function termFrom(p, target) {
         !oneWith("moqui.basic.Enumeration", {enumId: term.maintenanceTypeEnumId}, {enumTypeId: "MaintenanceType"})
     )
         denied("VALUE_INVALID", "Choose a maintenance type")
+    // a household gives its work to people: a work order takes no team there
+    if (term.teamPartyId && households.isHousehold(target.organizationPartyId))
+        denied("VALUE_INVALID", ec.l10n.localize("Work at home is given to people, not to a team"))
     if (term.teamPartyId && units().teamOrganizations([term.teamPartyId])[term.teamPartyId] !== target.organizationPartyId)
         denied("VALUE_INVALID", "Choose a team of the organization")
     if (term.productMeterId) {

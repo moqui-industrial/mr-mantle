@@ -292,14 +292,30 @@ feature("a repair is given to who may do repairs there, and to a child once they
             half,
             after,
             started,
-            shown: open().workOrder || open().error,
+            shown: open(),
+            worked: ["complete", "hold"].map(
+                action =>
+                    asks("SAM", HOME, S + "transition#MaintenanceWorkOrder", {
+                        workEffortId,
+                        action,
+                        holdReasonEnumId: "MhrParts",
+                        outcomeEnumId: "MoutRepaired",
+                        dispositionEnumId: "MdispAvailable"
+                    }).error
+            ),
+            listed: Array.from(candidates("CAROL", HOME, workEffortId).candidateList)
+                .filter(row => row.assigned)
+                .map(row => row.partyId),
+            listedElsewhere: Array.from(candidates("CAROL", HOME, state.home).candidateList, row => row.partyId).includes(
+                id("SAM")
+            ),
             kept: give(workEffortId, "SAM", "CAROL").error,
             people: people(workEffortId),
             lost: !!give(state.home, "SAM").error,
             told: rows(NOTICE, {recordId: workEffortId, userId: id("SAM")}).length
         }
     },
-    then({before, half, after, started, kept, people, lost, told}) {
+    then({before, half, after, started, shown, worked, listed, listedElsewhere, kept, people, lost, told}) {
         const words = '<i>Sam</i> O"Jones may not do repairs here; who organizes the household can allow it'
         before.offered == false
         before.refusals.every(text => text.includes("ASSIGNEE_UNAVAILABLE: " + words))
@@ -312,6 +328,12 @@ feature("a repair is given to who may do repairs there, and to a child once they
         started.statusId == "WeInProgress"
         // told once, when it could be worked
         told == 1
+        // it is still theirs to read, and not to work
+        shown.error == undefined
+        JSON.stringify(shown).includes("Oil the hinge")
+        worked.every(text => String(text).includes("PERMISSION_DENIED"))
+        listed == [id("SAM")]
+        listedElsewhere == false
         kept == undefined
         people == "CAROL,SAM"
         lost == true

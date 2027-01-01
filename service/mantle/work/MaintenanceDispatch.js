@@ -397,9 +397,11 @@ const warningText = warnings =>
         ? "Qualification warning: " + warnings.map(row => row.personName + " (" + row.explanation + ")").join(", ")
         : ""
 
-// Who may be given a household's repair, by name: the candidates of findCandidates with nothing of their work
+// Who may be given a household's repair, by name: the candidates of findCandidates with nothing of their work. Who has it already is
+// among them while they live there, also without the right to do repairs: a form that sends its list back takes nobody off it.
 function homeCandidates(organizationPartyId, assigned) {
-    const people = organizationPeople(organizationPartyId)
+    const living = assigned.size ? maintenanceAccess.peopleOf(organizationPartyId, Array.from(assigned)) : []
+    const people = ids(organizationPeople(organizationPartyId).concat(Array.from(living)))
     const names = Object.fromEntries(people.map(partyId => [partyId, lib.partyName(partyId, {stored: true})]))
     return people
         .sort((a, b) => names[a].localeCompare(names[b]))

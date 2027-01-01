@@ -2024,7 +2024,7 @@ function adoptForOwner(p) {
         activeOrganizationPartyId: organizationPartyId,
         organizationPartyIds: [organizationPartyId]
     }
-    return adoptWith(ownerScope, p)
+    return own(() => adoptWith(ownerScope, p))
 }
 
 const operations = {

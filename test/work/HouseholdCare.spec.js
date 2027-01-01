@@ -256,3 +256,40 @@ feature("planned care is put on hold, resumed, approved, started and done by who
         refused.includes("PERMISSION_DENIED")
     }
 })
+
+feature("a household's plan names no team, though it has one, as its work orders do not", {
+    when() {
+        const team = id("TEAM")
+        system(() => {
+            make("mantle.party.Party", {partyId: team, partyTypeEnumId: "PtyOrganization", ownerPartyId: owners.JONES})
+            make("mantle.party.Organization", {partyId: team, organizationName: "Cellar crew"})
+            make("mantle.party.PartyRole", {partyId: team, roleTypeId: "OrgTeam"})
+        })
+        const plan = (operationKey, teamPartyId) =>
+            as("BOB", owners.JONES, () => {
+                try {
+                    return call("mantle.work.MaintenancePlanServices.store#MaintenanceSchedule", {
+                        operationKey: id(operationKey),
+                        scheduleName: "Bleed the radiators",
+                        facilityId: id("AT_JONES"),
+                        triggerEnumId: "MstCalendar",
+                        intervalQuantity: 1,
+                        intervalUomId: "TF_yr",
+                        firstDueLocal: "2027-10-01 08:00",
+                        teamPartyId
+                    }).statusId
+                } catch (error) {
+                    return error.message
+                } finally {
+                    ec.message.clearErrors()
+                }
+            })
+        const units = ec.resource.script("component://mr-mantle/service/mantle/humanres/UnitEmployers.js")
+        return {theirs: units.teamOrganizations([team])[team], refused: plan("WITH", team), made: plan("WITHOUT", null)}
+    },
+    then({theirs, refused, made}) {
+        theirs == owners.JONES
+        refused.includes("Work at home is given to people, not to a team")
+        made == "MschDraft"
+    }
+})
