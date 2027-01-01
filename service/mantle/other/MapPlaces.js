@@ -21,7 +21,9 @@
 // - A facility: in the caller's facility scope (FacilityScope.js) to read; FACILITY_EDIT there to write, as store#Facility.
 // - An asset: in the stock scope (StockScope.js: its owner's or its facility's owner's organization) to read;
 //   MAINTENANCE_RESOURCE_EDIT or FACILITY_EDIT there to write.
-// - A household's facility or asset: MAINTENANCE_RESOURCE_VIEW in that household beside it (facility/HouseholdResources.js).
+// - A household's place or thing (facility/HouseholdResources.js): MAINTENANCE_RESOURCE_VIEW in that household to read, and to write
+//   FACILITY_EDIT for a place and MAINTENANCE_RESOURCE_EDIT for a thing, while it is in use and the household is not closed. One with no
+//   point and no address is where the place it is in is, up to the home.
 // - An event: who sees it reads where it is (EventServices.check#EventAccess); who may change it chooses the point, with
 //   PARTY_LOCATION_EDIT.
 // - A transaction's address (an order's, a shipment's or an invoice's own contact mechanism, kept by the document when the
@@ -81,6 +83,7 @@ const FEATURE_CAP = 2000
 // pages of ownerless facilities a viewport scans for those in scope, and the depth of a facility tree
 const OWNERLESS_PAGES = 4
 const FACILITY_DEPTH = 12
+const [FACILITY, ASSET] = ["mantle.facility.Facility", "mantle.product.asset.Asset"]
 // route keys the application showing the map resolves (never a path)
 const ROUTES = {party: "partyDetail", event: "eventDetail", facility: "facilityDetail", asset: "assetDetail"}
 // a point recorded before these adapters, with no provenance row: its precision is not known (one wording, every answer)
@@ -92,7 +95,7 @@ const TRANSACTION_PURPOSES = {
     invoice: ["PostalBilling", "PostalPayment"]
 }
 
-const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = message => ec.l10n.localize(message)
 const unavailable = () => denied("RECORD_UNAVAILABLE", L("This record's place is not available"))
 const now = () => ec.user.nowTimestamp
@@ -288,11 +291,20 @@ function facilityRead(who, facility) {
         !!who.userId &&
         !who.external &&
         facilityScope.ownsFacility(who.facilityScope(), facility) &&
-        homeResources.sees("mantle.facility.Facility", facility)
+        homeResources.sees(FACILITY, facility)
     )
 }
+// Whether the user changes a household's place or thing, which a closed household, and one that has left it, allow nobody; null for a business's
+function homeWrite(entityName, row) {
+    const may = homeResources.changes(entityName, row)
+    if (!may) return may
+    const isLeft = entityName === ASSET ? LEFT_ASSET_STATUSES.includes(row.statusId) : isClosed(row)
+    return !isLeft && !homeResources.homesOf(entityName, row).some(isClosedHousehold)
+}
+const isClosed = ({closedDate}) => closedDate != null && Number(closedDate) <= Number(now())
+const isClosedHousehold = organizationPartyId => one("mantle.party.HouseholdProfile", {organizationPartyId})?.closedDate != null
 function facilityWrite(who, facility) {
-    return facilityRead(who, facility) && access.has("FACILITY_EDIT")
+    return facilityRead(who, facility) && (homeWrite(FACILITY, facility) ?? access.has("FACILITY_EDIT"))
 }
 function assetRead(who, asset) {
     return (
@@ -300,12 +312,15 @@ function assetRead(who, asset) {
         !!who.userId &&
         !who.external &&
         stockScope.assetAllowed({organizationIds: who.facilityScope().organizationPartyIds}, asset) &&
-        !homeResources.isForeign("mantle.product.asset.Asset", asset) &&
-        homeResources.sees("mantle.product.asset.Asset", asset)
+        !homeResources.isForeign(ASSET, asset) &&
+        homeResources.sees(ASSET, asset)
     )
 }
 function assetWrite(who, asset) {
-    return assetRead(who, asset) && (access.has("MAINTENANCE_RESOURCE_EDIT") || access.has("FACILITY_EDIT"))
+    return (
+        assetRead(who, asset) &&
+        (homeWrite(ASSET, asset) ?? (access.has("MAINTENANCE_RESOURCE_EDIT") || access.has("FACILITY_EDIT")))
+    )
 }
 function facilityLabel(facility) {
     return text(facility.facilityName) || facility.facilityId
@@ -568,8 +583,31 @@ function eventTarget(who, workEffortId) {
         links: [{label, route: ROUTES.event, parameters: {workEffortId}}]
     }
 }
+// The place of something that is in a facility: the facility's own point, whose source says so in words, else its address; null for neither
+function placeIn(facility, words) {
+    const point = pointPlace(facility.geoPointId)
+    if (point) {
+        const sourceText = words + (point.legacy ? "; " + L(LEGACY_PRECISION) : "")
+        return Object.assign(point, {sourceText})
+    }
+    const address = facilityAddress(facility.facilityId, null)
+    return address ? addressPlace(address) : null
+}
+const inHome = facility => ec.resource.expand(L("Where ${place} is"), "", {place: facilityLabel(facility)})
+// Of a household's facility (its row) the nearest of those it is in, itself with them, that has a point or an address: its place
+function placeUp(who, facility) {
+    for (let at = facility, depth = 0; at && depth < FACILITY_DEPTH; depth++) {
+        // only one that the caller reads themselves
+        if (!facilityRead(who, at)) return null
+        const place = placeIn(at, inHome(at))
+        if (place) return place
+        at = at.parentFacilityId ? one(FACILITY, {facilityId: at.parentFacilityId}) : null
+    }
+    return null
+}
+const isHomes = (entityName, row) => homeResources.homesOf(entityName, row).length > 0
 function facilityTarget(who, facilityId, purposeId) {
-    const facility = blank(facilityId) ? null : one("mantle.facility.Facility", {facilityId})
+    const facility = blank(facilityId) ? null : one(FACILITY, {facilityId})
     if (!facilityRead(who, facility)) unavailable()
     const own = pointPlace(facility.geoPointId)
     let place = own
@@ -577,55 +615,60 @@ function facilityTarget(who, facilityId, purposeId) {
         const address = facilityAddress(facility.facilityId, text(purposeId))
         place = address ? addressPlace(address) : null
     }
+    // what is in a home goes by the home
+    if (!place && isHomes(FACILITY, facility)) place = placeUp(who, facility)
     return {
         label: facilityLabel(facility),
         place,
         version: "facility:" + facility.facilityId + ":" + (facility.geoPointId || "-"),
         write: facilityWrite(who, facility),
         ownPoint: !!own,
+        homeIds: homeResources.homesOf(FACILITY, facility),
         lock: () =>
-            (find("mantle.facility.Facility", {facilityId: facility.facilityId}).forUpdate(true).one()?.geoPointId || null) ===
+            (find(FACILITY, {facilityId: facility.facilityId}).forUpdate(true).one()?.geoPointId || null) ===
             (facility.geoPointId || null),
-        apply: geoPointId => call("update#mantle.facility.Facility", {facilityId: facility.facilityId, geoPointId}),
+        apply: geoPointId => call("update#" + FACILITY, {facilityId: facility.facilityId, geoPointId}),
         links: [{label: facilityLabel(facility), route: ROUTES.facility, parameters: {facilityId: facility.facilityId}}]
     }
 }
 function assetTarget(who, assetId) {
-    const asset = blank(assetId) ? null : one("mantle.product.asset.Asset", {assetId})
+    const asset = blank(assetId) ? null : one(ASSET, {assetId})
     if (!assetRead(who, asset)) unavailable()
+    const isOfHome = isHomes(ASSET, asset)
     const own = pointPlace(asset.geoPointId)
-    let place = own
+    const found = asset.facilityId ? one(FACILITY, {facilityId: asset.facilityId}) : null
+    // only a facility the caller may read themselves
+    const facility = found && facilityRead(who, found) ? found : null
     // with no point of its own, where its facility is: the facility's point, else its address's
-    if (!place && asset.facilityId) {
-        const found = one("mantle.facility.Facility", {facilityId: asset.facilityId})
-        // only a facility the caller may read themselves
-        const facility = facilityRead(who, found) ? found : null
-        const facilityPoint = facility ? pointPlace(facility.geoPointId) : null
-        if (facilityPoint)
-            place = Object.assign(facilityPoint, {
-                sourceText:
-                    L("Where its facility is") +
-                    ": " +
-                    facilityLabel(facility) +
-                    (facilityPoint.legacy ? "; " + L(LEGACY_PRECISION) : "")
-            })
-        else {
-            const address = facility ? facilityAddress(facility.facilityId, null) : null
-            place = address ? addressPlace(address) : null
-        }
-    }
+    const place =
+        own ||
+        (!facility
+            ? null
+            : isOfHome
+              ? placeUp(who, facility)
+              : placeIn(facility, L("Where its facility is") + ": " + facilityLabel(facility)))
     const links = [{label: assetLabel(asset), route: ROUTES.asset, parameters: {assetId: asset.assetId}}]
-    if (asset.facilityId) links.push({label: L("Facility"), route: ROUTES.facility, parameters: {facilityId: asset.facilityId}})
+    // a home's page has the name of the place, and none of a place that is not the reader's to see
+    if (isOfHome ? facility : asset.facilityId)
+        links.push({
+            label: isOfHome ? facilityLabel(facility) : L("Facility"),
+            route: ROUTES.facility,
+            parameters: {facilityId: asset.facilityId}
+        })
     return {
         label: assetLabel(asset),
         place,
         version: "asset:" + asset.assetId + ":" + (asset.geoPointId || "-"),
         write: assetWrite(who, asset),
         ownPoint: !!own,
+        homeIds: homeResources.homesOf(ASSET, asset),
         lock: () =>
-            (find("mantle.product.asset.Asset", {assetId: asset.assetId}).forUpdate(true).one()?.geoPointId || null) ===
-            (asset.geoPointId || null),
-        apply: geoPointId => call("update#mantle.product.asset.Asset", {assetId: asset.assetId, geoPointId}),
+            (find(ASSET, {assetId: asset.assetId}).forUpdate(true).one()?.geoPointId || null) === (asset.geoPointId || null),
+        apply: geoPointId => {
+            call("update#" + ASSET, {assetId: asset.assetId, geoPointId})
+            if (isOfHome && !asset.geoPointId)
+                ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js").notePoint(asset.assetId, geoPointId)
+        },
         links
     }
 }
@@ -944,12 +987,23 @@ function store(kind, p) {
         // a point a user chose, or (where allowed below) a postal-area or place estimate; no other kind is a user's to claim
         if (precisionEnumId !== "GPP_USER_CONFIRMED" && !ESTIMATES.includes(precisionEnumId))
             denied("PRECISION_INVALID", L("A chosen location is saved as user-confirmed"))
-        const target = targetOf(kind, who, p)
-        if (!target.apply || !target.write) denied("PERMISSION_DENIED", L("You may not change this record's location"))
+        const permitted = () => {
+            const found = targetOf(kind, who, p)
+            if (!found.apply || !found.write) denied("PERMISSION_DENIED", L("You may not change this record's location"))
+            return found
+        }
+        let target = permitted()
+        // who writes a household's records holds the household first, and asks again then (BelongingAccess.js)
+        if (target.homeIds?.length) {
+            ec.resource.script("component://mr-mantle/service/mantle/party/Household.js").holdHouseholds(target.homeIds)
+            target = permitted()
+        }
         if (String(p.recordVersion ?? "") !== target.version)
             denied("STALE_VERSION", L("The record changed since its map was opened: open it again"))
         if (ESTIMATES.includes(precisionEnumId) && target.address)
             denied("PRECISION_REFUSED", L("An approximate position is not saved as an address's location"))
+        if (ESTIMATES.includes(precisionEnumId) && target.homeIds?.length)
+            denied("PRECISION_REFUSED", L("An approximate position is not saved as the location of a place or a thing"))
         if (ESTIMATES.includes(precisionEnumId) && target.ownPoint)
             denied("POINT_RECORDED", L("An approximate position does not replace a recorded location"))
         // locked from here to the write: a save between the read above and this one is a changed record
@@ -1189,6 +1243,74 @@ function assetFeatures(p) {
     }
 }
 
+// ===== the layers of households (adapters homePlaces and homeBelongings; mr-home plan/initial-design.md §3.9) =====
+// The open places, and the belongings that have not left, with a point of their own: of the household in use in a request of HOME, and on a map
+// that is under no root of HOME, as Maps is, of each household that the caller lives in. Of each of them only where they hold
+// MAINTENANCE_RESOURCE_VIEW, and never where they are a guest. Nothing of a business, whatever the caller holds there. What is asked of the
+// database is of these households and of the viewport alone, so that the limit cuts nothing else.
+const belongings = () => ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
+function homesToShow(who) {
+    if (!who.userId) return []
+    const used = households.mode()
+    const ids = used
+        ? [used].filter(households.inside).map(mode => mode.householdPartyId)
+        : households
+              .membershipsOf(who.partyId)
+              .filter(row => households.LIVES_THERE.includes(row.memberKindEnumId))
+              .map(row => row.organizationPartyId)
+    return ids.filter(partyId => access.hasIn(belongings().VIEW, partyId)).sort()
+}
+// read(householdPartyId): the records of a household, as a find; nameOf and linkOf of one of its rows
+function homeFeatures(p, read, {nameOf, linkOf}) {
+    const box = extentOf(p.extent)
+    const limit = limitOf(p.limit)
+    const rows = []
+    const inBox = ec.entity.conditionFactory.makeConditionExists(GEO_POINT, {geoPointId: "geoPointId"}, boxCondition(box))
+    for (const partyId of limit ? homesToShow(caller()) : [])
+        if (rows.length <= limit)
+            rows.push(
+                ...Array.from(
+                    read(partyId)
+                        .condition(inBox)
+                        .limit(limit + 1 - rows.length)
+                        .useCache(false)
+                        .list()
+                )
+            )
+    const shown = rows.slice(0, limit)
+    const ids = shown.map(row => row.geoPointId)
+    const points = new Map(rowsIn(GEO_POINT, "geoPointId", ids).map(point => [point.geoPointId, point]))
+    const precision = precisions(ids)
+    return {
+        features: shown.map(row => {
+            const link = linkOf(row)
+            const [label, id] = [nameOf(row), Object.values(link.parameters)[0]]
+            return feature(id, label, points.get(row.geoPointId), precision[row.geoPointId], [{label, ...link}])
+        }),
+        truncated: rows.length > limit
+    }
+}
+const homePlaces = p =>
+    homeFeatures(
+        p,
+        ownerPartyId => {
+            const cf = ec.entity.conditionFactory
+            const isOpen = [cf.makeCondition("closedDate", "is-null", null), cf.makeCondition("closedDate", "greater", now())]
+            return find(FACILITY, {ownerPartyId}).condition(cf.makeCondition(isOpen, "or")).orderBy("facilityName,facilityId")
+        },
+        {nameOf: facilityLabel, linkOf: ({facilityId}) => ({route: ROUTES.facility, parameters: {facilityId}})}
+    )
+const homeBelongings = p =>
+    homeFeatures(
+        p,
+        partyId =>
+            belongings()
+                .things(partyId)
+                .condition(ec.entity.conditionFactory.makeCondition("statusId", "not-in", LEFT_ASSET_STATUSES, true))
+                .orderBy("assetName,assetId"),
+        {nameOf: assetLabel, linkOf: ({assetId}) => ({route: ROUTES.asset, parameters: {assetId}})}
+    )
+
 // ===== postalCodeGeoId (entity/PostalAddressGeo.eecas.xml) =====
 // The postal code's Geo of an address (address: the value being written; original: the stored one on an update), from the
 // local Geo data: the code read by the framework's own rules (normalize#PostalCode: a pure function, no transaction, reads
@@ -1272,6 +1394,8 @@ const operations = {
     assetContext: p => context("asset", p),
     assetStore: p => store("asset", p),
     assetFeatures,
+    homePlaces,
+    homeBelongings,
     eventContext: p => context("event", p),
     eventStore: p => store("event", p),
     transactionAddressContext: p => context("transactionAddress", p)

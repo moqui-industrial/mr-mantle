@@ -342,12 +342,17 @@ function addPlaces(p) {
 // store#PlaceAddress: as given, whole; one with nothing in it ends the one there is
 function storeAddress(p) {
     const here = hold(p.organizationPartyId)
-    const {facilityId} = changed(p.facilityId, p.expectedRevision, placesOf(here))
+    const row = changed(p.facilityId, p.expectedRevision, placesOf(here))
+    const {facilityId} = row
     const link = addressLinks([facilityId]).get(facilityId)
     const ofHousehold = yes(p.ofHousehold) ? householdAddress(here) : null
     if (yes(p.ofHousehold) && !ofHousehold)
         refuse("ADDRESS_REQUIRED", "The household has no address. Household › Settings has it")
     const address = ofHousehold || Object.fromEntries(ADDRESS_FIELDS.map(name => [name, textOrNull(p[name])]))
+    // the point that was chosen for the address it had (MapPlaces.js) is none of another, as at an address of a person
+    const before = addressAt(link)
+    if (row.geoPointId && before && ADDRESS_FIELDS.some(name => textOrNull(before[name]) !== textOrNull(address[name])))
+        uncheckedCall("update#" + FACILITY, {facilityId, geoPointId: null})
     if (!Object.values(address).some(Boolean)) {
         if (link)
             uncheckedCall("update#" + LINK, {facilityContactMechId: link.facilityContactMechId, thruDate: ec.user.nowTimestamp})

@@ -16,6 +16,7 @@ layers in `data/15-seed-initial/MapLayers.xml`.
 | `asset` | `{assetId}` | | `MANTLE_ASSETS` |
 | `event` | `{workEffortId}` | | |
 | `homePhotos` (read only) | `{mediaItemId}` | | a layer that the application registers (`HOME_PHOTOS` of mr-home) |
+| `homePlaces`, `homeBelongings` (read only) | | | layers alone, which the application registers (`HOME_PLACES`, `HOME_BELONGINGS` of mr-home) |
 | `transactionAddress` (read only) | `{orderId, orderPartSeqId}`, `{shipmentId}` or `{invoiceId}` | `PostalShippingDest`, `PostalShippingOrigin`, `PostalBilling`, ...; empty for the ship-to (an order's, a shipment's) or the billing address (an invoice's), else its first | |
 
 An app opens the dialog with the key and the record's key fields as JSON, for example
@@ -64,6 +65,11 @@ own grants reach no service. A record that is not there and one the caller may n
   contact page shows there (`PersonPrivacy.js` `contactPrivacy`), located with `PARTY_LOCATION_EDIT` of the household. A household's
   own address is located with `HOUSEHOLD_SETTINGS_MANAGE`, and its places and things are in no business's layer, an
   administrator's of every organization either.
+- **A household's places and things:** read with `MAINTENANCE_RESOURCE_VIEW` in the household (`facility/HouseholdResources.js`) as well as by the
+  scopes below; located with `FACILITY_EDIT` there for a place and `MAINTENANCE_RESOURCE_EDIT` for a thing, while the place is open, the
+  thing has not left and the household is not closed. One with no point and no address is where the nearest place around it is that has one,
+  and the source says so. The layers `homePlaces` and `homeBelongings` have the open places, and the things that have not left, with a point of
+  their own: of the household in use, and on a map outside of one of each where the user lives, never of one where they are a guest.
 - **Events:** read by who sees the event (`EventServices.check#EventAccess`); located by who may change it,
   with `PARTY_LOCATION_EDIT`, while it has a location.
 - **Facilities:** read in the user's facility scope (`FacilityScope.js`); located with `FACILITY_EDIT` there.
@@ -107,10 +113,13 @@ when, and for an address the fingerprint of the address it was chosen for), and 
 record shares is never changed. Mantle's address update keeps the point on the new address, so a changed address no
 longer matches its point's fingerprint and the point is not shown. `recordVersion` names the record, its point and an
 address's fingerprint: a save of an older one is `STALE_VERSION`. A postal-area or place estimate is refused as an
-address's point (`PRECISION_REFUSED`) and over a facility's or asset's recorded point (`POINT_RECORDED`); no other
+address's point and as that of a household's place or thing (`PRECISION_REFUSED`), and over a facility's or asset's recorded point (`POINT_RECORDED`); no other
 precision than user-confirmed is a user's to claim (`PRECISION_INVALID`). The version is checked again with the record's
 row locked before the write. Any failure that is not one of these refusals is logged and fails the call with no text of
 its own.
+
+A household's thing that is moved to another place has no point of its own any more (`product/Belongings.js`), and a household's place none once
+its address is another (`facility/Places.js`): both are where they are now, until somebody chooses again.
 
 The point a record had before a save is left as it was, since other records may share it (Mantle's address update copies
 it to the new address): an unshared old point stays as an unreferenced `GeoPoint` row. A point recorded before these

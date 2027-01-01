@@ -28,6 +28,12 @@
     <moqui.maps.MapAdapter mapAdapterKey="homePhotos" description="Photos" sequenceNum="160"
             contextServiceName="mantle.media.MediaMapServices.get#PhotoPlace"
             featuresServiceName="mantle.media.MediaMapServices.find#PhotoPlaces"/>
+    <!-- layers alone: the places and the belongings of the viewer's households that have a point of their own. The layers are the application's; one record of them
+        is shown by facility and asset -->
+    <moqui.maps.MapAdapter mapAdapterKey="homePlaces" description="Places of a household" sequenceNum="170"
+            featuresServiceName="mantle.other.MapPlaceServices.find#HomePlaces"/>
+    <moqui.maps.MapAdapter mapAdapterKey="homeBelongings" description="Belongings of a household" sequenceNum="180"
+            featuresServiceName="mantle.other.MapPlaceServices.find#HomeBelongings"/>
 
     <!-- Their grants, and PARTY_LOCATION_EDIT, are initial settings: data/15-seed-initial/Access.xml. -->
 

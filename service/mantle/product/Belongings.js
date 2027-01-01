@@ -153,10 +153,14 @@ function target(asked, row, here) {
     return {...none, ...(isThere ? asked : belongings.placeFor(facilityId, locationSeqId, here))}
 }
 const isAt = (row, place) => Object.keys(place).every(field => (row[field] || null) === (place[field] || null))
+// The point on a map that somebody chose for a thing (MapPlaces.js) says where it was: at another place it ends, and the thing is where that is.
+// As fields of a change
+const pointAt = (row, {facilityId}) =>
+    row.geoPointId && (facilityId || null) !== (row.facilityId || null) ? {geoPointId: null} : {}
 // Puts things (their rows, locked) at a place or in a box. Answers how many were not there
 function put(rows, place) {
     const moved = rows.filter(row => !isAt(row, place))
-    for (const {assetId} of moved) uncheckedCall("update#" + ASSET, {assetId, ...place})
+    for (const row of moved) uncheckedCall("update#" + ASSET, {assetId: row.assetId, ...place, ...pointAt(row, place)})
     if (place.containerId)
         noteBoxed(
             moved.filter(row => !row.containerId),
@@ -209,8 +213,11 @@ function contentsOf(containerIds, here, rows = null) {
 function moveBox(box, place, here) {
     if (isAt(box, place)) return 0
     const {containerId} = box
-    contentsOf([containerId], here, belongings.lockRows(contentsOf([containerId], here)))
+    const contents = belongings.lockRows(contentsOf([containerId], here))
+    contentsOf([containerId], here, contents)
     uncheckedCall("update#" + BOX, {containerId, ...place, facilityId_changeReason: WITH_BOX})
+    for (const row of contents.filter(each => pointAt(each, place).geoPointId === null))
+        uncheckedCall("update#" + ASSET, {assetId: row.assetId, geoPointId: null, geoPointId_changeReason: WITH_BOX})
     return 1
 }
 
@@ -432,7 +439,8 @@ function restore(p) {
     if (isOlder(row, p.expectedRevision)) return thingAnswer(assetId, unchanged(OLDER, {isStale: true}))
     if (row.statusId !== "AstDelivered") refuse("STATUS_INVALID", "This cannot be brought back")
     const back = placeBack(row, {formerBoxId, box}, here)
-    setState(assetId, "AstInStorage", {actualEndOfLife: null, endReasonEnumId: null, endedToName: null, ...back.place})
+    const point = pointAt(row, back.place)
+    setState(assetId, "AstInStorage", {actualEndOfLife: null, endReasonEnumId: null, endedToName: null, ...back.place, ...point})
     setState(assetId, "AstInUse")
     return thingAnswer(assetId, {
         isChanged: true,
@@ -594,4 +602,7 @@ function requireEmpty(containerId) {
         refuse("BOX_NOT_EMPTY", "There is something in this box. Take it out, or put it in another one first")
 }
 
-;({store, move, retire, restore, remove, storeBox, nextNumber, TAKEN_BACK, WITH_BOX, LEFT_BOX, OWNER, BARCODE})
+// A point chosen for a thing on a map (MapPlaces.js, which writes it): the log has no row of a first one either
+const notePoint = (assetId, geoPointId) => note(ASSET, assetId, {geoPointId})
+
+;({store, move, retire, restore, remove, storeBox, notePoint, nextNumber, TAKEN_BACK, WITH_BOX, LEFT_BOX, OWNER, BARCODE})

@@ -14,13 +14,13 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <!-- Mantle's map adapters (mr-moqui plans/archive/Maps.md §3.2, docs/tools/Maps.md "Record adapters"; MapPlaces.js): the framework's
     local-map dialog and record layers call these services as the user, resolved by the adapter keys of data/10-seed/MapPlaces.xml
-    (postalAddress, party, facility, asset, and the read-only transactionAddress). Each checks the caller itself, on every call, from permissions and organization scope
+    (postalAddress, party, facility, asset, the read-only transactionAddress, and the layers homePlaces and homeBelongings). Each checks the caller itself, on every call, from permissions and organization scope
     (MapPlaces.js says who reads and who writes), so every user may call them (MantleMapPlaceServices); a record that is not there
     and one the caller may not read are refused alike (reasonCode RECORD_UNAVAILABLE), with nothing of the record. A place is the
     record's own confirmed point, else its address's postal code and country for the framework's approximate postal-area position,
     which is never saved to the record. A save (Choose location) makes a new point with its provenance (GeoPointProvenance) and
     points the record at it: applied false with STALE_VERSION, PERMISSION_DENIED, RECORD_UNAVAILABLE, POINT_INVALID,
-    PRECISION_INVALID, PRECISION_REFUSED (an estimate as an address's point) or POINT_RECORDED (an estimate over a facility's or
+    PRECISION_INVALID, PRECISION_REFUSED (an estimate as an address's point, or a household's place's or thing's) or POINT_RECORDED (an estimate over a facility's or
     asset's recorded point). -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
@@ -237,6 +237,30 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="truncated" from="answer.truncated"/>
         </actions>
     </service>
+    <!-- ========== The layers of households (adapters homePlaces and homeBelongings, which show no record alone) ========== -->
+
+    <service verb="find" noun="HomePlaces">
+        <description>The open places of the caller's households that have their own point within the viewport, by name, at most limit: in a request of HOME those
+            of the household in use, and elsewhere of each where they live as a member or a child. Of a household only with MAINTENANCE_RESOURCE_VIEW there, and nothing of a business. Each has its precision
+            and a link (route facilityDetail).</description>
+        <implements service="org.moqui.maps.MapServices.find#LayerFeatures"/>
+        <actions>
+            <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/other/MapPlaces.js').execute('homePlaces', context)"/>
+            <set field="features" from="answer.features"/>
+            <set field="truncated" from="answer.truncated"/>
+        </actions>
+    </service>
+    <service verb="find" noun="HomeBelongings">
+        <description>The belongings of the caller's households that have a point of their own within the viewport and have not left, as find#HomePlaces has the places (route assetDetail). One with no point is where
+            its place is, and not of this layer.</description>
+        <implements service="org.moqui.maps.MapServices.find#LayerFeatures"/>
+        <actions>
+            <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/other/MapPlaces.js').execute('homeBelongings', context)"/>
+            <set field="features" from="answer.features"/>
+            <set field="truncated" from="answer.truncated"/>
+        </actions>
+    </service>
+
     <!-- ========== A transaction's address (adapter transactionAddress, read only; recordKey {orderId, orderPartSeqId} | {shipmentId} |
         {invoiceId}, addressPurpose its purpose) ========== -->
 
