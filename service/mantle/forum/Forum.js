@@ -398,7 +398,10 @@ function ownerChoices(operated, s) {
         .find('mantle.party.PartyDetailAndRole')
         .condition({ roleTypeId: 'OrgInternal' })
         .condition(ec.entity.conditionFactory.makeCondition('disabled', 'not-equals', 'Y', true))
-    if (!operated.all) choices = choices.condition('partyId', 'in', operated.organizationIds)
+    // a household runs no site (ForumCore.js organizationsOf)
+    choices = operated.all
+        ? ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').ofBusinesses(choices, 'partyId')
+        : choices.condition('partyId', 'in', operated.organizationIds)
     const list = Array.from(choices.selectField('partyId,organizationName').orderBy('organizationName').limit(200).disableAuthz().list())
         .map((row) => ({ organizationId: row.partyId, organizationName: row.organizationName || row.partyId }))
     const present = s?.ownerPartyId
