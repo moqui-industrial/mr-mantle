@@ -1,0 +1,265 @@
+// The belongings and boxes of a household as they are read (BelongingServices.xml; mr-home plan/design-home-auto.md §6.5, §10.3),
+// for who sees them there (BelongingAccess.js). They are read past the filters, by the conditions here. What the rows of a page
+// say besides themselves, the names of places, boxes and people, the photos, is read once for all of them.
+//
+// What a thing cost is in no answer for who may not see it, not as an empty field either: the list cannot be put in that order,
+// and no error says more of it than of a field that is not there.
+//
+// Not inert: whose request it is counts at each call. CC0 plus patent grant.
+const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one} = lib
+const {text, textOrNull, unique, yes, rowsIn, likeText, enumText} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
+const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+const belongings = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
+const {nextNumber, OWNER, BARCODE} = ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js")
+const {ASSET, BOX, LEFT, home, isGone} = belongings
+const ASSIGNMENT = "mantle.product.asset.AssetPartyAssignment"
+const IDENTIFICATION = "mantle.product.asset.AssetIdentification"
+const is = () => ec.entity.conditionFactory
+const either = (...parts) => is().makeCondition(parts, "or")
+const like = (field, words) => is().makeCondition(field, "like", likeText(words)).ignoreCase()
+const dayText = value => lib.calendarDateText(value) || null
+const number = value => (value == null ? null : Number(value))
+
+// ===== the list of things =====
+// The fields by which a list is put in order, and what comes after each
+const ORDERS = {
+    assetName: "",
+    classEnumId: "assetName",
+    modelYear: "assetName",
+    warrantyThruDate: "assetName",
+    acquiredDate: "assetName",
+    receivedDate: "",
+    actualEndOfLife: "assetName"
+}
+function orderOf(value, here) {
+    const asked = text(value) || "assetName"
+    const field = asked.replace(/^[-+^]+/, "")
+    const orders = belongings.seesValue(here) ? {...ORDERS, acquireCost: "assetName"} : ORDERS
+    if (!Object.hasOwn(orders, field)) belongings.refuse("CHOICE_UNAVAILABLE", "Choose one of those offered")
+    const sign = asked.startsWith("-") ? "-" : ""
+    // the id makes one order of it, as the pages of a list need one
+    return [sign + field, orders[field], sign + "assetId"].filter(Boolean).join()
+}
+// Those that somebody has as theirs now (ids), by what is theirs, which is few
+const ofPerson = partyId =>
+    unique(
+        Array.from(find(ASSIGNMENT, {partyId, roleTypeId: OWNER}).useCache(false).list())
+            .filter(row => lib.active(row))
+            .map(row => row.assetId)
+    )
+const among = ids => is().makeCondition("assetId", "in", ids.length ? ids : [null])
+const withBarcode = words =>
+    is().makeConditionExists(IDENTIFICATION, {assetId: "assetId"}, {identificationTypeEnumId: BARCODE, idValue: words})
+// find#Belongings
+function findThings(p) {
+    const here = home(p.organizationPartyId)
+    const all = belongings.places(here)
+    const query = belongings.things(here).useCache(false).orderBy(orderOf(p.orderByField, here))
+    const field = name => textOrNull(p[name])
+    if (yes(p.isGone)) query.condition("statusId", "in", LEFT)
+    else query.condition(is().makeCondition("statusId", "not-in", LEFT, true))
+    if (p.assetIdList) query.condition(among(unique(Array.from(p.assetIdList, text))))
+    const words = text(p.text)
+    if (words)
+        query.condition(
+            either(
+                ...["assetName", "serialNumber", "manufacturerName", "modelName", "comments"].map(name => like(name, words)),
+                is().makeCondition("assetId", "equals", words),
+                withBarcode(words)
+            )
+        )
+    for (const name of ["classEnumId", "containerId", "parentAssetId"]) if (field(name)) query.condition(name, field(name))
+    if (field("facilityId")) query.condition("facilityId", "in", belongings.inside(field("facilityId"), all))
+    if (field("whosePartyId")) query.condition(among(ofPerson(field("whosePartyId"))))
+    for (const [name, operator] of [
+        ["warrantyFromDate", "greater-equals"],
+        ["warrantyBeforeDate", "less"]
+    ])
+        if (field(name)) query.condition("warrantyThruDate", operator, lib.calendarDateText(field(name)))
+    const result = lib.page(query, p, "belongingList", query.count(), {noLimitCap: Infinity})
+    result.belongingList = dressed(result.rows, here, all)
+    delete result.rows
+    return {...result, seesValue: belongings.seesValue(here), mayEdit: belongings.mayEdit(here)}
+}
+function dressed(rows, here, all = belongings.places(here)) {
+    if (!rows.length) return []
+    const ids = rows.map(row => row.assetId)
+    const boxes = belongings.boxesById(rows.map(row => row.containerId))
+    const photos = belongings.photos(ASSET, ids)
+    const owners = belongings.byKey(
+        rowsIn(ASSIGNMENT, "assetId", ids, {roleTypeId: OWNER}).filter(row => lib.active(row)),
+        "assetId"
+    )
+    const names = lib.partyNames(Array.from(owners.values(), row => row.partyId))
+    const codes = belongings.byKey(rowsIn(IDENTIFICATION, "assetId", ids, {identificationTypeEnumId: BARCODE}), "assetId")
+    const zone = belongings.zoneOf(here)
+    const seesValue = belongings.seesValue(here)
+    const kinds = new Map(unique(rows.flatMap(row => [row.classEnumId, row.endReasonEnumId])).map(id => [id, enumText(id)]))
+    return rows.map(row => {
+        const box = boxes.get(row.containerId)
+        const whosePartyId = owners.get(row.assetId)?.partyId || null
+        return {
+            ...lib.pick(row, [
+                "assetId",
+                "assetName",
+                "classEnumId",
+                "parentAssetId",
+                "facilityId",
+                "locationSeqId",
+                "containerId"
+            ]),
+            ...lib.pick(row, ["serialNumber", "manufacturerName", "modelName", "acquiredFromName"]),
+            kindText: kinds.get(row.classEnumId) || null,
+            placeName: belongings.placeName(all.get(row.facilityId)),
+            boxName: box ? belongings.boxLabel(box) : null,
+            boxNumber: box?.serialNumber || null,
+            whosePartyId,
+            whoseName: whosePartyId ? names[whosePartyId] || ec.l10n.localize("Somebody") : null,
+            modelYear: number(row.modelYear),
+            itemCount: number(row.itemCount),
+            shopBarcode: codes.get(row.assetId)?.idValue || null,
+            acquiredDay: zones.dayIn(row.acquiredDate, zone) || null,
+            warrantyThruDate: dayText(row.warrantyThruDate),
+            addedDay: zones.dayIn(row.receivedDate, zone) || null,
+            photoContentId: photos.get(row.assetId) || null,
+            isGone: isGone(row),
+            endedDay: dayText(row.actualEndOfLife),
+            endReasonEnumId: row.endReasonEnumId || null,
+            endReasonText: kinds.get(row.endReasonEnumId) || null,
+            endedToName: row.endedToName || null,
+            ...(seesValue ? {acquireCost: row.acquireCost, acquireCostUomId: row.acquireCostUomId} : {}),
+            revision: belongings.revisionOf(row)
+        }
+    })
+}
+
+// ===== one thing =====
+// get#Belonging
+function getThing(p) {
+    const here = home(p.organizationPartyId)
+    const row = belongings.thing(p.assetId, here)
+    const all = belongings.places(here)
+    const {assetId} = row
+    const parts = Array.from(belongings.things(here).condition("parentAssetId", assetId).orderBy("assetName,assetId").list())
+    const around = [row, ...parts]
+    const parent = row.parentAssetId ? one(ASSET, {assetId: row.parentAssetId}) : null
+    if (belongings.isThing(parent, here)) around.push(parent)
+    const [belonging, ...others] = dressed(around, here, all)
+    const named = ({assetId: id, assetName, photoContentId, isGone: hasLeft}) => ({
+        ...{assetId: id, assetName, photoContentId, isGone: hasLeft}
+    })
+    return {
+        belonging: {...belonging, comments: row.comments || null},
+        parent: around.length > parts.length + 1 ? named(others[parts.length]) : null,
+        partList: others.slice(0, parts.length).map(named),
+        openList: openOf(assetId, here),
+        seesValue: belongings.seesValue(here),
+        mayEdit: belongings.mayEdit(here)
+    }
+}
+// What goes on about a thing, for who no longer has it: each kind for who sees it. {kind: chore, plan, repair or report,
+// recordId, name}. Nothing ends by itself
+const OPEN = [
+    {
+        permission: "CHORE_VIEW",
+        read: (assetId, organizationPartyId) =>
+            listed(
+                find("mantle.work.chore.Chore", {assetId, organizationPartyId}).condition("statusId", "not-equals", "ChoreEnded"),
+                ["chore", "choreId", "choreName"]
+            )
+    },
+    {
+        permission: "MAINTENANCE_VIEW",
+        read: (assetId, organizationPartyId) =>
+            listed(
+                find("mantle.work.maintenance.MaintenanceSchedule", {assetId, organizationPartyId}).condition(
+                    "statusId",
+                    "not-equals",
+                    "MschEnded"
+                ),
+                ["plan", "maintenanceScheduleId", "scheduleName"]
+            )
+    },
+    {
+        permission: "MAINTENANCE_VIEW",
+        read: (assetId, organizationPartyId) =>
+            listed(
+                find("mantle.work.maintenance.MaintenanceWorkOrderDetail", {assetId, organizationPartyId}).condition(
+                    "statusId",
+                    "not-in",
+                    ["WeComplete", "WeClosed", "WeCancelled"]
+                ),
+                ["repair", "workEffortId", "workEffortName"]
+            )
+    },
+    {
+        // a problem that nobody has taken yet: one that was is the repair's
+        permission: "MAINTENANCE_VIEW",
+        read: (assetId, organizationPartyId) =>
+            listed(
+                find("mantle.request.Request", {organizationPartyId, requestTypeEnumId: "RqtMaintenance"})
+                    .condition("statusId", "in", ["ReqSubmitted", "ReqReviewed"])
+                    .condition(
+                        is().makeConditionExists(
+                            "mantle.request.RequestRecord",
+                            {requestId: "requestId"},
+                            {recordEntityName: ASSET, recordId: assetId}
+                        )
+                    ),
+                ["report", "requestId", "requestName"]
+            )
+    }
+]
+const listed = (query, [kind, key, name]) =>
+    Array.from(query.orderBy(key).useCache(false).list(), row => ({kind, recordId: row[key], name: row[name] || row[key]}))
+const openOf = (assetId, here) =>
+    OPEN.filter(({permission}) => access.hasIn(permission, here)).flatMap(({read}) => read(assetId, here))
+
+// ===== boxes =====
+// find#Boxes
+function findBoxes(p) {
+    const here = home(p.organizationPartyId)
+    const all = belongings.places(here)
+    const query = belongings.boxes(here).useCache(false).orderBy("description,serialNumber,containerId")
+    const words = text(p.text)
+    if (words)
+        query.condition(
+            either(like("description", words), like("serialNumber", words), is().makeCondition("containerId", "equals", words))
+        )
+    const [containerId, facilityId] = [textOrNull(p.containerId), textOrNull(p.facilityId)]
+    if (containerId) query.condition("containerId", containerId)
+    // one that is asked for by its id is found whether it is in use or not
+    else query.condition("thruDate", yes(p.isEnded) ? "is-not-null" : "is-null", null)
+    if (facilityId) query.condition("facilityId", "in", belongings.inside(facilityId, all))
+    const result = lib.page(query, p, "boxList", query.count(), {noLimitCap: Infinity})
+    const ids = result.rows.map(row => row.containerId)
+    const photos = belongings.photos(BOX, ids)
+    const counts = countsIn(ids, here)
+    result.boxList = result.rows.map(row => ({
+        ...lib.pick(row, ["containerId", "containerTypeEnumId", "facilityId", "locationSeqId"]),
+        boxNumber: row.serialNumber,
+        boxName: row.description || null,
+        boxLabel: belongings.boxLabel(row),
+        placeName: belongings.placeName(all.get(row.facilityId)),
+        photoContentId: photos.get(row.containerId) || null,
+        thingCount: counts.get(row.containerId) || 0,
+        isEnded: !!row.thruDate,
+        revision: belongings.revisionOf(row)
+    }))
+    delete result.rows
+    const mayEdit = belongings.mayEdit(here)
+    return {...result, mayEdit, nextBoxNumber: mayEdit ? nextNumber(here) : null}
+}
+function countsIn(containerIds, here) {
+    const counts = new Map()
+    if (!containerIds.length) return counts
+    const rows = belongings.things(here).condition("containerId", "in", containerIds).selectField("assetId,containerId").list()
+    for (const {containerId} of rows) counts.set(containerId, (counts.get(containerId) || 0) + 1)
+    return counts
+}
+
+;({findThings, getThing, findBoxes, openOf})

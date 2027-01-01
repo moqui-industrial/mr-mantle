@@ -216,6 +216,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="manufacturedDate" type="date-time"/>
         <field name="expectedEndOfLife" type="date" enable-audit-log="update"/>
         <field name="actualEndOfLife" type="date"/>
+        <field name="endReasonEnumId" type="id" enable-audit-log="true"><description>How a thing stopped being ours, on the day actualEndOfLife:
+            for a household's belonging, which has no disposal in any books (BelongingServices.retire#Belonging)</description></field>
+        <field name="endedToName" type="text-medium" enable-audit-log="true"><description>Who has it since, as text</description></field>
 
         <field name="capacity" type="number-decimal"/>
         <field name="capacityUomId" type="id"/>
@@ -267,6 +270,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AssetClass" related="moqui.basic.Enumeration" short-alias="class">
             <key-map field-name="classEnumId"/></relationship>
         <relationship type="one" title="Asset" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one" title="AssetEndReason" related="moqui.basic.Enumeration" short-alias="endReason">
+            <key-map field-name="endReasonEnumId"/></relationship>
         <relationship type="one" title="Owner" related="mantle.party.Party" short-alias="owner">
             <key-map field-name="ownerPartyId"/></relationship>
         <relationship type="one" title="Warranty" related="mantle.party.Party" short-alias="warrantyParty">
@@ -405,6 +410,14 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Musical Instrument" enumId="AsClsInstrument" enumTypeId="HomeAssetClass" sequenceNum="9"/>
             <moqui.basic.Enumeration description="Clothing" enumId="AsClsClothing" enumTypeId="HomeAssetClass" sequenceNum="10"/>
             <moqui.basic.Enumeration description="Keepsake" enumId="AsClsKeepsake" enumTypeId="HomeAssetClass" sequenceNum="11"/>
+
+            <!-- How a belonging stopped being the household's (endReasonEnumId). Not AssetDisposalType, by which Accounting posts -->
+            <moqui.basic.EnumerationType description="How a Belonging Left" enumTypeId="AssetEndReason"/>
+            <moqui.basic.Enumeration description="Sold" enumId="AerSold" enumTypeId="AssetEndReason" sequenceNum="1"/>
+            <moqui.basic.Enumeration description="Given away" enumId="AerGivenAway" enumTypeId="AssetEndReason" sequenceNum="2"/>
+            <moqui.basic.Enumeration description="Thrown out" enumId="AerThrownOut" enumTypeId="AssetEndReason" sequenceNum="3"/>
+            <moqui.basic.Enumeration description="Lost" enumId="AerLost" enumTypeId="AssetEndReason" sequenceNum="4"/>
+            <moqui.basic.Enumeration description="Stolen" enumId="AerStolen" enumTypeId="AssetEndReason" sequenceNum="5"/>
 
             <!-- Asset Status -->
             <moqui.basic.StatusType description="Asset" statusTypeId="Asset"/>
@@ -772,6 +785,8 @@ along with this software (see the LICENSE.md file). If not, see
             <description>Serial number or license plate for the container.</description></field>
         <field name="containerTypeEnumId" type="id"/>
         <field name="createdDate" type="date-time"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"><description>When it was no longer in use: a household's box, which is
+            kept for what was in it (BelongingServices.store#Box). Empty for any other</description></field>
         <field name="description" type="text-medium"/>
         <field name="externalId" type="id">
             <description>An identifier for the container in an external system (source, origin, etc).</description></field>
