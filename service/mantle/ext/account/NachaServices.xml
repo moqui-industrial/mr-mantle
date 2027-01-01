@@ -258,8 +258,9 @@ along with this software (see the LICENSE.md file). If not, see
                 batchHeader += "PPD"
                 // 54-63: Company Entry Description (for receiver's bank account, 10 chars)
                 batchHeader += field(nachaEntryDescription, 10)
-                // 64-69: Company Descriptive Date (6 chars); note that this is informational and optional
-                batchHeader += ec.l10n.format(fileDate, "MMM dd").toUpperCase()
+                // 64-69: Company Descriptive Date (6 chars); note that this is informational and optional. In English, whatever the
+                // language of who makes the file: the month has three letters there
+                batchHeader += ec.l10n.format(fileDate, "MMM dd", "en_US").toUpperCase()
                 // 70-75: Effective Entry Date (estimated settlement date, 1 business day later; 6 chars at yyMMdd)
                 batchHeader += ec.l10n.format(effectiveEntryDate, "yyMMdd")
                 // 76-78: Settlement Date (leave blank, 3 spaces)
