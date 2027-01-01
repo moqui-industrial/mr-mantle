@@ -775,7 +775,7 @@ feature(
     }
 )
 
-// Two calls [service, parameters, person] at the same moment, which wait one after the other for a third that holds the chore (as ChoreActs.spec.js has it)
+// Two calls [service, parameters, person] at the same moment, which wait one after the other for a third that holds the chore (as ChoreMoments.spec.js has it)
 const atOnce = (choreId, calls) =>
     parallel(
         calls.length + 1,
