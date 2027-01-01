@@ -2,7 +2,7 @@
 // people is told who did it, an act sent twice, a Done that comes after its day passed, and Undo and what stands in its way. Who has it is ChoreHands.spec.js's, what goes by
 // the clock ChoreMoments.spec.js's, the rule of the next time ChoreTimes.spec.js's, and the table alone Chores.spec.js's. The people are in ChoreActsFixture.js.
 // Run: ./moq test mr-mantle --spec ChoreActs
-const prefix = "CHA"
+const prefix = "CQA"
 const {
     people,
     id,

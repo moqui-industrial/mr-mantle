@@ -3,7 +3,7 @@
 // Run: ./moq test mr-mantle --spec BelongingLocks
 const fixture = ec.resource
     .script("component://mr-mantle/test/product/BelongingFixture.js")
-    .belongings({prefix: "HBK", artifact: "mantle.spec.BelongingLocks", call, login})
+    .belongings({prefix: "HQL", artifact: "mantle.spec.BelongingLocks", call, login})
 const {HOME, OTHER, ASSET, BOX, B, EDIT} = fixture
 const {id, people, rows, doing, must, add, addBox, where} = fixture
 
