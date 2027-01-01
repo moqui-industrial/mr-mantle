@@ -158,6 +158,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="choreId"><description>This one alone</description></parameter>
             <parameter name="statusId"><description>ChoreActive, ChorePaused or ChoreEnded; all when empty</description></parameter>
             <parameter name="facilityId"><description>Those for this place or one in it, with MAINTENANCE_RESOURCE_VIEW alone (PERMISSION_DENIED)</description></parameter>
+            <parameter name="assetId"><description>Those for this thing, with MAINTENANCE_RESOURCE_VIEW alone</description></parameter>
             <parameter name="text"><description>A part of the name</description></parameter>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>

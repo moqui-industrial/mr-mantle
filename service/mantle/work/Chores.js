@@ -16,6 +16,7 @@ const rule = ec.resource.script("component://mr-mantle/service/mantle/work/Chore
 const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/work/ChorePeople.js")
 const guests = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreGuests.js")
+const belongings = () => ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
 const household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 const {CHORE, PARTICIPANT, rightsIn, peopleOf} = chores
 const {zoneOf} = times
@@ -132,14 +133,20 @@ function choice(value, enumTypeId, otherwise) {
 // The place and the thing: of the household, chosen by who sees what it has. Those that a chore has already stay for anybody who changes it
 function checkResources(values, row, organizationPartyId) {
     const kinds = [
-        ["facilityId", "mantle.facility.Facility", "closedDate", "Choose a place of the household"],
-        ["assetId", "mantle.product.asset.Asset", null, "Choose a thing of the household"]
+        [
+            ...["facilityId", "mantle.facility.Facility", "Choose a place of the household"],
+            place => place.ownerPartyId === organizationPartyId && belongings().isOpen(place)
+        ],
+        // no stock, which Kitchen keeps, and nothing that is no longer the household's
+        [
+            ...["assetId", "mantle.product.asset.Asset", "Choose a thing of the household"],
+            thing => belongings().isThing(thing, organizationPartyId) && !belongings().isGone(thing)
+        ]
     ]
-    for (const [field, entity, endField, message] of kinds) {
+    for (const [field, entity, message, isFit] of kinds) {
         if (!values[field] || values[field] === row?.[field]) continue
         const found = access.hasIn(RESOURCES, organizationPartyId) ? one(entity, {[field]: values[field]}) : null
-        const isEnded = !!endField && lib.ms(found?.[endField]) != null && lib.ms(found[endField]) <= lib.ms(ec.user.nowTimestamp)
-        if (!found || found.ownerPartyId !== organizationPartyId || isEnded) refuse("RECORD_UNAVAILABLE", message)
+        if (!found || !isFit(found)) refuse("RECORD_UNAVAILABLE", message)
     }
 }
 // The rule of certain days: an RFC 5545 one that gives a day, with the time of day beside it. Its end is a day too

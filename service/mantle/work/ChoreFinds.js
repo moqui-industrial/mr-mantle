@@ -106,10 +106,11 @@ function told(partyId, [idField, nameField], {rights, knownIds, nameOf}) {
     return {...(idField ? {[idField]: isTold ? partyId : null} : {}), [nameField]: isTold ? nameOf(partyId) : null}
 }
 const personsOf = (partyIds, nameOf) => partyIds.map(partyId => ({partyId, name: nameOf(partyId), isMe: partyId === me()}))
+const belongings = () => ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
 // A place of the household and those in it, for who sees its places; none of one of elsewhere
 function placesAt(facilityId, organizationPartyId) {
-    const belongings = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
-    const ids = belongings.inside(facilityId, belongings.places(belongings.home(organizationPartyId)))
+    const {home, inside, places} = belongings()
+    const ids = inside(facilityId, places(home(organizationPartyId)))
     return ids.length ? ids : ["_NA_"]
 }
 // find#Chores
@@ -120,6 +121,11 @@ function findChores(p) {
     if (choreId) query.condition("choreId", choreId)
     if (statusId) query.condition("statusId", statusId)
     if (text(p.facilityId)) query.condition("facilityId", "in", placesAt(text(p.facilityId), p.organizationPartyId))
+    if (text(p.assetId)) {
+        // for who sees the things
+        belongings().home(p.organizationPartyId)
+        query.condition("assetId", text(p.assetId))
+    }
     if (words) query.condition(is().makeCondition("choreName", "like", likeText(words)).ignoreCase())
     // a file has all of them, however many a household has
     const result = lib.page(query, p, "choreList", query.count(), {noLimitCap: Infinity})

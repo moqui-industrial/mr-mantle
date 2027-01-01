@@ -166,7 +166,10 @@ spec({
             for (const permission of ["CHORE_VIEW", "CHORE_DO", "CHORE_EDIT"]) allow("FINN", OTHER, permission)
             make("mantle.facility.Facility", {facilityId: id("KITCHEN"), facilityName: "Kitchen", ownerPartyId: HOME})
             make("mantle.facility.Facility", {facilityId: id("SHED"), facilityName: "Shed", ownerPartyId: OTHER})
-            make("mantle.product.asset.Asset", {assetId: id("OVEN"), assetName: "Oven", ownerPartyId: HOME})
+            make("mantle.product.asset.Asset", {
+                ...{assetId: id("OVEN"), assetName: "Oven", ownerPartyId: HOME},
+                assetTypeEnumId: "AstTpEquipment"
+            })
             // the administrator of the server has the grant too
             make("moqui.security.UserGroupMember", {userGroupId: prefix + "_USERS", userId: ec.user.userId, fromDate: 0})
         })
