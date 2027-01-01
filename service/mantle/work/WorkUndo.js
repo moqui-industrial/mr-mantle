@@ -12,7 +12,7 @@ const {denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger
 const {WORK, DONE, itemOf} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {past, save} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRows.js")
 // Tasks worked by a service of their own, as chores, are taken back by it, with what they keep besides
-const {ownServicePurposes} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkScope.js")
+const {isOwnService} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkScope.js")
 const AUDIT = "moqui.entity.EntityAuditLog"
 const REQUEST = "mantle.request.Request"
 const [PARTY, ASSOC, LABEL, INSTANCE] = ["Party", "Assoc", "CategoryAppl", "RecurrenceInstance"].map(name => WORK + name)
@@ -126,7 +126,7 @@ function saveWithReason(row) {
 function undo(workEffortId) {
     // the item's row until the end, so that nobody changes it meanwhile
     const row = find(WORK, {workEffortId}).useCache(false).forUpdate(true).one()
-    if (ownServicePurposes().includes(row.purposeEnumId) || !itemOf(workEffortId))
+    if (isOwnService()(row) || !itemOf(workEffortId))
         denied("NOT_UNDONE_HERE", ec.l10n.localize("This is taken back where it was done"))
     const fromMillis = toMillis(ec.user.nowTimestamp) - WITHIN
     const log = logOf(workEffortId, fromMillis)

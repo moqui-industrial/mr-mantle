@@ -105,7 +105,7 @@ along with this software (see the LICENSE.md file). If not, see
             changes it, and so is a confidential issue's task the user is no Owner of (design-smithy §8.3). A template and a step of managed work (a maintenance work order's, or of a process whose policy guards
             execution) are left out too, and a managed root (a maintenance work order) is listed read only (readOnly): a PUT or
             DELETE of it is refused (403) before anything changes, and its status changes only through its own lifecycle (IronStone
-            Maintenance design §13.3; impl-maintenance P3, F63). Not one time of a household's chore that asks for a look, which a
+            Maintenance design §13.3; impl-maintenance P3, F63), but for a household's repair, which is left out. Not one time of a household's chore that asks for a look, which a
             phone starts, skips and gives up.</description>
         <out-parameters>
             <parameter name="objectList" type="List"/>
@@ -126,7 +126,9 @@ along with this software (see the LICENSE.md file). If not, see
             const tasks = ids.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition(cf.makeCondition('workEffortId', 'in', ids))
                     .condition('workEffortTypeEnumId', 'WetTask').condition(cf.makeCondition('statusId', 'not-equals', 'WeCancelled', true)).list())
                     // a phone asks for all of the person's work at once: a household's only while they are in it
-                    .filter((task) => !households.isHousehold(task.organizationPartyId) || households.membershipOf(task.organizationPartyId, partyId)) : []
+                    .filter((task) => !households.isHousehold(task.organizationPartyId) || households.membershipOf(task.organizationPartyId, partyId))
+                    // nor a household's repair, which no phone may change: one refusal ends the sync of some of them
+                    .filter((task) => task.purposeEnumId !== 'WepMaintenance' || !households.isHousehold(task.organizationPartyId)) : []
             // People's protected tasks are left out (impl-people P7, F22)
             // P21: and the tasks linked to a confidential case (PeopleCases.js protectedTaskIds)
             const protectedIds = new Set(tasks.length ? ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js')

@@ -69,10 +69,12 @@ function workClauses(type, currentRow) {
     if (type === EVENT && calendarId()) list.push(field("calendars.calendarId", "eq", calendarId()))
     return list
 }
-// A task that an app works by a service of its own, as one time of a chore, is no task to find (WorkScope.js)
-const ownServicePurposes = () => script("work/WorkScope.js").ownServicePurposes()
+// A task that an app works by a service of its own, as one time of a chore or a repair of the household, is no task to find (WorkScope.js)
 function taskClauses(currentRow) {
-    const none = [field("purposeEnumId", "in", ownServicePurposes())]
+    const none = [field("purposeEnumId", "in", script("work/WorkScope.js").ownServicePurposes())]
+    const homes = households.ids()
+    if (homes.length)
+        none.push({bool: {all: [field("purposeEnumId", "eq", "WepMaintenance"), field("organizationPartyId", "in", homes)]}})
     return workClauses(TASK, currentRow).map(clause => ({bool: {all: [clause], none}}))
 }
 // The clauses that show a type's records, any one of them; none leaves the type out, and null is for the pages, which go by their spaces.
@@ -154,11 +156,11 @@ function kept(hits) {
     const kinds = script("party/HouseholdContacts.js").kindsOf(
         list.filter(hit => hit.documentId === PARTY).map(hit => hit.current)
     )
-    const apps = ownServicePurposes()
+    const hasOwnService = script("work/WorkScope.js").isOwnService()
     const isKept = {
         // a deleted contact has its row for as long as something names it. The household itself is a party of its own
         [PARTY]: ({partyId, disabled}) => disabled !== "Y" && (kinds.has(partyId) || partyId === household()),
-        [TASK]: ({workEffortId, purposeEnumId}) => isOpen.has(workEffortId) && !apps.includes(purposeEnumId),
+        [TASK]: task => isOpen.has(task.workEffortId) && !hasOwnService(task),
         [EVENT]: ({workEffortId, statusId}) => isOpen.has(workEffortId) && !apart.has(workEffortId) && statusId !== "WeCancelled",
         [PAGE]: ({wikiSpaceId}) => script("party/HouseholdPages.js").knows(wikiSpaceId)
     }

@@ -215,11 +215,12 @@ const event = {
 const task = {
     entity: WORK,
     type: "WetTask",
-    // a private task is its owner's alone, an item of a project comes with the project, and one time of a chore is given to nobody by itself
+    // a private task is its owner's alone, an item of a project comes with the project, one time of a chore is given to nobody by itself, and a
+    // repair to no guest
     read({recordId}) {
         const row = one(WORK, {workEffortId: recordId})
         if (!row || script("work/HouseholdTasks.js").householdOf(row) !== home() || DONE.includes(row.statusId)) return null
-        if (script("work/ChoreAccess.js").isChore(row)) return null
+        if (script("work/WorkScope.js").isOwnService()(row)) return null
         const found = asked("mantle.work.TaskServices.get#TaskAccess", {workEffortId: recordId, need: "check"})
         return found?.canUpdate ? {name: row.workEffortName, type: "Task", canEdit: false} : null
     },

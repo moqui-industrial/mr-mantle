@@ -99,14 +99,12 @@ const endsWithRecord = (answer, helpKindEnumId) => answer?.endsWithRecord ?? hel
 function ofTasks(asked) {
     const {recordIds, organizationPartyId, askedPartyId, partyId} = asked
     const tasks = ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdTasks.js")
-    const {ownServicePurposes} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkScope.js")
+    const {isOwnService} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkScope.js")
     const {managedIds} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
     const ids = unique(Array.from(recordIds || [], String))
-    const [purposes, managed] = [ownServicePurposes(), managedIds(ids)]
+    const [hasOwnService, managed] = [isOwnService(), managedIds(ids)]
     const isPlain = row =>
-        tasks.householdOf(row) === organizationPartyId &&
-        !purposes.includes(row.purposeEnumId) &&
-        !managed.includes(row.workEffortId)
+        tasks.householdOf(row) === organizationPartyId && !hasOwnService(row) && !managed.includes(row.workEffortId)
     const place = households.membershipOf(organizationPartyId, partyId)
     const livesHere = !!place && place.memberKindEnumId !== GUEST
     const works = rowsIn(WORK, "workEffortId", ids)

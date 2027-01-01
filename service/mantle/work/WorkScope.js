@@ -230,10 +230,23 @@ function timeEntryMap(organizationIds) {
 const OWN_SERVICE = "EngTaskOwnService"
 const ownServicePurposes = () =>
     Array.from(find("moqui.basic.EnumGroupMember", {enumGroupEnumId: OWN_SERVICE}).useCache(true).list(), row => row.enumId)
-// For every list of tasks: a condition of the find that leaves those of such a purpose out
+// A household's repairs and care (Maintenance's work orders) are its Home & Auto's in the same way, and a business's are tasks of whoever
+// has them, as ever
+const REPAIR = "WepMaintenance"
+// For every list of tasks: a condition of the find that leaves out those of such a purpose, and the repairs of households
 const withoutOwnService = () => {
+    const [purposes, homes] = [ownServicePurposes(), households.ids()]
+    const parts = [
+        ...(purposes.length ? [except("purposeEnumId", purposes)] : []),
+        ...(homes.length ? [any(except("purposeEnumId", [REPAIR]), except("organizationPartyId", homes))] : [])
+    ]
+    return parts.length > 1 ? all(...parts) : parts[0] || {}
+}
+// The same of tasks that are read already: a function of a row with its purposeEnumId and organizationPartyId
+function isOwnService() {
     const purposes = ownServicePurposes()
-    return purposes.length ? except("purposeEnumId", purposes) : {}
+    return ({purposeEnumId, organizationPartyId}) =>
+        purposes.includes(purposeEnumId) || (purposeEnumId === REPAIR && households.isHousehold(organizationPartyId))
 }
 // As a condition of the find of tasks: those of the organizations the request may know and of none, and no task of such a purpose
 function onToday() {
@@ -309,4 +322,4 @@ function eventsHere(events, partyId) {
     const apart = new Set(eventsElsewhere(list, partyId))
     return list.filter(({workEffortId, organizationPartyId}) => !apart.has(workEffortId) && !households.elsewhere(organizationPartyId))
 }
-;({filterMap, writeMap, timesheetMap, timeEntryMap, itemsMap, issueProjects, withoutHidden, allUsers, onToday, ownServicePurposes, withoutOwnService, calendarsOf, eventsElsewhere, eventsHere})
+;({filterMap, writeMap, timesheetMap, timeEntryMap, itemsMap, issueProjects, withoutHidden, allUsers, onToday, ownServicePurposes, isOwnService, withoutOwnService, calendarsOf, eventsElsewhere, eventsHere})

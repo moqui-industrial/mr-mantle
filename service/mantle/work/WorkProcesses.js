@@ -452,8 +452,16 @@ function managedBy(workEffortIds) {
     }
     if (ec.entity.isEntityDefined(WORK_ORDER)) {
         const roots = Array.from(new Set(work.map(row => row.rootWorkEffortId || row.workEffortId)))
-        if (roots.length && find(WORK_ORDER).condition("workEffortId", "in", roots).count())
-            return {reason: "This work is a work order's; change it from the work order"}
+        const order = roots.length ? Array.from(find(WORK_ORDER).condition("workEffortId", "in", roots).limit(1).list())[0] : null
+        if (order) {
+            const {isHousehold} = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+            const isHome = isHousehold(one(WORK, {workEffortId: order.workEffortId})?.organizationPartyId)
+            return {
+                reason: isHome
+                    ? ec.l10n.localize("This is a repair or care of the household; it is changed on its own page")
+                    : "This work is a work order's; change it from the work order"
+            }
+        }
     }
     return null
 }
