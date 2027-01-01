@@ -4,7 +4,7 @@ const fixture = ec.resource
     .script("component://mr-mantle/test/product/BelongingFixture.js")
     .belongings({prefix: "HBT", artifact: "mantle.spec.BelongingTakenBack", call, login})
 const {HOME, ASSET} = fixture
-const {id, system, make, people, rows, doing, must, add, addBox, thing, as, allow, codeOf, list} = fixture
+const {id, system, make, people, rows, session, doing, must, add, addBox, thing, as, allow, codeOf, list} = fixture
 // a picture of one dot
 const DOT = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 const pixel = Array.from(StringUtilities.base64Decode(DOT), byte => String.fromCharCode(byte & 255)).join("")
@@ -132,28 +132,40 @@ feature("a chore is for a thing that the household has, no stock and nothing it 
 
 feature("what somebody else has changed or added a file to is not taken back, and who adds it once more is told of that; that its box was moved is no change of it", {
     when() {
-        const revision = assetId => doing("CAROL", "get#Belonging", {assetId}).belonging.revision
-        const change = (name, assetId, more) => must(doing(name, "store#Belonging", {assetId, expectedRevision: revision(assetId), ...more}))
+        const revision = (name, assetId) => doing(name, "get#Belonging", {assetId}).belonging.revision
+        const change = (name, assetId, more) => must(doing(name, "store#Belonging", {assetId, expectedRevision: revision(name, assetId), ...more}))
         const made = (operationKey, more = {}) => add(operationKey, {operationKey, ...more})
         const again = operationKey => doing("BOB", "store#Belonging", {assetName: operationKey, operationKey}).isChangedByOthers
         const ends = operationKey => [again(operationKey), takeBack("BOB", thingOf(operationKey))].join()
         const thingOf = operationKey => rows(ASSET, {ownerPartyId: HOME, operationKey})[0].assetId
-        // each of what the log has by itself, and of what it is told
+        // every field that the service writes, each put into a thing that has a name alone: one that the service gets later is asked for here
+        const facilityId = id("GARAGE")
+        system(() => make("mantle.facility.FacilityLocation", {facilityId, locationSeqId: "01"}))
+        const price = {acquireCost: "12.50", acquireCostUomId: "USD"}
         const changes = {
-            NAME: {assetName: "Hers"},
-            KIND: {classEnumId: "AsClsTool"},
-            CODE: {shopBarcode: "4006381333931"},
-            WHOSE: {whosePartyId: id("SAM")},
-            BOUGHT: {acquiredDate: "2024-03-05"}
+            ...{assetName: {assetName: "Hers"}, classEnumId: {classEnumId: "AsClsTool"}, whosePartyId: {whosePartyId: id("SAM")}},
+            ...{facilityId: {facilityId}, locationSeqId: {facilityId, locationSeqId: "01"}},
+            ...{containerId: {containerId: addBox("GARAGE", {boxName: "Chest"})}, parentAssetId: {parentAssetId: add("Whole")}},
+            ...{itemCount: {itemCount: 6}, modelYear: {modelYear: 2020}, acquireCost: price, acquireCostUomId: price},
+            ...{acquiredDate: {acquiredDate: "2024-03-05"}, warrantyThruDate: {warrantyThruDate: "2099-03-05"}},
+            ...Object.fromEntries(
+                ["manufacturerName", "modelName", "serialNumber", "shopBarcode", "acquiredFromName", "comments"].map(name => [name, {[name]: "A1"}])
+            )
         }
-        const hers = Object.entries(changes).map(([name, more]) => {
-            change("CAROL", made("C" + name), more)
-            return ends("C" + name)
-        })
-        const mine = Object.entries(changes).map(([name, more]) => {
-            change("BOB", made("B" + name), more)
-            return ends("B" + name)
-        })
+        const xml = ec.resource.getLocationText("component://mr-mantle/service/mantle/product/BelongingServices.xml", false)
+        const taken = /<service verb="store" noun="Belonging">[^]*?<in-parameters>([^]*?)<\/in-parameters>/.exec(xml)[1]
+        // which one it is, and what is refused
+        const others = ["assetId", "operationKey", "organizationPartyId", "expectedRevision", "photoFile", "assetTypeEnumId", "hasQuantity"]
+        const never = ["depreciationTypeEnumId", "taxDepreciationTypeEnumId", "depreciation", "salvageValue"]
+        const missing = Array.from(taken.matchAll(/<parameter name="(\w+)"/g), ([, name]) => name).filter(
+            name => !changes[name] && !others.includes(name) && !never.includes(name)
+        )
+        // each person signed in once for all that they do
+        const each = (name, action) => session(name, () => Object.keys(changes).map(action))
+        each("BOB", field => [made("C" + field), made("B" + field)])
+        each("CAROL", field => change("CAROL", thingOf("C" + field), changes[field]))
+        each("BOB", field => change("BOB", thingOf("B" + field), changes[field]))
+        const [hers, mine] = ["C", "B"].map(key => each("BOB", field => field + "," + ends(key + field)))
         change("CAROL", made("FILE"), {})
         const file = {contentTypeEnumId: "AcntPhoto", contentFile: uploadedFile("hers.png", pixel, "image/png", true)}
         as("CAROL", HOME, () =>
@@ -164,11 +176,13 @@ feature("what somebody else has changed or added a file to is not taken back, an
         const containerId = addBox("GARAGE", {boxName: "Crate"})
         made("BOXED", {containerId})
         must(doing("CAROL", "move#Belongings", {containerIdList: [containerId], facilityId: id("ATTIC")}))
-        return {hers, mine, withFile, files, boxed: ends("BOXED")}
+        return {missing, fields: Object.keys(changes).length, hers, mine, withFile, files, boxed: ends("BOXED")}
     },
-    then({hers, mine, withFile, files, boxed}) {
-        hers == Array(5).fill("true,BELONGING_IN_USE")
-        mine == Array(5).fill("false,gone")
+    then({missing, fields, hers, mine, withFile, files, boxed}) {
+        missing == []
+        fields === 19
+        hers.filter(text => !text.endsWith(",true,BELONGING_IN_USE")) == []
+        mine.filter(text => !text.endsWith(",false,gone")) == []
         withFile == "false,BELONGING_IN_USE"
         files == 1
         boxed == "false,gone"

@@ -274,6 +274,7 @@ function store(p) {
     const place = asked && target(asked, was, here)
     const row = was && changed(was, p.expectedRevision, here)
     const fields = fieldsOf(p, row, here)
+    const before = row && stateOf(assetId)
     const id = row ? assetId : create({...fields, ...place, operationKey: keyOf(p.operationKey)}, here)
     // what it cost at first, which the log has of a change alone; of a new thing as a part of that it was added
     if (fields.acquireCost != null && row?.acquireCost == null) {
@@ -285,18 +286,34 @@ function store(p) {
     if (row && Object.keys(fields).length) uncheckedCall("update#" + ASSET, {assetId, ...fields})
     if (row && place) put([row], place)
     if (given(p, "whosePartyId")) setWhose(id, p.whosePartyId, here)
-    const unlogged = row ? unloggedOf(row, fields) : {}
-    if (given(p, "shopBarcode") && setBarcode(id, p.shopBarcode) && row) unlogged.shopBarcode = textOrNull(p.shopBarcode)
-    note(ASSET, id, unlogged)
+    // the barcode is a record beside it
+    const isCodeChanged = given(p, "shopBarcode") && setBarcode(id, p.shopBarcode)
+    if (row && isCodeChanged) note(ASSET, id, {shopBarcode: textOrNull(p.shopBarcode)})
+    if (row) noteRest(id, before, fields)
     addPhoto(ASSET, id, p.photoFile)
     return thingAnswer(id, {isNew: !row, alreadyApplied: false})
 }
-// What of a change the log takes no row of by itself: it is written here, so that it says of each change whose it was
-// (isChangedByOthers)
-function unloggedOf(row, fields) {
-    const same = (name, read) => !(name in fields) || read(fields[name]) === read(row[name])
-    const names = ["classEnumId", "parentAssetId"].filter(name => !same(name, textOrNull))
-    return lib.pick(fields, same("acquiredDate", ms) ? names : [...names, "acquiredDate"])
+// A thing before a change of it: all of its fields, and the rows of the log that there are (ids)
+const logOf = assetId => Array.from(find(AUDIT, {changedEntityName: ASSET, pkPrimaryValue: assetId}).useCache(false).list())
+const stateOf = assetId => ({
+    values: one(ASSET, {assetId}).getMap(),
+    logged: new Set(logOf(assetId).map(row => row.auditHistorySeqId))
+})
+// What was changed since (before: stateOf) and the log took no row of, as of a field that it does not log, or only once it had a
+// value: it is written here, so that the log says of each change whose it was (isChangedByOthers). By what the record is now, so
+// that no field is missed that is not named anywhere. fields: the values as they were written, for the log
+function noteRest(assetId, before, fields) {
+    const after = one(ASSET, {assetId}).getMap()
+    const logged = new Set(
+        logOf(assetId)
+            .filter(row => !before.logged.has(row.auditHistorySeqId))
+            .map(row => row.changedFieldName)
+    )
+    const told = value => JSON.stringify(value ?? null)
+    const names = unique([...Object.keys(before.values), ...Object.keys(after)]).filter(
+        name => name !== "lastUpdatedStamp" && !logged.has(name) && told(before.values[name]) !== told(after[name])
+    )
+    note(ASSET, assetId, Object.fromEntries(names.map(name => [name, fields[name] ?? after[name]])))
 }
 // Whether somebody else has changed a thing, by the log of it and of whose it is. That its box was moved is no change of it
 function isChangedByOthers(assetId) {
