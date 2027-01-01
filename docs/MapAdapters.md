@@ -112,14 +112,16 @@ new `GeoPoint` (`GPT_RECORD_LOCATION`, data source `MANTLE_MAP_CHOICE`) with a `
 when, and for an address the fingerprint of the address it was chosen for), and points the record at it; a point another
 record shares is never changed. Mantle's address update keeps the point on the new address, so a changed address no
 longer matches its point's fingerprint and the point is not shown. `recordVersion` names the record, its point and an
-address's fingerprint: a save of an older one is `STALE_VERSION`. A postal-area or place estimate is refused as an
+address's fingerprint, and for a household's place or thing where it is too (the place it is in and its address, or its place and box): a save of an older one is `STALE_VERSION`. A postal-area or place estimate is refused as an
 address's point and as that of a household's place or thing (`PRECISION_REFUSED`), and over a facility's or asset's recorded point (`POINT_RECORDED`); no other
 precision than user-confirmed is a user's to claim (`PRECISION_INVALID`). The version is checked again with the record's
 row locked before the write. Any failure that is not one of these refusals is logged and fails the call with no text of
 its own.
 
 A household's thing that is moved to another place has no point of its own any more (`product/Belongings.js`), and a household's place none once
-its address is another (`facility/Places.js`): both are where they are now, until somebody chooses again.
+its address is another or it is put in another place; the places and the things in that one go with it, so their points end too (`facility/Places.js`).
+Each is where it is now, until somebody chooses again. Who may choose the point takes it away as well (`removeLocation`, `removePoint`); a business's
+facility or asset has its point replaced, and never taken away.
 
 The point a record had before a save is left as it was, since other records may share it (Mantle's address update copies
 it to the new address): an unshared old point stays as an unreferenced `GeoPoint` row. A point recorded before these

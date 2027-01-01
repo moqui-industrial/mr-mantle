@@ -280,6 +280,16 @@ function changed(facilityId, expectedRevision, all) {
     if (!isOpen(row)) refuse("PLACE_CLOSED", "It is closed. Open it again first")
     return row
 }
+// The points on a map that somebody chose (MapPlaces.js) say where these places, and the things at them, were: where the place that they are in is moved, they end, as the
+// point of a thing does that is put elsewhere (Belongings.js pointAt)
+function endPoints(facilityIds, here) {
+    const placed = find(FACILITY)
+        .condition("facilityId", "in", facilityIds)
+        .condition(ec.entity.conditionFactory.makeCondition("geoPointId", "is-not-null", null))
+    for (const place of Array.from(placed.orderBy("facilityId").useCache(false).forUpdate(true).list()))
+        uncheckedCall("update#" + FACILITY, {facilityId: place.facilityId, geoPointId: null})
+    ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js").endPoints(facilityIds, here)
+}
 // store#Place
 function storePlace(p) {
     const here = hold(p.organizationPartyId)
@@ -307,6 +317,7 @@ function storePlace(p) {
         })
     const {facilityId} = row
     uncheckedCall("update#" + FACILITY, {facilityId, ...fields, ...(isMoved ? {parentFacilityId} : {})})
+    if (isMoved) endPoints(inside(facilityId, all), here)
     zones.forget()
     return placeAnswer(facilityId, {isNew, alreadyApplied: false})
 }

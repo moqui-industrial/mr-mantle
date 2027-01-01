@@ -23,6 +23,7 @@ const BARCODE = "AitShopBarcode"
 const OWNER = "Owner"
 // The reasons of the log by which the history tells a move from what comes with something else (BelongingHistory.js)
 const WITH_BOX = "The box was moved"
+const WITH_PLACE = "The place was moved"
 const LEFT_BOX = "No longer ours"
 const MOST = 200
 
@@ -107,10 +108,10 @@ function fieldsOf(p, row, here) {
     take("modelYear", value => numberOf(value, [1000, 9999], "Give the year of the model as a year"))
     take("itemCount", value => numberOf(value, [1, 99999], "Say how many there are as a whole number"))
     take("warrantyThruDate", value => dayOf(value, "Give the last day of the warranty as a date"))
-    take("acquiredDate", value => {
     take("warrantyForLife", value => (yes(value) ? "Y" : null))
     // one with a last day is none for life
     if (given(p, "warrantyThruDate") ? fields.warrantyThruDate : row?.warrantyThruDate) fields.warrantyForLife = null
+    take("acquiredDate", value => {
         const day = dayOf(value, "Give the day it was bought as a date")
         return day ? zones.dayStart(day, belongings.zoneOf(here)) : null
     })
@@ -222,6 +223,21 @@ function moveBox(box, place, here) {
     for (const row of contents.filter(each => pointAt(each, place).geoPointId === null))
         uncheckedCall("update#" + ASSET, {assetId: row.assetId, geoPointId: null, geoPointId_changeReason: WITH_BOX})
     return 1
+}
+// The points of the things at these places end, which were moved with what is at them (Places.js). Those that have left too, which may come back
+function endPoints(facilityIds, here) {
+    const ids = Array.from(
+        belongings
+            .things(here)
+            .condition("facilityId", "in", facilityIds)
+            .condition(ec.entity.conditionFactory.makeCondition("geoPointId", "is-not-null", null))
+            .selectField("assetId")
+            .useCache(false)
+            .list(),
+        row => row.assetId
+    )
+    for (const row of belongings.lockRows(ids).filter(each => each.geoPointId))
+        uncheckedCall("update#" + ASSET, {assetId: row.assetId, geoPointId: null, geoPointId_changeReason: WITH_PLACE})
 }
 
 // ===== whose it is =====
@@ -339,7 +355,7 @@ function isChangedByOthers(assetId) {
                 find(AUDIT, {changedEntityName})
                     .condition("pkPrimaryValue", "in", ids)
                     .condition("changedByUserId", "not-equals", ec.user.userId)
-                    .condition(is.makeCondition("changeReason", "not-equals", WITH_BOX, true))
+                    .condition(is.makeCondition("changeReason", "not-in", [WITH_BOX, WITH_PLACE], true))
                     .count()
             ) > 0
     )
@@ -608,4 +624,19 @@ function requireEmpty(containerId) {
 // A point chosen for a thing on a map (MapPlaces.js, which writes it): the log has no row of a first one either
 const notePoint = (assetId, geoPointId) => note(ASSET, assetId, {geoPointId})
 
-;({store, move, retire, restore, remove, storeBox, notePoint, nextNumber, TAKEN_BACK, WITH_BOX, LEFT_BOX, OWNER, BARCODE})
+;({
+    store,
+    move,
+    retire,
+    restore,
+    remove,
+    storeBox,
+    notePoint,
+    endPoints,
+    nextNumber,
+    TAKEN_BACK,
+    WITH_BOX,
+    LEFT_BOX,
+    OWNER,
+    BARCODE
+})

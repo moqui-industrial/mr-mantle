@@ -154,6 +154,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="precisionEnumId" from="answer.precisionEnumId"/>
             <set field="sourceText" from="answer.sourceText"/>
             <set field="recordVersion" from="answer.recordVersion"/>
+            <set field="isInherited" from="answer.isInherited"/>
             <set field="permittedActions" from="answer.permittedActions"/>
             <set field="links" from="answer.links"/>
             <set field="reasonCode" from="answer.reasonCode"/>
@@ -167,7 +168,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="FacilityPlace">
         <description>Save a point a user chose as a facility's own location (Facility.geoPointId, a new point with provenance),
             checked again as store#Facility checks a change; refuses a changed point (STALE_VERSION) and an estimate over a
-            recorded point (POINT_RECORDED).</description>
+            recorded point (POINT_RECORDED). removePoint takes the point of a household's place away.</description>
         <implements service="org.moqui.maps.MapServices.store#RecordLocation"/>
         <actions>
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/other/MapPlaces.js').execute('facilityStore', context)"/>
@@ -203,6 +204,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="precisionEnumId" from="answer.precisionEnumId"/>
             <set field="sourceText" from="answer.sourceText"/>
             <set field="recordVersion" from="answer.recordVersion"/>
+            <set field="isInherited" from="answer.isInherited"/>
             <set field="permittedActions" from="answer.permittedActions"/>
             <set field="links" from="answer.links"/>
             <set field="reasonCode" from="answer.reasonCode"/>
@@ -216,7 +218,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="AssetPlace">
         <description>Save a point a user chose as an asset's own location (Asset.geoPointId, audit-logged; a new point with
             provenance), checked again; refuses a changed point (STALE_VERSION) and an estimate over a recorded point
-            (POINT_RECORDED).</description>
+            (POINT_RECORDED). removePoint takes the point of a household's thing away.</description>
         <implements service="org.moqui.maps.MapServices.store#RecordLocation"/>
         <actions>
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/other/MapPlaces.js').execute('assetStore', context)"/>

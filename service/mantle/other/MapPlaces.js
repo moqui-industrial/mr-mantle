@@ -23,7 +23,7 @@
 //   MAINTENANCE_RESOURCE_EDIT or FACILITY_EDIT there to write.
 // - A household's place or thing (facility/HouseholdResources.js): MAINTENANCE_RESOURCE_VIEW in that household to read, and to write
 //   FACILITY_EDIT for a place and MAINTENANCE_RESOURCE_EDIT for a thing, while it is in use and the household is not closed. One with no
-//   point and no address is where the place it is in is, up to the home.
+//   point and no address is where the place it is in is, up to the home. Who chooses its point takes it away again too (removePoint).
 // - An event: who sees it reads where it is (EventServices.check#EventAccess); who may change it chooses the point, with
 //   PARTY_LOCATION_EDIT.
 // - A transaction's address (an order's, a shipment's or an invoice's own contact mechanism, kept by the document when the
@@ -41,7 +41,7 @@
 // MANTLE_MAP_CHOICE) with its provenance (GeoPointProvenance: precision, user, date, the address's fingerprint) and points
 // the record at it through the domain's own entity services, so a point another record shares is never changed. A
 // postal-area or place estimate is never saved as an address's point, nor over a facility's or asset's recorded point.
-// recordVersion names the record and the point it shows (and an address's fingerprint): a save of an older version is
+// recordVersion names the record and the point it shows (and an address's fingerprint, and where a household's place or thing is): a save of an older version is
 // refused (STALE_VERSION), checked again with the record's row locked before the write. A refusal is answered by its code;
 // any other failure is logged and fails the call with no text of its own.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -606,27 +606,44 @@ function placeUp(who, facility) {
     return null
 }
 const isHomes = (entityName, row) => homeResources.homesOf(entityName, row).length > 0
+// What a save names as read: the record and its point, and of a household's what the point goes by too (where it is in, its address),
+// so that one from a dialog that was opened before it was moved is refused. A business's is its point alone
+const versionOf = (kind, row, id, at = []) => [kind, row[id], row.geoPointId, ...at].map(part => part || "-").join(":")
 function facilityTarget(who, facilityId, purposeId) {
     const facility = blank(facilityId) ? null : one(FACILITY, {facilityId})
     if (!facilityRead(who, facility)) unavailable()
+    const homeIds = homeResources.homesOf(FACILITY, facility)
+    const isOfHome = homeIds.length > 0
     const own = pointPlace(facility.geoPointId)
+    const version = row => {
+        if (!isOfHome) return versionOf("facility", row, "facilityId")
+        const address = facilityAddress(row.facilityId, text(purposeId))
+        return versionOf("facility", row, "facilityId", [row.parentFacilityId, address && addressHash(address)])
+    }
     let place = own
     if (!place) {
         const address = facilityAddress(facility.facilityId, text(purposeId))
         place = address ? addressPlace(address) : null
     }
+    // a point that it has from its address or from what it is in is none that somebody chose for it
+    let isInherited = isOfHome && !own && !!place?.geometry
     // what is in a home goes by the home
-    if (!place && isHomes(FACILITY, facility)) place = placeUp(who, facility)
+    if (!place && isOfHome) {
+        place = placeUp(who, facility)
+        isInherited = !!place
+    }
     return {
         label: facilityLabel(facility),
         place,
-        version: "facility:" + facility.facilityId + ":" + (facility.geoPointId || "-"),
+        version: version(facility),
         write: facilityWrite(who, facility),
         ownPoint: !!own,
-        homeIds: homeResources.homesOf(FACILITY, facility),
-        lock: () =>
-            (find(FACILITY, {facilityId: facility.facilityId}).forUpdate(true).one()?.geoPointId || null) ===
-            (facility.geoPointId || null),
+        isInherited,
+        homeIds,
+        lock: () => {
+            const row = find(FACILITY, {facilityId: facility.facilityId}).forUpdate(true).one()
+            return !!row && version(row) === version(facility)
+        },
         apply: geoPointId => call("update#" + FACILITY, {facilityId: facility.facilityId, geoPointId}),
         links: [{label: facilityLabel(facility), route: ROUTES.facility, parameters: {facilityId: facility.facilityId}}]
     }
@@ -635,6 +652,7 @@ function assetTarget(who, assetId) {
     const asset = blank(assetId) ? null : one(ASSET, {assetId})
     if (!assetRead(who, asset)) unavailable()
     const isOfHome = isHomes(ASSET, asset)
+    const version = row => versionOf("asset", row, "assetId", isOfHome ? [row.facilityId, row.containerId] : [])
     const own = pointPlace(asset.geoPointId)
     const found = asset.facilityId ? one(FACILITY, {facilityId: asset.facilityId}) : null
     // only a facility the caller may read themselves
@@ -658,12 +676,15 @@ function assetTarget(who, assetId) {
     return {
         label: assetLabel(asset),
         place,
-        version: "asset:" + asset.assetId + ":" + (asset.geoPointId || "-"),
+        version: version(asset),
         write: assetWrite(who, asset),
         ownPoint: !!own,
+        isInherited: isOfHome && !own && !!place,
         homeIds: homeResources.homesOf(ASSET, asset),
-        lock: () =>
-            (find(ASSET, {assetId: asset.assetId}).forUpdate(true).one()?.geoPointId || null) === (asset.geoPointId || null),
+        lock: () => {
+            const row = find(ASSET, {assetId: asset.assetId}).forUpdate(true).one()
+            return !!row && version(row) === version(asset)
+        },
         apply: geoPointId => {
             call("update#" + ASSET, {assetId: asset.assetId, geoPointId})
             if (isOfHome && !asset.geoPointId)
@@ -950,7 +971,9 @@ function context(kind, p) {
     }
     const place = target.place || {}
     // a target a save can reach: an address, or a record's own point
-    const storable = !!target.apply
+    const storable = !!target.apply && target.write
+    // a point that somebody chose for a household's place or thing is taken away by who chooses one
+    const removable = storable && target.ownPoint && !!target.homeIds?.length
     return {
         label: target.label,
         geometry: place.geometry || null,
@@ -958,7 +981,8 @@ function context(kind, p) {
         precisionEnumId: place.precisionEnumId || null,
         sourceText: place.sourceText || null,
         recordVersion: target.version,
-        permittedActions: storable && target.write ? ["view", "chooseLocation"] : ["view"],
+        permittedActions: ["view", storable ? "chooseLocation" : null, removable ? "removeLocation" : null].filter(Boolean),
+        isInherited: !!target.isInherited,
         links: target.links || [],
         postalCode: place.geometry ? null : place.postalCode || null,
         countryGeoId: place.geometry ? null : place.countryGeoId || null,
@@ -982,7 +1006,8 @@ function store(kind, p) {
     const who = caller()
     try {
         if (!who.userId) unavailable()
-        const point = pointOf(p.point)
+        const isRemoved = p.removePoint === true
+        const point = isRemoved ? null : pointOf(p.point)
         const precisionEnumId = text(p.precisionEnumId) || "GPP_USER_CONFIRMED"
         // a point a user chose, or (where allowed below) a postal-area or place estimate; no other kind is a user's to claim
         if (precisionEnumId !== "GPP_USER_CONFIRMED" && !ESTIMATES.includes(precisionEnumId))
@@ -1008,6 +1033,12 @@ function store(kind, p) {
             denied("POINT_RECORDED", L("An approximate position does not replace a recorded location"))
         // locked from here to the write: a save between the read above and this one is a changed record
         if (!target.lock()) denied("STALE_VERSION", L("The record changed since its map was opened: open it again"))
+        if (isRemoved) {
+            if (!target.homeIds?.length || !target.ownPoint)
+                denied("PERMISSION_DENIED", L("You may not change this record's location"))
+            target.apply(null)
+            return {applied: true, reasonCode: null, reason: null, recordVersion: targetOf(kind, who, p).version}
+        }
         const created = call("create#moqui.basic.GeoPoint", {
             geoPointTypeEnumId: "GPT_RECORD_LOCATION",
             dataSourceId: DATA_SOURCE,

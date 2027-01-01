@@ -180,7 +180,7 @@ feature("what somebody else has changed or added a file to is not taken back, an
     },
     then({missing, fields, hers, mine, withFile, files, boxed}) {
         missing == []
-        fields === 19
+        fields === 20
         hers.filter(text => !text.endsWith(",true,BELONGING_IN_USE")) == []
         mine.filter(text => !text.endsWith(",false,gone")) == []
         withFile == "false,BELONGING_IN_USE"
