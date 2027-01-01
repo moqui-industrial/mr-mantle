@@ -111,6 +111,23 @@ spec({
                 purposeEnumId: "WepShipmentShip",
                 ownerPartyId: BUSINESS
             })
+            // an account that goes by the kind of a place, and one by the product of a thing
+            make("mantle.facility.Facility", {
+                facilityId: id("SITE"),
+                facilityName: "Site",
+                facilityTypeEnumId: "FcTpWarehouse",
+                ownerPartyId: BUSINESS
+            })
+            for (const glAccountId of [id("BY_KIND"), id("BY_PRODUCT")]) {
+                make("mantle.ledger.account.GlAccount", {
+                    glAccountId,
+                    accountName: glAccountId,
+                    glAccountClassEnumId: "OFFICE_EXPENSE"
+                })
+                make("mantle.ledger.account.GlAccountOrganization", {glAccountId, organizationPartyId: BUSINESS})
+            }
+            make("mantle.ledger.account.GlAccountEnumAppl", {glAccountId: id("BY_KIND"), enumId: "FcTpWarehouse"})
+            make("mantle.product.ProductGlAppl", {glAccountId: id("BY_PRODUCT"), productId: "DEMO_UNIT"})
             // the households of the demo data are none for as long as it takes to count
             const others = Households().ids()
             roles(others, "delete")
@@ -186,6 +203,29 @@ feature(
         }
     }
 )
+
+feature("an account that goes by the kind of a place or by the product of a thing is found with that place and thing", {
+    when() {
+        return as("john.doe", undefined, () => ({
+            places: Number(
+                ec.entity
+                    .find("mantle.facility.FacilityGlApplAccountOrg")
+                    .condition({glAccountId: id("BY_KIND"), facilityId: id("SITE")})
+                    .count()
+            ),
+            things: Number(
+                ec.entity
+                    .find("mantle.product.asset.AssetGlApplAccountOrg")
+                    .condition({glAccountId: id("BY_PRODUCT"), assetId: id("STOCK")})
+                    .count()
+            )
+        }))
+    },
+    then({places, things}) {
+        places === 1
+        things === 1
+    }
+})
 
 feature("on a server with no household the filters are no condition, and with one they name it alone", {
     when() {

@@ -72,7 +72,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="glAccountId"/></member-entity>
         <!-- joined from the one before, by the account of GLACT, so that a find which needs the facility alone (for a filter) has both that it is joined by -->
         <member-entity entity-alias="GLEA" entity-name="mantle.ledger.account.GlAccountEnumAppl" join-from-alias="FGLA" join-optional="true">
-            <entity-condition><econdition entity-alias="GLEA" field-name="glAccountId" to-entity-alias="GLACT"/></entity-condition></member-entity>
+            <entity-condition><econdition entity-alias="GLEA" field-name="glAccountId" to-entity-alias="GLACT" to-field-name="glAccountId"/></entity-condition></member-entity>
         <member-entity entity-alias="FAC" entity-name="mantle.facility.Facility" join-from-alias="GLEA">
             <entity-condition><econditions combine="or">
                 <econdition entity-alias="FGLA" field-name="facilityId" to-entity-alias="FAC" to-field-name="facilityId"/>

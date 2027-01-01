@@ -514,7 +514,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="glAccountId"/></member-entity>
         <!-- joined from the one before, by the account of GLACT, so that a find which needs the asset alone (for a filter) has both that it is joined by -->
         <member-entity entity-alias="PGLA" entity-name="mantle.product.ProductGlAppl" join-from-alias="AGLA" join-optional="true">
-            <entity-condition><econdition entity-alias="PGLA" field-name="glAccountId" to-entity-alias="GLACT"/></entity-condition></member-entity>
+            <entity-condition><econdition entity-alias="PGLA" field-name="glAccountId" to-entity-alias="GLACT" to-field-name="glAccountId"/></entity-condition></member-entity>
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset" join-from-alias="PGLA">
             <entity-condition><econditions combine="or">
                 <econdition entity-alias="AGLA" field-name="assetId" to-entity-alias="AST" to-field-name="assetId"/>
