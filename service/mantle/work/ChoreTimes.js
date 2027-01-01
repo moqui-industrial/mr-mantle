@@ -77,12 +77,10 @@ const writeChore = (chore, fields) =>
 // ===== what the rule asks =====
 const dueDayOf = time => dayText(time.movedDate) || dayText(time.scheduledDate)
 const dueOf = (chore, time, zone) => rule.dueDate(dueDayOf(time), time.movedTime || chore.dueTime, zone)
+const LAST_FIRST = "-doneDate,-scheduledDate,-workEffortId"
 // The closed times of a chore, those that were withdrawn left out, the last one first
 const closedOf = choreId =>
-    find(OCCURRENCE, {choreId})
-        .condition("outcomeEnumId", "in", [DONE, SKIPPED, PASSED])
-        .orderBy("-doneDate,-scheduledDate,-workEffortId")
-        .useCache(false)
+    find(OCCURRENCE, {choreId}).condition("outcomeEnumId", "in", [DONE, SKIPPED, PASSED]).orderBy(LAST_FIRST).useCache(false)
 // The moment a time closed: that of the press, or of the look, for which its Done waited (doneDate is then when it was said to be ready)
 const closedAt = time => time.lookedDate || time.doneDate
 // A chore that comes round some time after it was done counts from when it was, and any other from the look
@@ -472,47 +470,105 @@ function goOn(after) {
 }
 // Whether a closing may be taken back now, as far as the time itself says it, for a time with its chore and its task as hold() has them: {thruDate}, the
 // end of the day after it was closed, or {reason, words} for why not. Who may is ChoreAccess.js's
-function undoOf({chore, work, time}, now = ec.user.nowTimestamp) {
-    const no = (reason, words) => ({reason, words})
-    if (!isClosed(work) || ![DONE, SKIPPED].includes(time.outcomeEnumId)) return no("NOTHING_TO_UNDO", NOT_DONE)
-    const zone = zoneOf(chore)
-    const lastDay = lib.addDays(zones.dayIn(closedAt(time), zone), 1)
-    if (rule.isOver({dueDay: lastDay, today: zones.dayIn(now, zone)}))
-        return no("UNDO_OVER", "It could be taken back until the end of the next day")
-    if (isStopped(chore, time, now)) return no("CHORE_NOT_ACTIVE", STOPPED)
-    const [last] = Array.from(closedOf(chore.choreId).limit(1).list())
-    if (last?.workEffortId !== time.workEffortId) return no("CHANGED_SINCE", "The next one is done or skipped already")
-    const openId = openOf(chore.choreId)
-    if (openId && !isUntouched(chore, openId, closedAt(time)))
-        return no("CHANGED_SINCE", "Somebody has done something about the next one already")
-    return {thruDate: rule.endOf(lastDay, zone)}
+const undoOf = (held, now) => undosOf([held], now).get(held.work.workEffortId)
+// The same of several, what other rows say of them read once for all: a Map by the id of the task
+function undosOf(list, now = ec.user.nowTimestamp) {
+    const found = new Map()
+    const left = []
+    for (const held of list) {
+        const {chore, work, time} = held
+        const no = (reason, words) => found.set(work.workEffortId, {reason, words})
+        if (!isClosed(work) || ![DONE, SKIPPED].includes(time.outcomeEnumId)) {
+            no("NOTHING_TO_UNDO", NOT_DONE)
+            continue
+        }
+        const zone = zoneOf(chore)
+        const lastDay = lib.addDays(zones.dayIn(closedAt(time), zone), 1)
+        if (rule.isOver({dueDay: lastDay, today: zones.dayIn(now, zone)}))
+            no("UNDO_OVER", "It could be taken back until the end of the next day")
+        else if (isStopped(chore, time, now)) no("CHORE_NOT_ACTIVE", STOPPED)
+        else left.push({chore, time, thruDate: () => rule.endOf(lastDay, zone)})
+    }
+    if (!left.length) return found
+    const after = afterOf(left)
+    for (const {chore, time, thruDate} of left) {
+        const {choreId} = chore
+        const words =
+            after.lastOf(choreId) !== time.workEffortId
+                ? "The next one is done or skipped already"
+                : after.isTouched(chore, closedAt(time))
+                  ? "Somebody has done something about the next one already"
+                  : null
+        found.set(time.workEffortId, words ? {reason: "CHANGED_SINCE", words} : {thruDate: thruDate()})
+    }
+    return found
 }
 const NOT_DONE = "This is not done, or it cannot be taken back"
 const STOPPED = "This chore is paused or has ended"
 // Whether a person paused or ended the chore of a closed time. One that ended with its last date goes on when that is taken back
 const isStopped = (chore, time, now) =>
     chore.statusId === "ChorePaused" || (chore.statusId === "ChoreEnded" && !nextOf(chore, time, around(chore, now)).isEnded)
-// Whether nobody has done anything with the open time of a chore since the one before it was closed. Its revision cannot say so, as settle(), the job and
-// an opening again raise it too, but its own rows can: they are as open() leaves them
-function isUntouched(chore, workEffortId, closedDate) {
-    const work = one(WORK, {workEffortId})
-    const time = one(OCCURRENCE, {workEffortId})
-    if (work.statusId !== "WeInPlanning" || work.actualStartDate || Number(work.percentComplete || 0)) return false
-    if (time.movedDate || work.estimatedStartDate || work.priority != null) return false
-    if (Object.entries(taskOf(chore)).some(([field, value]) => plain(work[field]) !== plain(value))) return false
-    // who left the household has it no more, and that is nobody's doing with this one
-    const {turnPartyId} = time
-    const partyIds = chores.assigneesOf(workEffortId)
-    const hasTurn = !!turnPartyId && (partyIds.length > 0 || !!households.membershipOf(chore.organizationPartyId, turnPartyId))
-    if (partyIds.join() !== (hasTurn ? turnPartyId : "")) return false
-    if (find(REMINDER, {workEffortId}).condition("reminderSeqId", "not-equals", COPIED).count()) return false
-    const about = {recordEntityName: WORK, recordId: workEffortId}
-    // a note or a mail says when it was written, and not when it came here
-    if (find(WORK + "CommEvent", {workEffortId}).count()) return false
-    return [
-        [WORK + "Content", {workEffortId}, "contentDate"],
-        [HELP, about, "fromDate"]
-    ].every(([entity, conditions, field]) => !find(entity, conditions).condition(field, "greater-equals", closedDate).count())
+// What came after these closed times, {chore, time}: lastOf(choreId), the one that closed last, and isTouched(chore, closedDate), whether somebody has done anything
+// with the open time of the chore since. Its revision cannot say so, as settle(), the job and an opening again raise it too, but its own rows can: they are as
+// open() leaves them
+function afterOf(closed) {
+    const choreIds = closed.map(({chore}) => chore.choreId)
+    const all = query => Array.from(query.useCache(false).list())
+    const firstOf = rows => {
+        const first = new Map()
+        for (const row of rows) if (!first.has(row.choreId)) first.set(row.choreId, row)
+        return first
+    }
+    const since = Math.min(...closed.map(({time}) => ms(time.doneDate)))
+    const last = firstOf(
+        all(
+            find(OCCURRENCE)
+                .condition("choreId", "in", choreIds)
+                .condition("outcomeEnumId", "in", [DONE, SKIPPED, PASSED])
+                .condition("doneDate", "greater-equals", new Date(since))
+                .orderBy(LAST_FIRST)
+        )
+    )
+    const open = firstOf(
+        all(
+            find(DETAIL, {outcomeEnumId: null})
+                .condition("choreId", "in", choreIds)
+                .condition("statusId", "not-in", CLOSED)
+                .orderBy("scheduledDate,workEffortId")
+        )
+    )
+    const ids = Array.from(open.values(), row => row.workEffortId)
+    const of = (entity, field = "workEffortId", conditions = {}) =>
+        ids.length ? all(find(entity, conditions).condition(field, "in", ids)) : []
+    const works = new Map(of(WORK).map(row => [row.workEffortId, row]))
+    const people = of(PARTY, "workEffortId", {roleTypeId: "Assignee"}).filter(row => active(row) && isOn(row))
+    const noted = new Set([
+        ...of(REMINDER)
+            .filter(row => row.reminderSeqId !== COPIED)
+            .map(row => row.workEffortId),
+        // a note or a mail says when it was written, and not when it came here
+        ...of(WORK + "CommEvent").map(row => row.workEffortId)
+    ])
+    const dated = [
+        ...of(WORK + "Content").map(row => [row.workEffortId, row.contentDate]),
+        ...of(HELP, "recordId", {recordEntityName: WORK}).map(row => [row.recordId, row.fromDate])
+    ]
+    function isTouched(chore, closedDate) {
+        const time = open.get(chore.choreId)
+        if (!time) return false
+        const {workEffortId, turnPartyId} = time
+        const work = works.get(workEffortId)
+        if (work.statusId !== "WeInPlanning" || work.actualStartDate || Number(work.percentComplete || 0)) return true
+        if (time.movedDate || work.estimatedStartDate || work.priority != null) return true
+        if (Object.entries(taskOf(chore)).some(([field, value]) => plain(work[field]) !== plain(value))) return true
+        // who left the household has it no more, and that is nobody's doing with this one
+        const partyIds = people.filter(row => row.workEffortId === workEffortId).map(row => row.partyId)
+        const hasTurn =
+            !!turnPartyId && (partyIds.length > 0 || !!households.membershipOf(chore.organizationPartyId, turnPartyId))
+        if (partyIds.join() !== (hasTurn ? turnPartyId : "")) return true
+        return noted.has(workEffortId) || dated.some(([id, date]) => id === workEffortId && ms(date) >= ms(closedDate))
+    }
+    return {lastOf: choreId => last.get(choreId)?.workEffortId, isTouched}
 }
 // Those who took a finished time off their own list have it again, as they had it. Which of them isBack says; the mark goes from all
 function giveBack(workEffortId, isBack) {
@@ -679,6 +735,7 @@ function alone(choreId, body) {
     remove,
     closed,
     undoOf,
+    undosOf,
     takeBack,
     moved,
     run

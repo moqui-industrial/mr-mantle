@@ -15,7 +15,7 @@ const rules = ec.resource.script("component://mr-mantle/service/mantle/work/Chor
 const definitions = ec.resource.script("component://mr-mantle/service/mantle/work/Chores.js")
 const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/work/ChorePeople.js")
-const {undoOf} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
+const {undosOf} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
 const {CHORE, PARTICIPANT, OCCURRENCE, CLOSED, rightsIn, isOn} = rules
 const DETAIL = "mantle.work.chore.ChoreOccurrenceDetail"
 const PARTY = "mantle.work.effort.WorkEffortParty"
@@ -112,7 +112,8 @@ function findChores(p) {
     if (choreId) query.condition("choreId", choreId)
     if (statusId) query.condition("statusId", statusId)
     if (words) query.condition(is().makeCondition("choreName", "like", likeText(words)).ignoreCase())
-    const result = lib.page(query, p, "choreList", query.count(), {noLimitCap: FEW})
+    // a file has all of them, however many a household has
+    const result = lib.page(query, p, "choreList", query.count(), {noLimitCap: Infinity})
     result.choreList = dressed(result.rows, asked)
     delete result.rows
     return result
@@ -184,11 +185,13 @@ function assignments(workEffortIds) {
 // When it is due, in the chore's zone: the day it was moved to, else the one the schedule gave it
 function dueOf(time, chore, zone) {
     const dueDate = dayText(time.movedDate) || dayText(time.scheduledDate)
+    const today = zones.dayIn(ec.user.nowTimestamp, zone)
     return {
         dueDate,
         dueTime: dueDate ? time.movedTime || chore.dueTime || null : null,
         isMoved: !!time.movedDate,
-        isLate: !!dueDate && !time.outcomeEnumId && dueDate < zones.dayIn(ec.user.nowTimestamp, zone)
+        isLate: !!dueDate && !time.outcomeEnumId && dueDate < today,
+        isDue: !!dueDate && !time.outcomeEnumId && dueDate <= today
     }
 }
 // The answers for rows of ChoreOccurrenceDetail, with what the user may do with each (ChoreAccess.js may)
@@ -203,6 +206,9 @@ function timesOf(rows, {organizationPartyId, rights}) {
     ])
     const about = around(Array.from(chores.values()), organizationPartyId, [...others, ...Array.from(assigned.values()).flat()])
     const doersOf = people.doers(organizationPartyId, rights)
+    // asked only for who might, as it reads what became of the next one of each
+    const mayBeTheirs = row => CLOSED.includes(row.statusId) && (rights.hasEdit || row.closedByPartyId === me())
+    const undos = undosOf(rows.filter(mayBeTheirs).map(row => ({chore: chores.get(row.choreId), work: row, time: row})))
     return rows.map(row => {
         const chore = chores.get(row.choreId)
         const zone = definitions.zoneOf(chore)
@@ -215,9 +221,7 @@ function timesOf(rows, {organizationPartyId, rights}) {
             look: {asksLook: !!look, isWaiting: !!question, mayLook, isAlone: !!alone}
         })
         const isOpen = values.isOpen
-        // asked only for who might, as it reads what became of the next one
-        const isTheirs = !isOpen && (values.isCloser || values.hasEdit)
-        const undoThruDate = (isTheirs && undoOf({chore, work: row, time: row}).thruDate) || null
+        const undoThruDate = undos.get(row.workEffortId)?.thruDate || null
         const knownIds = [...namedIds, ...assigneeIds]
         const known = {rights, knownIds, nameOf: about.nameOf}
         const isAsker = !!question && question.askedByPartyId === me()
