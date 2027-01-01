@@ -35,9 +35,10 @@ const ofHomes = [
     "mantle.party.FindPartyView"
 ]
 // Views that join a place or a thing by a record that each row must have, and not every one does (a reservation, a receipt, a route segment, an
-// account's use). A find that names their keys alone joins neither with no filter, and both with one: it has the rows without that record too,
+// account's use; the accounts of a place, whose key is the place's own, so that such a find counts every place). A find that names their keys alone joins neither with no filter, and both with one: it has the rows without that record too,
 // or not. What reads them names a field of that record, so nothing is lost; they are counted by all their fields alone
 const joinedBetween = [
+    "mantle.facility.FacilityAndGlAppl",
     "mantle.facility.FacilityShippingReservationSummary",
     "mantle.ledger.transaction.AcctgTransEntryReceiptSummary",
     "mantle.shipment.ShipmentFindView",
@@ -84,6 +85,20 @@ const counts = names =>
     )
 const roles = (partyIds, verb) => partyIds.forEach(partyId => call(verb + "#" + ROLE, {partyId, roleTypeId: "OrgHousehold"}))
 
+// Counts with the households of the demo data, and those that other specs left, as businesses for as long as it takes, both times: what they have is
+// there before and after, so that this household alone makes the difference
+function countsApart() {
+    const others = Households()
+        .ids()
+        .filter(partyId => partyId !== HOME)
+    system(() => roles(others, "delete"))
+    try {
+        return counts(names)
+    } finally {
+        system(() => roles(others, "create"))
+    }
+}
+
 let names, without
 
 spec({
@@ -128,14 +143,7 @@ spec({
             }
             make("mantle.ledger.account.GlAccountEnumAppl", {glAccountId: id("BY_KIND"), enumId: "FcTpWarehouse"})
             make("mantle.product.ProductGlAppl", {glAccountId: id("BY_PRODUCT"), productId: "DEMO_UNIT"})
-            // the households of the demo data are none for as long as it takes to count
-            const others = Households().ids()
-            roles(others, "delete")
-            try {
-                without = counts(names)
-            } finally {
-                roles(others, "create")
-            }
+            without = countsApart()
             organization(HOME, "Jones Household", true)
             const key = id("R")
             make("mantle.facility.Facility", {facilityId: key, facilityName: "Home", ownerPartyId: HOME})
@@ -183,7 +191,7 @@ feature(
     {
         when() {
             let now
-            const closed = closedFilters(() => (now = counts(names)))
+            const closed = closedFilters(() => (now = countsApart()))
             return {
                 closed: closed.map(({entityName, message}) => entityName + ": " + message).join("\n"),
                 differ: names
