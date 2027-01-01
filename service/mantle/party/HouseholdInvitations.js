@@ -28,7 +28,7 @@ const invited = ec.resource.script("component://mr-mantle/service/mantle/party/H
 const tokens = ec.resource.script("component://mr-mantle/service/mantle/party/InvitationTokens.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {isAddress} = ec.resource.script("component://framework/service/org/moqui/impl/AccountMail.js")
-const {text, yes: truthy, refusal} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, unique, yes: truthy, refusal} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const trustedGuests = () => ec.resource.script("component://mr-mantle/service/mantle/party/TrustedGuests.js")
 const {find, one, rows, ms, active, uncheckedCall, denied} = lib
 const {make, change, missing} = household
@@ -472,15 +472,17 @@ function getSummary(p) {
             inviterName: userName(row.inviterUserId)
         }
     const given = givesNow(row, placeOf(row))
+    const thingList = invited.thingsOf(row)
     return {
         ...own,
         inviterName: userName(row.inviterUserId),
         invitedName: invitedName(row),
         personalMessage: row.message || null,
         isOrganizer: permissionIds(given).includes(ACCESS),
-        appKeys: given.apps.map(app => app.appKey),
+        // one that comes with a thing too
+        appKeys: unique([...given.apps, ...thingList].map(each => each.appKey).filter(Boolean)),
         userPermissionIds: permissionIds(given),
-        thingList: invited.thingsOf(row),
+        thingList,
         untilDay: household.lastDayOf(row),
         expireDate: ms(row.expireDate),
         emailAddress: mailedTo(row),

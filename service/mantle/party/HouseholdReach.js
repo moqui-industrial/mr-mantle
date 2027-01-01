@@ -46,7 +46,7 @@ function trustAround(homes, known) {
     }
 }
 
-// Of guests who live in no household here, those whose account is guarded: each is a child, whom nobody's trust covers
+// Of people, guests who live in no household here above all, those whose account is guarded: each is a child, whom nobody's trust covers
 function guardedOf(partyIds) {
     const {guardedAmong} = ec.resource.script("component://framework/service/org/moqui/agent/AccountPolicy.js")
     const accounts = rowsIn(ACCOUNT, "partyId", unique(partyIds))
@@ -196,4 +196,4 @@ function giverAfter(partyId, {userId, ownerPartyId}) {
     return before && !reaches(partyId, before) ? ec.user.userId : userId || null
 }
 
-;({reachOf, firstOf, apartFrom, pairsOf, keptApart, reaches, isHeldBack, mayGive, reachedUsers, giverAfter})
+;({guardedOf, reachOf, firstOf, apartFrom, pairsOf, keptApart, reaches, isHeldBack, mayGive, reachedUsers, giverAfter})

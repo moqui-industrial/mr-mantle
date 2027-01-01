@@ -31,39 +31,47 @@ const raised = ({choreId, revision}, fields) =>
     uncheckedCall("update#" + CHORE, {choreId, ...fields, revision: Number(revision) + 1})
 
 // ===== a guest on a chore =====
+// Who puts a guest on a chore or takes one off changes that chore: any of them by who arranges the chores, else one of their own (Chores.js mayEdit)
+const changes = (chore, rights) => definitions.mayEdit(chore, definitions.idsOn(chore.choreId), rights)
+// To take one off gives them nothing, so who arranges the chores need not do any
+const mayTakeOff = (organizationPartyId, rights) => rights.hasEdit || people.mayNameGuests(organizationPartyId, rights)
 // A chore of the household in use that the user may put a guest on, as an invitation offers it: {choreId, choreName, takesTurns: whether somebody does it already, with whom
 // the guest would take turns}; null for any other, and for one that has ended
 function forGuest(choreId) {
     const chore = chores.seenChore(text(choreId))
     if (!chore || chore.statusId === "ChoreEnded") return null
     const {organizationPartyId, choreName, assignmentEnumId} = chore
-    if (!households.inside(households.mode()) || !people.mayNameGuests(organizationPartyId, rightsIn(organizationPartyId)))
-        return null
+    const rights = rightsIn(organizationPartyId)
+    if (!people.mayNameGuests(organizationPartyId, rights) || !changes(chore, rights)) return null
     return {
         choreId: chore.choreId,
         choreName,
         takesTurns: assignmentEnumId !== ANYONE && definitions.idsOn(chore.choreId).length > 0
     }
 }
-// The chore that p names and the guest, for a change by who may put a guest on one, with the household and the chore held
-function forGuestChange(p) {
+// The chore that p names and the guest, for a change by whom mayChange(organizationPartyId, rights) admits, with the household and the chore held
+function forGuestChange(p, mayChange) {
     const organizationPartyId = definitions.holdHome(p.organizationPartyId)
     const partyId = text(p.partyId)
     const chore = chores.seenChore(text(p.choreId))
     if (!chore) missing()
-    if (!households.inside(households.mode()) || !people.mayNameGuests(organizationPartyId, rightsIn(organizationPartyId)))
-        refuse("PERMISSION_DENIED", "Who arranges the chores, or may invite guests and does chores, puts a guest on one")
+    const rights = rightsIn(organizationPartyId)
+    if (!households.inside(households.mode()) || !mayChange(organizationPartyId, rights)) refuse(...people.NOT_BY_YOU)
+    if (!changes(chore, rights))
+        refuse("PERMISSION_DENIED", "Somebody else is on this chore: who arranges the chores changes it")
     if (households.membershipOf(organizationPartyId, partyId)?.memberKindEnumId !== GUEST)
         refuse("PARTY_UNAVAILABLE", "Choose a guest of the household")
-    return {organizationPartyId, partyId, chore: times.holdChore(chore.choreId)}
+    return {organizationPartyId, partyId, rights, chore: times.holdChore(chore.choreId)}
 }
 // add#ChoreGuest: after those who are on it, with whom they take turns. On one that is for anyone they find it, and may take it as anyone may. Once: who is on it stays as they are
 function addGuest(p) {
-    const {organizationPartyId, partyId, chore} = forGuestChange(p)
+    const {organizationPartyId, partyId, rights, chore} = forGuestChange(p, people.mayNameGuests)
     const {choreId, assignmentEnumId} = chore
     const before = definitions.idsOn(choreId)
     if (before.includes(partyId)) return {choreId, isChanged: false}
     if (chore.statusId === "ChoreEnded") refuse("CHORE_ENDED", "This chore has ended")
+    const no = people.naming(organizationPartyId, rights)(partyId)
+    if (no) refuse(...no)
     if (before.length >= PEOPLE) refuse("PEOPLE_TOO_MANY", "That is more people than a chore has")
     const had = definitions.aroundOf(choreId)
     definitions.storePeople(choreId, [...before, partyId])
@@ -74,7 +82,7 @@ function addGuest(p) {
 }
 // remove#ChoreGuest: off it and off the open time of it, if they have it
 function removeGuest(p) {
-    const {organizationPartyId, partyId, chore} = forGuestChange(p)
+    const {organizationPartyId, partyId, chore} = forGuestChange(p, mayTakeOff)
     const {choreId} = chore
     const had = definitions.aroundOf(choreId)
     if (!had.includes(partyId)) return {choreId, isChanged: false}
@@ -92,10 +100,14 @@ function ofGuest(organizationPartyId, partyId, {isAll, isGiven}) {
     const mine = ec.user.userAccount?.partyId
     const isKnown = ({choreId, createdByPartyId}) =>
         isAll || rights.hasEdit || (!!mine && createdByPartyId === mine) || isGiven(choreId)
-    const canEnd = people.mayNameGuests(organizationPartyId, rights)
+    const canEnd = row =>
+        households.inside(households.mode()) &&
+        mayTakeOff(organizationPartyId, rights) &&
+        !!chores.seenChore(row.choreId) &&
+        changes(row, rights)
     return [...named, ...rowsIn(CHORE, "choreId", others)]
         .filter(isKnown)
-        .map(({choreId, choreName}) => ({choreId, choreName, canEnd: canEnd && !!chores.seenChore(choreId)}))
+        .map(row => ({choreId: row.choreId, choreName: row.choreName, canEnd: canEnd(row)}))
         .sort((a, b) => a.choreName.localeCompare(b.choreName))
 }
 

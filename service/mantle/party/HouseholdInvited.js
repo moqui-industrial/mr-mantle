@@ -240,6 +240,7 @@ const task = {
 // A chore as a whole, whichever of its times is open: the guest does it in turn with who is on it, and has Chores by it (work/ChorePlaces.js)
 const chore = {
     entity: "mantle.work.chore.Chore",
+    appKey: "Chores",
     read({recordId}) {
         const found = script("work/ChorePlaces.js").forGuest(recordId)
         return found && {name: found.choreName, type: "Chore", takesTurns: found.takesTurns, canEdit: false}
@@ -471,6 +472,11 @@ function ownInvitation(householdInvitationId) {
     if (!row || !ec.user.userId || row.inviterUserId !== ec.user.userId) denied("RECORD_UNAVAILABLE", "That is not available")
     return row
 }
+// The app that a guest has by such a thing, where their bundle may have it (Household.js keepApp), or null
+function comesWith(row, {householdBundleId}) {
+    const {appKey} = kindOf(row)
+    return appKey && rows("mantle.party.HouseholdBundleApp", {householdBundleId, appKey}).length ? appKey : null
+}
 // read#InvitedThings: what the invitation would give now, for its page and its list, whose reader has other words: said is for there
 function invitedThings({householdInvitationId}) {
     const invitation = ownInvitation(householdInvitationId)
@@ -484,6 +490,7 @@ function invitedThings({householdInvitationId}) {
             householdInvitationShareId,
             name,
             type,
+            appKey: comesWith(row, invitation),
             startDate,
             mayEdit: canEdit && CHANGES.includes(row.permissionEnumId),
             permissionEnumId: row.permissionEnumId
@@ -498,11 +505,11 @@ const givableOf = row =>
                   ?.thingList || []
           )
         : []
-// For who has the link, in their words
+// For who has the link, in their words, with the app that comes with each
 const thingsOf = row =>
     givableOf(row).map(thing => {
         const {name, typeText} = said(thing, row.organizationPartyId)
-        return {name, typeText, mayEdit: thing.mayEdit, lessText: lessTextOf(thing)}
+        return {name, typeText, mayEdit: thing.mayEdit, lessText: lessTextOf(thing), appKey: thing.appKey}
     })
 const SERVICES = "mantle.party.HouseholdInvitationServices."
 // give#InvitedThing: one thing of an accepted invitation

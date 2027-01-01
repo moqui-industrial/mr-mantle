@@ -19,7 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="Chore">
         <description>Makes a chore, or changes one (choreId), whose fields that are not given stay as they are. By CHORE_EDIT in the household, or by CHORE_DO one for
             the user themself or for anyone: they change one that only they are on, or one for anyone that they added. Only CHORE_EDIT names somebody else, but a
-            guest, whom also one with CHORE_DO names who may invite a guest, and says that somebody looks at the work, a child puts no other child on it, and a place or a thing is one of the household's chosen by who has
+            guest, whom only one with CHORE_DO names, who then arranges the chores or may invite a guest, and says that somebody looks at the work, a child puts no other child on it, here or at another household, and a place or a thing is one of the household's chosen by who has
             MAINTENANCE_RESOURCE_VIEW there. The fields of another kind of schedule than the one chosen are emptied.
             A look that is turned on or off holds from the next time on, and who looks from now on. For each who does it somebody else has to be there who may
             look (LOOK_NOBODY).
@@ -75,7 +75,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- A guest's chore, as their invitation gives it and their page takes it away (party/HouseholdInvited.js, HouseholdGuests.js) -->
     <service verb="change" noun="ChoreGuest" type="interface">
         <description>What add# and remove#ChoreGuest take and answer: by CHORE_EDIT in the household, or by who has CHORE_DO there and may invite a guest (HOUSEHOLD_GUEST_INVITE or
-            HOUSEHOLD_MEMBER_MANAGE), for a chore that they see. Chores and CHORE_DO come to a guest with their first chore and end with the last, as with every other
+            HOUSEHOLD_MEMBER_MANAGE), for a chore that they change themself (store#Chore). Who puts a guest on one has CHORE_DO in both cases, and a child puts no child on one. Chores and CHORE_DO come to a guest with their first chore and end with the last, as with every other
             change of who is on one.</description>
         <in-parameters>
             <parameter name="choreId" required="true"/>

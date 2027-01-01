@@ -14,6 +14,7 @@ const {HELPS} = ec.resource.script("component://mr-mantle/service/mantle/work/Ch
 const [CHILD, GUEST] = ["HmkChild", "HmkGuest"]
 // Who invites a guest holds one of these
 const INVITES = ["HOUSEHOLD_MEMBER_MANAGE", "HOUSEHOLD_GUEST_INVITE"]
+const reach = () => ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdReach.js")
 const TASK = "mantle.work.effort.WorkEffort"
 const NOT_HERE = ["PARTY_UNAVAILABLE", "Choose somebody of the household"]
 // The app of HOME that has the chores, as HouseholdMemberApp names it
@@ -27,23 +28,30 @@ function withAccount(partyIds) {
 }
 
 // ===== on a chore =====
-// Whether the user, whose rights these are, puts a guest on a chore: who arranges the chores, and who may invite a guest and does chores themself. Chores and
-// CHORE_DO come with it (ChorePlaces.js), so nobody gives them to somebody they chose who has not got them
+// Whether the user, whose rights these are, puts a guest on a chore that they change (Chores.js mayEdit): who arranges the chores or may invite a guest, and does
+// chores themself. Chores and CHORE_DO come with it (ChoreGuests.js), and nobody gives what they have not got
 const mayNameGuests = (organizationPartyId, {hasDo, hasEdit}) =>
-    hasEdit || (hasDo && INVITES.some(permission => access.hasIn(permission, organizationPartyId)))
+    hasDo && (hasEdit || INVITES.some(permission => access.hasIn(permission, organizationPartyId)))
+const NOT_BY_YOU = ["PERMISSION_DENIED", "Who does chores, and arranges them or may invite guests, puts a guest on one"]
+// Whether somebody is a child: by their place here or in any other household, or by an account that is guarded as a child's (party/HouseholdReach.js). A child who comes as
+// a guest is one by the other two alone
+const isChild = partyId =>
+    households.membershipsOf(partyId).some(row => row.memberKindEnumId === CHILD) || reach().guardedOf([partyId]).size > 0
 // Why a person cannot be put on a chore by the user, whose rights these are: a function of the person's party id
 function naming(organizationPartyId, rights) {
     const {hasEdit} = rights
     const mine = me()
     const kindOf = partyId => households.membershipOf(organizationPartyId, partyId)?.memberKindEnumId
-    const isChild = kindOf(mine) === CHILD
+    let isByChild = null
     const namesGuests = mayNameGuests(organizationPartyId, rights)
     return partyId => {
-        if (partyId !== mine && !hasEdit && !(namesGuests && kindOf(partyId) === GUEST))
-            return ["PERMISSION_DENIED", "Add it for yourself or for anyone: who arranges the chores names other people"]
         const kind = kindOf(partyId)
+        const isOther = partyId !== mine
+        if (isOther && kind === GUEST && !namesGuests) return NOT_BY_YOU
+        if (isOther && kind !== GUEST && !hasEdit)
+            return ["PERMISSION_DENIED", "Add it for yourself or for anyone: who arranges the chores names other people"]
         if (!kind) return NOT_HERE
-        return partyId !== mine && isChild && kind === CHILD
+        return isOther && (isByChild ??= isChild(mine)) && isChild(partyId)
             ? ["PERMISSION_DENIED", "Add it for anyone, or ask: a child puts no other child on a chore"]
             : null
     }
@@ -54,7 +62,8 @@ function naming(organizationPartyId, rights) {
 // given to whom they may put on a chore, where that person finds it: with Chores and an account to sign in with, or with no account at all, as who lives with them
 // tells them. A guest has it only of a chore that names them already. The household is read once for all of these questions
 function receiving(organizationPartyId, rights) {
-    const refusal = naming(organizationPartyId, rights)
+    // a guest who is on the chore does chores already, so who arranges them gives them nothing but the time
+    const refusal = naming(organizationPartyId, {...rights, hasDo: rights.hasDo || rights.hasEdit})
     const here = households.peopleOf(organizationPartyId, true)
     const members = new Map(here.map(partyId => [partyId, households.membershipOf(organizationPartyId, partyId)]))
     const accounts = Array.from(rowsIn("moqui.security.UserAccount", "partyId", here))
@@ -215,4 +224,4 @@ function namedFor(organizationPartyId, rights) {
         }
     }
 }
-;({APP_KEY, mayNameGuests, naming, receiving, doing, doers, find})
+;({APP_KEY, NOT_BY_YOU, mayNameGuests, naming, receiving, doing, doers, find})
