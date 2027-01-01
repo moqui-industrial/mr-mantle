@@ -54,8 +54,13 @@ feature("set up a company bank account with NACHA settings, a payee and ACH paym
 
 feature("generate a NACHA file", {
     when() {
-        nachaOut = call("mantle.ext.account.NachaServices.generate#NachaFile", { paymentMethodId: companyBankId, addNewLine: true, addOffsetRecord: true,
-                effectiveEntryDate: "2026-12-15" })
+        // the file is the same whatever the language of who makes it
+        const before = ec.user.locale
+        ec.user.setLocale("zh_CN")
+        try {
+            nachaOut = call("mantle.ext.account.NachaServices.generate#NachaFile", { paymentMethodId: companyBankId, addNewLine: true, addOffsetRecord: true,
+                    effectiveEntryDate: "2026-12-15" })
+        } finally { ec.user.setLocale(before) }
         const lines = nachaOut.fileText.split("\n").filter(l => l.length)
         const file = ec.entity.find("mantle.account.method.PaymentMethodFile").condition("paymentMethodFileId", nachaOut.paymentMethodFileId).one()
         const payments = achPaymentIds.map(id => ec.entity.find("mantle.account.payment.PaymentLeg").condition("paymentId", id).one())
@@ -68,6 +73,7 @@ feature("generate a NACHA file", {
         lines.every(l => l.length == 94)
         lines[0].startsWith("101")
         lines[1].startsWith("5200")
+        /^(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) \d\d$/.test(lines[1].substring(63, 69))
         lines[2].startsWith("622")
         lines[2].includes("011000015")
         lines[3].startsWith("622")
