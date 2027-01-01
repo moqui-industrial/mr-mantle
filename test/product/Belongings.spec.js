@@ -229,6 +229,31 @@ feature(
     }
 )
 
+feature("a new price with no currency has that of the household's books, or else the user's, and who sees prices is told which", {
+    when() {
+        const told = name => [found(name), get(name, drill)].map(out => out.newPriceUomId ?? "none").join()
+        const bought = assetName => {
+            const out = store("BOB", {assetName, acquireCost: "3"})
+            return out.error || thing(out.assetId).acquireCostUomId
+        }
+        const ofUser = currencyUomId =>
+            system(() => call("update#moqui.security.UserAccount", {userId: id("BOB"), currencyUomId}))
+        const neither = [told("BOB"), bought("Jug")]
+        ofUser("GBP")
+        const users = [told("BOB"), bought("Jug")]
+        system(() => make("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: HOME, baseCurrencyUomId: "EUR"}))
+        const books = [told("BOB"), bought("Jug"), told("CAROL")]
+        ofUser(null)
+        return {neither, users, books, pat: [found("PAT"), get("PAT", drill)].some(out => "newPriceUomId" in out)}
+    },
+    then({neither, users, books, pat}) {
+        neither.join("|") === "none,none|CURRENCY_REQUIRED"
+        users.join("|") === "GBP,GBP|GBP"
+        books.join("|") === "EUR,EUR|EUR|EUR,EUR"
+        !pat
+    }
+})
+
 feature(
     "a belonging is no stock and in no books: a quantity on hand, a stock type and depreciation are refused, and a field that is wrong is told",
     {
@@ -365,7 +390,17 @@ feature("a create that is sent again with its key makes no second, and the key o
             doing("CAROL", "store#Box", {facilityId: id("THEIRS"), operationKey: "K1"}, OTHER)
         ]
         const pat = store("PAT", {assetName: "Radio", operationKey: "K1"})
+        // and one that left meanwhile says so
+        const again = [
+            ["retire#Belonging", {assetId: things[0].assetId, endReasonEnumId: "AerSold"}, "store#Belonging"],
+            ["store#Box", {containerId: boxes[0].containerId, expectedRevision: boxes[0].revision, isEnded: "Y"}, "store#Box"]
+        ].map(([ending, parameters, verb]) => {
+            fixture.must(doing("BOB", ending, parameters))
+            return doing("BOB", verb, {assetName: "Radio", facilityId: id("GARAGE"), operationKey: "K1"})
+        })
         return {
+            again,
+            before: [things[1].isGone, boxes[1].isEnded, things[1].message, boxes[1].message],
             same: [things, boxes].map(([a, b]) =>
                 [a.assetId === b.assetId && a.containerId === b.containerId, a.alreadyApplied, b.alreadyApplied].join()
             ),
@@ -376,7 +411,10 @@ feature("a create that is sent again with its key makes no second, and the key o
             none: [1, 2].map(() => store("BOB", {assetName: "Cup"}).assetId)
         }
     },
-    then({same, apart, pat, count, none}) {
+    then({same, apart, pat, count, none, again, before}) {
+        before == [false, false, null, null]
+        again.every(({alreadyApplied, message}) => alreadyApplied && !!message)
+        again[0].isGone && again[1].isEnded
         same.join("|") === "true,false,true|true,false,true"
         apart.join() === "true,true"
         pat

@@ -87,7 +87,7 @@ function findThings(p) {
     const result = lib.page(query, p, "belongingList", query.count(), {noLimitCap: Infinity})
     result.belongingList = dressed(result.rows, here, all)
     delete result.rows
-    return {...result, seesValue: belongings.seesValue(here), mayEdit: belongings.mayEdit(here)}
+    return {...result, ...belongings.valueOf(here), mayEdit: belongings.mayEdit(here)}
 }
 function dressed(rows, here, all = belongings.places(here)) {
     if (!rows.length) return []
@@ -164,7 +164,7 @@ function getThing(p) {
         parent: around.length > parts.length + 1 ? named(others[parts.length]) : null,
         partList: others.slice(0, parts.length).map(named),
         openList: openOf(assetId, here),
-        seesValue: belongings.seesValue(here),
+        ...belongings.valueOf(here),
         mayEdit: belongings.mayEdit(here)
     }
 }

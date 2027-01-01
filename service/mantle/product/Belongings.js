@@ -75,7 +75,7 @@ function priceOf(p, row, here) {
     }
     const cost = given(p, "acquireCost") ? p.acquireCost : row?.acquireCost
     if (blank(cost)) return {acquireCost: null, acquireCostUomId: null}
-    const acquireCostUomId = textOrNull(p.acquireCostUomId) || row?.acquireCostUomId || ec.user.currencyUomId
+    const acquireCostUomId = textOrNull(p.acquireCostUomId) || row?.acquireCostUomId || belongings.currencyOf(here)
     if (!acquireCostUomId) refuse("CURRENCY_REQUIRED", "Choose the currency too")
     if (find("moqui.basic.Uom", {uomId: acquireCostUomId}).useCache(true).one()?.uomTypeEnumId !== "UT_CURRENCY_MEASURE")
         refuse("CHOICE_UNAVAILABLE", "Choose one of those offered")
@@ -258,7 +258,11 @@ function store(p) {
     refuseStock(p)
     const assetId = textOrNull(p.assetId)
     const earlier = assetId ? null : madeBy(belongings.things(here), p.operationKey)
-    if (earlier) return thingAnswer(earlier.assetId, {isNew: true, alreadyApplied: true})
+    if (earlier) {
+        // somebody may have given it away meanwhile
+        const left = isGone(earlier) ? {isGone: true, message: L("It is no longer the household's already")} : {isGone: false}
+        return thingAnswer(earlier.assetId, {isNew: true, alreadyApplied: true, ...left})
+    }
     const was = assetId ? belongings.thing(assetId, here) : null
     const asked = askedPlace(p, was)
     // the box before the thing
@@ -435,7 +439,10 @@ function storeBox(p) {
     const here = hold(p.organizationPartyId)
     const containerId = textOrNull(p.containerId)
     const earlier = containerId ? null : madeBy(belongings.boxes(here), p.operationKey)
-    if (earlier) return boxAnswer(earlier.containerId, {isNew: true, alreadyApplied: true})
+    if (earlier) {
+        const ended = earlier.thruDate ? {isEnded: true, message: L("That box is no longer in use")} : {isEnded: false}
+        return boxAnswer(earlier.containerId, {isNew: true, alreadyApplied: true, ...ended})
+    }
     const was = containerId ? belongings.box(containerId, here) : null
     const row = was && lib.lockRevision(BOX, {containerId}, p.expectedRevision, belongings.boxLabel(was))
     if (row && !belongings.isBox(row, here)) belongings.missing()

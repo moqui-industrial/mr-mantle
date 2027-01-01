@@ -41,6 +41,14 @@ function home(organizationPartyId, permissions = [VIEW]) {
 }
 const mayEdit = here => access.hasIn(EDIT, here)
 const seesValue = here => access.hasIn(VALUE, here)
+// The currency of a new price where none is chosen: that of the household's books, or the user's; null where there is neither
+const currencyOf = here =>
+    ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js").postingPreference(here)
+        ?.baseCurrencyUomId ||
+    ec.user.currencyUomId ||
+    null
+// What an answer says of prices: whether the user sees them, and to who does the currency of a new one
+const valueOf = here => (seesValue(here) ? {seesValue: true, newPriceUomId: currencyOf(here)} : {seesValue: false})
 // The household for a change, held until the transaction ends
 function hold(organizationPartyId) {
     const permissions = [VIEW, EDIT]
@@ -192,6 +200,8 @@ const today = here => zones.dayIn(ec.user.nowTimestamp, zoneOf(here))
     hold,
     mayEdit,
     seesValue,
+    currencyOf,
+    valueOf,
     isGone,
     isThing,
     thing,
