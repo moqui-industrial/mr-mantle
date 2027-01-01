@@ -13,6 +13,8 @@
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_CONTACTS_EDIT" description="Household Contacts Edit (the household contact book)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_VAULT_USE" description="Household Vault Use (a vault of one's own, in the household's apps)"/>
     <moqui.security.UserPermission userPermissionId="HOUSEHOLD_ASSIST_MANAGE" description="Household Assist Manage (what Child Assist may do)"/>
+    <!-- Prices and values of belongings (mr-home plan/design-home-auto.md §1.1, §10.3): who sees the belongings does not see what they cost -->
+    <moqui.security.UserPermission userPermissionId="HOUSEHOLD_VALUE_VIEW" description="Household Value View (what belongings cost and are worth)"/>
     <!-- Who looks after a household's money (mr-home plan/design-money.md §1.1): never part of what makes an organizer. No service asks
         for it yet; it is here for the bundle that names who does. -->
     <moqui.security.UserPermission userPermissionId="PERSONAL_FINANCE_MANAGE" description="Personal Finance Manage (a household's books, categories, rules and shared budget)"/>
