@@ -43,7 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acquiredDate"><description>yyyy-MM-dd</description></parameter>
             <parameter name="acquiredFromName"/>
             <parameter name="acquireCost"><description>What was paid, as somebody typed it. Money holds the payment</description></parameter>
-            <parameter name="acquireCostUomId"><description>The one it has, or the user's, where none is given (CURRENCY_REQUIRED where there is none)</description></parameter>
+            <parameter name="acquireCostUomId"><description>Where none is given the one it has, or newPriceUomId of get#Belonging (CURRENCY_REQUIRED where there is none)</description></parameter>
             <parameter name="warrantyThruDate"><description>yyyy-MM-dd, the last day; empty for none, and for one that lasts for life, which the comments say</description></parameter>
             <parameter name="comments" allow-html="any"><description>Text as written, encoded where it is shown</description></parameter>
             <parameter name="photoFile" type="FileItem"><description>A picture, beside those it has</description></parameter>
@@ -60,6 +60,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="revision"/>
             <parameter name="isNew" type="Boolean"/>
             <parameter name="alreadyApplied" type="Boolean"><description>By operationKey: nothing was written, and this is what it made</description></parameter>
+            <parameter name="isGone" type="Boolean"><description>With alreadyApplied: it is no longer the household's, as message says</description></parameter>
+            <parameter name="message"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Belongings.js').store(context))</script></actions>
     </service>
@@ -89,6 +91,7 @@ along with this software (see the LICENSE.md file). If not, see
                 whoseName, itemCount, manufacturerName, modelName, modelYear, serialNumber, shopBarcode, acquiredDay, acquiredFromName, warrantyThruDate, addedDay, photoContentId (a RecordContent), isGone, endedDay, endReasonEnumId,
                 endReasonText, endedToName, acquireCost and acquireCostUomId (with seesValue), revision}; a day is yyyy-MM-dd</description></parameter>
             <parameter name="seesValue" type="Boolean"/>
+            <parameter name="newPriceUomId"><description>With seesValue: the currency of a new price where none is chosen, that of the household's books or else the user's; none where there is neither</description></parameter>
             <parameter name="mayEdit" type="Boolean"/>
             <parameter name="belongingListCount" type="Integer"/>
             <parameter name="belongingListPageIndex" type="Integer"/>
@@ -112,6 +115,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="openList" type="List"><description>What goes on about it, those the user sees: {kind (chore, plan, repair, or report, a problem that nobody has taken), recordId,
                 name}</description></parameter>
             <parameter name="seesValue" type="Boolean"/>
+            <parameter name="newPriceUomId"><description>With seesValue: the currency of a new price where none is chosen, that of the household's books or else the user's; none where there is neither</description></parameter>
             <parameter name="mayEdit" type="Boolean"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingFinds.js').getThing(context))</script></actions>
@@ -202,6 +206,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="revision"/>
             <parameter name="isNew" type="Boolean"/>
             <parameter name="alreadyApplied" type="Boolean"><description>By operationKey: nothing was written, and this is what it made</description></parameter>
+            <parameter name="isEnded" type="Boolean"><description>With alreadyApplied: the box is no longer in use, as message says</description></parameter>
+            <parameter name="message"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Belongings.js').storeBox(context))</script></actions>
     </service>

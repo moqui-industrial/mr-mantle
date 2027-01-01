@@ -212,12 +212,13 @@ feature("a place tells what was sold there, and not what was sold after it went 
         sell(pony)
         step("move#Belongings", {assetIdList: [cart], facilityId: id("ATTIC")})
         sell(cart)
-        return {stall: told(ofPlace("PAT", "STALL")), paged: paged(more => ofPlace("PAT", "STALL", more), 1).ids.length}
+        // what was given away elsewhere before is no reason for a further page
+        return {stall: told(ofPlace("PAT", "STALL")), sizes: paged(more => ofPlace("PAT", "STALL", more), 1).sizes}
     },
-    then({stall, paged}) {
+    then({stall, sizes}) {
         stall ==
             ["moved Cart STALL to ATTIC", "retired Pony Sold 2026-12-01 STALL", "added Cart - to STALL", "added Pony - to STALL"]
-        paged === 4
+        sizes.join() === "1,1,1,1"
     }
 })
 
