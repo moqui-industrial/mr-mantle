@@ -172,14 +172,16 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="create" noun="ShipmentItem">
-        <description>Create a ShipmentItem (or add quantity if exists for productId) and create a single ShipmentItemSource with quantityNotHandled defaulting to the full quantity.</description>
+        <description>Create a ShipmentItem (or add quantity if exists for productId) and create a single ShipmentItemSource with quantityNotHandled defaulting to the full quantity.
+            The line's invoice is set by the billing, not here.</description>
         <in-parameters>
             <parameter name="shipmentId" required="true"/>
             <parameter name="productId" required="true"/>
             <auto-parameters entity-name="mantle.shipment.ShipmentItem" include="nonpk"/>
             <auto-parameters entity-name="mantle.shipment.ShipmentItemSource" include="nonpk">
-                <!-- a return's items go on a shipment by add#ReturnToShipment, which checks the return -->
-                <exclude field-name="returnId"/><exclude field-name="returnItemSeqId"/></auto-parameters>
+                <!-- a return's items go on a shipment by add#ReturnToShipment, which checks the return; the invoice is the billing's to set -->
+                <exclude field-name="returnId"/><exclude field-name="returnItemSeqId"/>
+                <exclude field-name="invoiceId"/><exclude field-name="invoiceItemSeqId"/></auto-parameters>
             <!-- Java's default="SisPending" is a Groovy expression naming an unset field, so it is null: the
                 ShipmentItemSource gets no status unless one is passed, as on Java. -->
             <parameter name="statusId"/>
@@ -208,14 +210,15 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="ShipmentItem">
-        <description>Update a ShipmentItem and if applicable a related ShipmentItemSource.</description>
+        <description>Update a ShipmentItem and if applicable a related ShipmentItemSource. The line's invoice is set by the billing, not here.</description>
         <in-parameters>
             <parameter name="shipmentId" required="true"/>
             <parameter name="productId" required="true"/>
             <auto-parameters entity-name="mantle.shipment.ShipmentItem" include="nonpk"/>
             <auto-parameters entity-name="mantle.shipment.ShipmentItemSource">
-                <!-- as create#ShipmentItem: a return's items go on a shipment by add#ReturnToShipment -->
-                <exclude field-name="returnId"/><exclude field-name="returnItemSeqId"/></auto-parameters>
+                <!-- as create#ShipmentItem: a return's items go on a shipment by add#ReturnToShipment, and the billing sets the invoice -->
+                <exclude field-name="returnId"/><exclude field-name="returnItemSeqId"/>
+                <exclude field-name="invoiceId"/><exclude field-name="invoiceItemSeqId"/></auto-parameters>
             <parameter name="quantity" type="BigDecimal" required="true"/>
         </in-parameters>
         <out-parameters><parameter name="shipmentItemSourceId"/></out-parameters>
