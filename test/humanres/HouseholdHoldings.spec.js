@@ -1,7 +1,7 @@
 // What people have at home is nothing of an employer's (mantle/facility/HouseholdResources.js atWork): a household's thing that an employee has in
 // a role is in no list of what they hold, opens no custody page, is not theirs to return, and a separation neither counts it nor makes a task for
 // it; what the employer owns is, in the household's place too. And a household is no employer in People's lists. Run: ./moq test mr-mantle --spec HouseholdHoldings
-const prefix = "HHO"
+const prefix = "HQG"
 const HOME = prefix + "_HOME",
     EMPLOYER = prefix + "_ORG"
 const {id, system, make, organization, person, member} = ec.resource

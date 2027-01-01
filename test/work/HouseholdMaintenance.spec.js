@@ -1,7 +1,7 @@
 // Maintenance's reads past the filters, for an administrator held to no organization, on a server with a household (mr-home
 // plan/design-home-auto.md §10.2): what is due, compliance, Home's counts and the status report have every business's plans and work and no
 // household's. The system's scope, which the job of plans has, has both. Run: ./moq test mr-mantle --spec HouseholdMaintenance
-const prefix = "HHM"
+const prefix = "HQM"
 const owners = {HOME: prefix + "_HOME", BUS: prefix + "_BUS"}
 const {id, system, make, organization, as, grant} = ec.resource
     .script("component://mr-mantle/test/party/HouseholdFixture.js")
