@@ -10,14 +10,16 @@
 //   (MaintenanceTeamDefaults, dated: store#MaintenanceTeamDefaults, which also sets the intake plus-tag P4's mail intake reads,
 //   the team's PartySetting MntIntakePlusTag). Membership grants nothing: no permission, no work read (a
 //   work order's team row makes no member assigned, MaintenanceAccess.js assignment), no custody.
-// - The technicians of a work order (find#MaintenanceCandidates): the organization's people now (employees and agents, those
-//   schedule#MaintenanceWorkOrder admits), ranked by Projects' find#StaffingCandidates over the work's skills, each with the least
+// - The technicians of a work order (find#MaintenanceCandidates): the organization's people now (MaintenanceAccess.js peopleOf: who
+//   works for a business), ranked by Projects' find#StaffingCandidates over the work's skills, each with the least
 //   level its steps ask (WorkEffortSkillStandard.minimumSkillLevel), and the free hours of its planned window from
 //   get#PartyCapacity (People's schedules, shifts, holidays and approved leave), less the People training sessions they are
 //   enrolled in or train on the window's days (Training.js sessionHours, F360): the team's members first, and in each group those
 //   with the hours first, then those whose qualifications meet the work, the team's default assignee, then by skill and free hours. Each with the state People's staffing answer
 //   gives (Development.js staffingAnswer, check#Qualifications' projection: qualified, expiring, missing or expired, never a
 //   certificate's number, issuer or file).
+//   A household's are those who may be given its repairs (assigneesOf), by name alone: what they do, can and have free at their
+//   work, and that they are away from it, is their employer's and theirs, so none of it is read.
 // - The qualification check (review Y8): assigning a person (schedule#MaintenanceWorkOrder, its bulk form) and starting the work
 //   (transition#MaintenanceWorkOrder start, for its assignees) read the requirements of the work's open nodes at the planned start
 //   (or now); a person missing or expired is a warning, which the organization's policy (MaintenancePolicy.qualificationBlocks)
@@ -26,6 +28,7 @@
 const periods = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenancePeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const work = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceWork.js")
 const development = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Development.js")
 const training = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Training.js")
@@ -72,9 +75,9 @@ function scopeWithAny(capabilities) {
 }
 
 // ===== teams and people =====
-// The organization's people now (MaintenanceAccess.js peopleOf), persons alone.
+// The organization's people who may be given its work now (MaintenanceAccess.js assigneesOf), persons alone.
 function organizationPeople(organizationPartyId) {
-    const partyIds = Array.from(maintenanceAccess.peopleOf(organizationPartyId))
+    const partyIds = Array.from(maintenanceAccess.assigneesOf(organizationPartyId))
     if (!partyIds.length) return []
     return Array.from(find("mantle.party.Person").condition("partyId", "in", partyIds).selectField("partyId").list()).map(
         row => row.partyId
@@ -354,6 +357,8 @@ function qualificationsOf(partyIds, requirements, at) {
 // The check of assigning people to work or starting it (review Y8): the warnings for the people who are missing or expired on the
 // work's requirements at the time, refused (QUALIFICATION_BLOCKED) when the organization's policy blocks.
 function checkQualified(organizationPartyId, rootId, partyIds, at) {
+    // what somebody is qualified for is known to their employer, and is not told at home
+    if (households.isHousehold(organizationPartyId)) return []
     const people = ids(Array.from(partyIds || []))
     if (!people.length) return []
     const requirements = requirementsOf(rootId)
@@ -392,6 +397,21 @@ const warningText = warnings =>
         ? "Qualification warning: " + warnings.map(row => row.personName + " (" + row.explanation + ")").join(", ")
         : ""
 
+// Who may be given a household's repair, by name: the candidates of findCandidates with nothing of their work
+function homeCandidates(organizationPartyId, assigned) {
+    const people = organizationPeople(organizationPartyId)
+    const names = Object.fromEntries(people.map(partyId => [partyId, lib.partyName(partyId, {stored: true})]))
+    return people
+        .sort((a, b) => names[a].localeCompare(names[b]))
+        .map((partyId, index) => ({
+            partyId,
+            name: names[partyId],
+            label: names[partyId],
+            assigned: assigned.has(partyId),
+            rank: index + 1
+        }))
+}
+
 // ===== find#MaintenanceCandidates =====
 // The technicians a planner or supervisor may assign to a work order, ranked (see the header): the window is windowFrom and
 // windowThru, else the work's planned start and due, else from now for its estimated hours; the hours are the work's estimate
@@ -407,6 +427,14 @@ function findCandidates(p) {
     if (found.rootWorkEffortId !== workEffortId || !one(ORDER, {workEffortId}) || root.isTemplate === "Y")
         denied("RECORD_UNAVAILABLE", "Work order " + workEffortId + " is not available")
     const organizationPartyId = found.organizationPartyId
+    if (households.isHousehold(organizationPartyId))
+        return {
+            candidateList: homeCandidates(organizationPartyId, new Set(assigneesOf(workEffortId))).slice(
+                0,
+                Math.max(1, Number(p.limit) || candidateShown)
+            ),
+            requirementList: []
+        }
     const estimate = work().treeHours(workEffortId)
     let fromMs = ms(blank(p.windowFrom) ? root.estimatedStartDate : p.windowFrom)
     let thruMs = ms(blank(p.windowThru) ? root.estimatedCompletionDate : p.windowThru)

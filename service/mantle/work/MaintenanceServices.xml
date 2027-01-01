@@ -388,13 +388,15 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="find" noun="MaintenanceCandidates" allow-remote="false">
         <description>The technicians a planner or supervisor (MAINTENANCE_PLAN or _SUPERVISE) may assign to a work order, ranked
-            (impl-maintenance P8; design §3 AssignSchedule, review Y8; MaintenanceDispatch.js): the organization's employees and
-            agents through ResourceServices.find#StaffingCandidates over the work's skills (each at the least level its open nodes
+            (impl-maintenance P8; design §3 AssignSchedule, review Y8; MaintenanceDispatch.js): the people who work for the
+            organization, through ResourceServices.find#StaffingCandidates over the work's skills (each at the least level its open nodes
             ask) and the free hours of the window (People's capacity: schedules, shifts, holidays, approved leave), with People's
             staffing answer for its qualifications (never a certificate's number, issuer or file). The team's members first, and in
             each group those with the hours first, then those whose qualifications meet the work, the team's default assignee, then
             by skill and free hours.
             The window is windowFrom and windowThru, else the work's planned start and due; the team teamPartyId, else the work's.
+            Of a household's repair it is who may be given it, by name (partyId, name, label, assigned, rank), with nothing of their
+            work, and neither requirements nor a window.
             A work order out of scope or a step: RECORD_UNAVAILABLE.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>

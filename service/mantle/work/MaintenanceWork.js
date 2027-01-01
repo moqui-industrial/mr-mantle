@@ -397,7 +397,7 @@ function requireTeam(organizationPartyId, partyId) {
         denied("TEAM_UNAVAILABLE", "Team " + partyId + " is not one of the organization's teams")
     return partyId
 }
-const {requireMember} = maintenanceAccess
+const {requireMember, requireAssignee} = maintenanceAccess
 // Who is on work and has not declined it or been taken off it: a condition of a find of its parties. One who declined leaves it
 // without a technician everywhere: in its count, its list, on its row and to who may take it.
 const stillOn = () => factory().makeCondition("statusId", "not-in", ["WeptDeclined", "WeptUnassigned"], true)
@@ -989,7 +989,7 @@ function scheduleWorkOrder(p) {
         const leaverId = text(p.replacePartyId)
         const byId = text(p.withPartyId)
         if (!byId) denied("ASSIGNEE_REQUIRED", "Name who takes the work")
-        requireMember(organizationPartyId, byId)
+        requireAssignee(organizationPartyId, byId)
         // P7 (F160): a step that is done keeps who did it; only the root and the open steps move
         const doneSteps = new Set(
             Array.from(
@@ -1024,8 +1024,10 @@ function scheduleWorkOrder(p) {
     // the people: the list given replaces the current assignees
     if (p.assigneePartyIds != null) {
         const wanted = ids(Array.from(p.assigneePartyIds || []).map(text))
-        for (const partyId of wanted) requireMember(organizationPartyId, partyId)
         const current = currentParties(root.workEffortId, assigneeRole)
+        // who has it already is not given it
+        for (const partyId of wanted)
+            (current.some(row => row.partyId === partyId) ? requireMember : requireAssignee)(organizationPartyId, partyId)
         for (const row of current)
             if (!wanted.includes(row.partyId)) {
                 call("update#" + PARTY, {workEffortPartyId: row.workEffortPartyId, thruDate: now})
@@ -1103,7 +1105,7 @@ function takeWorkOrder(p) {
     if (!maintenanceAccess.freeWork(userScope, [id]).length)
         denied("WORK_OF_TEAM", "Work order " + id + " is for its team's members to take")
     requireRevision(order, p.expectedRevision)
-    maintenanceAccess.requireMember(organizationPartyId, partyId)
+    requireAssignee(organizationPartyId, partyId)
     const now = ec.user.nowTimestamp
     const qualificationWarnings = dispatch().checkQualified(organizationPartyId, id, [partyId], root.estimatedStartDate ?? now)
     call("create#" + PARTY, {workEffortId: id, partyId, roleTypeId: assigneeRole, fromDate: now, statusId: "WeptAssigned"})

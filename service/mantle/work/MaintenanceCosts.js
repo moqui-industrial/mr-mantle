@@ -30,6 +30,7 @@
 //   service is not in it (Purchasing approves its request and order). The planner is told only that a supervisor approves.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const work = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceWork.js")
 const standardCosts = () => ec.resource.script("component://mr-mantle/service/mantle/product/Costs.js")
 const {find, one, denied, call, ms} = lib
@@ -104,6 +105,8 @@ function baseCurrency(organizationPartyId) {
 // The costing rate of a person's hour at a date (get#CostingRate: the class given or the person's, the work type, the work's
 // organization's rows before the shared ones), or null when no row applies. Never the person's pay.
 function costingRate(fields) {
+    // nobody's hour at home has the price of their work
+    if (households.isHousehold(fields.organizationPartyId)) return null
     const found = call("mantle.humanres.RateServices.get#CostingRate", {
         emplPositionClassId: fields.emplPositionClassId || null,
         workTypeEnumId: fields.workTypeEnumId || null,

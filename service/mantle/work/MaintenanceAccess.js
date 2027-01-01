@@ -154,6 +154,26 @@ function requireMember(organizationPartyId, partyId) {
         denied("ASSIGNEE_UNAVAILABLE", ec.l10n.localize("Choose somebody who lives in this household"))
     return denied("ASSIGNEE_UNAVAILABLE", "Person " + partyId + " does not work for the organization")
 }
+// Those of its people who may be given its work, a Set of party ids. In a household who may do it there and see what they were given, as
+// requireWork asks: for a child that is a choice, and who is told of work that they cannot open could do nothing with it. In a business
+// any of its people, as ever.
+function assigneesOf(organizationPartyId) {
+    if (!households.isHousehold(organizationPartyId)) return peopleOf(organizationPartyId)
+    const may = permission => holders(organizationPartyId, permission).map(row => row.partyId)
+    const seeing = [permissions.view, permissions.assignedView].flatMap(may)
+    return new Set(may(permissions.execute).filter(partyId => seeing.includes(partyId)))
+}
+function requireAssignee(organizationPartyId, partyId) {
+    requireMember(organizationPartyId, partyId)
+    if (households.isHousehold(organizationPartyId) && !assigneesOf(organizationPartyId).has(partyId))
+        denied(
+            "ASSIGNEE_UNAVAILABLE",
+            ec.resource.expand("${personName} may not do repairs here; who organizes the household can allow it", "", {
+                personName: lib.partyName(partyId, {stored: true})
+            })
+        )
+    return partyId
+}
 // The accounts of the organization's people who hold a permission there, for who is told of its work: through a user group for a
 // business, by a grant in the household itself for a household (Access.js heldIn). Those who can sign in alone.
 function holders(organizationPartyId, permission) {
@@ -422,6 +442,8 @@ const workStatusLabels = () =>
     requireOrganization,
     peopleOf,
     requireMember,
+    assigneesOf,
+    requireAssignee,
     holders,
     facilityOrganization,
     assetOrganization,

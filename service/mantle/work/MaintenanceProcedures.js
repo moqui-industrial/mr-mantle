@@ -1545,7 +1545,7 @@ function instantiateWith(userScope, p) {
     const ownerPartyId = text(p.rootFields?.ownerPartyId) || found.organizationPartyId
     if (ownerPartyId !== found.organizationPartyId) maintenanceAccess.requireOrganization(userScope, ownerPartyId)
     for (const partyId of Object.values(p.roleParties || {}))
-        if (text(partyId)) maintenanceAccess.requireMember(ownerPartyId, text(partyId))
+        if (text(partyId)) maintenanceAccess.requireAssignee(ownerPartyId, text(partyId))
     const out = workProcesses.instantiate(p)
     if (!out.repeated) copyRequirements(out.idMap)
     return out

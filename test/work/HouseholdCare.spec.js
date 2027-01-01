@@ -139,6 +139,7 @@ feature("the job makes the work of a household's plans, one that fails is named 
                 name: work.workEffortName,
                 description: work.description,
                 organization: work.organizationPartyId,
+                people: rows(WORK + "Party", {workEffortId: order.workEffortId}).length,
                 told: notices.map(row => row.topic + " " + short(row.userId) + ": " + row.titleText).sort()
             }
         }
@@ -154,6 +155,8 @@ feature("the job makes the work of a household's plans, one that fails is named 
         made.A_BOILER.name == 'Service the "boiler"'
         made.A_BOILER.description == null
         made.A_BOILER.organization == owners.JONES
+        // a plan names nobody: what it makes waits for somebody to take it
+        made.A_BOILER.people == 0
         made.A_BOILER.told ==
             ["BOB", "CAROL"].map(
                 name => "HouseholdCareDue " + name + ': It is time for this: Service the "boiler" (Cellar & <b>stairs</b>)'

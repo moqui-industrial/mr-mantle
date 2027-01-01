@@ -347,11 +347,9 @@ function permissionHolders(permission) {
         ).map(row => row.userId)
     )
 }
-// The organization's technicians: the people who work for it now (an employee or an agent) and hold MAINTENANCE_EXECUTE, each
+// A business's technicians: the people who work for it now (an employee or an agent) and hold MAINTENANCE_EXECUTE, each
 // with their user ids.
 function techniciansOf(organizationPartyId) {
-    if (households.isHousehold(organizationPartyId))
-        return byPerson(maintenanceAccess.holders(organizationPartyId, "MAINTENANCE_EXECUTE"))
     const holders = permissionHolders("MAINTENANCE_EXECUTE")
     if (!holders.size) return []
     const accounts = Array.from(find("moqui.security.UserAccount").condition("userId", "in", Array.from(holders)).list()).filter(
@@ -362,11 +360,8 @@ function techniciansOf(organizationPartyId) {
         organizationPartyId,
         accounts.map(row => row.partyId)
     )
-    return byPerson(accounts.filter(row => people.has(row.partyId)))
-}
-function byPerson(accounts) {
     const byParty = {}
-    for (const account of accounts) (byParty[account.partyId] ||= []).push(account.userId)
+    for (const account of accounts) if (people.has(account.partyId)) (byParty[account.partyId] ||= []).push(account.userId)
     return Object.entries(byParty).map(([partyId, userIds]) => ({partyId, userIds}))
 }
 const readinessChecks = [
@@ -429,6 +424,7 @@ const readinessChecks = [
     },
     {
         checkKey: "maintenance.stockGrants",
+        isOfBusiness: true,
         title: "Parts issue",
         run(organizationPartyId) {
             const technicians = techniciansOf(organizationPartyId)
@@ -456,6 +452,7 @@ const readinessChecks = [
     },
     {
         checkKey: "maintenance.costPolicy",
+        isOfBusiness: true,
         title: "Maintenance expense",
         run(organizationPartyId) {
             const rows = Array.from(
@@ -484,6 +481,7 @@ const readinessChecks = [
     },
     {
         checkKey: "maintenance.costingRates",
+        isOfBusiness: true,
         title: "Labor costing rates",
         run(organizationPartyId) {
             const technicians = techniciansOf(organizationPartyId)
@@ -586,7 +584,10 @@ function readiness(p) {
     const checks = []
     for (const organizationPartyId of organizationPartyIds) {
         const subject = organizationName(organizationPartyId)
+        const isHome = households.isHousehold(organizationPartyId)
         for (const check of readinessChecks) {
+            // a household has no stock or ledger, and what its people may do and cost at their work is not its
+            if (isHome && check.isOfBusiness) continue
             let found
             // one check that fails is shown unavailable, by name, and the others go on: in an error frame of its own, so a
             // message a failing call left (get#CostingRate's, say) fails neither the next check nor the provider (P18 review R2)

@@ -542,7 +542,7 @@ function triage(p) {
     if (decision === "assign") {
         const assigneePartyId = text(p.assigneePartyId)
         if (!assigneePartyId) denied("ASSIGNEE_REQUIRED", "Choose who handles the request")
-        maintenanceAccess.requireMember(organizationPartyId, assigneePartyId)
+        maintenanceAccess.requireAssignee(organizationPartyId, assigneePartyId)
         for (const row of Array.from(
             find(REQUEST_PARTY, {requestId, roleTypeId: "Assignee"}).conditionDate("fromDate", "thruDate", now()).list()
         ))
