@@ -159,6 +159,11 @@ function seenTask(workEffortId) {
     const row = homeHere() ? one(WORK, {workEffortId}) : null
     return row && isChore(row) && mayWith(row).sees ? row : null
 }
+// Whether a task is a chore to do that the user sees and nobody has
+function isForAnyone(workEffortId) {
+    const row = seenTask(workEffortId)
+    return !!row && !CLOSED.includes(row.statusId) && !assigneesOf(workEffortId).length
+}
 // The tasks (ids) of a household's chores that a person is on, whoever has them
 function namedTasks(partyId, organizationPartyId) {
     const on = Array.from(find(PARTICIPANT, {partyId}).useCache(false).list()).filter(row => active(row))
@@ -266,6 +271,7 @@ function guard(row, original) {
     sees,
     seenChore,
     seenTask,
+    isForAnyone,
     namedTasks,
     own,
     isOwn,

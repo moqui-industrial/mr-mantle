@@ -178,6 +178,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="workEffortIdList" type="List"/>
+            <parameter name="isToAsk" type="Boolean"><description>Of the times those alone that the user may ask about, without doerList: for a long list, as it is read at once</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="nameList" type="List"><description>For a chore: partyIdList of store#Chore. The user alone without CHORE_EDIT, none for who adds no chore</description></parameter>
@@ -196,9 +197,20 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="occurrenceList" type="List"><description>As find#ChoreOccurrences, by the day they are due, with section: todo (due today and before), coming, anytime (no date), anyone
-                (nobody has it) or done (today, by the user, or by somebody else as the user said or looked at)</description></parameter>
+                (nobody has it) or done (today, by the user, or by somebody else as the user said or looked at), and isPutOff: the user put it off their Today
+                (mantle.work.WorkEffortServices.snooze#UserTodayItem), for themself alone</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreFinds.js').findMine(context))</script></actions>
+    </service>
+    <service verb="count" noun="MyDueChores" read-only="true">
+        <description>How many of the household's chores the user has to do today, each once: those of find#MyChores in todo, but none that they put off their Today or
+            that waits for a look. One that is anybody's, and a question to them, are nobody's count. For a badge, by one find.</description>
+        <in-parameters><parameter name="organizationPartyId"/></in-parameters>
+        <out-parameters>
+            <parameter name="dueCount" type="Integer"/>
+            <parameter name="lateCount" type="Integer"><description>Those of them whose day is over</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreFinds.js').countDue(context))</script></actions>
     </service>
     <service verb="find" noun="ChoreOccurrences" read-only="true">
         <description>The times of chores, open ones and what became of the others, a page of them, of the chores that find#Chores finds.</description>

@@ -212,6 +212,19 @@ function canBeAsked(organizationPartyId, partyId) {
         reaches(partyId)
     )
 }
+// The same for everybody of a household at once, [{partyId, userIds}] with their open accounts. Two who live in one household reach each other by every rule of
+// HouseholdReach.js, which is asked for the others
+function askable(organizationPartyId) {
+    const {reaches} = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdReach.js")
+    const living = households.peopleOf(organizationPartyId)
+    const isNear = partyId => living.includes(partyId) && living.includes(me())
+    const others = unique(households.peopleOf(organizationPartyId, true)).filter(partyId => partyId !== me())
+    const accounts = rowsIn("moqui.security.UserAccount", "partyId", others).filter(account => !closed(account))
+    const withUsers = Map.groupBy(accounts, account => account.partyId)
+    return others
+        .filter(partyId => withUsers.has(partyId) && (isNear(partyId) || reaches(partyId)))
+        .map(partyId => ({partyId, userIds: withUsers.get(partyId).map(account => account.userId)}))
+}
 
 // answer#WorkHelp. The first answer counts; whoever comes second is told who gave it
 function answer(p) {
@@ -472,6 +485,7 @@ function requireOwner() {
 ;({
     requireOwner,
     canBeAsked,
+    askable,
     openToAnyone,
     request,
     answer,

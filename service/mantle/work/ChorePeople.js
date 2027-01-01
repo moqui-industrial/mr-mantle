@@ -4,13 +4,14 @@
 //
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {text, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, yes, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {closed: isAccountClosed} = ec.resource.script("component://framework/service/org/moqui/impl/AccountMail.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
 const {HELPS} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
 const [CHILD, GUEST] = ["HmkChild", "HmkGuest"]
+const TASK = "mantle.work.effort.WorkEffort"
 const [ASK_HELP, NOT_HERE] = ["WhkHelp", ["PARTY_UNAVAILABLE", "Choose somebody of the household"]]
 // The app of HOME that has the chores, as HouseholdMemberApp names it
 const APP_KEY = "Chores"
@@ -101,7 +102,8 @@ function find(p) {
     if (!organizationPartyId || (text(p.organizationPartyId) && text(p.organizationPartyId) !== organizationPartyId)) missing()
     const rights = chores.rightsIn(organizationPartyId)
     const ids = p.workEffortIdList ? unique(Array.from(p.workEffortIdList, text)).filter(Boolean) : null
-    const found = ids ? ofTimes(ids, organizationPartyId, rights) : [ofChore(organizationPartyId, rights)]
+    const read = yes(p.isToAsk) ? toAsk : ofTimes
+    const found = ids ? read(ids, organizationPartyId, rights) : [ofChore(organizationPartyId, rights)]
     const lists = each => [each.nameIds, each.lookIds, each.askIds, each.doerIds, each.giveIds].filter(Boolean)
     const names = lib.partyNames(unique(found.flatMap(each => lists(each).flat())))
     const listed = (partyIds = []) =>
@@ -174,5 +176,46 @@ function ofTimes(workEffortIds, organizationPartyId, rights) {
         }
     }
     return found
+}
+// The same of those times alone that the user may ask about, and only whom they may ask, for a list that has nothing else of it: all is read at once, whatever the
+// number of times and people. Who answers help or a swap is as ofChores() of ChoreActs.js has it
+function toAsk(workEffortIds, organizationPartyId, rights) {
+    const {askable} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js")
+    const {heldIn} = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+    const isOurs = work => work.organizationPartyId === organizationPartyId && chores.isChore(work)
+    const works = Array.from(rowsIn(TASK, "workEffortId", workEffortIds)).filter(isOurs)
+    const ids = works.map(work => work.workEffortId)
+    const times = new Map(Array.from(rowsIn(chores.OCCURRENCE, "workEffortId", ids), time => [time.workEffortId, time]))
+    const choreIds = unique(Array.from(times.values(), time => time.choreId))
+    const named = Array.from(rowsIn(chores.PARTICIPANT, "choreId", choreIds)).filter(row => lib.active(row))
+    const assigned = Array.from(rowsIn(TASK + "Party", "workEffortId", ids, {roleTypeId: "Assignee"})).filter(
+        row => lib.active(row) && chores.isOn(row)
+    )
+    const waiting = looks.waitingAmong(works)
+    const partyIdsOf = (rows, isOf) => rows.filter(isOf).map(row => row.partyId)
+    const asking = works.flatMap(work => {
+        const {workEffortId} = work
+        const occurrence = times.get(workEffortId)
+        const namedIds = partyIdsOf(named, row => row.choreId === occurrence?.choreId)
+        const assigneeIds = partyIdsOf(assigned, row => row.workEffortId === workEffortId)
+        const look = {isWaiting: waiting.has(workEffortId)}
+        const may = chores.may({...chores.valuesOf({work, occurrence, namedIds, assigneeIds, rights, look}), isHere: true})
+        return may.swap || may.help ? [{workEffortId, assigneeIds, knownIds: [...namedIds, ...assigneeIds]}] : []
+    })
+    const others = asking.length ? askable(organizationPartyId) : []
+    const userIds = others.flatMap(other => other.userIds)
+    const [viewing, working] = ["CHORE_VIEW", "CHORE_DO"].map(name => new Set(heldIn(userIds, name, organizationPartyId)))
+    const helping = others.filter(other => other.userIds.some(id => working.has(id)))
+    const sees = (other, time) => other.userIds.some(id => viewing.has(id)) || time.knownIds.includes(other.partyId)
+    return asking.map(time => {
+        const able = helping.filter(other => !time.assigneeIds.includes(other.partyId) && sees(other, time))
+        // a guest is told of nobody but who is on the chore with them, as above
+        const isTold = ({partyId}) => rights.hasView || time.knownIds.includes(partyId)
+        return {
+            workEffortId: time.workEffortId,
+            hasOthers: able.length > 0,
+            askIds: able.filter(isTold).map(({partyId}) => partyId)
+        }
+    })
 }
 ;({naming, receiving, doing, doers, find})

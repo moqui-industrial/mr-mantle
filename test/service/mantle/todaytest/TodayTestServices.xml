@@ -7,7 +7,7 @@
         <out-parameters><parameter name="items" type="List"/></out-parameters>
         <actions><script><![CDATA[
             const task = 'mantle.work.effort.WorkEffort:HTD_DUE'
-            const action = (key) => ({key, label: key, isExtra: true})
+            const action = (key) => ({key, label: key, isExtra: true, needsPerson: key === 'a', personList: [{partyId: 'ONE', name: 'One', email: 'one@example.com'}]})
             items = [
                 {itemKey: 'spec.Chore:1', title: 'Feed the cat for ' + householdPartyId, group: 'anyone', actions: ['a', 'b', 'c', 'd'].map(action)},
                 // of another app, whose own version goes before this one
@@ -23,5 +23,19 @@
             const lesson = (time) => ({itemKey: 'spec.Lesson:1', title: 'Lesson ' + time, instanceStart: '2026-06-10T' + time})
             items = [{itemKey: 'spec.Meal:1', title: 'Dinner', group: 'later'}, lesson('09:00'), lesson('14:00'), lesson('14:00')]
         ]]></script></actions>
+    </service>
+    <!-- lists that are none, and nobody in a list of people -->
+    <service verb="get" noun="OddLists" authenticate="anonymous-all" allow-remote="false">
+        <out-parameters><parameter name="items" type="List"/></out-parameters>
+        <actions><script><![CDATA[
+            const ask = (key, personList) => ({key, label: key, needsPerson: true, personList})
+            items = [
+                {itemKey: 'spec.Odd:1', title: 'Odd people', detailList: 'two flakes', actions: [ask('a', [null, {partyId: 'ONE', name: 'One'}]), ask('b', 'ONE')]},
+                {itemKey: 'spec.Odd:2', title: 'Odd words', detailList: [null, {a: 1}, 'One flake'], actions: 'done'}]
+        ]]></script></actions>
+    </service>
+    <service verb="get" noun="NullAction" authenticate="anonymous-all" allow-remote="false">
+        <out-parameters><parameter name="items" type="List"/></out-parameters>
+        <actions><script>items = [{itemKey: 'spec.Null:1', title: 'No action', actions: [null]}]</script></actions>
     </service>
 </services>

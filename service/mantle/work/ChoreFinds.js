@@ -18,7 +18,9 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/work/Cho
 const {undosOf} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
 const {CHORE, PARTICIPANT, OCCURRENCE, CLOSED, rightsIn, isOn} = rules
 const DETAIL = "mantle.work.chore.ChoreOccurrenceDetail"
+const OF_PERSON = "mantle.work.chore.ChoreOccurrenceOfPerson"
 const PARTY = "mantle.work.effort.WorkEffortParty"
+const SNOOZE = "mantle.work.effort.WorkEffortSnooze"
 const FEW = 500
 const STATES = {ChoDone: "done", ChoSkipped: "skipped", ChoPassed: "passed", ChoWithdrawn: "withdrawn"}
 
@@ -302,6 +304,7 @@ function findMine(p) {
     const open = timesOf(Array.from(openTimes(asked).orderBy("scheduledDate,workEffortId").limit(FEW).list()), asked)
         .map(time => ({...time, section: sectionOf(time)}))
         .filter(time => time.section)
+    const isPutOff = putOff(open, partyId)
     // also what somebody else did and the user said so, or looked at
     const closed = within(find(DETAIL), asked)
         .condition(either(...["doneByPartyId", "closedByPartyId"].map(field => is().makeCondition(field, "in", [partyId]))))
@@ -312,8 +315,53 @@ function findMine(p) {
         .useCache(false)
         .list()
     return {
-        occurrenceList: [...open.sort(byDue), ...timesOf(Array.from(closed), asked).map(time => ({...time, section: "done"}))]
+        occurrenceList: [
+            ...open.sort(byDue).map(time => ({...time, isPutOff: isPutOff(time)})),
+            ...timesOf(Array.from(closed), asked).map(time => ({...time, section: "done", isPutOff: false}))
+        ]
     }
+}
+// Whether the user put a time off their Today (snooze#UserTodayItem): by their own part in it, or of one that nobody has by a row that says so, which counts
+// for nothing once they have a part
+function putOff(times, partyId) {
+    const isLater = row => lib.ms(row.snoozedThruDate) > lib.ms(ec.user.nowTimestamp)
+    const later = (entity, list, isTheirs = () => true) => {
+        const ids = list.map(time => time.workEffortId)
+        const rows = ids.length ? Array.from(rowsIn(entity, "workEffortId", ids, {partyId})) : []
+        return rows.filter(row => isTheirs(row) && isLater(row)).map(row => row.workEffortId)
+    }
+    const theirs = times.filter(time => time.isMine)
+    const nobodys = times.filter(time => !time.isMine)
+    const ids = new Set([...later(PARTY, theirs, row => active(row) && isOn(row)), ...later(SNOOZE, nobodys)])
+    return time => ids.has(time.workEffortId)
+}
+// count#MyDueChores: the times that findMine has as theirs to do, by one find, less those that they put off or that wait for a look
+function countDue(p) {
+    const organizationPartyId = definitions.home(p.organizationPartyId)
+    const partyId = me()
+    if (!partyId) return {dueCount: 0, lateCount: 0}
+    const today = zones.dayIn(ec.user.nowTimestamp, zones.organizationZone(organizationPartyId))
+    const by = name => is().makeCondition(name, "less-equals", today)
+    const rows = Array.from(
+        find(OF_PERSON, {partyId, roleTypeId: "Assignee", organizationPartyId, purposeEnumId: rules.PURPOSE, outcomeEnumId: null})
+            .condition("statusId", "not-in", CLOSED)
+            .condition(
+                either(
+                    by("movedDate"),
+                    is().makeCondition([is().makeCondition("movedDate", "is-null", null), by("scheduledDate")], "and")
+                )
+            )
+            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+            .useCache(false)
+            .list()
+    ).filter(row => isOn({roleTypeId: "Assignee", statusId: row.partyStatusId}))
+    const isOff = row => row.lookRequestId || lib.ms(row.snoozedThruDate) > lib.ms(ec.user.nowTimestamp)
+    const due = Array.from(grouped(rows, "workEffortId").values()).filter(list => !list.some(isOff))
+    const isLate = ([row]) => {
+        const zone = definitions.zoneOf({...lib.pick(row, ["organizationPartyId", "facilityId"]), timeZone: row.choreTimeZone})
+        return dueOf(row, row, zone).isLate
+    }
+    return {dueCount: due.length, lateCount: due.filter(isLate).length}
 }
 // find#ChoreOccurrences
 function findTimes(p) {
@@ -370,4 +418,4 @@ function findTimes(p) {
     delete result.rows
     return result
 }
-;({findChores, findMine, findTimes, timesById})
+;({findChores, findMine, countDue, findTimes, timesById})

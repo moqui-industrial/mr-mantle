@@ -630,7 +630,9 @@ feature("a source is given the household, its version of a thing takes the place
         const sourceServiceNames = [
             {service: service("ChoreItems"), label: "Chores", appKey: "Chores"},
             {service: service("MealItems"), label: "Meals", appKey: "Meals"},
-            {service: service("Nothing"), label: "Broken"}
+            {service: service("Nothing"), label: "Broken"},
+            {service: service("NullAction"), label: "Null"},
+            {service: service("OddLists"), label: "Odd"}
         ]
         const out = as("BOB", HOME, () => read({sourceServiceNames}))
         const at = as("BOB", undefined, () => read({sourceServiceNames: sourceServiceNames.slice(0, 1)}))
@@ -641,22 +643,32 @@ feature("a source is given the household, its version of a thing takes the place
             chore: of("spec.Chore:1")[0],
             meals: of("spec.Meal:1"),
             lessons: of("spec.Lesson:1"),
+            odd: [1, 2].flatMap(number => of("spec.Odd:" + number)),
             tasks: of(WORK + ":" + id("DUE"))
         }
     },
-    then({out, at, chore, meals, lessons, tasks}) {
+    then({out, at, chore, meals, lessons, odd, tasks}) {
         chore.title == "Feed the cat for " + HOME
         chore.appKey == "Chores"
         chore.source == "Chores"
         actions(chore) == "a,b,c"
-        Object.keys(chore.actions[0]).sort().join() == "key,label,needsText"
+        // what the contract names, and nothing else that a source says of an action or of a person
+        Object.keys(chore.actions[0]).sort().join() ==
+            "anyoneText,isButton,isTextOptional,key,label,mayWait,needsPerson,needsText,personList,textLabel"
+        chore.actions.map(action => action.needsPerson).join() == "true,false,false"
+        JSON.stringify(chore.actions[0].personList) == '[{"partyId":"ONE","name":"One"}]'
         // the app's own version, not another source's word of it
         meals.map(item => item.title).join() == "Dinner"
         // two occurrences of one event, each once
         lessons.map(item => item.title).join() == "Lesson 09:00,Lesson 14:00"
         tasks.map(item => item.title).join() == "Water the plants as a chore"
         out.dueToday.some(item => item.workEffortId === id("DUE")) == false
-        out.failedSources.map(failure => failure.label).join() == "Broken"
+        out.failedSources.map(failure => failure.label).join() == "Broken,Null"
+        // a list that is none is left out, and what does not belong in one
+        odd.map(item => item.title).join() == "Odd people,Odd words"
+        JSON.stringify(odd.map(item => item.detailList)) == '[[],["One flake"]]'
+        JSON.stringify(odd.map(item => item.actions.map(action => action.personList.map(person => person.name)))) ==
+            '[[["One"],[]],[]]'
         // a business's is asked and answered as before
         at.sourceGroups[0].items[0].title == "Feed the cat for null"
         at.sourceGroups[0].label == "Chores"

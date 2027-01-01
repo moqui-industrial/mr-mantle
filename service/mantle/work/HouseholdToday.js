@@ -391,9 +391,36 @@ const homeFields = () => ({
 })
 
 // ----- the items of the apps' sources -----
+// A list as a service gives it; nothing else is one, as a text whose letters would be read
+const listOf = list => (list && typeof list === "object" && typeof list.length === "number" ? Array.from(list) : [])
 const isGroup = key => GROUPS.some(([group]) => group === key)
+// What a source may say of an action beside its key and its words (mr-home TodayServices.xml define#TodayItems), and how each is read
+const ACTION_FIELDS = {
+    needsText: Boolean,
+    textLabel: value => value || null,
+    isTextOptional: Boolean,
+    needsPerson: Boolean,
+    personList: list => listOf(list).flatMap(person => (person?.partyId ? [{partyId: person.partyId, name: person.name}] : [])),
+    anyoneText: value => value || null,
+    isButton: Boolean,
+    mayWait: Boolean
+}
+const actionOf = given => ({
+    key: given.key,
+    label: given.label,
+    ...Object.fromEntries(Object.entries(ACTION_FIELDS).map(([name, read]) => [name, read(given[name])]))
+})
+const timeOf = item => toMillis(item.dueDate) ?? toMillis(item.startDate) ?? Infinity
+// What a source answered, for merged(): {appKey, entries: [{item, at}]}. It is read by itself, so that an item that is none fails its own source alone
+const fromSource = (items, source) => ({
+    appKey: source.appKey,
+    entries: Array.from(items, given => {
+        const item = itemFrom(given, source)
+        return {item, at: timeOf(item)}
+    })
+})
 // An item of a source with every field, as get#UserTodayItems completes it, and the app and the key it is known by
-function fromSource(given, {appKey, label}) {
+function itemFrom(given, {appKey, label}) {
     const key =
         given.itemKey ||
         (given.workEffortId && keyOf(given.workEffortId)) ||
@@ -404,32 +431,20 @@ function fromSource(given, {appKey, label}) {
         itemKey: key || null,
         appKey: given.appKey || appKey || null,
         group: isGroup(given.group) ? given.group : "today",
-        actions: Array.from(given.actions || [])
-            .slice(0, 3)
-            .map(({key: actionKey, label: actionLabel, needsText}) => ({
-                key: actionKey,
-                label: actionLabel,
-                needsText: !!needsText
-            })),
+        detailList: listOf(given.detailList).filter(words => typeof words === "string"),
+        actions: listOf(given.actions).slice(0, 3).map(actionOf),
         source: label
     }
 }
 // The groups of the day, [{key, label, items}] with every group: own the items here, with their time (at), and sources
-// [{appKey, label, items}] in their order. A thing that two of them name (itemKey) is there by one of them: the app it is of (appKey), else a
+// (fromSource) in their order. A thing that two of them name (itemKey) is there by one of them: the app it is of (appKey), else a
 // source before the one here, else the first source. That one's occurrences of an event, which have one itemKey, are all there.
 function merged(own, sources) {
-    const at = item => toMillis(item.dueDate) ?? toMillis(item.startDate) ?? Infinity
-    const entries = own.map(entry => ({...entry, rank: 0, from: null}))
-    for (const source of sources)
-        for (const given of source.items) {
-            const found = fromSource(given, source)
-            entries.push({
-                item: found,
-                at: at(found),
-                rank: source.appKey && found.appKey === source.appKey ? 2 : 1,
-                from: source
-            })
-        }
+    const rankIn = ({appKey}, item) => (appKey && item.appKey === appKey ? 2 : 1)
+    const entries = [
+        ...own.map(entry => ({...entry, rank: 0, from: null})),
+        ...sources.flatMap(source => source.entries.map(entry => ({...entry, rank: rankIn(source, entry.item), from: source})))
+    ]
     const best = new Map()
     for (const entry of entries) {
         const {itemKey} = entry.item
@@ -471,4 +486,4 @@ function namesRecord(recordEntityName, recordId) {
     return [profile?.wikiSpaceId, "NOTES_" + ec.user.userId].includes(one(recordEntityName, {wikiPageId: recordId}).wikiSpaceId)
 }
 
-;({dayOf, merged, namesRecord})
+;({dayOf, fromSource, merged, namesRecord})
