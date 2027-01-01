@@ -108,7 +108,8 @@ const dealOf = (found, salesOpportunityId) =>
     Array.from(found.dealList || []).find(row => row.salesOpportunityId === salesOpportunityId)
 const forecastOf = (username, parameters) =>
     as(username, F + "get#Forecast", Object.assign({currencyUomId: "USD", pageSize: 100}, parameters))
-const today = () => ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
+// the day of the spec's users, who have no zone of their own, and so of the quarter they find; not john.doe's
+const today = () => ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd", null, ec.user.defaultTimeZone)
 const revisionOf = (username, salesForecastId) => as(username, F + "get#Forecast", {salesForecastId}).forecast?.revision
 
 spec({
@@ -741,7 +742,7 @@ feature("a measure past its row limit is refused, never counted short", {
                 "transactional",
                 `INSERT INTO sales_opportunity (sales_opportunity_id, organization_party_id, type_enum_id, opportunity_name,
                     currency_uom_id, estimated_amount, estimated_close_date, last_updated_stamp)
-                SELECT '${prefix}_BULK_' || i, '${orgA}', 'SotOpportunity', 'Bulk ' || i, 'USD', 1, now(), now()
+                SELECT '${prefix}_BULK_' || i, '${orgA}', 'SotOpportunity', 'Bulk ' || i, 'USD', 1, date '${today()}', now()
                 FROM generate_series(0, 2000) i`,
                 1
             )

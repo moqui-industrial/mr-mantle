@@ -195,6 +195,9 @@
         "EventRegistrationsCalledOff.js alone reads it, past the filters, with the organizations of its caller's marketing scope": [
             "mantle.work.registration.EventRegistrationOfferCount"
         ],
+        "ChoreFinds.js and ChoreTimes.js alone read it, past the filters, for the chores that ChoreAccess.js gives their user": [
+            "mantle.work.chore.ChoreOccurrenceDetail"
+        ],
         "MediaCatalog.js alone reads it, past the filters, for the items of a library whose source counts no more": [
             "mantle.media.MediaItemFile"
         ],
