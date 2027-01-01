@@ -134,10 +134,7 @@ function valuesOf({work, occurrence, namedIds, assigneeIds, rights, look = {}}) 
     }
 }
 // The same of a look, for one task, without who gives it, which the lists, a start and the question ask for themselves (ChoreLooks.js lookersOf)
-function lookAt({workEffortId, statusId}) {
-    const asksLook = !!looks().reasonOf(workEffortId)
-    return {asksLook, isWaiting: asksLook && statusId === "WeInProgress" && !!looks().waitingOf(workEffortId)}
-}
+const lookAt = work => looks().looksAt([work])(work.workEffortId)
 // The household whose request it is; null in a business's and in HOME with none
 const homeHere = () => households.mode()?.householdPartyId || null
 // The table for the user and one task that is a chore (a row). asked: the values that are the asker's own; isHere is by the request unless given.

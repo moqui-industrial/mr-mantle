@@ -1,10 +1,10 @@
 # MR Mantle - Mantle Business Artifacts for MR Moqui
 
-> **Not ready for production (before 0.1.0).** Like [MR Moqui](https://github.com/moqui/mr-moqui#readme), which it
-> runs on, MR Mantle is in early development. Its data model and stored data change without migrations, and a
-> security review is under way with its findings recorded openly in the mr-moqui repository. Run it only on
-> development machines, with no real business data or credentials, and not exposed to the internet. The full notice
-> is at the top of the [mr-moqui README](https://github.com/moqui/mr-moqui#readme).
+> **Read this first.** MR Mantle is a data model and services for you to build on and change, not a finished product.
+> There is no company behind it, and no assurance that it is fit or safe for your use: whether to run it is your
+> decision and your responsibility. More on that, and on security, is in [MR Moqui's
+> README](https://github.com/moqui/mr-moqui#read-this-first). Until 0.1.0 the data model and stored data change
+> without migrations: use development machines and demo data only, off the public internet.
 
 Mantle is the business layer under the [MR Moqui](https://github.com/moqui/mr-moqui) applications: one data model
 and one library of services for parties, products, orders, inventory, shipments, work, accounting and the rest of
