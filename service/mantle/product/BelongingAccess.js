@@ -10,7 +10,7 @@
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, denied, ms} = lib
-const {text, unique, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, unique, rowsIn, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
@@ -77,12 +77,18 @@ function things(here) {
 const revisionOf = row => String(ms(row?.lastUpdatedStamp) ?? 0)
 const locked = (query, key) => Array.from(query.orderBy(key).useCache(false).forUpdate(true).list())
 const lockRows = assetIds => (assetIds.length ? locked(find(ASSET).condition("assetId", "in", unique(assetIds)), "assetId") : [])
+// Whose a record is is asked before it is locked, and again once it is: a wait for somebody else's would tell that it is there
+function requireThings(assetIds, here, rows = null) {
+    const found =
+        rows || (assetIds.length ? Array.from(find(ASSET).condition("assetId", "in", assetIds).useCache(false).list()) : [])
+    if (found.length !== assetIds.length || !found.every(row => isThing(row, here))) missing()
+    return found
+}
 // The rows of these things, locked; refused when one of them is none of the household's
 function lockThings(assetIds, here) {
     const ids = unique(assetIds)
-    const rows = lockRows(ids)
-    if (rows.length !== ids.length || !rows.every(row => isThing(row, here))) missing()
-    return rows
+    requireThings(ids, here)
+    return requireThings(ids, here, lockRows(ids))
 }
 const lockThing = (assetId, here) => lockThings([text(assetId)], here)[0]
 
@@ -100,8 +106,9 @@ const places = here =>
         )
     )
 const placeName = place => (place ? place.facilityName || place.facilityId : null)
-// A place of these (places) and those inside it (ids)
+// A place of these (places) and those inside it (ids); of one of elsewhere none
 function inside(facilityId, all) {
+    if (!all.has(facilityId)) return []
     const ids = new Set([facilityId])
     const children = new Map()
     for (const row of all.values())
@@ -130,12 +137,16 @@ const boxes = here =>
     find(BOX).condition(
         ec.entity.conditionFactory.makeConditionExists(FACILITY, {facilityId: "facilityId"}, {ownerPartyId: here})
     )
+function requireBoxes(containerIds, here, rows) {
+    if (rows.length !== containerIds.length || !rows.every(row => isBox(row, here))) missing()
+    return rows
+}
 function lockBoxes(containerIds, here) {
     const ids = unique(containerIds)
     if (!ids.length) return []
-    const rows = locked(find(BOX).condition("containerId", "in", ids), "containerId")
-    if (rows.length !== ids.length || !rows.every(row => isBox(row, here))) missing()
-    return rows
+    const query = () => find(BOX).condition("containerId", "in", ids)
+    requireBoxes(ids, here, Array.from(query().useCache(false).list()))
+    return requireBoxes(ids, here, locked(query(), "containerId"))
 }
 const boxLabel = row => row.description || L("Box ${number}", {number: row.serialNumber || row.containerId})
 
@@ -155,7 +166,15 @@ function photos(recordEntityName, recordIds) {
     return first
 }
 const byKey = (rows, field) => new Map(Array.from(rows, row => [row[field], row]))
-const boxesById = containerIds => byKey(rowsIn(BOX, "containerId", unique(containerIds.filter(Boolean))), "containerId")
+// Those of these boxes that stand at a place of the household (all, its places): one of elsewhere is not named
+const boxesById = (containerIds, all) =>
+    byKey(
+        rowsIn(BOX, "containerId", unique(containerIds.filter(Boolean))).filter(row => all.has(row.facilityId)),
+        "containerId"
+    )
+// What became of a thing, in words: those that are said of a sale or a stock count too have a key of their own here
+const REASONS = {AerSold: "Sold##Belonging", AerLost: "Lost##Belonging", AerStolen: "Stolen##Belonging"}
+const reasonText = enumId => (REASONS[enumId] ? L(REASONS[enumId]) : enumText(enumId) || null)
 const zoneOf = here => zones.organizationZone(here)
 const today = here => zones.dayIn(ec.user.nowTimestamp, zoneOf(here))
 
@@ -179,6 +198,7 @@ const today = here => zones.dayIn(ec.user.nowTimestamp, zoneOf(here))
     things,
     revisionOf,
     lockRows,
+    requireThings,
     lockThings,
     lockThing,
     isOpen,
@@ -194,6 +214,7 @@ const today = here => zones.dayIn(ec.user.nowTimestamp, zoneOf(here))
     photos,
     byKey,
     boxesById,
+    reasonText,
     zoneOf,
     today
 })

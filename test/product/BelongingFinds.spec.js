@@ -95,3 +95,37 @@ feature("each way of finding things finds those alone, and a page of them has th
         inBox === 250
     }
 })
+
+feature(
+    "the history of a place reads the log of the household's own things and boxes, and not of what moved anywhere on the server",
+    {
+        when() {
+            const began = ec.transaction.begin(null)
+            try {
+                const run = statement => system(() => ec.entity.runSqlStatement("transactional", statement, 1).records)
+                run(`INSERT INTO entity_audit_log (audit_history_seq_id, change_id, changed_entity_name, changed_field_name, pk_primary_value,
+                        change_operation, old_value_text, new_value_text, changed_date, last_updated_stamp)
+                    SELECT '${prefix}_L' || i, '${prefix}_L' || i, 'mantle.product.asset.Asset', 'facilityId', 'ELSEWHERE' || i, 'update',
+                        'A', CASE WHEN i % 2 = 0 THEN '${id("GARAGE")}' ELSE 'B' END, now(), now()
+                    FROM generate_series(1, 20000) i`)
+                run("ANALYZE entity_audit_log")
+                const readRows = () =>
+                    Number(
+                        run(`SELECT coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0) FROM pg_stat_xact_user_tables
+                            WHERE relname = 'entity_audit_log'`)[0][0]
+                    )
+                const before = readRows()
+                const at = Date.now()
+                const out = must(doing("BOB", "get#FacilityHistory", {facilityId: id("HOUSE")}))
+                log.warn("get#FacilityHistory with 20000 changes elsewhere, ms: " + (Date.now() - at))
+                return {read: readRows() - before, count: out.historyList.length}
+            } finally {
+                ec.transaction.rollback(began, "The changes elsewhere", null)
+            }
+        },
+        then({read, count}) {
+            read < 2000
+            count === 1
+        }
+    }
+)

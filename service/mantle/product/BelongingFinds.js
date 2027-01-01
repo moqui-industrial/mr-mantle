@@ -52,6 +52,10 @@ const ofPerson = partyId =>
             .map(row => row.assetId)
     )
 const among = ids => is().makeCondition("assetId", "in", ids.length ? ids : [null])
+const atPlace = (facilityId, all) => {
+    const ids = belongings.inside(facilityId, all)
+    return ids.length ? ids : [null]
+}
 const withBarcode = words =>
     is().makeConditionExists(IDENTIFICATION, {assetId: "assetId"}, {identificationTypeEnumId: BARCODE, idValue: words})
 // find#Belongings
@@ -73,7 +77,7 @@ function findThings(p) {
             )
         )
     for (const name of ["classEnumId", "containerId", "parentAssetId"]) if (field(name)) query.condition(name, field(name))
-    if (field("facilityId")) query.condition("facilityId", "in", belongings.inside(field("facilityId"), all))
+    if (field("facilityId")) query.condition("facilityId", "in", atPlace(field("facilityId"), all))
     if (field("whosePartyId")) query.condition(among(ofPerson(field("whosePartyId"))))
     for (const [name, operator] of [
         ["warrantyFromDate", "greater-equals"],
@@ -88,7 +92,10 @@ function findThings(p) {
 function dressed(rows, here, all = belongings.places(here)) {
     if (!rows.length) return []
     const ids = rows.map(row => row.assetId)
-    const boxes = belongings.boxesById(rows.map(row => row.containerId))
+    const boxes = belongings.boxesById(
+        rows.map(row => row.containerId),
+        all
+    )
     const photos = belongings.photos(ASSET, ids)
     const owners = belongings.byKey(
         rowsIn(ASSIGNMENT, "assetId", ids, {roleTypeId: OWNER}).filter(row => lib.active(row)),
@@ -98,7 +105,7 @@ function dressed(rows, here, all = belongings.places(here)) {
     const codes = belongings.byKey(rowsIn(IDENTIFICATION, "assetId", ids, {identificationTypeEnumId: BARCODE}), "assetId")
     const zone = belongings.zoneOf(here)
     const seesValue = belongings.seesValue(here)
-    const kinds = new Map(unique(rows.flatMap(row => [row.classEnumId, row.endReasonEnumId])).map(id => [id, enumText(id)]))
+    const kinds = new Map(unique(rows.map(row => row.classEnumId)).map(id => [id, enumText(id)]))
     return rows.map(row => {
         const box = boxes.get(row.containerId)
         const whosePartyId = owners.get(row.assetId)?.partyId || null
@@ -129,7 +136,7 @@ function dressed(rows, here, all = belongings.places(here)) {
             isGone: isGone(row),
             endedDay: dayText(row.actualEndOfLife),
             endReasonEnumId: row.endReasonEnumId || null,
-            endReasonText: kinds.get(row.endReasonEnumId) || null,
+            endReasonText: belongings.reasonText(row.endReasonEnumId),
             endedToName: row.endedToName || null,
             ...(seesValue ? {acquireCost: row.acquireCost, acquireCostUomId: row.acquireCostUomId} : {}),
             revision: belongings.revisionOf(row)
@@ -234,7 +241,7 @@ function findBoxes(p) {
     if (containerId) query.condition("containerId", containerId)
     // one that is asked for by its id is found whether it is in use or not
     else query.condition("thruDate", yes(p.isEnded) ? "is-not-null" : "is-null", null)
-    if (facilityId) query.condition("facilityId", "in", belongings.inside(facilityId, all))
+    if (facilityId) query.condition("facilityId", "in", atPlace(facilityId, all))
     const result = lib.page(query, p, "boxList", query.count(), {noLimitCap: Infinity})
     const ids = result.rows.map(row => row.containerId)
     const photos = belongings.photos(BOX, ids)

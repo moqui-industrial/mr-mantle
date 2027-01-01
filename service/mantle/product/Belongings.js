@@ -76,6 +76,7 @@ function priceOf(p, row, here) {
     const cost = given(p, "acquireCost") ? p.acquireCost : row?.acquireCost
     if (blank(cost)) return {acquireCost: null, acquireCostUomId: null}
     const acquireCostUomId = textOrNull(p.acquireCostUomId) || row?.acquireCostUomId || ec.user.currencyUomId
+    if (!acquireCostUomId) refuse("CURRENCY_REQUIRED", "Choose the currency too")
     if (find("moqui.basic.Uom", {uomId: acquireCostUomId}).useCache(true).one()?.uomTypeEnumId !== "UT_CURRENCY_MEASURE")
         refuse("CHOICE_UNAVAILABLE", "Choose one of those offered")
     let amount = null
@@ -101,7 +102,8 @@ function fieldsOf(p, row, here) {
             return words
         })
     if (!(given(p, "assetName") ? fields.assetName : row?.assetName)) refuse("NAME_REQUIRED", "Give it a name")
-    take("classEnumId", value => choiceOf(value, households.kindTypes("AssetClass", here)))
+    if (textOrNull(p.classEnumId) !== (row?.classEnumId || null))
+        take("classEnumId", value => choiceOf(value, households.kindTypes("AssetClass", here)))
     take("modelYear", value => numberOf(value, [1000, 9999], "Give the year of the model as a year"))
     take("itemCount", value => numberOf(value, [1, 99999], "Say how many there are as a whole number"))
     take("warrantyThruDate", value => dayOf(value, "Give the last day of the warranty as a date"))
@@ -109,7 +111,9 @@ function fieldsOf(p, row, here) {
         const day = dayOf(value, "Give the day it was bought as a date")
         return day ? zones.dayStart(day, belongings.zoneOf(here)) : null
     })
-    take("parentAssetId", value => parentOf(value, row?.assetId, here))
+    // what a form sends as it is stays, though it could not be chosen now: a thing that it is a part of and that was sold
+    if (textOrNull(p.parentAssetId) !== (row?.parentAssetId || null))
+        take("parentAssetId", value => parentOf(value, row?.assetId, here))
     return {...fields, ...priceOf(p, row, here)}
 }
 
@@ -122,8 +126,9 @@ function askedPlace(p, row, isMove = false) {
         textOrNull(p[name])
     )
     const isSame = given(p, "facilityId") ? facilityId === (row?.facilityId || null) : true
+    if (containerId && containerId === row?.containerId && isSame) return null
     // the box it is in, kept in a form where another place was chosen, holds nothing back
-    if (containerId && !(row && containerId === row.containerId && facilityId && !isSame)) return {containerId}
+    if (containerId && !(containerId === row?.containerId && facilityId)) return {containerId}
     if (given(p, "containerId") || isMove || !isSame)
         return {
             facilityId: given(p, "facilityId") ? facilityId : row?.facilityId || null,
@@ -139,7 +144,7 @@ function target(asked, row, here) {
     const none = {facilityId: null, locationSeqId: null, containerId: null}
     if (asked.containerId) {
         const [box] = belongings.lockBoxes([asked.containerId], here)
-        if (box.thruDate && box.containerId !== row?.containerId) refuse("BOX_ENDED", "That box is no longer in use")
+        if (box.thruDate) refuse("BOX_ENDED", "That box is no longer in use")
         return {facilityId: box.facilityId, locationSeqId: box.locationSeqId || null, containerId: box.containerId}
     }
     if (!asked.facilityId) return none
@@ -171,38 +176,40 @@ function noteBoxed(rows, {containerId, facilityId}) {
             .list()
         for (const row of logged) if (!changes.has(row.pkPrimaryValue)) changes.set(row.pkPrimaryValue, row)
     }
-    for (const {assetId} of rows) {
+    for (const {assetId} of rows) note(ASSET, assetId, {containerId}, {change: changes.get(assetId)})
+}
+// Writes the log of first values that it has no rows of, {field: value}, as one change. change: the row of one that they are a
+// part of
+function note(changedEntityName, pkPrimaryValue, values, {change = null, changeOperation = "update"} = {}) {
+    // the rows of one change have one moment
+    const changedDate = change?.changedDate || ec.user.nowTimestamp
+    let changeId = change?.changeId
+    for (const [changedFieldName, value] of Object.entries(values)) {
         const auditHistorySeqId = ec.entity.sequencedIdPrimary(AUDIT)
-        const change = changes.get(assetId)
+        changeId = changeId || auditHistorySeqId
         uncheckedCall("create#" + AUDIT, {
-            auditHistorySeqId,
-            changeId: change?.changeId || auditHistorySeqId,
-            changeOperation: "update",
-            changedEntityName: ASSET,
-            changedFieldName: "containerId",
-            pkPrimaryValue: assetId,
-            newValueText: containerId,
-            changedDate: change?.changedDate || ec.user.nowTimestamp,
+            ...{auditHistorySeqId, changeId, changeOperation, changedEntityName, changedFieldName, pkPrimaryValue},
+            newValueText: String(value),
+            changedDate,
             changedByUserId: ec.user.userId,
             changedInVisitId: ec.user.visitId || null
         })
     }
 }
-// What is in these boxes (ids)
-const contentsOf = containerIds =>
-    containerIds.length
-        ? Array.from(
-              find(ASSET).condition("containerId", "in", containerIds).selectField("assetId").useCache(false).list(),
-              row => row.assetId
-          )
-        : []
-// Puts a box (its row, locked) at a place, with what is in it: things of the household alone, as stock is moved by who keeps it
+// What is in these boxes (ids): things of the household alone, as stock is moved by who keeps it. Asked before any of it is
+// locked
+function contentsOf(containerIds, here, rows = null) {
+    if (!containerIds.length) return []
+    const found = rows || Array.from(find(ASSET).condition("containerId", "in", containerIds).useCache(false).list())
+    if (!found.every(row => belongings.isThing(row, here)))
+        refuse("BOX_HAS_STOCK", "Something in that box is no belonging of the household: take it out first")
+    return found.map(row => row.assetId)
+}
+// Puts a box (its row, locked) at a place, with what is in it
 function moveBox(box, place, here) {
     if (isAt(box, place)) return 0
     const {containerId} = box
-    const rows = belongings.lockRows(contentsOf([containerId]))
-    if (!rows.every(row => belongings.isThing(row, here)))
-        refuse("BOX_HAS_STOCK", "Something in that box is no belonging of the household: take it out first")
+    contentsOf([containerId], here, belongings.lockRows(contentsOf([containerId], here)))
     uncheckedCall("update#" + BOX, {containerId, ...place, facilityId_changeReason: WITH_BOX})
     return 1
 }
@@ -250,19 +257,35 @@ function store(p) {
     const here = hold(p.organizationPartyId)
     refuseStock(p)
     const assetId = textOrNull(p.assetId)
+    const earlier = assetId ? null : madeBy(belongings.things(here), p.operationKey)
+    if (earlier) return thingAnswer(earlier.assetId, {isNew: true, alreadyApplied: true})
     const was = assetId ? belongings.thing(assetId, here) : null
     const asked = askedPlace(p, was)
     // the box before the thing
     const place = asked && target(asked, was, here)
-    const row = was && changed(was, p.expectedRevision)
+    const row = was && changed(was, p.expectedRevision, here)
     const fields = fieldsOf(p, row, here)
-    const id = row ? assetId : create({...fields, ...place}, here)
+    const id = row ? assetId : create({...fields, ...place, operationKey: keyOf(p.operationKey)}, here)
+    // what it cost at first, which the log has of a change alone; of a new thing as a part of that it was added
+    if (fields.acquireCost != null && row?.acquireCost == null) {
+        const {acquireCost, acquireCostUomId} = fields
+        const logged = () => find(AUDIT, {changedEntityName: ASSET, pkPrimaryValue: id, changedFieldName: "statusId"})
+        const change = row ? null : Array.from(logged().limit(1).list())[0]
+        note(ASSET, id, {acquireCost, acquireCostUomId}, {change, changeOperation: row ? "update" : "create"})
+    }
     if (row && Object.keys(fields).length) uncheckedCall("update#" + ASSET, {assetId, ...fields})
     if (row && place) put([row], place)
     if (given(p, "whosePartyId")) setWhose(id, p.whosePartyId, here)
     if (given(p, "shopBarcode")) setBarcode(id, p.shopBarcode)
     addPhoto(ASSET, id, p.photoFile)
-    return thingAnswer(id, {isNew: !row})
+    return thingAnswer(id, {isNew: !row, alreadyApplied: false})
+}
+// The record of the household that a create with this key has made, so that one sent again makes no second. Asked once the
+// household is held, and of its own records (query) alone
+const keyOf = operationKey => text(operationKey).slice(0, 255) || null
+function madeBy(query, operationKey) {
+    const key = keyOf(operationKey)
+    return key ? Array.from(query.condition("operationKey", key).limit(1).useCache(false).list())[0] || null : null
 }
 function create(fields, here) {
     return uncheckedCall("mantle.product.EquipmentServices.create#Equipment", {
@@ -275,8 +298,9 @@ function create(fields, here) {
     }).assetId
 }
 // The thing for a change of what it is, locked, as the user read it
-function changed(was, expectedRevision) {
+function changed(was, expectedRevision, here) {
     const row = lib.lockRevision(ASSET, {assetId: was.assetId}, expectedRevision, was.assetName || was.assetId)
+    if (!belongings.isThing(row, here)) belongings.missing()
     if (isGone(row)) refuse("NOT_OURS", "It is no longer the household's. Bring it back first")
     return row
 }
@@ -299,7 +323,8 @@ function move(p) {
     const boxes = belongings.lockBoxes(boxIds, here)
     const place = target(askedPlace(p, null, true), null, here)
     // with what is in the boxes, all in the one order
-    belongings.lockRows(assetIds.concat(contentsOf(boxIds)))
+    belongings.requireThings(assetIds, here)
+    belongings.lockRows(assetIds.concat(contentsOf(boxIds, here)))
     const rows = belongings.lockThings(assetIds, here)
     const revisions = p.expectedRevisionMap || {}
     if (rows.some(row => isOlder(row, revisions[row.assetId])) || boxes.some(row => isOlder(row, revisions[row.containerId])))
@@ -326,6 +351,8 @@ function retire(p) {
     const today = belongings.today(here)
     const actualEndOfLife = dayOf(p.endedDate, "Give the day as a date") || today
     if (actualEndOfLife > today) refuse("DATE_FUTURE", "Give today or an earlier day")
+    const acquiredDay = row.acquiredDate ? zones.dayIn(row.acquiredDate, belongings.zoneOf(here)) : null
+    if (acquiredDay && actualEndOfLife < acquiredDay) refuse("DATE_BEFORE_ACQUIRED", "That is before the day it was bought")
     const endedToName = textOrNull(p.endedToName)
     if (endedToName && endedToName.length > 255) refuse("TEXT_TOO_LONG", "That text is too long")
     // the way of the states leads through storage
@@ -407,8 +434,11 @@ function boxBefore(assetId) {
 function storeBox(p) {
     const here = hold(p.organizationPartyId)
     const containerId = textOrNull(p.containerId)
+    const earlier = containerId ? null : madeBy(belongings.boxes(here), p.operationKey)
+    if (earlier) return boxAnswer(earlier.containerId, {isNew: true, alreadyApplied: true})
     const was = containerId ? belongings.box(containerId, here) : null
     const row = was && lib.lockRevision(BOX, {containerId}, p.expectedRevision, belongings.boxLabel(was))
+    if (row && !belongings.isBox(row, here)) belongings.missing()
     const isEnded = given(p, "isEnded") && !blank(p.isEnded) ? yes(p.isEnded) : !!row?.thruDate
     if (row?.thruDate && isEnded) refuse("BOX_ENDED", "That box is no longer in use")
     const fields = boxFields(p, row, here)
@@ -417,19 +447,22 @@ function storeBox(p) {
     if (row?.thruDate && !place) belongings.placeFor(row.facilityId, null, here)
     if (row && isEnded) requireEmpty(containerId)
     if (!row) {
-        const created = uncheckedCall("create#" + BOX, {...fields.own, ...place, createdDate: ec.user.nowTimestamp})
+        const own = {...fields.own, operationKey: keyOf(p.operationKey), createdDate: ec.user.nowTimestamp}
+        const created = uncheckedCall("create#" + BOX, {...own, ...place})
+        // where it stood at first, which the log has of a change alone
+        note(BOX, created.containerId, {facilityId: place.facilityId}, {changeOperation: "create"})
         addPhoto(BOX, created.containerId, p.photoFile)
-        return boxAnswer(created.containerId, true)
+        return boxAnswer(created.containerId, {isNew: true, alreadyApplied: false})
     }
     const thruDate = isEnded ? row.thruDate || ec.user.nowTimestamp : null
     uncheckedCall("update#" + BOX, {containerId, ...fields.own, thruDate})
     if (place) moveBox(row, place, here)
     addPhoto(BOX, containerId, p.photoFile)
-    return boxAnswer(containerId, false)
+    return boxAnswer(containerId, {isNew: false, alreadyApplied: false})
 }
-function boxAnswer(containerId, isNew) {
+function boxAnswer(containerId, more) {
     const row = one(BOX, {containerId})
-    return {containerId, boxNumber: row.serialNumber, revision: belongings.revisionOf(row), isNew}
+    return {containerId, boxNumber: row.serialNumber, revision: belongings.revisionOf(row), ...more}
 }
 function boxFields(p, row, here) {
     const own = {}

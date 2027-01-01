@@ -11,13 +11,16 @@ const ofThing = (name, assetId, more = {}, household) => doing(name, "get#AssetH
 const ofPlace = (name, place, more = {}, household) =>
     doing(name, "get#FacilityHistory", {facilityId: id(place), ...more}, household)
 const side = ({placeName, boxName}) => [placeName, boxName].filter(Boolean).join(" in ") || "-"
+const money = (amount, uomId) => (amount ? Number(amount) + " " + uomId : "-")
 const words = row =>
     ({
-        added: () => "added " + (row.assetName || row.boxName || ""),
+        added: () =>
+            ["added", row.assetName || row.boxName, row.to && side(row.from) + " to " + side(row.to)].filter(Boolean).join(" "),
         moved: () => ["moved", row.assetName || row.boxName, side(row.from) + " to " + side(row.to)].filter(Boolean).join(" "),
-        retired: () => "retired " + row.endReasonText + " " + row.endedToName,
-        restored: () => "restored",
-        price: () => "price " + [row.fromAmount, row.toAmount].map(amount => (amount ? Number(amount) : "-")).join(" to "),
+        retired: () =>
+            ["retired", row.assetName, row.endReasonText, row.endedToName, row.endedDay, row.placeName].filter(Boolean).join(" "),
+        restored: () => ["restored", row.assetName, row.placeName].filter(Boolean).join(" "),
+        price: () => "price " + [money(row.fromAmount, row.fromUomId), money(row.toAmount, row.toUomId)].join(" to "),
         reading: () => "reading " + row.meterText + " " + Number(String(row.meterValue)),
         chore: () => "chore " + row.choreName + " by " + row.doneByName + (row.placeName ? " at " + row.placeName : "")
     })
@@ -77,7 +80,7 @@ spec({
                 readingReasonEnumId: "AmrReading"
             })
         })
-        step("retire#Belonging", {assetId: bicycle, endReasonEnumId: "AerGivenAway", endedToName: "Ann"})
+        step("retire#Belonging", {assetId: bicycle, endReasonEnumId: "AerGivenAway", endedToName: "Ann", endedDate: "2026-11-05"})
         step("restore#Belonging", {assetId: bicycle})
         step("move#Belongings", {assetIdList: [bicycle], facilityId: id("ATTIC")})
     },
@@ -105,22 +108,23 @@ feature(
                 [
                     "moved Crate to -",
                     "restored",
-                    "retired Given away Ann",
+                    "retired Given away Ann 2026-11-05",
                     "reading Distance 120",
                     "chore Oil the chain by SAM Household mode",
                     "moved GARAGE to ATTIC",
-                    "price 400 to 450",
+                    "price 400 USD to 450 USD",
                     "moved HOUSE to GARAGE in Crate",
-                    "added"
+                    "added",
+                    "price - to 400 USD"
                 ]
             // Carol sees no chores, and Pat neither those nor a price, and no word that there is more
             carol == all.filter(text => !text.startsWith("chore"))
             told(pat) == all.filter(text => !/^(chore|price)/.test(text))
             pat.nextCursor === null
-            !/4[05]0/.test(JSON.stringify(pat.historyList))
+            !pat.historyList.some(row => row.kind === "price" || Object.keys(row).some(name => /amount/i.test(name)))
             // no time of anything, and nobody who moved it
             days
-            !fields.some(name => /date|time|user/i.test(name))
+            fields.filter(name => /date|time|user/i.test(name)).join() === ""
             box == ["moved GARAGE to ATTIC"]
         }
     }
@@ -151,18 +155,71 @@ feature(
         },
         then({garage, house, pat}) {
             garage ==
-                ["chore Sweep by BOB Household mode at GARAGE", "moved Crate GARAGE to ATTIC", "moved Bicycle HOUSE to GARAGE"]
-            pat == garage.slice(1)
-            house ==
                 [
                     "chore Sweep by BOB Household mode at GARAGE",
                     "moved Crate GARAGE to ATTIC",
                     "moved Bicycle HOUSE to GARAGE",
-                    "added Bicycle"
+                    "added Crate - to GARAGE"
+                ]
+            pat == garage.slice(1)
+            house ==
+                [
+                    "chore Sweep by BOB Household mode at GARAGE",
+                    "restored Bicycle ATTIC",
+                    "retired Bicycle Given away Ann 2026-11-05 ATTIC",
+                    "moved Crate GARAGE to ATTIC",
+                    "moved Bicycle HOUSE to GARAGE",
+                    "added Bicycle - to HOUSE",
+                    "added Crate - to GARAGE"
                 ]
         }
     }
 )
+
+feature(
+    "what a thing cost is in its history from the first time it was said, in its currency, and so is a change of the currency alone",
+    {
+        when() {
+            const clock = add("Clock")
+            const change = more => {
+                sleep(2)
+                must(doing("BOB", "store#Belonging", {assetId: clock, expectedRevision: revision(thing(clock)), ...more}))
+            }
+            change({acquireCost: "20", acquireCostUomId: "USD"})
+            change({acquireCostUomId: "EUR"})
+            change({acquireCost: "", comments: "A gift"})
+            change({acquireCost: "35.50", acquireCostUomId: "USD"})
+            return {bob: told(ofThing("BOB", clock)), pat: told(ofThing("PAT", clock))}
+        },
+        then({bob, pat}) {
+            bob == ["price - to 35.5 USD", "price 20 EUR to -", "price 20 USD to 20 EUR", "price - to 20 USD", "added"]
+            pat == ["added"]
+        }
+    }
+)
+
+feature("a place tells what was sold there, and not what was sold after it went elsewhere", {
+    when() {
+        const step = (verb, parameters) => {
+            sleep(2)
+            return must(doing("BOB", verb, parameters))
+        }
+        system(() =>
+            make(FACILITY, {facilityId: id("STALL"), facilityName: "STALL", facilityTypeEnumId: "FcTpRoom", ownerPartyId: HOME})
+        )
+        const sell = assetId => step("retire#Belonging", {assetId, endReasonEnumId: "AerSold", endedDate: "2026-12-01"})
+        const [pony, cart] = ["Pony", "Cart"].map(name => add(name, {facilityId: id("STALL")}))
+        sell(pony)
+        step("move#Belongings", {assetIdList: [cart], facilityId: id("ATTIC")})
+        sell(cart)
+        return {stall: told(ofPlace("PAT", "STALL")), paged: paged(more => ofPlace("PAT", "STALL", more), 1).ids.length}
+    },
+    then({stall, paged}) {
+        stall ==
+            ["moved Cart STALL to ATTIC", "retired Pony Sold 2026-12-01 STALL", "added Cart - to STALL", "added Pony - to STALL"]
+        paged === 4
+    }
+})
 
 feature("who does not see the household's things reads no history of them, and that of another household's is not there", {
     when() {

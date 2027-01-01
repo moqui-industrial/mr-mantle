@@ -24,6 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
             and nothing else is written either. Refused are stock, a quantity on hand and depreciation (TYPE_INVALID), and a change of what is no longer the household's (NOT_OURS).</description>
         <in-parameters>
             <parameter name="assetId"><description>None for a new one</description></parameter>
+            <parameter name="operationKey"><description>For a new one: the same key sent again answers the one that it made, with alreadyApplied, and makes none</description></parameter>
             <parameter name="organizationPartyId"/>
             <parameter name="expectedRevision"><description>For a change, the revision that was read: REVISION_CHANGED when somebody has changed it since, or moved the box it is in</description></parameter>
             <parameter name="assetName"/>
@@ -42,7 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acquiredDate"><description>yyyy-MM-dd</description></parameter>
             <parameter name="acquiredFromName"/>
             <parameter name="acquireCost"><description>What was paid, as somebody typed it. Money holds the payment</description></parameter>
-            <parameter name="acquireCostUomId"><description>The user's currency where none is given</description></parameter>
+            <parameter name="acquireCostUomId"><description>The one it has, or the user's, where none is given (CURRENCY_REQUIRED where there is none)</description></parameter>
             <parameter name="warrantyThruDate"><description>yyyy-MM-dd, the last day; empty for none, and for one that lasts for life, which the comments say</description></parameter>
             <parameter name="comments" allow-html="any"><description>Text as written, encoded where it is shown</description></parameter>
             <parameter name="photoFile" type="FileItem"><description>A picture, beside those it has</description></parameter>
@@ -58,6 +59,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assetId"/>
             <parameter name="revision"/>
             <parameter name="isNew" type="Boolean"/>
+            <parameter name="alreadyApplied" type="Boolean"><description>By operationKey: nothing was written, and this is what it made</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Belongings.js').store(context))</script></actions>
     </service>
@@ -148,7 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assetId" required="true"/>
             <parameter name="expectedRevision"/>
             <parameter name="endReasonEnumId"><description>Of the type AssetEndReason (REASON_REQUIRED)</description></parameter>
-            <parameter name="endedDate"><description>yyyy-MM-dd; today where none is given, and no later day</description></parameter>
+            <parameter name="endedDate"><description>yyyy-MM-dd; today where none is given, no later day, and none before acquiredDate (DATE_BEFORE_ACQUIRED)</description></parameter>
             <parameter name="endedToName"><description>Who has it now, as text</description></parameter>
         </in-parameters>
         <out-parameters>
@@ -183,6 +185,7 @@ along with this software (see the LICENSE.md file). If not, see
             is its own among the boxes in use (NUMBER_TAKEN). One with something in it is not ended (BOX_NOT_EMPTY).</description>
         <in-parameters>
             <parameter name="containerId"><description>None for a new one</description></parameter>
+            <parameter name="operationKey"><description>For a new one: the same key sent again answers the one that it made, with alreadyApplied, and makes none</description></parameter>
             <parameter name="organizationPartyId"/>
             <parameter name="expectedRevision"><description>For a change, the revision that was read: REVISION_CHANGED when somebody has changed it since</description></parameter>
             <parameter name="boxNumber"><description>What is written on it, up to 20 characters; for a new one with none the next number (find#Boxes)</description></parameter>
@@ -198,6 +201,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="boxNumber"/>
             <parameter name="revision"/>
             <parameter name="isNew" type="Boolean"/>
+            <parameter name="alreadyApplied" type="Boolean"><description>By operationKey: nothing was written, and this is what it made</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Belongings.js').storeBox(context))</script></actions>
     </service>
@@ -239,8 +243,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="historyList" type="List"><description>{entryId, day (yyyy-MM-dd), kind, and by the kind: added; moved (from and to, each {facilityId, placeName, containerId, boxName} where it is known; isPlaceChanged, and isWithBox
-                where its box was moved); retired (endReasonEnumId, endReasonText, endedToName, and endedDay, the day that it left, for as long as it is gone); restored; price (fromAmount, toAmount); reading (assetMeterId, meterText, meterValue, meterUomId, reasonText); chore (choreId, workEffortId, choreName,
-                doneByName). At a place, added names the thing (assetId, assetName), moved the thing or the box (containerId, boxName), and chore has placeName. A page passes over a kind that it
+                where its box was moved); retired (endReasonEnumId, endReasonText, endedToName, and endedDay, the day that it left); restored; price (fromAmount and fromUomId, toAmount and toUomId; the first has no from); reading (assetMeterId, meterText, meterValue, meterUomId, reasonText); chore (choreId, workEffortId, choreName,
+                doneByName). At a place, added and moved name the thing (assetId, assetName) or the box (containerId, boxName), retired and restored the thing and its placeName, and chore has placeName. A page passes over a kind that it
                 does not know, as later ones are added}</description></parameter>
             <parameter name="nextCursor"><description>Empty at the end</description></parameter>
         </out-parameters>

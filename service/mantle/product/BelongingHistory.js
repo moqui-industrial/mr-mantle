@@ -4,10 +4,10 @@
 // and not the time, as what a person did of a chore has everywhere.
 //
 // A part: {key, of (thing, place or both), permission (beside that of seeing things), source({assetId, here} or {facilityIds,
-// here}), dress(rows, about)}. source answers {find: () => a new find with its conditions, date, id} (names of fields), with
-// isGrouped when several rows are one entry, or null for nothing to find. dress answers an entry for each row, in order: a map
-// with a kind of its own, or null for one that is not to be told. To add one, add it to PARTS: nothing else here knows them by
-// name.
+// thingIds, boxIds, here}), dress(rows, about)}. source answers {find: () => a new find with its conditions, date, id} (names of
+// fields), with isGrouped when several rows are one entry, or null for nothing to find. dress answers an entry for each row, in
+// order: a map with a kind of its own, or null for one that is not to be told. To add one, add it to PARTS: nothing else here
+// knows them by name.
 //
 // The entries are in order by the moment, then by the key of the part, then by the id in it, and each page starts after the last
 // entry of the one before. nextCursor names that entry by part and id, and its moment is read again here, so that no answer has a
@@ -21,7 +21,7 @@ const access = ec.resource.script("component://mr-mantle/service/mantle/Access.j
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const belongings = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
 const {WITH_BOX, LEFT_BOX} = ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js")
-const {ASSET, BOX, home, isGone} = belongings
+const {ASSET, BOX, home} = belongings
 const AUDIT = "moqui.entity.EntityAuditLog"
 const TIMES = "mantle.work.chore.ChoreOccurrenceDetail"
 const METER = "mantle.product.maintenance.AssetMeter"
@@ -43,7 +43,10 @@ function moves(list, about) {
         list.flatMap(({from, to}) => [from.facilityId, to.facilityId]),
         about
     )
-    const boxes = belongings.boxesById(list.flatMap(({from, to}) => [from.containerId, to.containerId]))
+    const boxes = belongings.boxesById(
+        list.flatMap(({from, to}) => [from.containerId, to.containerId]),
+        about.all
+    )
     const where = ({facilityId, containerId}) => ({
         facilityId: about.all.has(facilityId) ? facilityId : null,
         placeName: names[facilityId] || null,
@@ -95,73 +98,73 @@ const movedThing = {
     }
 }
 // That it was added, stopped being the household's and came back
+const ENDED = () =>
+    either(
+        is().makeCondition("newValueText", "equals", "AstDelivered"),
+        is().makeCondition("oldValueText", "equals", "AstDelivered")
+    )
 const ended = {
     key: "ended",
     of: "thing",
     source: ({assetId}) => ({
         find: () =>
-            logOf(assetId, ["statusId"]).condition(
-                either(
-                    is().makeCondition("changeOperation", "equals", "create"),
-                    is().makeCondition("newValueText", "equals", "AstDelivered"),
-                    is().makeCondition("oldValueText", "equals", "AstDelivered")
-                )
-            ),
+            logOf(assetId, ["statusId"]).condition(either(is().makeCondition("changeOperation", "equals", "create"), ENDED())),
         ...LOGGED
     }),
-    dress(rows, {assetId}) {
-        const logged = Array.from(
-            logOf(assetId, ["endReasonEnumId", "endedToName"])
-                .condition(
-                    "changeId",
-                    "in",
-                    rows.map(row => row.changeId)
-                )
-                .list()
-        )
-        // the day that it left is in the record, for as long as it is gone: of one before that the log has the day on which it
-        // was said
-        const record = one(ASSET, {assetId})
-        const [last] = isGone(record)
-            ? Array.from(
-                  logOf(assetId, ["statusId"])
-                      .condition("newValueText", "AstDelivered")
-                      .orderBy("-changedDate,-auditHistorySeqId")
-                      .limit(1)
-                      .list()
-              )
-            : []
-        return rows.map(({auditHistorySeqId, changeId, changeOperation, newValueText}) => {
-            if (changeOperation === "create") return {kind: "added"}
-            if (newValueText !== "AstDelivered") return {kind: "restored"}
-            const given = name =>
-                logged.find(row => row.changeId === changeId && row.changedFieldName === name)?.newValueText || null
-            const endReasonEnumId = given("endReasonEnumId")
-            return {
-                ...{
-                    kind: "retired",
-                    endReasonEnumId,
-                    endReasonText: enumText(endReasonEnumId) || null,
-                    endedToName: given("endedToName")
-                },
-                endedDay:
-                    auditHistorySeqId === last?.auditHistorySeqId ? lib.calendarDateText(record.actualEndOfLife) || null : null
-            }
-        })
-    }
+    dress: rows => endings(rows)
 }
-// What it cost, as that was corrected
+function endings(rows) {
+    const logged = Array.from(
+        find(AUDIT, {changedEntityName: ASSET})
+            .condition("pkPrimaryValue", "in", unique(rows.map(row => row.pkPrimaryValue)))
+            .condition("changedFieldName", "in", ["endReasonEnumId", "endedToName", "actualEndOfLife"])
+            .condition(
+                "changeId",
+                "in",
+                rows.map(row => row.changeId)
+            )
+            .list()
+    )
+    return rows.map(({changeId, changeOperation, newValueText}) => {
+        if (changeOperation === "create") return {kind: "added"}
+        if (newValueText !== "AstDelivered") return {kind: "restored"}
+        const given = name => logged.find(row => row.changeId === changeId && row.changedFieldName === name)?.newValueText || null
+        const endReasonEnumId = given("endReasonEnumId")
+        return {
+            ...{kind: "retired", endReasonEnumId, endReasonText: belongings.reasonText(endReasonEnumId)},
+            ...{endedToName: given("endedToName"), endedDay: given("actualEndOfLife")}
+        }
+    })
+}
+// What it cost, as that was first said and as it was corrected: amount and currency are one entry
+const PRICE = ["acquireCost", "acquireCostUomId"]
 const price = {
     key: "price",
     of: "thing",
     permission: "HOUSEHOLD_VALUE_VIEW",
-    source: ({assetId}) => ({find: () => logOf(assetId, ["acquireCost"]), ...LOGGED}),
-    dress: rows =>
-        rows.map(({oldValueText, newValueText}) => ({
-            kind: "price",
-            fromAmount: oldValueText || null,
-            toAmount: newValueText || null
-        }))
+    source: ({assetId}) => ({find: () => logOf(assetId, PRICE), date: "changedDate", id: "changeId", isGrouped: true}),
+    dress(rows, {assetId}) {
+        const statesAt = statesOf(one(ASSET, {assetId}), Array.from(newestFirst(logOf(assetId, PRICE)).list()))
+        return rows.map(({changeId}) => {
+            const [from, to] = statesAt(changeId)
+            const [fromAmount, toAmount] = [from, to].map(({acquireCost}) => (acquireCost == null ? null : String(acquireCost)))
+            const uomOf = (amount, {acquireCostUomId}) => (amount == null ? null : acquireCostUomId || null)
+            return {kind: "price", fromAmount, fromUomId: uomOf(fromAmount, from), toAmount, toUomId: uomOf(toAmount, to)}
+        })
+    }
+}
+const newestFirst = query => query.orderBy("-changedDate,-auditHistorySeqId")
+// What a record was before and after each change, [before, after] by changeId, worked out backward from what it is now (values)
+// by its rows of the log, the newest first, as a change has what it changed alone
+function statesOf(values, logged) {
+    const states = new Map()
+    let now = {...values}
+    for (const {changeId, changedFieldName, oldValueText} of logged) {
+        if (!states.has(changeId)) states.set(changeId, [now, now])
+        now = {...now, [changedFieldName]: oldValueText}
+        states.get(changeId)[0] = now
+    }
+    return changeId => states.get(changeId)
 }
 const readings = {
     key: "reading",
@@ -217,48 +220,83 @@ const chores = {
         }))
     }
 }
-// What came to a place, or to one inside it, and what left it. entityName: things, which are told of when they moved by
-// themselves, or boxes, which are told of once with all that is in them (the log has no place of a new one, so none is told of as
-// added). Of the log's rows of this place those of the household's own things are read, as another keeper's may have been here
-const passing = (key, entityName, idField, {held, own, named}) => ({
+// What came to a place, or to one inside it, and what left it: things, which are told of when they moved by themselves, and
+// boxes, which are told of once with all that is in them. The log is read by the household's own things and boxes (ids), and so
+// not by what moved anywhere
+const passing = (key, entityName, idField, {ids, own, named}) => ({
     key,
     of: "place",
     source: about => ({
         find: () =>
-            find(AUDIT, {changedEntityName: entityName, changedFieldName: "facilityId"})
+            logAmong(entityName, "facilityId", ids(about))
                 .condition(
                     either(...["oldValueText", "newValueText"].map(field => is().makeCondition(field, "in", about.facilityIds)))
                 )
                 .condition("changeOperation", "in", ["create", "update"])
-                .condition(is().makeConditionExists(entityName, {pkPrimaryValue: idField}, held(about)))
                 .condition(own()),
         ...LOGGED
     }),
     dress(rows, about) {
-        const records = belongings.byKey(rowsIn(entityName, idField, unique(rows.map(row => row.pkPrimaryValue))), idField)
-        const whats = rows.map(row => named(records.get(row.pkPrimaryValue), about))
-        const list = rows.map(({changeOperation, oldValueText, newValueText}, at) => ({
-            kind: changeOperation === "create" ? "added" : "moved",
-            ...whats[at],
-            from: {facilityId: oldValueText},
-            to: {facilityId: newValueText}
-        }))
-        return moves(list, about).map((entry, at) => (whats[at] ? entry : null))
+        const records = recordsOf(rows, entityName, idField)
+        return moves(
+            rows.map(({pkPrimaryValue, changeOperation, oldValueText, newValueText}) => ({
+                kind: changeOperation === "create" ? "added" : "moved",
+                ...named(records.get(pkPrimaryValue)),
+                from: {facilityId: oldValueText},
+                to: {facilityId: newValueText}
+            })),
+            about
+        )
     }
 })
+const logAmong = (changedEntityName, changedFieldName, ids) =>
+    find(AUDIT, {changedEntityName, changedFieldName}).condition("pkPrimaryValue", "in", ids.length ? ids : [null])
+const recordsOf = (rows, entityName, idField) =>
+    belongings.byKey(rowsIn(entityName, idField, unique(rows.map(row => row.pkPrimaryValue))), idField)
+const idsOf = (query, field) => Array.from(query.selectField(field).useCache(false).list(), row => row[field])
+const thingNames = row => ({assetId: row.assetId, assetName: row.assetName || row.assetId})
 const passingThings = passing("passed", ASSET, "assetId", {
-    held: ({here}) => ({ownerPartyId: here}),
+    ids: about => about.thingIds,
     own: () => is().makeCondition("changeReason", "not-equals", WITH_BOX, true),
-    named: (row, {here}) =>
-        belongings.isThing(row, here) ? {assetId: row.assetId, assetName: row.assetName || row.assetId} : null
+    named: thingNames
 })
 const passingBoxes = passing("passedBox", BOX, "containerId", {
-    // a box names nobody, and is its place's
-    held: ({all}) => is().makeCondition("facilityId", "in", Array.from(all.keys())),
+    ids: about => about.boxIds,
     own: () => null,
     named: row => ({containerId: row.containerId, boxName: belongings.boxLabel(row)})
 })
-const PARTS = [movedThing, ended, price, readings, chores, passingThings, passingBoxes]
+// What stopped being the household's while it was there, and what came back to it
+const endedThere = {
+    key: "endedThere",
+    of: "place",
+    source: ({thingIds}) => ({find: () => logAmong(ASSET, "statusId", thingIds).condition(ENDED()), ...LOGGED}),
+    dress(rows, {all, facilityIds}) {
+        const records = recordsOf(rows, ASSET, "assetId")
+        const logged = Array.from(
+            newestFirst(
+                find(AUDIT, {changedEntityName: ASSET})
+                    .condition("pkPrimaryValue", "in", Array.from(records.keys()))
+                    .condition("changedFieldName", "in", ["statusId", "facilityId"])
+            ).list()
+        )
+        const statesAt = new Map(
+            Array.from(records, ([assetId, row]) => [
+                assetId,
+                statesOf(
+                    row,
+                    logged.filter(each => each.pkPrimaryValue === assetId)
+                )
+            ])
+        )
+        return endings(rows).map((entry, at) => {
+            const {pkPrimaryValue, changeId} = rows[at]
+            const [, {facilityId}] = statesAt.get(pkPrimaryValue)(changeId)
+            if (!facilityIds.includes(facilityId)) return null
+            return {...entry, ...thingNames(records.get(pkPrimaryValue)), placeName: belongings.placeName(all.get(facilityId))}
+        })
+    }
+}
+const PARTS = [movedThing, ended, price, readings, chores, passingThings, passingBoxes, endedThere]
 
 // ===== the one list =====
 // The entries of a part in order, read as they are asked for: peek() the next one or null, {at, id, row}; take() goes on. after:
@@ -365,7 +403,9 @@ function ofPlace(p) {
     const about = aboutOf(here)
     const facilityId = text(p.facilityId)
     if (!about.all.has(facilityId)) belongings.missing()
-    return pageOf({...about, facilityIds: belongings.inside(facilityId, about.all)}, p)
+    const thingIds = idsOf(belongings.things(here), "assetId")
+    const boxIds = idsOf(belongings.boxes(here), "containerId")
+    return pageOf({...about, facilityIds: belongings.inside(facilityId, about.all), thingIds, boxIds}, p)
 }
 
 ;({ofThing, ofPlace})

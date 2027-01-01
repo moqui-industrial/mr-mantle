@@ -166,6 +166,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:data-statement/Asset#diz0p mr-mantle:data-statement/AssetValue#dtt91 -->
     <entity entity-name="Asset" package="mantle.product.asset" short-alias="assets" cache="never" custom-fields="true">
         <field name="assetId" type="id" is-pk="true"/>
+        <field name="operationKey" type="text-medium" create-only="true"><description>The key of the create of a household's belonging, so that
+            one sent again makes no second (BelongingServices.store#Belonging)</description></field>
         <field name="parentAssetId" type="id"/>
         <field name="assetTypeEnumId" type="id"/>
         <field name="classEnumId" type="id"/>
@@ -215,7 +217,7 @@ along with this software (see the LICENSE.md file). If not, see
             asset with no acquireOrderId.</description></field>
         <field name="manufacturedDate" type="date-time"/>
         <field name="expectedEndOfLife" type="date" enable-audit-log="update"/>
-        <field name="actualEndOfLife" type="date"/>
+        <field name="actualEndOfLife" type="date" enable-audit-log="true"/>
         <field name="endReasonEnumId" type="id" enable-audit-log="true"><description>How a thing stopped being ours, on the day actualEndOfLife:
             for a household's belonging, which has no disposal in any books (BelongingServices.retire#Belonging)</description></field>
         <field name="endedToName" type="text-medium" enable-audit-log="true"><description>Who has it since, as text</description></field>
@@ -787,6 +789,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"><description>When it was no longer in use: a household's box, which is
             kept for what was in it (BelongingServices.store#Box). Empty for any other</description></field>
+        <field name="operationKey" type="text-medium" create-only="true"><description>The key of the create of a household's box, so that one sent
+            again makes no second</description></field>
         <field name="description" type="text-medium"/>
         <field name="externalId" type="id">
             <description>An identifier for the container in an external system (source, origin, etc).</description></field>
@@ -801,6 +805,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- NOTE: this was a unique index but that limits the usefulness of serialNumber and doesn't handle real world
             situations with containers of different types or in different facilities with the same serialNumber -->
         <index name="CONTNR_SER_NUM" unique="false"><index-field name="serialNumber"/></index>
+        <index name="CONTNR_OPERATION"><index-field name="operationKey"/></index>
         <seed-data>
             <!-- Container Type -->
             <moqui.basic.EnumerationType description="Container Type" enumTypeId="ContainerType"/>

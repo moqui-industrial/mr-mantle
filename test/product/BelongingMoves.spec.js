@@ -235,7 +235,7 @@ feature(
     {
         when() {
             const crate = addBox("ATTIC")
-            const drill = add("Drill", {containerId: crate, whosePartyId: id("SAM")})
+            const drill = add("Drill", {containerId: crate, whosePartyId: id("SAM"), acquiredDate: "2026-03-01"})
             system(() => {
                 make("mantle.work.chore.Chore", {
                     ...{choreId: id("OIL"), choreName: "Oil the drill", organizationPartyId: HOME, assetId: drill},
@@ -260,6 +260,7 @@ feature(
                 give({endReasonEnumId: ""}).error,
                 give({endReasonEnumId: "AdtSale"}).error,
                 give({endedDate: "2999-01-01"}).error,
+                give({endedDate: "2026-02-28"}).error,
                 give({expectedRevision: "1"}).message
             ]
             const open = name =>
@@ -294,7 +295,7 @@ feature(
         },
         then({refused, beforehand, done, again, at, row, entry, way, lists, gone, empty, edit, move, still}) {
             refused.join() ===
-                "PERMISSION_DENIED,REASON_REQUIRED,CHOICE_UNAVAILABLE,DATE_FUTURE,This changed meanwhile. Look at it again"
+                "PERMISSION_DENIED,REASON_REQUIRED,CHOICE_UNAVAILABLE,DATE_FUTURE,DATE_BEFORE_ACQUIRED,This changed meanwhile. Look at it again"
             // Pat sees neither chores nor repairs
             beforehand.join("|") === "chore Oil the drill,plan Yearly check|"
             done.isChanged === true
@@ -331,6 +332,8 @@ feature("what comes back is in its box where that is now, or says that the box o
         ]
         for (const assetId of [same, moved, unboxed, homeless]) gone(assetId)
         const sam = back(same, "SAM").error
+        const older = told(act("BOB", "restore#Belonging", {assetId: same, expectedRevision: "1"}))
+        const stillGone = thing(same).statusId
         const answers = [back(same)]
         const again = told(back(same))
         must(move("BOB", {containerIdList: [crate], facilityId: id("ATTIC")}))
@@ -340,15 +343,17 @@ feature("what comes back is in its box where that is now, or says that the box o
         answers.push(back(moved), back(unboxed), back(homeless))
         const row = thing(moved)
         return {
-            ...{sam, again, was, crate},
+            ...{sam, older, stillGone, again, was, crate},
             places: [same, moved, unboxed, homeless].map(where),
             said: answers.map(row => [row.isChanged, row.isBoxGone, row.isPlaceGone, row.message].join()),
             row: [row.statusId, row.actualEndOfLife, row.endReasonEnumId, row.endedToName],
             listed: list("BOB", {containerId: crate})
         }
     },
-    then({sam, again, was, crate, places, said, row, listed}) {
+    then({sam, older, stillGone, again, was, crate, places, said, row, listed}) {
         sam === "PERMISSION_DENIED"
+        older === OLD
+        stillGone === "AstDelivered"
         again === "It is the household's already"
         // it stayed where it was last while the box went on
         was == ["GARAGE", null]

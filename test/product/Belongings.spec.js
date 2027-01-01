@@ -202,12 +202,13 @@ feature(
                 kept,
                 now: Number(String(thing(dear).acquireCost)),
                 log: ["acquireCost", "statusId"].map(panel),
+                noCurrency: store("BOB", {assetName: "Vase", acquireCost: "3"}).error,
                 said: [-1, "much", "1.234"].map(
                     acquireCost => store("BOB", {assetName: "Vase", acquireCost, acquireCostUomId: "USD"}).error
                 )
             }
         },
-        then({bob, pat, sam, detail, sorted, unknown, searched, sent, comments, empty, kept, now, log, said}) {
+        then({bob, pat, sam, detail, sorted, unknown, searched, sent, comments, empty, kept, now, log, said, noCurrency}) {
             bob.join("|") === "true|12.5USD,7000EUR"
             pat.join("|") === "false|none,none"
             sam.join("|") === "false|none,none"
@@ -222,6 +223,7 @@ feature(
             kept === 7321
             now === 7000
             log.join() === "false,true"
+            noCurrency === "CURRENCY_REQUIRED"
             said.join() === "AMOUNT_INVALID,AMOUNT_INVALID,AMOUNT_INVALID"
         }
     }
@@ -297,9 +299,113 @@ feature("a change keeps what it does not name, one from an older page is refused
     }
 })
 
+feature(
+    "a whole form is saved as it was read, though its parent was sold, its place closed and its person gone since; only what is new is asked",
+    {
+        when() {
+            system(() => {
+                make(FACILITY, {facilityId: id("LOFT"), facilityName: "Loft", facilityTypeEnumId: "FcTpRoom", ownerPartyId: HOME})
+                fixture.person("GUS", HOME, [HOME])
+                fixture.member("GUS", HOME, "HmkMember")
+            })
+            const camera = add("Camera")
+            const form = {
+                facilityId: id("LOFT"),
+                containerId: "",
+                parentAssetId: camera,
+                whosePartyId: id("GUS"),
+                classEnumId: "AsClsElectronics"
+            }
+            const [lens, other] = [add("Lens", form), add("Flash")]
+            doing("BOB", "retire#Belonging", {assetId: camera, endReasonEnumId: "AerSold"})
+            system(() => {
+                call("update#" + FACILITY, {facilityId: id("LOFT"), closedDate: "2001-01-01T00:00:00Z"})
+                for (const {householdMemberId} of rows("mantle.party.HouseholdMember", {partyId: id("GUS")}))
+                    call("update#mantle.party.HouseholdMember", {householdMemberId, thruDate: ec.user.nowTimestamp})
+            })
+            const save = (assetId, more) =>
+                store("BOB", {assetId, expectedRevision: revision(thing(assetId)), ...more}).error || "saved"
+            const saved = save(lens, {...form, assetName: "Wide lens"})
+            const [belonging] = found("BOB", {assetIdList: [lens]}).belongingList
+            return {
+                saved,
+                belonging,
+                isGusGone: !ec.resource
+                    .script("component://mr-mantle/service/mantle/party/Households.js")
+                    .peopleOf(HOME)
+                    .includes(id("GUS")),
+                fresh: [{parentAssetId: camera}, {facilityId: id("LOFT")}, {whosePartyId: id("GUS")}].map(more =>
+                    save(other, more)
+                )
+            }
+        },
+        then({saved, belonging, isGusGone, fresh}) {
+            saved === "saved"
+            isGusGone
+            "Wide lens,LOFT,GUS" ===
+                [belonging.assetName, fixture.short(belonging.facilityId), fixture.short(belonging.whosePartyId)].join()
+            belonging.parentAssetId.length > 0
+            fresh.join() === "NOT_OURS,RECORD_UNAVAILABLE,PARTY_UNAVAILABLE"
+        }
+    }
+)
+
+feature("a create that is sent again with its key makes no second, and the key of another household says nothing", {
+    when() {
+        const twice = (verb, parameters, household, name = "BOB") => [1, 2].map(() => doing(name, verb, parameters, household))
+        const things = twice("store#Belonging", {
+            assetName: "Radio",
+            operationKey: "K1",
+            acquireCost: "5",
+            acquireCostUomId: "USD"
+        })
+        const boxes = twice("store#Box", {facilityId: id("GARAGE"), operationKey: "K1"})
+        const theirs = [
+            store("CAROL", {assetName: "Radio of theirs", operationKey: "K1"}, OTHER),
+            doing("CAROL", "store#Box", {facilityId: id("THEIRS"), operationKey: "K1"}, OTHER)
+        ]
+        const pat = store("PAT", {assetName: "Radio", operationKey: "K1"})
+        return {
+            same: [things, boxes].map(([a, b]) =>
+                [a.assetId === b.assetId && a.containerId === b.containerId, a.alreadyApplied, b.alreadyApplied].join()
+            ),
+            apart: theirs.map(out => !out.error && !out.alreadyApplied),
+            pat: pat.assetId === things[0].assetId && !("acquireCost" in pat),
+            count: rows(ASSET, {assetName: "Radio"}).length,
+            // without a key each is one of its own
+            none: [1, 2].map(() => store("BOB", {assetName: "Cup"}).assetId)
+        }
+    },
+    then({same, apart, pat, count, none}) {
+        same.join("|") === "true,false,true|true,false,true"
+        apart.join() === "true,true"
+        pat
+        count === 1
+        none[0] !== none[1]
+    }
+})
+
+feature("a thing that stands in another household's box is listed without the name of that box or place", {
+    when() {
+        const theirBox = doing("FINN", "store#Box", {facilityId: id("THEIRS"), boxName: "Secret"}, OTHER).containerId
+        system(() =>
+            make(ASSET, {
+                ...{assetId: id("LENT"), assetTypeEnumId: "AstTpEquipment", statusId: "AstInUse", assetName: "Kayak"},
+                ...{ownerPartyId: HOME, facilityId: id("THEIRS"), containerId: theirBox}
+            })
+        )
+        const [row] = found("BOB", {text: "kayak"}).belongingList
+        return {names: [row.boxName, row.boxNumber, row.placeName], isBoxed: thing(id("LENT")).containerId === theirBox}
+    },
+    then({names, isBoxed}) {
+        isBoxed
+        names == [null, null, null]
+    }
+})
+
 feature("things are found by what they are, where they are, whose they are and how long their warranty lasts", {
     when() {
-        const box = addBox("ATTIC", {boxName: "Camping"})
+        const box = addBox("ATTIC", {boxName: "Camping", boxNumber: "C1"})
         add("Tent", {
             ...{containerId: box, classEnumId: "AsClsSports", whosePartyId: id("SAM"), warrantyThruDate: "2030-01-31"},
             ...{manufacturerName: "Peak", shopBarcode: "40063"}
@@ -331,7 +437,7 @@ feature("things are found by what they are, where they are, whose they are and h
         boxed === "Tent"
         whose === "Tent"
         ends.join("|") === "Tent|Stove,Tent"
-        "ATTIC,Camping,1" === [row.placeName, row.boxName, row.boxNumber].join()
+        "ATTIC,Camping,C1" === [row.placeName, row.boxName, row.boxNumber].join()
         page.belongingList.length === 2
         page.belongingListPageIndex === 1
         page.belongingListCount > 4
