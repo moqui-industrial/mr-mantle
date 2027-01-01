@@ -233,6 +233,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="fromDate" entity-alias="PART"/>
         <alias name="thruDate" entity-alias="PART"/>
         <alias name="householdMemberId" entity-alias="PLACE"/>
+        <alias name="placeOrganizationPartyId" entity-alias="PLACE" field="organizationPartyId"/>
+        <alias name="placePartyId" entity-alias="PLACE" field="partyId"/>
         <entity-condition><econdition entity-alias="PLACE" field-name="householdMemberId" operator="is-null"/></entity-condition>
     </view-entity>
     <view-entity entity-name="ChoreWithNothingOpen" package="mantle.work.chore" generic-access="none">
