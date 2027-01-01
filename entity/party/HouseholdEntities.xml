@@ -117,12 +117,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="appKey" type="text-short" not-null="true" create-only="true"/>
         <field name="isAdjustment" type="text-indicator"/>
         <field name="byRule" type="text-indicator" enable-audit-log="true"><description>Y where a rule of the app turned it on, as something of
-            it was given to the person (party/Household.js keepApp). Only such a one ends by itself, with a guest's last thing.</description></field>
+            it was given to the person (party/Household.js keepApp). Only such a one ends by itself, with a guest's last thing. N
+            where an organizer turned such a one off</description></field>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.party.HouseholdMember" short-alias="member" filter-through="all"/>
-        <field name="endedByUserId" type="id"><description>Who turned it off by hand; empty where it ended by a rule, a change of kind or the end
-            of the place. While it is the last row of the app no rule turns the app on again for the person</description></field>
         <index name="HOUSEHOLD_MBR_APP"><index-field name="householdMemberId"/><index-field name="appKey"/></index>
     </entity>
     <entity entity-name="OrganizationPermission" package="mantle.party" cache="never" generic-access="read">

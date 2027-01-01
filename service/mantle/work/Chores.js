@@ -78,6 +78,8 @@ function aroundOf(choreId) {
     const openId = times.openOf(choreId)
     return unique([...idsOn(choreId), ...(openId ? chores.assigneesOf(openId) : [])])
 }
+// Whom a chore names now and did not before (ids)
+const newlyOn = (choreId, before) => idsOn(choreId).filter(id => !before.includes(id))
 // The chore for a change of what it is, locked, as it was read by the user
 function forChange(p) {
     const organizationPartyId = holdHome(p.organizationPartyId)
@@ -335,7 +337,7 @@ function create(p) {
     })
     storePeople(choreId, partyIds)
     const out = stored(choreId)
-    guests.settle(organizationPartyId, [], partyIds)
+    guests.settle(organizationPartyId, [], partyIds, {given: partyIds})
     return out
 }
 function change(p) {
@@ -355,7 +357,7 @@ function change(p) {
     })
     storePeople(choreId, partyIds)
     const out = stored(choreId, row)
-    guests.settle(organizationPartyId, had, aroundOf(choreId))
+    guests.settle(organizationPartyId, had, aroundOf(choreId), {given: newlyOn(choreId, before)})
     return out
 }
 // store#ChoreParticipants: the order of those who take turns, and who is away. Somebody on the chore who does not arrange it says when they are away
@@ -386,7 +388,7 @@ function storeParticipants(p) {
     }
     uncheckedCall("update#" + CHORE, {choreId, revision: Number(row.revision) + 1})
     const out = stored(choreId)
-    guests.settle(organizationPartyId, had, aroundOf(choreId))
+    guests.settle(organizationPartyId, had, aroundOf(choreId), {given: newlyOn(choreId, ids)})
     return out
 }
 // pause#Chore, resume#Chore, end#Chore, by who changes it. The open time of one that is paused or has ended is withdrawn, as if it had not been. One that goes

@@ -77,7 +77,7 @@ function addGuest(p) {
     definitions.storePeople(choreId, [...before, partyId])
     raised(chore, {assignmentEnumId: assignmentEnumId === ONE && before.length ? TURNS : assignmentEnumId})
     times.apart(() => times.settle(choreId))
-    guests.settle(organizationPartyId, had, definitions.aroundOf(choreId))
+    guests.settle(organizationPartyId, had, definitions.aroundOf(choreId), {given: [partyId]})
     return {choreId, isChanged: true}
 }
 // remove#ChoreGuest: off it and off the open time of it, if they have it

@@ -380,15 +380,15 @@ along with this software (see the LICENSE.md file). If not, see
             ends, and whose turn it was and who is on the chore stay as they are. One that waits for a look is not given on (LOOK_WAITS).</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
-            <parameter name="toPartyId" required="true"><description>A member of the household whose Chores is on and who can sign in, somebody of it with no account, or a guest of those two kinds
-                who is on the chore (PARTY_UNAVAILABLE): find#ChorePeople giveList</description></parameter>
+            <parameter name="toPartyId" required="true"><description>A member of the household whose Chores is on and who can sign in, somebody of it with no account, or a guest who is on the
+                chore and can sign in or has no account, to whom Chores comes with it, from who does chores, where it is off (PARTY_UNAVAILABLE): find#ChorePeople giveList</description></parameter>
             <parameter name="expectedRevision"><description>The occurrence's revision that was read: when somebody has changed it since, nothing is changed and message says so (isStale); not asked when empty</description></parameter>
         </in-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreActs.js').give(context))</script></actions>
     </service>
     <service verb="reopen" noun="ChoreOccurrence">
         <description>Undo, by who closed it, which is who said that it looks good where somebody looked, or CHORE_EDIT: it is to do again, with whoever had it, and the next time is withdrawn. Until the end of the day after it was closed (UNDO_OVER), and
-            while nobody has done anything about the next one (CHANGED_SINCE). Chores comes back to a guest with it, if no organizer turned it off. A day that passed is not opened again (NOTHING_TO_UNDO).</description>
+            while nobody has done anything about the next one (CHANGED_SINCE). Chores comes back to a guest with it where it had ended with their last chore, and not where an organizer had turned it off. A day that passed is not opened again (NOTHING_TO_UNDO).</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
             <parameter name="expectedRevision"><description>The occurrence's revision that was read: when somebody has changed it since, nothing is changed and message says so (isStale); not asked when empty</description></parameter>

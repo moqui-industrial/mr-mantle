@@ -287,7 +287,7 @@ const release = p =>
         return true
     })
 // give#ChoreOccurrence: somebody else has this one time, in place of who had it and who helped, by who arranges the chores. The turns and the chore's own people
-// stay as they are, and what was asked about it ends, as by a swap
+// stay as they are, and what was asked about it ends, as by a swap. Chores comes with it to a guest who is on the chore and has it off
 const give = coming(p =>
     acting("give", p, held => {
         const {chore, work, time} = held
@@ -314,6 +314,7 @@ const give = coming(p =>
             toDo(work)
             reminded(held)
         })
+        guests.settle(organizationPartyId, [], [], {given: [toPartyId]})
         return true
     })
 )
@@ -323,7 +324,7 @@ const toDo = ({workEffortId, statusId}) =>
     statusId === "WeInProgress" && times.writeTask(workEffortId, {statusId: "WeInPlanning", actualStartDate: null})
 
 // ===== undo =====
-// reopen#ChoreOccurrence, by who closed it or who arranges the chores. With the chore or the time that it brings back to a guest comes Chores (ChoreGuests.js)
+// reopen#ChoreOccurrence, by who closed it or who arranges the chores. With the chore or the time that it brings back to a guest comes Chores, if no organizer had turned it off (ChoreGuests.js)
 const reopen = coming(p =>
     acting("reopen", p, held => {
         const {chore, work, time} = held
@@ -345,7 +346,8 @@ const reopen = coming(p =>
         const {choreId, organizationPartyId} = chore
         const had = chore.statusId === "ChoreEnded" ? [] : definitions.aroundOf(choreId)
         times.apart(() => times.takeBack(work.workEffortId))
-        guests.settle(organizationPartyId, had, definitions.aroundOf(choreId))
+        const has = definitions.aroundOf(choreId)
+        guests.settle(organizationPartyId, had, has, {back: has.filter(id => !had.includes(id))})
         return true
     })
 )

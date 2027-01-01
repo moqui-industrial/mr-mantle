@@ -196,7 +196,7 @@ feature("a guest has Chores from the first chore that names them to the last, an
         step(revised("BOB", "store#ChoreParticipants", second, people(["SAM", "TIM"])))
         const third = add("Sweep the porch", one("DAN"))
         step(said(by("BOB", C + "delete#Chore", {choreId: third, expectedRevision: String(chore(third).revision)})))
-        // what an organizer turned off stays off, whatever comes to the guest, and what they turned on stays without a chore
+        // what an organizer turned off stays off until the next chore or time is given, which no Undo is, and what they turned on stays without a chore
         const today = lib.calendarDateText(ec.user.nowDate)
         const once = {...daily, rrule: "FREQ=DAILY;COUNT=1", firstDueDate: today}
         const leaves = add("Rake the leaves", {...one("NED"), ...once})
@@ -208,12 +208,16 @@ feature("a guest has Chores from the first chore that names them to the last, an
         step([act("BOB", "reopen", raked), now(leaves)].join(), "NED")
         const moss = add("Scrape the moss", turns("SAM", "NED"))
         step("moss", "NED")
-        step(act("BOB", "give", times.openOf(moss), {toPartyId: id("NED")}), "NED")
+        turn("NED", false)
+        for (const verb of ["pause", "resume"]) revised("BOB", verb + "#Chore", moss)
+        job()
+        step("resumed", "NED")
+        // who does no chores gives nobody Chores with a time
+        for (const name of ["ANN", "BOB"]) step(act(name, "give", times.openOf(moss), {toPartyId: id("NED")}), "NED")
+        turn("NED", false)
         step(guestOn("BOB", "remove", moss, "NED"), "NED")
         step(guestOn("BOB", "add", moss, "NED"), "NED")
-        job()
-        step("the job", "NED")
-        step(turn("NED", true), "NED")
+        for (const isOn of [false, true]) step(turn("NED", isOn), "NED")
         for (const choreId of [leaves, moss]) revised("BOB", "end#Chore", choreId)
         step("ended", "NED")
         // a Done ends the last one, and can be taken back for a day; the job looks after that
@@ -231,6 +235,11 @@ feature("a guest has Chores from the first chore that names them to the last, an
         act("KIT", "complete", cut)
         step(revised("BOB", "end#Chore", other), "KIT")
         step(act("KIT", "reopen", cut), "KIT")
+        // an Undo brings back what the rule had turned off
+        act("KIT", "complete", cut)
+        written(() => Household().keepApp(place("KIT"), "Chores", {isWanted: false}))
+        step("by the rule", "KIT")
+        step(act("BOB", "reopen", cut), "KIT")
         revised("BOB", "end#Chore", hedge)
         // one time that they were given and that somebody else closed for them comes back to them, who are on the chore no more
         const lamps = add("Dust the lamps", {...daily, ...turns("SAM", "KIT")})
@@ -255,18 +264,21 @@ feature("a guest has Chores from the first chore that names them to the last, an
                 "yes, off",
                 "yes, off",
                 "yes,NED of NED, off",
-                "moss, off",
-                // who has an account and does not use Chores is given no time
+                "moss, on does",
+                "resumed, off",
                 "PARTY_UNAVAILABLE, off",
+                "yes, on does",
                 "yes, off",
+                "yes, on does",
                 "yes, off",
-                "the job, off",
                 "yes, on does",
                 "ended, on does",
                 "yes, on does",
                 "the job, on does",
                 "ChoreEnded, off",
                 "yes, on does",
+                "yes, on does",
+                "by the rule, off",
                 "yes, on does",
                 "yes, on does",
                 "yes,KIT of SAM, on does"
@@ -652,7 +664,7 @@ feature(
             const guest = [change("Guest", "GUEST"), on(choreId), has("MAY")]
             const member = [change("Member", "PLAIN"), on(choreId), has("MAY")]
             const off = [turn("MAY", false), change("Guest", "GUEST"), on(choreId), has("MAY")]
-            // nor does a new chore turn on what was turned off before they were a guest
+            // the next chore is a thing that is given
             add("Fold the towels", one("MAY"))
             const next = has("MAY")
             // the last day of a guest
@@ -666,7 +678,7 @@ feature(
             guest == ["yes", "MAY,SAM", "on does"]
             member == ["yes", "MAY,SAM", "on does"]
             off == ["yes", "yes", "MAY,SAM", "off"]
-            next == "off"
+            next == "on does"
             ended == [true, "SAM", "SAM of SAM", "off"]
         }
     }

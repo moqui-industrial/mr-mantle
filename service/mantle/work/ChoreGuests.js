@@ -1,8 +1,9 @@
 // Chores of a guest (mr-home plan/design-home-auto.md §1.1): the app, and CHORE_DO with it, come with the first chore that names them and end with the last,
-// by the rule of an app that is given with a thing (party/Household.js keepApp): what an organizer switched by hand stays as they have it. A chore is theirs
+// by the rule of an app that is given with a thing (party/Household.js keepApp), whose comment says what of it an organizer's own switch keeps. A chore is theirs
 // while it names them, paused too, or while they have the open time of one. Every writer of a chore's people is a service of chores and calls settle(): who may
 // name them was asked before (ChorePeople.js naming). It is called with the household held, which comes before the chore (Chores.js). Chores stays while a Done or a Skip may
-// bring something of theirs back, so what one ends, which holds the chore alone, is left to the job; an Undo (ChoreActs.js reopen) calls settle() too.
+// bring something of theirs back, so what one ends, which holds the chore alone, is left to the job. An Undo (ChoreActs.js reopen) gives nothing and brings back what was
+// theirs: Chores with it where it had ended with the last chore, and not where an organizer had turned it off.
 //
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -83,17 +84,20 @@ function guestOf(organizationPartyId, partyId) {
     const {householdBundleId} = member || {}
     return isGuest && rows("mantle.party.HouseholdBundleApp", {householdBundleId, appKey: APP_KEY}).length ? member : null
 }
-function keep(organizationPartyId, partyId, isGiven) {
+function keep(organizationPartyId, partyId, how = {}) {
     const member = guestOf(organizationPartyId, partyId)
-    if (member) household().keepApp(member, APP_KEY, {isGiven, isWanted: () => isWanted(organizationPartyId, partyId)})
+    if (member) household().keepApp(member, APP_KEY, {...how, isWanted: () => isWanted(organizationPartyId, partyId)})
 }
-// After a change of who is on a chore or has it. before and after: the party ids of those who had to do with it
-function settle(organizationPartyId, before, after) {
-    for (const partyId of after.filter(id => !before.includes(id))) keep(organizationPartyId, partyId, true)
-    for (const partyId of before.filter(id => !after.includes(id))) keep(organizationPartyId, partyId, false)
+// After a change of who is on a chore or has it. before and after: the party ids of those who had to do with it. given: of those who have now, whom it was given to by this:
+// whom the chore newly names, or who was given a time of it. back: to whom it came back
+function settle(organizationPartyId, before, after, {given = [], back = []} = {}) {
+    for (const partyId of given) keep(organizationPartyId, partyId, {isGiven: true})
+    for (const partyId of back) keep(organizationPartyId, partyId, {isBack: true})
+    for (const partyId of before.filter(id => !after.includes(id))) keep(organizationPartyId, partyId)
 }
-// After somebody became a guest, whose chores stay (party/Household.js changeKind). hadApp: whether Chores was on for them until then
-const becameGuest = (organizationPartyId, partyId, hadApp) => keep(organizationPartyId, partyId, hadApp)
+// After somebody became a guest, whose chores stay (party/Household.js changeKind). hadApp: whether Chores was on for them until then: one that an organizer had turned
+// off stays off
+const becameGuest = (organizationPartyId, partyId, hadApp) => keep(organizationPartyId, partyId, {isGiven: hadApp})
 // For the job (ChoreTimes.js run): of the guests whom a rule gave Chores those who have no chore any more, as the last one was done, or its day passed, and cannot be taken
 // back. Each in a transaction of its own by alone(who, body); one that fails is logged and keeps no other
 function sweep(alone) {
@@ -103,6 +107,6 @@ function sweep(alone) {
     })
     const isOver = ({organizationPartyId, partyId}) => !isWanted(organizationPartyId, partyId)
     for (const place of places.filter(row => active(row) && isOver(row)))
-        alone("of guest " + place.partyId, () => keep(place.organizationPartyId, place.partyId, false))
+        alone("of guest " + place.partyId, () => keep(place.organizationPartyId, place.partyId))
 }
 ;({APP_KEY, settle, becameGuest, namedIn, havingIn, sweep})

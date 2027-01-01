@@ -60,9 +60,9 @@ function naming(organizationPartyId, rights) {
 // ===== who is given one time =====
 // Why one time of a chore cannot be given to a person by the user, whose rights these are: a function of the person's party id and of who is on the chore. It is
 // given to whom they may put on a chore, where that person finds it: with Chores and an account to sign in with, or with no account at all, as who lives with them
-// tells them. A guest has it only of a chore that names them already. The household is read once for all of these questions
+// tells them. A guest has it only of a chore that names them already, and Chores comes with it where it is off for them, from who does chores (ChoreGuests.js). The household is read once for all of these questions
 function receiving(organizationPartyId, rights) {
-    // a guest who is on the chore does chores already, so who arranges them gives them nothing but the time
+    // a guest who has Chores is given nothing but the time, by who arranges them; comes() asks more where it is off
     const refusal = naming(organizationPartyId, {...rights, hasDo: rights.hasDo || rights.hasEdit})
     const here = households.peopleOf(organizationPartyId, true)
     const members = new Map(here.map(partyId => [partyId, households.membershipOf(organizationPartyId, partyId)]))
@@ -76,7 +76,12 @@ function receiving(organizationPartyId, rights) {
             .filter(row => lib.active(row))
             .map(row => row.householdMemberId)
     )
-    const findsIt = partyId => !signedUp.has(partyId) || (signsIn.has(partyId) && on.has(members.get(partyId).householdMemberId))
+    const bundleIds = unique(Array.from(members.values(), row => row.householdBundleId).filter(Boolean))
+    const having = Array.from(rowsIn("mantle.party.HouseholdBundleApp", "householdBundleId", bundleIds, {appKey: APP_KEY}))
+    const comes = ({memberKindEnumId, householdBundleId}) =>
+        rights.hasDo && memberKindEnumId === GUEST && having.some(row => row.householdBundleId === householdBundleId)
+    const usesIt = member => on.has(member.householdMemberId) || comes(member)
+    const findsIt = partyId => !signedUp.has(partyId) || (signsIn.has(partyId) && usesIt(members.get(partyId)))
     const refusals = new Map(here.map(partyId => [partyId, refusal(partyId) || (findsIt(partyId) ? null : NO_CHORES)]))
     return (partyId, namedIds) =>
         !members.has(partyId)
