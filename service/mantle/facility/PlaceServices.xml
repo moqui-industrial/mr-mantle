@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- The places of a household, which are facilities (mr-home plan/design-home-auto.md §5, §10.3): its homes, what is in them, a storage unit or a
+    piece of land. Places.js does it. Each service answers for the household whose request it is and checks its caller, whatever the authorization:
+    MAINTENANCE_RESOURCE_VIEW there, and for a change FACILITY_EDIT too. A place of another household, of a business or of nobody is refused as one that is
+    not there (RECORD_UNAVAILABLE), and so is organizationPartyId, the household that a form was opened in, with another in use. A business's facilities are
+    FacilityServices.xml's. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="find" noun="Places" read-only="true">
+        <description>The places of the household as a tree is read: each followed by what is in it, homes first and then by name.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="withClosed"><description>Y: the closed ones too, where they were</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="placeList" type="List"><description>{facilityId, placeName, kindEnumId, kindText, parentFacilityId, depth (0 for one in no other), isClosed, thingCount and boxCount
+                (there and in the places in it)}</description></parameter>
+            <parameter name="closedCount" type="Integer"/>
+            <parameter name="kindList" type="List"><description>{kindEnumId, kindText}: what a place may be</description></parameter>
+            <parameter name="mayEdit" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/facility/Places.js').findPlaces(context))</script></actions>
+    </service>
+    <service verb="get" noun="Place" read-only="true">
+        <description>One place, a closed one too, with what it is in, what is in it and what goes on there.</description>
+        <in-parameters>
+            <parameter name="facilityId" required="true"/>
+            <parameter name="organizationPartyId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="place" type="Map"><description>A row of find#Places without depth, with {comments, shutOffNotes, timeZone (its own, else that of what it is in, else the household's; null where none is
+                known), hasOwnZone, address ({address1, unitNumber, city, stateProvinceGeoId, postalCode, countryGeoId}) and addressOfName (the place that it is in whose address it is), closedDay (yyyy-MM-dd),
+                revision}</description></parameter>
+            <parameter name="aboveList" type="List"><description>What it is in, the nearest first: {facilityId, placeName, isClosed, shutOffNotes}</description></parameter>
+            <parameter name="roomList" type="List"><description>What is directly in it, as rows of find#Places</description></parameter>
+            <parameter name="closingCount" type="Integer"><description>How many open places close with it</description></parameter>
+            <parameter name="openList" type="List"><description>What goes on there and in the places in it, those the user sees: {kind (chore), recordId, name}. A page passes over a kind
+                that it does not know, as later ones are added</description></parameter>
+            <parameter name="mayEdit" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/facility/Places.js').getPlace(context))</script></actions>
+    </service>
+
+    <service verb="answer" noun="Place" type="interface">
+        <description>What a change of a place takes and answers.</description>
+        <in-parameters>
+            <parameter name="facilityId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="expectedRevision"><description>The revision that was read: of a place, whose address counts as a part of it</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="facilityId"/>
+            <parameter name="revision"/>
+        </out-parameters>
+    </service>
+    <service verb="store" noun="Place">
+        <description>Makes a place, or changes one (facilityId), whose fields that are not given stay as they are. The household owns it, a room too. Refused are a name that an open place beside it has
+            (NAME_TAKEN), a place that is in this one itself (PARENT_CYCLE), a change of a closed one (PLACE_CLOSED) and one that somebody has changed since it was read (REVISION_CHANGED).</description>
+        <implements service="mantle.facility.PlaceServices.answer#Place"/>
+        <in-parameters>
+            <parameter name="facilityId" required="false"><description>None for a new one</description></parameter>
+            <parameter name="operationKey"><description>For a new one: the same key sent again answers the one that it made, with alreadyApplied, and makes none</description></parameter>
+            <parameter name="placeName" allow-html="any"><description>Text as written, encoded where it is shown</description></parameter>
+            <parameter name="kindEnumId"><description>Of the types HomeFacilityType and FacilityType, those of find#Places' kindList; a room when empty</description></parameter>
+            <parameter name="parentFacilityId"><description>An open place of the household; empty for one in no other</description></parameter>
+            <parameter name="timeZone"><description>Of a place in no other, which always has one: when empty the one it went by, else the household's (TIME_ZONE_REQUIRED where there is none).
+                A place in another has none of its own, and one that is given is left out</description></parameter>
+            <parameter name="comments" allow-html="any"/>
+            <parameter name="shutOffNotes" allow-html="any"><description>Where the water, the power and the gas are turned off</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="isNew" type="Boolean"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/facility/Places.js').storePlace(context))</script></actions>
+    </service>
+    <service verb="add" noun="Places">
+        <description>Makes several places in one, as the rooms of a home. A name that an open place has there already, also one that somebody added a moment ago, makes no second.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="parentFacilityId" required="true"/>
+            <parameter name="placeList" type="List"><description>{placeName, kindEnumId (a room when empty)}</description></parameter>
+            <parameter name="operationKey"><description>The same key sent again answers those that it made, with alreadyApplied, and makes none</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="addedList" type="List"><description>{facilityId, placeName}</description></parameter>
+            <parameter name="thereList" type="List"><description>Those that were there already, as addedList</description></parameter>
+            <parameter name="alreadyApplied" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/facility/Places.js').addPlaces(context))</script></actions>
+    </service>
+    <service verb="store" noun="PlaceAddress">
+        <description>The address of a place, whole; with nothing in it the place has none from then on. What is in the place goes by it.</description>
+        <implements service="mantle.facility.PlaceServices.answer#Place"/>
+        <in-parameters>
+            <parameter name="ofHousehold"><description>Y: a copy of the household's own, and nothing else that is given (ADDRESS_REQUIRED where it has none)</description></parameter>
+            <parameter name="address1"/>
+            <parameter name="unitNumber"/>
+            <parameter name="city"/>
+            <parameter name="stateProvinceGeoId"/>
+            <parameter name="postalCode"/>
+            <parameter name="countryGeoId"/>
+        </in-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/facility/Places.js').storeAddress(context))</script></actions>
+    </service>
+
+    <service verb="act" noun="Place" type="interface">
+        <description>What close# and reopen# answer. Of two people at once the second is told what is so now (message), with no error, and nothing is changed: a place that is closed or open already, or that somebody changed
+            since the page was read (isStale), where the page sent the revision.</description>
+        <implements service="mantle.facility.PlaceServices.answer#Place"/>
+        <out-parameters>
+            <parameter name="isChanged" type="Boolean"/>
+            <parameter name="isStale" type="Boolean"/>
+            <parameter name="placeCount" type="Integer"><description>How many were closed or opened, with this one</description></parameter>
+            <parameter name="message"/>
+        </out-parameters>
+    </service>
+    <service verb="close" noun="Place">
+        <description>A place is in use no more, as a home that the household left, and with it the open places in it. Nothing else changes: the things and boxes there stay and are found there until somebody moves them,
+            chores and history go on. Nothing new is put there.</description>
+        <implements service="mantle.facility.PlaceServices.act#Place"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/facility/Places.js').closePlace(context))</script></actions>
+    </service>
+    <service verb="reopen" noun="Place">
+        <description>A closed place is in use again, and with it those that were closed with it. One in a closed place waits for that (PARENT_CLOSED), and one whose name another has now there is refused (NAME_TAKEN).</description>
+        <implements service="mantle.facility.PlaceServices.act#Place"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/facility/Places.js').reopenPlace(context))</script></actions>
+    </service>
+</services>

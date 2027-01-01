@@ -171,4 +171,4 @@ function storeSharing(p) {
     return {}
 }
 
-;({updateHousehold, writeSettings, storePicture, getHousehold, aboutOf, storeSharing})
+;({addressOf, writeAddress, updateHousehold, writeSettings, storePicture, getHousehold, aboutOf, storeSharing})

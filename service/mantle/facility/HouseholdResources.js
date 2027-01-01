@@ -34,6 +34,19 @@ function sees(entityName, row) {
 // Whether a record is of a household that the request is not in: to somebody held to no organization, every organization is every business
 const isForeign = (entityName, row) => households.ids().length > 0 && organizationsOf[entityName](row).some(households.foreign)
 
+// Whether the user adds files to a household's place, thing or box and changes those it has: who may change the record itself, so that a child
+// who only looks things up changes none. Null for a record of no household, which its own rules answer for
+const CHANGES = {
+    "mantle.facility.Facility": "FACILITY_EDIT",
+    "mantle.product.asset.Asset": "MAINTENANCE_RESOURCE_EDIT",
+    "mantle.product.asset.Container": "MAINTENANCE_RESOURCE_EDIT"
+}
+function changesFiles(entityName, row) {
+    const owners = CHANGES[entityName] && row ? organizationsOf[entityName](row).filter(households.isHousehold) : []
+    if (!owners.length) return null
+    return owners.every(partyId => opens(partyId) && access.hasIn(CHANGES[entityName], partyId))
+}
+
 // Of what people hold (AssetPartyAssignment rows), what is no household's: a thing they have at home is nothing of an employer's, to read, to
 // count or to take back, whoever reads it. A thing of nobody in a household's place is the household's; a business's that is there stays
 function atWork(holdings) {
@@ -76,4 +89,4 @@ function numbered(entityName, serialNumber, isPastFilters = false) {
 // the filters, no household's but the one that the request is in
 const scanned = (entityName, serialNumber) => numbered(entityName, serialNumber).find(row => !isForeign(entityName, row)) || null
 
-;({opens, sees, isForeign, atWork, beside, isNumberTaken, scanned})
+;({opens, sees, changesFiles, isForeign, atWork, beside, isNumberTaken, scanned})

@@ -78,4 +78,19 @@ along with this software (see the LICENSE.md file). If not, see
             stock request (RqtInventory) without a facility of the user's organizations; empty or N keeps Mantle's default -->
         <field name="inventoryRequestCheck" type="text-indicator" enable-audit-log="true"/>
     </extend-entity>
+    <!-- A place of a household (mr-home plan/design-home-auto.md §5, §10.2; service/mantle/facility/Places.js). All are empty for a
+        business's. -->
+    <extend-entity entity-name="Facility" package="mantle.facility">
+        <field name="shutOffNotes" type="text-long"><description>Where the water, the power and the gas are turned off, as the
+            people of a household wrote it for each other.</description></field>
+        <field name="operationKey" type="text-medium"><description>The key of the press that made it, so that one sent again makes
+            no second. Places that were made together have the same.</description></field>
+    </extend-entity>
+    <extend-entity entity-name="FacilityParty" package="mantle.facility">
+        <field name="comments" type="text-medium"><description>What somebody is called for about a household's place (the role
+            PlaceContact), such as the landlord or the plumber.</description></field>
+        <seed-data>
+            <mantle.party.RoleType description="Contact for a Place" roleTypeId="PlaceContact"/>
+        </seed-data>
+    </extend-entity>
 </entities>

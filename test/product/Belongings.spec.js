@@ -482,6 +482,39 @@ feature("things are found by what they are, where they are, whose they are and h
     }
 })
 
+feature("text is taken as it is written, of a new thing or box and of one that is changed", {
+    when() {
+        const [name, comments] = ["Cable <2 m> & plug", "a < b, <b>bold</b>"]
+        const words = {
+            assetName: name,
+            comments,
+            manufacturerName: "<Maker>",
+            modelName: "M<1>",
+            serialNumber: "<7>",
+            acquiredFromName: "A <b> shop"
+        }
+        const assetId = add(name, words)
+        const first = get("BOB", assetId).belonging
+        const changed = store("BOB", {assetId, expectedRevision: first.revision, assetName: name + "!", comments: comments + "!"})
+        const {assetName, comments: later} = get("BOB", assetId).belonging
+        const box = addBox("GARAGE", {boxName: "Cables <2 m>"})
+        return {
+            first: Object.keys(words)
+                .filter(field => first[field] !== words[field])
+                .join(),
+            changed: changed.error || "saved",
+            later: [assetName, later],
+            boxName: rows("mantle.product.asset.Container", {containerId: box})[0].description
+        }
+    },
+    then({first, changed, later, boxName}) {
+        first === ""
+        changed === "saved"
+        later.join("|") === "Cable <2 m> & plug!|a < b, <b>bold</b>!"
+        boxName === "Cables <2 m>"
+    }
+})
+
 feature("a closed household is read and not changed, and who is no longer in it has nothing of it", {
     when() {
         const profile = closedDate =>

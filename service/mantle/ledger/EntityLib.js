@@ -63,7 +63,7 @@ function lockRevision(entity, key, expected, label, revisionOf = stampRevision) 
     if (!row) return null
     const revision = revisionOf(row)
     if (String(expected ?? "").trim() !== revision)
-        denied("REVISION_CHANGED", label + " changed since you read it; open it again (revision " + revision + ")")
+        denied("REVISION_CHANGED", ec.resource.expand("${label} changed since you read it. Open it again", "", {label}))
     return row
 }
 // An edit form's save of a row: with the lastUpdatedStamp the form read, the row is locked and one changed since is refused
@@ -163,7 +163,10 @@ function denied(reason, message) {
 // trial, in a transaction of its own, for a caller whose suspended transaction has it locked (withCallersLocks): that lock holds off
 // the others for the trial too, which would wait for its own caller.
 const CALLERS_LOCKS = "OrganizationsLockedByCaller"
-const lockedByCaller = partyId => String(ec.context.sharedMap[CALLERS_LOCKS] || "").split(" ").includes(partyId)
+const lockedByCaller = partyId =>
+    String(ec.context.sharedMap[CALLERS_LOCKS] || "")
+        .split(" ")
+        .includes(partyId)
 const lockOrganization = partyId =>
     lockedByCaller(partyId) ? null : find("mantle.party.Party", {partyId}).forNoKeyUpdate(true).one()
 function withCallersLocks(partyIds, action) {
@@ -224,7 +227,8 @@ const quantityLabels = {
 function requireQuantity(p) {
     for (const [name, label] of Object.entries(quantityLabels)) {
         const value = p[name]
-        if (value != null && value !== "" && toDecimal(value).compare(0) < 0) denied("QUANTITY_INVALID", label + " cannot be below zero")
+        if (value != null && value !== "" && toDecimal(value).compare(0) < 0)
+            denied("QUANTITY_INVALID", label + " cannot be below zero")
     }
 }
 function requirePersonQuantity(p) {
