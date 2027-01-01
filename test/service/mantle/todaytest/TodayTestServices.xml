@@ -24,4 +24,18 @@
             items = [{itemKey: 'spec.Meal:1', title: 'Dinner', group: 'later'}, lesson('09:00'), lesson('14:00'), lesson('14:00')]
         ]]></script></actions>
     </service>
+    <!-- lists that are none, and nobody in a list of people -->
+    <service verb="get" noun="OddLists" authenticate="anonymous-all" allow-remote="false">
+        <out-parameters><parameter name="items" type="List"/></out-parameters>
+        <actions><script><![CDATA[
+            const ask = (key, personList) => ({key, label: key, needsPerson: true, personList})
+            items = [
+                {itemKey: 'spec.Odd:1', title: 'Odd people', detailList: 'two flakes', actions: [ask('a', [null, {partyId: 'ONE', name: 'One'}]), ask('b', 'ONE')]},
+                {itemKey: 'spec.Odd:2', title: 'Odd words', detailList: [null, {a: 1}, 'One flake'], actions: 'done'}]
+        ]]></script></actions>
+    </service>
+    <service verb="get" noun="NullAction" authenticate="anonymous-all" allow-remote="false">
+        <out-parameters><parameter name="items" type="List"/></out-parameters>
+        <actions><script>items = [{itemKey: 'spec.Null:1', title: 'No action', actions: [null]}]</script></actions>
+    </service>
 </services>

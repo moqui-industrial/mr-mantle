@@ -1090,8 +1090,11 @@ along with this software (see the LICENSE.md file). If not, see
                         endDate: null, allDay: false, priority: null, statusId: null, assignees: [], record: null, canUpdate: false,
                         hasCallLink: false}, sourceItem, {source: label}))
                 }
-                if (homeToday) homeSources.push({label: label, appKey: entry?.appKey || null, items: groupItems})
-                else sourceGroups.push({label: label, service: service, items: groupItems})
+                if (homeToday) {
+                    const source = attempt(() => homeToday.fromSource(groupItems, {label: label, appKey: entry?.appKey || null}))
+                    if (source.ok) homeSources.push(source.out)
+                    else fail(source.message)
+                } else sourceGroups.push({label: label, service: service, items: groupItems})
             }
             if (homeToday) {
                 groupList = homeToday.merged(homeEntries, homeSources)
