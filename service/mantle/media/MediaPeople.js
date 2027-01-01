@@ -15,6 +15,7 @@ const media = ec.resource.script("component://mr-mantle/service/mantle/media/Med
 const {KINDS, kindOf, currentShares, endRow, managersOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/media/MediaShares.js"
 )
+const {lastDayOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLastDay.js")
 const {noRoomText} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaDrives.js")
 const {isConnected, isOfMedia, CONTRIBUTE, MANAGE} = media
 const libraries = () => ec.resource.script("component://mr-mantle/service/mantle/media/MediaLibraries.js")
@@ -470,7 +471,7 @@ function listed(owned, isWith, isOf) {
         const target = targetOf(share)
         const isOpen = target && isOf(target) && !target.library?.closedDate && !target.row.removedDate && !target.row.deletedDate
         if (!isOpen || !isWith({userId: share.userId, userGroupId: share.userGroupId})) return []
-        return [{share, ...said(target)}]
+        return [{share, untilDay: lastDayOf(share.thruDate, target), ...said(target)}]
     })
 }
 // For a guest's page (party/HouseholdGuests.js): what they were given that the user may know: what is the user's own or their gift, and of the household's

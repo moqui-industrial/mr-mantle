@@ -72,7 +72,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="library" type="Map"><description>As of get#MediaLibraries, without the counts of its folders</description></parameter>
             <parameter name="sourceList" type="List"><description>{mediaSourceId, storageKind (home, homeHistory and diskHistory, a drive that Media made for the library; offer; drive, one
-                of Files), driveId, placeName, isMine, ownerName, path, mediaSourceOfferId, offerThruDate, isOnDisk, statusId, isOpen, statusMessage, isEmpty (confirm#EmptySource),
+                of Files), driveId, placeName, isMine, ownerName, path, mediaSourceOfferId, offerUntilDay (the last day, yyyy-MM-dd, as the household has it), isOnDisk, statusId, isOpen, statusMessage, isEmpty (confirm#EmptySource),
                 isRunning, isUnderWay, seenCount, lastSeenCount, fileCount, fileBytes, lastScanDate, nextScanDate, scanEveryMinutes, excludePatterns, canWrite, mayWrite, isUpload,
                 waitingBefore (of one that is due, how many folders of the server come before it), disconnectedDate, disconnectedByName, goneDate, and
                 lostCount, what the library still lists of one that was taken away, mayConnect, whether the user can connect that one again, and needsAnswer, whether goneCount has it}</description></parameter>
@@ -167,7 +167,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="rootList" type="List"><description>{diskRoot, readOnly, available, totalBytes, availableBytes}, without their paths</description></parameter>
             <parameter name="driveList" type="List"><description>{driveId, driveName}</description></parameter>
             <parameter name="offerList" type="List"><description>{mediaSourceOfferId, label, organizationPartyId, householdName, isOfServer, placeName (the root and the folder, or the
-                drive and the folder), canWrite, readOnly, available, fromDate, thruDate, isConnected, isSomebodys (somebody has a drive there since, so it counts no more), awayCount, fileCount, fileBytes, mayEnd}</description></parameter>
+                drive and the folder), canWrite, readOnly, available, fromDate, thruDate, untilDay (its last day, yyyy-MM-dd, as the household has it), isConnected, isSomebodys (somebody has a drive there since, so it counts no more), awayCount, fileCount, fileBytes, mayEnd}</description></parameter>
             <parameter name="householdList" type="List"><description>{organizationPartyId, householdName}</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/media/MediaStorage.js').storage())</script></actions>

@@ -4,6 +4,7 @@
 const {toMillis, nowMillis, rowsIn, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {find, one, rows, partyName} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
+const {lastDayOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLastDay.js")
 const {audience} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaShares.js")
 const {counts} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaProblems.js")
 const {libraryFor, countingOffers, mayWrite, mayConnectAgain} = ec.resource.script(
@@ -205,7 +206,7 @@ function whereOf({driveId, path, mediaSourceOfferId}, ask) {
             placeName: offer?.label,
             path: below.slice(top ? top.length + 1 : 0),
             mediaSourceOfferId,
-            offerThruDate: isNow ? offer.thruDate : null,
+            offerUntilDay: isNow ? lastDayOf(offer.thruDate, offer) : null,
             isOnDisk
         }
     }

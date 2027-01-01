@@ -118,7 +118,7 @@ along with this software (see the LICENSE.md file). If not, see
             library, and does not manage it, is told of those with people they know of. With none named, those that the caller was given
             of things that are there for them (incomingList) and those that they made (outgoingList), newest first. A share is {mediaShareId, targetKind
             (library, collection, item) with its id, targetName, withKind (person, household, group), withName, userId, userGroupId, permissionEnumId,
-            permissionText, mayDownload, showLocation, fromDate, thruDate, createdByUserId, byName}.</description>
+            permissionText, mayDownload, showLocation, fromDate, thruDate, untilDay (the last day, yyyy-MM-dd, as the household has it), createdByUserId, byName}.</description>
         <in-parameters>
             <parameter name="mediaLibraryId"/>
             <parameter name="mediaCollectionId"/>

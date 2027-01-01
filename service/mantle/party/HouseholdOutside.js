@@ -285,7 +285,7 @@ const mediaShares = isByName => {
 const media = {
     title: "Media",
     read: ({isOutside, isByName}) => ({
-        own: mediaShares(isByName)(isOutside).map(({share, typeText, name, whereText}) => ({
+        own: mediaShares(isByName)(isOutside).map(({share, untilDay, typeText, name, whereText}) => ({
             shareKey: "media:" + share.mediaShareId,
             typeText,
             name,
@@ -293,6 +293,7 @@ const media = {
             withText: withName(share),
             byUserId: share.createdByUserId,
             untilDate: ms(share.thruDate),
+            untilDay,
             canEnd: true
         })),
         ofHousehold: []

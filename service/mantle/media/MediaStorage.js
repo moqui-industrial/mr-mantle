@@ -12,6 +12,7 @@ const {pathWithin, hidden, inTrash, reachable} = ec.resource.script(
 )
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
+const {lastDayOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLastDay.js")
 const {isServerDrive} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaDrives.js")
 const {mustOperate, currentOffers, countingOffers, locationOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/media/MediaLibraries.js"
@@ -53,6 +54,7 @@ function storage() {
             available: !!status.available,
             fromDate: row.fromDate,
             thruDate: row.thruDate,
+            untilDay: lastDayOf(row.thruDate, row),
             isConnected: own.length > 0,
             awayCount: own.filter(source => source.statusId === "MsoUnavailable" || !media.isConnected(source)).length,
             ...totalOf(own, sizes),

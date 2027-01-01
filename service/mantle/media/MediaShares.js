@@ -15,6 +15,7 @@ const households = ec.resource.script("component://mr-mantle/service/mantle/part
 const householdShares = ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdShares.js")
 const media = ec.resource.script("component://mr-mantle/service/mantle/media/MediaAccess.js")
 const scope = ec.resource.script("component://mr-mantle/service/mantle/media/MediaScope.js")
+const lastDays = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLastDay.js")
 const {VIEW, CONTRIBUTE, MANAGE, PERMISSIONS, levelOf, isOwnOf} = media
 const SHARE = "mantle.media.MediaShare"
 const ACCOUNT = "moqui.security.UserAccount"
@@ -425,6 +426,7 @@ function described(shareRows, {withTarget = false} = {}) {
             showLocation: row.showLocation ? row.showLocation === "Y" : null,
             fromDate: toMillis(row.fromDate),
             thruDate: toMillis(row.thruDate),
+            untilDay: row.thruDate ? lastDays.lastDayOf(row.thruDate, placeOfTarget(row)) : null,
             createdByUserId: row.createdByUserId || null,
             byName: names.get(row.createdByUserId) || null
         }
@@ -437,6 +439,8 @@ function placeOfTarget(share) {
     const row = one(entity, {[field]: share[field]})
     return (kind === "item" && row ? one(KINDS.library.entity, {mediaLibraryId: row.mediaLibraryId}) : row) || {}
 }
+// The end of a share of one thing that lasts through a day (yyyy-MM-dd)
+const endOf = (values, day) => lastDays.endOf(day, placeOfTarget(values))
 // get#MediaShares: those of one thing, for who may share it, of an item those with people whom they know of (knownTo) but for who manages its library; with none named those that the user was given, and those they made
 function list(parameters) {
     const ask = media.reader()
@@ -783,6 +787,7 @@ function fileSharesOf(places) {
 
 ;({
     share,
+    endOf,
     end,
     list,
     audience,

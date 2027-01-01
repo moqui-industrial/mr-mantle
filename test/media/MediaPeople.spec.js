@@ -72,7 +72,9 @@ function connected(name, mediaLibraryId, driveId, path, ...films) {
     return mediaSourceId
 }
 const giveBooks = (name, permission) =>
-    system(() => make(M + "MediaShare", {mediaLibraryId: id("BOOKS"), userId: id(name), permissionEnumId: "Msh" + permission, fromDate: 0}))
+    system(() =>
+        make(M + "MediaShare", {mediaLibraryId: id("BOOKS"), userId: id(name), permissionEnumId: "Msh" + permission, fromDate: 0})
+    )
 const album = (name, owner, organizationPartyId) =>
     system(
         () =>
@@ -219,15 +221,18 @@ feature(
 feature("Shared outside has the own libraries that somebody of another household sees, and ends them", {
     when() {
         const target = {mediaLibraryId: at.bobs}
-        done("BOB", SHARING + "share#Media", {...target, userId: id("ERIN")}, OTHER)
+        const {endOf} = ec.resource.script("component://mr-mantle/service/mantle/media/MediaLastDay.js")
+        const thruDate = system(() => endOf("2049-07-04", {ownerUserId: id("BOB")}))
+        done("BOB", SHARING + "share#Media", {...target, userId: id("ERIN"), thruDate}, OTHER)
         const list = name => done(name, OUTSIDE + "find#OutsideShares", {organizationPartyId: HOME})
         const {ownList} = list("BOB")
-        const {shareKey} = Array.from(ownList).find(row => row.shareKey.startsWith("media:"))
+        const {shareKey, untilDay} = Array.from(ownList).find(row => row.shareKey.startsWith("media:"))
         const end = name => code(by(name, OUTSIDE + "end#OutsideShare", {organizationPartyId: HOME, shareKey}))
         const before = level("ERIN", target, OTHER)
         const [carol, bob] = [end("CAROL"), end("BOB")]
         return {
             own: listed(ownList),
+            untilDay,
             others: listed(list("CAROL").ownList),
             before,
             ended: [carol, bob],
@@ -236,6 +241,7 @@ feature("Shared outside has the own libraries that somebody of another household
     },
     then(it) {
         it.own == "Media library: Bob's own"
+        it.untilDay == "2049-07-04"
         it.others == ""
         it.before == 1
         it.ended == ["RECORD_UNAVAILABLE", null]
@@ -354,7 +360,12 @@ feature(
             // and reads a book of the household
             system(() => {
                 const mediaLibraryId = id("BOOKS")
-                make(M + "MediaLibrary", {mediaLibraryId, libraryName: "Books", mediaKindEnumId: "MlkBooks", organizationPartyId: HOME})
+                make(M + "MediaLibrary", {
+                    mediaLibraryId,
+                    libraryName: "Books",
+                    mediaKindEnumId: "MlkBooks",
+                    organizationPartyId: HOME
+                })
                 make(M + "MediaItem", {mediaItemId: id("GATE"), mediaLibraryId, itemTypeEnumId: "MitBook", title: "Gate"})
             })
             giveBooks("BOB", "Manage")
