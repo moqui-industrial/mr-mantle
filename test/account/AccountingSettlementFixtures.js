@@ -5,8 +5,8 @@ const services = "mantle.account.PaymentServices."
 function native(name, p) {
     return call(services + name, p)
 }
-function fixtures(prefix) {
-    const f = base.fixtures(prefix)
+function fixtures(prefix, options) {
+    const f = base.fixtures(prefix, options)
     f.day = ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
     f.timestamp = ec.l10n.parseTimestamp(f.day + " 12:00:00", "yyyy-MM-dd HH:mm:ss")
     return f

@@ -59,7 +59,7 @@ spec({
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         const h = fixtures()
-        f = h.fixtures("ACCT_P12_FA")
+        f = h.fixtures("ACCT_P12_FA", {allPeriods: false})
         f.users.gl = h.user(f, "GLPOST", ["ACCOUNTING_VIEW", "ACCOUNTING_GL_POST"])
         f.monthId = monthOf(f.day)
         // the last day of last month, in a fiscal month closed after an asset was capitalized in it
@@ -904,7 +904,8 @@ feature("a disposal does not wait for months that post nothing: it takes what th
     when() {
         call("update#mantle.product.asset.Asset", {
             assetId: "P12_OLD",
-            acquiredDate: f.twoYearsAgo,
+            // the middle of the month, so that its life is never two full years, as on the first of a month
+            acquiredDate: ec.l10n.parseTimestamp(yearsLater(f.day, -2).slice(0, 8) + "15 00:00:00", "yyyy-MM-dd HH:mm:ss"),
             expectedEndOfLife: f.lastMonthDay,
             depreciationTypeEnumId: "DtpSumYearsDigits",
             depreciation: "1900"
