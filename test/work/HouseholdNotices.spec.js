@@ -110,15 +110,16 @@ feature("a change of status of a household's task tells nobody, another change w
     }
 })
 
-// Whom the feed of all changes of tasks (send#DataDocumentNotifications) tells of an item as it is now, changed by the person
-function fed(name, household, workEffortId) {
-    const topic = "MantleTask"
+// Whom the feed of all changes of tasks, or of requests, (send#DataDocumentNotifications) tells of an item as it is now, changed by the person
+function fed(name, household, recordId, topic = "MantleTask") {
     return system(() => {
         if (!rows("moqui.security.user.NotificationTopic", {topic}).length)
             make("moqui.security.user.NotificationTopic", {topic, persistOnSend: "Y"})
         // a name that no notice of the server's own feed has
-        const marker = "Fed " + workEffortId + " by " + name
-        const [document] = Array.from(ec.entity.getDataDocuments(topic, {workEffortId}))
+        const marker = "Fed " + recordId + " by " + name
+        const [document] = Array.from(
+            ec.entity.getDataDocuments(topic, {[topic === "MantleTask" ? "workEffortId" : "requestId"]: recordId})
+        )
         document.name = marker
         const service = "mantle.party.PartyServices.send#DataDocumentNotifications"
         as(name, household, () =>
@@ -149,6 +150,38 @@ feature("the feed of all changes of tasks tells nobody of a household's, and of 
     then({home, followed, business}) {
         home == ["", ""]
         followed.map(line => line.split(":")[0]) == ["CAROL"]
+        business == "BOB"
+    }
+})
+
+feature("a problem that somebody reported is told by this feed to a business's people, and to nobody of a household", {
+    when() {
+        const reported = (organizationPartyId, name) => {
+            const requestId = id("R_" + name)
+            system(() => {
+                make("mantle.request.Request", {
+                    requestId,
+                    requestTypeEnumId: "RqtMaintenance",
+                    requestName: "It hums",
+                    statusId: "ReqSubmitted",
+                    organizationPartyId,
+                    filedByPartyId: id(name),
+                    requestDate: ec.user.nowTimestamp
+                })
+                make("mantle.request.RequestParty", {
+                    requestId,
+                    partyId: id(name),
+                    roleTypeId: "Assignee",
+                    fromDate: ec.user.nowTimestamp
+                })
+            })
+            return requestId
+        }
+        const [home, business] = [reported(HOME, "SAM"), reported(BUSINESS, "BOB")]
+        return {home: fed("BOB", HOME, home, "MantleRequest"), business: fed("ERIN", undefined, business, "MantleRequest")}
+    },
+    then({home, business}) {
+        home == ""
         business == "BOB"
     }
 })

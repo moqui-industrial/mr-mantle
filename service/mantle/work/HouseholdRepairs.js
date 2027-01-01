@@ -188,7 +188,7 @@ function lock(ids, organizationPartyId) {
 
 // ===== the list =====
 const byId = (rows, field) => new Map(Array.from(rows, row => [row[field], row]))
-// The reports and work orders of the household that the user sees, each once, with no names: {requestId, workEffortId, name, state, urgency, since, endedAt, ...}
+// The reports and work orders of the household that the user sees, each once, with no names, and whether there are more than are looked through: rows of {requestId, workEffortId, name, state, urgency, since, endedAt, ...}
 // state: open, done (done or skipped) or all; assetId: of a thing; facilityIds: of places; isMine: given to the user, or reported by them
 function all({state = "open", assetId = null, facilityIds = null, isMine = false}, here, rights) {
     const wantsOpen = state !== "done"
@@ -309,7 +309,7 @@ function all({state = "open", assetId = null, facilityIds = null, isMine = false
             endedAt: isEnded ? ms(report.lastUpdatedStamp) : null
         })
     }
-    return found
+    return {rows: found, isCut: reports.length === MOST || orders.length === MOST}
 }
 // Those of these work efforts that are work orders
 const ordersAmong = ids => Array.from(rowsIn(ORDER, "workEffortId", unique(ids)), row => row.workEffortId)
@@ -320,14 +320,13 @@ const inOrder = (a, b) =>
         ? Number(b.urgency === "now") - Number(a.urgency === "now") || b.since - a.since
         : b.endedAt - a.endedAt) ||
     String(b.requestId || b.workEffortId).localeCompare(String(a.requestId || a.workEffortId))
-// find: {repairList (each of all() with what it is of and who has it), count, pageIndex, pageSize}
+// find: {repairList (each of all() with what it is of and who has it), count, pageIndex, pageSize, isCut (older ones were not looked through), most}
 function list({organizationPartyId, words, pageIndex, pageSize, pageNoLimit, ...asked}) {
     const here = home(organizationPartyId)
     const rights = rightsIn(here)
     const parts = text(words).toLowerCase().split(/\s+/).filter(Boolean)
-    const rows = all(asked, here, rights)
-        .filter(({name}) => parts.every(part => name.toLowerCase().includes(part)))
-        .sort(inOrder)
+    const {rows: found, isCut} = all(asked, here, rights)
+    const rows = found.filter(({name}) => parts.every(part => name.toLowerCase().includes(part))).sort(inOrder)
     const isWhole = pageNoLimit === true || pageNoLimit === "true"
     const size = isWhole ? Math.max(1, rows.length) : Math.min(1000, Math.max(1, Number(pageSize) || 20))
     const index = isWhole ? 0 : Math.max(0, Number(pageIndex) || 0)
@@ -336,6 +335,8 @@ function list({organizationPartyId, words, pageIndex, pageSize, pageNoLimit, ...
         count: rows.length,
         pageIndex: index,
         pageSize: size,
+        isCut,
+        most: MOST,
         rights
     }
 }

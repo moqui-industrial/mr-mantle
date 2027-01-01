@@ -19,14 +19,15 @@ function send(topic, accounts, recordEntityName, recordId, message, title) {
     const userIds = accounts.filter(row => row.userId !== ec.user.userId && row.partyId !== me()).map(row => row.userId)
     if (!userIds.length) return []
     try {
-        ec.makeNotificationMessage()
+        const notice = ec
+            .makeNotificationMessage()
             .topic(topic)
             .userIds(userIds)
             .directOnly(true)
             .message({recordEntityName, recordId, ...message})
             .title(title)
-            .record(recordEntityName, recordId)
-            .send()
+        if (recordId) notice.record(recordEntityName, recordId)
+        notice.send()
         return userIds
     } catch (error) {
         ec.logger.error(`The notice ${topic} of ${recordEntityName} ${recordId} was not sent: ${error?.message ?? error}`)
@@ -70,6 +71,31 @@ function given(work, targetName, partyIds) {
         "${personName} gave you this to do: ${workName} (${targetName})"
     )
 }
+// A repair or care that somebody else has now, to who had it: to who still sees it with its name and its link, and to anybody else with neither
+function passedOn(work, targetName, partyIds, newPartyId) {
+    const {organizationPartyId, workEffortId} = work
+    const accounts = Array.from(rowsIn("moqui.security.UserAccount", "partyId", partyIds)).filter(row => !closed(row))
+    const seeing = new Set(maintenanceAccess.holders(organizationPartyId, "MAINTENANCE_VIEW").map(row => row.userId))
+    const named = {organizationPartyId, personName: nameOf(newPartyId), workName: work.workEffortName || targetName, targetName}
+    return [
+        ...send(
+            "HouseholdRepairGiven",
+            accounts.filter(row => seeing.has(row.userId)),
+            WORK,
+            workEffortId,
+            named,
+            "${personName} has this now instead of you: ${workName} (${targetName})"
+        ),
+        ...send(
+            "HouseholdRepairGiven",
+            accounts.filter(row => !seeing.has(row.userId)),
+            null,
+            null,
+            {organizationPartyId},
+            "Somebody else has a repair now that was given to you"
+        )
+    ]
+}
 // Planned care that is due, to who plans the household's repairs
 function due(organizationPartyId, workEffortId, targetName) {
     const workName = one(WORK, {workEffortId})?.workEffortName || targetName
@@ -83,4 +109,4 @@ function due(organizationPartyId, workEffortId, targetName) {
     )
 }
 
-;({reported, given, due})
+;({reported, given, passedOn, due})
