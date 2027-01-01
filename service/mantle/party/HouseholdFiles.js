@@ -1,7 +1,7 @@
 // The drives that a request of HOME knows (mr-home plan/design-core-apps.md §6.4): the household's own for its members and children, the user's
 // personal one, a shared drive that has nobody but people of the household on it, and what one of them shared with the user. A drive of the user's
 // own stays theirs there when somebody on it left the household, so that they can take them off it. Not there, whatever right the user has to
-// it at work, an administrator's too: the drive of the records, a mirror, a drive kept in git, a business's and another household's. A new drive there is a plain folder. A business's request is as the framework answers it. FileHousehold.secas.xml asks here for every
+// it at work, an administrator's too: the drive of the records, a mirror, a drive kept in git, a business's and another household's. A new drive there is a plain folder, or a directory of the server by who administers it. A business's request is as the framework answers it. FileHousehold.secas.xml asks here for every
 // service of the files, which all ask get#DriveAccess. In every request what somebody of another household gives a child who is a guest there by the
 // child's name, and what a child gives a guest by the guest's, opens only where the child's household trusts the other (HouseholdReach.js apartFrom). A file that Media shares is opened by the same rule, in a business's request too. CC0 plus patent grant.
 const {find, one} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -213,12 +213,15 @@ function limitShares(results) {
 }
 
 // ----- before a service does it, with an error that stops it -----
-// create#Drive
-function checkCreate({storage, driveKindEnumId, rootLocation, memberList}) {
+// create#Drive. A directory of the server is for who holds DATABASE_ADMIN, which the service asks itself
+function checkCreate({storage, directory, driveKindEnumId, rootLocation, memberList}) {
     if (hidden()) return
+    const isDirectory = storage === "disk" && !!directory
     if (
         households.mode() &&
-        ((storage && storage !== "folder") || (driveKindEnumId && driveKindEnumId !== "RdkShared") || rootLocation)
+        ((storage && storage !== "folder" && !isDirectory) ||
+            (driveKindEnumId && driveKindEnumId !== "RdkShared") ||
+            rootLocation)
     )
         return void ec.message.addError(ec.l10n.localize("A drive at home is a plain folder"))
     for (const member of Array.from(memberList || [])) if (!shares.mayShareWith(member)) return
