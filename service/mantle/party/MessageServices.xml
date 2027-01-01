@@ -218,7 +218,7 @@
     <service verb="find" noun="Suppressions" allow-remote="false" read-only="true">
         <description>The suppressions the caller may read, newest first, filtered in the query: channel, reason, organization, state
             (active, the default; ended; all) and text (part of the address, for a reader who sees addresses); a page at a time
-            (suppressionList with its page fields). A holder of MESSAGE_SUPPRESSION_REVIEW or CONTACT_ADMIN reads every block; a
+            (suppressionList with its page fields). A holder of MESSAGE_SUPPRESSION_REVIEW or CONTACT_ADMIN reads every block but a household's; a
             Marketing audience reader or configurer the blocks of every organization and of the organizations of their scope, another
             organization's left out. The address is masked for a reader who is no reviewer, contact administrator or audience reader.
             Each row: channel, destination, organization, reason, source, evidence, dates, state and whether the caller may end it;

@@ -98,6 +98,24 @@ function limit(field, own = null) {
 // out. fields name the organization, of the record or of what it is joined to
 const ofBusinesses = (query, ...fields) =>
     ids().length ? fields.reduce((narrowed, field) => narrowed.condition(conditionOf(limit(field))), query) : query
+// The same of parties, which a list of every organization, supplier or customer offers: neither a household the request is not in nor a party
+// that one owns, but for the user themself
+const notInRequest = () => ids().filter(foreign)
+function ofBusinessParties(query) {
+    const households = notInRequest()
+    if (!households.length) return query
+    const outside = field => either({[field]: null}, {[field]: households, _comp: "not-in"})
+    const own = ec.user.userAccount?.partyId
+    return query.condition(
+        conditionOf(either(...(own ? [{partyId: own}] : []), {_list: [outside("partyId"), outside("ownerPartyId")]}))
+    )
+}
+// That rule for parties read already: a function of one, which has the households once for all of them
+function isBusinessParty() {
+    const households = new Set(notInRequest())
+    const own = ec.user.userAccount?.partyId
+    return ({partyId, ownerPartyId}) => partyId === own || !(households.has(partyId) || households.has(ownerPartyId))
+}
 // The same of records that name a place alone (a box)
 const inBusinessPlaces = (query, field = "facilityId") =>
     ids().length
@@ -360,6 +378,8 @@ function enter(organizationPartyId) {
     limitPlace,
     limitParts,
     ofBusinesses,
+    ofBusinessParties,
+    isBusinessParty,
     inBusinessPlaces,
     limitParty,
     limitRelationship,

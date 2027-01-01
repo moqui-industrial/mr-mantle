@@ -8,7 +8,8 @@
  * - Who reads: a holder of MESSAGE_SUPPRESSION_REVIEW or CONTACT_ADMIN every block; a Marketing audience reader
  *   (MARKETING_AUDIENCE_VIEW) or configurer (MARKETING_CONFIGURE) the blocks of every organization and of the organizations of their
  *   Marketing scope. The address is shown to a reviewer, a contact administrator and an audience reader; anyone else sees it
- *   masked. Another organization's block is left out, so its reasons and sources are not told.
+ *   masked. Another organization's block is left out, so its reasons and sources are not told, and a household's is
+ *   left out for every reader.
  * - Who adds: a reviewer or contact administrator any block; a Marketing audience editor (MARKETING_AUDIENCE_EDIT) a block of an
  *   organization of their scope; a run with no user (the bounce intake, P6) any. Evidence is required; an active block of the same
  *   destination, organization and reason is answered, never doubled.
@@ -74,6 +75,8 @@ function scopeOf() {
 }
 const covers = (scope, organizationPartyId) =>
     scope.all || !organizationPartyId || scope.organizationPartyIds.includes(organizationPartyId)
+// Every block, for who reads them all, is every business's: a household's own is none of theirs
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const active = (row, at = ec.user.nowTimestamp) => lib.active(row, at)
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
 
@@ -108,7 +111,7 @@ function findSuppressions(p) {
     const scope = scopeOf()
     if (!scope.read) denied("PERMISSION_DENIED", "Reading suppressions needs the audience or suppression review permission")
     const factory = ec.entity.conditionFactory
-    let query = find(S).orderBy("-fromDate").orderBy("-messageSuppressionId")
+    let query = households.ofBusinesses(find(S), "organizationPartyId").orderBy("-fromDate").orderBy("-messageSuppressionId")
     if (!scope.all) {
         const ids = scope.organizationPartyIds
         query = query.condition(
@@ -146,9 +149,13 @@ function findSuppressions(p) {
     found.suppressionList = found.rows.map(row => display(row, scope))
     // the organizations a block may be added for: every internal one for a reviewer or administrator, the scope's otherwise
     const organizationIds = scope.all
-        ? Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").limit(100).list()).map(
-              row => row.partyId
-          )
+        ? Array.from(
+              households
+                  .ofBusinesses(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}), "partyId")
+                  .selectField("partyId")
+                  .limit(100)
+                  .list()
+          ).map(row => row.partyId)
         : scope.organizationPartyIds
     const organizationOptions = (scope.add ? organizationIds : []).map(partyId => ({
         value: partyId,
