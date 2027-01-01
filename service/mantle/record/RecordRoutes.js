@@ -21,6 +21,9 @@ const OPEN = "page.open"
 const [WORK, PARTY, PAGE] = ["mantle.work.effort.WorkEffort", "mantle.party.Party", "moqui.resource.wiki.WikiPage"]
 const MEMBER = "mantle.party.HouseholdMember"
 const {CHORE, OCCURRENCE} = chores
+// A household's places, things and boxes, and who sees them (HOME's Home & Auto)
+const belongings = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
+const {FACILITY: PLACE, ASSET: THING, BOX} = belongings
 const [DRIVE, ROOM] = ["moqui.resource.ResourceDrive", "moqui.chat.ChatRoom"]
 const MESSAGE = "mantle.party.communication.CommunicationEvent"
 const ICONS = {
@@ -29,6 +32,9 @@ const ICONS = {
     "page.contact": "sym_o_person",
     "page.task": "sym_o_task_alt",
     "page.chore": "sym_o_cleaning_services",
+    "page.place": "sym_o_door_front",
+    "page.belonging": "sym_o_package_2",
+    "page.box": "sym_o_inventory_2",
     "page.event": "sym_o_event",
     "page.note": "sym_o_sticky_note_2",
     "page.wiki": "sym_o_description",
@@ -120,6 +126,9 @@ const PAGES = {
         ]
     },
     [CHORE]: choreId => [["page.chore", {choreId}]],
+    [PLACE]: facilityId => [["page.place", {facilityId}]],
+    [THING]: assetId => [["page.belonging", {assetId}]],
+    [BOX]: containerId => [["page.box", {containerId}]],
     [PAGE]: wikiPageId => {
         const own = one(PAGE, {wikiPageId})?.wikiSpaceId === "NOTES_" + ec.user.userId
         return [[own ? "page.note" : "page.wiki", {wikiPageId}]]
@@ -143,6 +152,10 @@ const SEEN = {
     },
     // the chores of the household in use, and of a guest those that name them
     [CHORE]: choreId => !!chores.seenChore(choreId),
+    // by the rule of their pages, which refuses what it does not show: of the household in use, for who holds MAINTENANCE_RESOURCE_VIEW there
+    [PLACE]: facilityId => one(PLACE, {facilityId})?.ownerPartyId === belongings.home(),
+    [THING]: assetId => !!belongings.thing(assetId, belongings.home()),
+    [BOX]: containerId => !!belongings.box(containerId, belongings.home()),
     [WORK]: workEffortId =>
         chores.isChore(one(WORK, {workEffortId})) ? !!chores.seenTask(workEffortId) : byLinkInfo(WORK, workEffortId),
     [DRIVE]: (driveId, {file, path}) =>
@@ -194,6 +207,7 @@ function calendarHousehold(workEffortId) {
         ? find("mantle.party.HouseholdProfile").condition("calendarId", "in", calendars).list()[0]?.organizationPartyId
         : null
 }
+const placeOwner = facilityId => (facilityId ? one(PLACE, {facilityId})?.ownerPartyId : null)
 // The household a record is of, or null. It asks nobody's right, so it is for this file and for the link of a notice, which a sender
 // writes of a record they have, and never an answer to a request
 const OWNERS = {
@@ -201,6 +215,9 @@ const OWNERS = {
     [MEMBER]: householdMemberId => one(MEMBER, {householdMemberId})?.organizationPartyId,
     [WORK]: workEffortId => one(WORK, {workEffortId})?.organizationPartyId || calendarHousehold(workEffortId),
     [CHORE]: choreId => one(CHORE, {choreId})?.organizationPartyId,
+    [PLACE]: placeOwner,
+    [THING]: assetId => one(THING, {assetId})?.ownerPartyId,
+    [BOX]: containerId => placeOwner(one(BOX, {containerId})?.facilityId),
     [PAGE]: wikiPageId => profileOf("wikiSpaceId", one(PAGE, {wikiPageId})?.wikiSpaceId),
     [DRIVE]: driveId => profileOf("driveId", driveId),
     [ROOM]: chatRoomId => profileOf("chatRoomId", chatRoomId)
@@ -237,9 +254,13 @@ function openUrl(recordEntityName, recordId, parameters = {}) {
 }
 // The links of a notice of a record (link() of ec.makeNotificationMessage): the one given, the business's, and after it HOME's on a server
 // with households. Each recipient gets the first they may open, so it does not matter which suite the sender is in.
+// A place, a thing or a box of a business has no page in HOME for anybody, so its notice has the business's link alone.
 function noticeLinks(url, recordEntityName, recordId, parameters) {
-    const home =
-        url && PAGES[recordEntityName] && households.ids().length ? openUrl(recordEntityName, recordId, parameters) : null
+    const isHomes =
+        !!PAGES[recordEntityName] &&
+        households.ids().length > 0 &&
+        (![PLACE, THING, BOX].includes(recordEntityName) || !!householdOf(recordEntityName, recordId))
+    const home = url && isHomes ? openUrl(recordEntityName, recordId, parameters) : null
     return [url, home].filter(Boolean)
 }
 
