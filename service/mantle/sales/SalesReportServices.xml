@@ -24,7 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="interval" default-value="M"/><!-- day = d, week = w, month = M, quarter = q, year = y -->
             <parameter name="intervalCount" type="Integer" default="13"/>
-            <parameter name="thruDate" type="Date" default="ec.user.nowTimestamp"/>
+            <parameter name="thruDate" type="Date" default="ec.l10n.format(ec.user.nowTimestamp, 'yyyy-MM-dd')"/>
             <parameter name="offset"/>
             <parameter name="maPeriods" type="Integer" default="0"/>
             <parameter name="vendorPartyIds" type="List"><parameter name="vendorPartyId"/></parameter>
@@ -221,7 +221,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="interval" default-value="M"/><!-- day = d, week = w, month = M, quarter = q, year = y -->
             <parameter name="intervalCount" type="Integer" default="13"/>
-            <parameter name="thruDate" type="Date" default="ec.user.nowTimestamp"/>
+            <parameter name="thruDate" type="Date" default="ec.l10n.format(ec.user.nowTimestamp, 'yyyy-MM-dd')"/>
             <parameter name="offset"/>
             <parameter name="maPeriods" type="Integer" default="0"/>
             <parameter name="fromPartyIds" type="List"><parameter name="fromPartyId"/></parameter>
@@ -487,7 +487,7 @@ along with this software (see the LICENSE.md file). If not, see
             organization named must be one of them), costs withheld without PRODUCT_COST_VIEW (Sales P1, F2).</description>
         <in-parameters>
             <parameter name="interval" default-value="M"/><!-- day = d, week = w, month = M, quarter = q, year = y -->
-            <parameter name="thruDate" type="Date" default="ec.user.nowTimestamp"/>
+            <parameter name="thruDate" type="Date" default="ec.l10n.format(ec.user.nowTimestamp, 'yyyy-MM-dd')"/>
             <parameter name="topLimit" type="Integer" default="10"/>
             <parameter name="vendorPartyIds" type="List"><description>The selling organizations, so the top products are
                 theirs only (F6)</description><parameter name="vendorPartyId"/></parameter>
@@ -574,7 +574,7 @@ along with this software (see the LICENSE.md file). If not, see
             organization named must be one of them), costs withheld without PRODUCT_COST_VIEW (Sales P1, F2).</description>
         <in-parameters>
             <parameter name="interval" default-value="M"/><!-- day = d, week = w, month = M, quarter = q, year = y -->
-            <parameter name="thruDate" type="Date" default="ec.user.nowTimestamp"/>
+            <parameter name="thruDate" type="Date" default="ec.l10n.format(ec.user.nowTimestamp, 'yyyy-MM-dd')"/>
             <parameter name="topLimit" type="Integer" default="100"/><!-- high limit to show all customer classes -->
             <parameter name="fromPartyIds" type="List"><description>The invoicing organizations, so the customer classes are
                 theirs only (F6)</description><parameter name="fromPartyId"/></parameter>

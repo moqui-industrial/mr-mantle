@@ -1038,8 +1038,9 @@ function actualAmount(organizationPartyId, glAccountIds, fromDay, thruDay) {
     if (!glAccountIds.length) return totals
     const afterDay = nextDay(thruDay)
     const dates = policy.accountingDateCondition({
-        fromDate: ec.l10n.parseTimestamp(fromDay, "yyyy-MM-dd"),
-        thruDate: ec.l10n.parseTimestamp(afterDay, "yyyy-MM-dd"),
+        // a posting with no accounting day is by its time, in the organization's zone whoever reads
+        fromDate: policy.lib.dayStartOf(fromDay, organizationPartyId),
+        thruDate: policy.lib.dayStartOf(afterDay, organizationPartyId),
         fromDay,
         thruDay: afterDay
     })
