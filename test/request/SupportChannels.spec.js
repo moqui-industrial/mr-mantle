@@ -1386,9 +1386,17 @@ feature("a route saved again keeps what is not given, its template too, and clea
 feature("a queue's mail is the queue's though a project has the queue's number, unless the rule may file into that project", {
     when() {
         const workEffortId = state.queue
-        // another spec before this one may have left a record of that number, of any type
-        const verb = one("mantle.work.effort.WorkEffort", {workEffortId}) ? "update" : "create"
-        call(verb + "#mantle.work.effort.WorkEffort", {workEffortId, workEffortTypeEnumId: "WetProject", workEffortName: "SCH same number"})
+        // another spec before this one may have left a record of that number, of any type: a household's chore too, which the rules
+        // of the entity let nobody change here
+        const project = {workEffortId, workEffortTypeEnumId: "WetProject", workEffortName: "SCH same number"}
+        if (one("mantle.work.effort.WorkEffort", {workEffortId})) {
+            const wasDisabled = ec.artifactExecution.disableEntityEca()
+            try {
+                call("update#mantle.work.effort.WorkEffort", {...project, purposeEnumId: null, organizationPartyId: null, ownerPartyId: null})
+            } finally {
+                if (!wasDisabled) ec.artifactExecution.enableEntityEca()
+            }
+        } else call("create#mantle.work.effort.WorkEffort", project)
         const send = subject => receive({fromAddress: "dana.sch@example.com", subject, bodyText: "Which is it?"})
         const toQueue = send("SCH Same number")
         mail(toQueue)
