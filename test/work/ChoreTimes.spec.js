@@ -343,7 +343,13 @@ feature("a change of the chore or of its people brings the open time in step, on
         // a day that begins at 01:00, as the clocks go forward at midnight: the day alone, for a chore with no time
         zoneOfBob("America/Santiago")
         const [lateDay] = openOf(add("Far abroad", {...saturdays, dueTime: null, timeZone: "America/Santiago"}))
-        abroad.lateDay = move({estimatedCompletionDate: new Date(Date.UTC(2027, 8, 5, 4))}, "BOB", undefined, "update#" + WORK, lateDay)
+        abroad.lateDay = move(
+            {estimatedCompletionDate: new Date(Date.UTC(2027, 8, 5, 4))},
+            "BOB",
+            undefined,
+            "update#" + WORK,
+            lateDay
+        )
         zoneOfBob(null)
         // one that somebody works on stays as it is, whatever changes
         const begun = add("Begun", {...daily, ...turns("SAM", "BOB")})
@@ -413,6 +419,8 @@ feature("a change of the chore or of its people brings the open time in step, on
 
 feature("the job closes a day that is over, makes what is missing and follows the time zone, each chore on its own", {
     when() {
+        // what the chores of any other household were due for by then is not counted
+        job()
         const movesOn = {...daily, dueTime: null, passedEnumId: "ChpMovesOn"}
         const cat = add("Feed the cat", {...movesOn, ...turns("SAM", "BOB")})
         const stays = add("Sweep", daily)
