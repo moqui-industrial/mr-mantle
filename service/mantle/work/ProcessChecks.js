@@ -1194,7 +1194,7 @@ function evidencePolicy(p) {
     // at home a file is no evidence, and the bill comes when the work is done (HouseholdRepairs.js filesOf)
     if (isRepair(node)) {
         const files = ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdRepairs.js").filesOf(WORK, id)
-        return {managed: true, canChange: files.adds, canChangeOthers: files.changesOthers || onWork(id), protectedContentIds: []}
+        return {managed: true, canChange: files.adds, canChangeOthers: files.changesOthers, protectedContentIds: []}
     }
     const userScope = maintenanceAccess.scope()
     const manager =

@@ -245,15 +245,14 @@ function rootOrganization(workEffortId) {
 function assignedTo(workEffortIds, partyId) {
     const ids = workEffortIds.filter(Boolean)
     if (!partyId || !ids.length) return false
-    return (
-        find("mantle.work.effort.WorkEffortParty")
-            .condition("workEffortId", "in", ids)
-            .condition("partyId", partyId)
-            // who comes from outside to do a household's repair is named on it, and no more (HouseholdRepairs.js)
-            .condition(ec.entity.conditionFactory.makeCondition("roleTypeId", "not-equals", "Contractor", true))
-            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-            .count() > 0
-    )
+    const query = find("mantle.work.effort.WorkEffortParty")
+        .condition("workEffortId", "in", ids)
+        .condition("partyId", partyId)
+        .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+    // who comes from outside to do a household's repair is named on it, and no more (HouseholdRepairs.js); they are all of one root
+    if (households.isHousehold(one("mantle.work.effort.WorkEffort", {workEffortId: ids[0]})?.organizationPartyId))
+        query.condition(ec.entity.conditionFactory.makeCondition("roleTypeId", "not-equals", "Contractor", true))
+    return query.count() > 0
 }
 // The caller's assignment to a work effort: to its root (root), or to the step itself or its root (step).
 function assignment(userScope, workEffortId) {
@@ -379,6 +378,11 @@ function hiddenWork(workEffortIds, partyId) {
 // owner's rule, and any other request, or a missing one, answers false (their own rules apply).
 function requestHidden(request, partyId) {
     if (!request || request.requestTypeEnumId !== "RqtMaintenance") return false
+    // a household's by its own rule, which also who reported it has to meet: without Home & Auto they read none of it
+    if (households.isHousehold(request.organizationPartyId))
+        return !ec.resource
+            .script("component://mr-mantle/service/mantle/work/HouseholdRepairs.js")
+            .sees({requestId: request.requestId})
     if (partyId && request.filedByPartyId === partyId) return false
     const requestId = request.requestId
     const now = ec.user.nowTimestamp

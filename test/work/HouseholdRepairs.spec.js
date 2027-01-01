@@ -472,3 +472,31 @@ feature("done with what a home says of it, a repair is closed, books nothing and
         booked == [0, 0, 0]
     }
 })
+
+feature("a contractor of a business has the work that they are on, and one who comes to a home has nothing by that", {
+    when() {
+        const has = (ownerPartyId, name, household) => {
+            const workEffortId = id("C_" + name)
+            system(() => {
+                make(WORK, {
+                    workEffortId,
+                    ownerPartyId,
+                    workEffortTypeEnumId: "WetTask",
+                    workEffortName: "Roof",
+                    statusId: "WeApproved"
+                })
+                make(WORK + "Party", {workEffortId, partyId: id(name), roleTypeId: "Contractor", fromDate: 0})
+            })
+            return as(
+                name,
+                household,
+                () => script("work/MaintenanceAccess.js").assignment({partyId: id(name)}, workEffortId).root
+            )
+        }
+        return {business: has(BUSINESS, "ERIN"), home: has(HOME, "SAM", HOME)}
+    },
+    then({business, home}) {
+        business == true
+        home == false
+    }
+})
