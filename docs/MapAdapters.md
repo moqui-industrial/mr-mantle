@@ -112,7 +112,7 @@ new `GeoPoint` (`GPT_RECORD_LOCATION`, data source `MANTLE_MAP_CHOICE`) with a `
 when, and for an address the fingerprint of the address it was chosen for), and points the record at it; a point another
 record shares is never changed. Mantle's address update keeps the point on the new address, so a changed address no
 longer matches its point's fingerprint and the point is not shown. `recordVersion` names the record, its point and an
-address's fingerprint, and for a household's place or thing where it is too (the place it is in and its address, or its place and box): a save of an older one is `STALE_VERSION`. A postal-area or place estimate is refused as an
+address's fingerprint, and for a household's place or thing where it is too (the places that it is in, up to the home, and its address or its box): a save of an older one is `STALE_VERSION`. A postal-area or place estimate is refused as an
 address's point and as that of a household's place or thing (`PRECISION_REFUSED`), and over a facility's or asset's recorded point (`POINT_RECORDED`); no other
 precision than user-confirmed is a user's to claim (`PRECISION_INVALID`). The version is checked again with the record's
 row locked before the write. Any failure that is not one of these refusals is logged and fails the call with no text of

@@ -41,7 +41,7 @@
 // MANTLE_MAP_CHOICE) with its provenance (GeoPointProvenance: precision, user, date, the address's fingerprint) and points
 // the record at it through the domain's own entity services, so a point another record shares is never changed. A
 // postal-area or place estimate is never saved as an address's point, nor over a facility's or asset's recorded point.
-// recordVersion names the record and the point it shows (and an address's fingerprint, and where a household's place or thing is): a save of an older version is
+// recordVersion names the record and the point it shows (and an address's fingerprint, and where a household's place or thing is, up to the home): a save of an older version is
 // refused (STALE_VERSION), checked again with the record's row locked before the write. A refusal is answered by its code;
 // any other failure is logged and fails the call with no text of its own.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -606,8 +606,15 @@ function placeUp(who, facility) {
     return null
 }
 const isHomes = (entityName, row) => homeResources.homesOf(entityName, row).length > 0
-// What a save names as read: the record and its point, and of a household's what the point goes by too (where it is in, its address),
-// so that one from a dialog that was opened before it was moved is refused. A business's is its point alone
+// The places that one (an id) is in, the nearest first and itself among them: of a household's, for the version
+function chainOf(facilityId) {
+    const ids = []
+    for (let at = facilityId; at && !ids.includes(at) && ids.length < FACILITY_DEPTH; at = one(FACILITY, {facilityId: at})?.parentFacilityId)
+        ids.push(at)
+    return ids.join(",")
+}
+// What a save names as read: the record and its point, and of a household's what the point goes by too (the places that it is in up to the
+// home, its address), so that one from a dialog that was opened before it or one of those was moved is refused. A business's is its point alone
 const versionOf = (kind, row, id, at = []) => [kind, row[id], row.geoPointId, ...at].map(part => part || "-").join(":")
 function facilityTarget(who, facilityId, purposeId) {
     const facility = blank(facilityId) ? null : one(FACILITY, {facilityId})
@@ -618,8 +625,9 @@ function facilityTarget(who, facilityId, purposeId) {
     const version = row => {
         if (!isOfHome) return versionOf("facility", row, "facilityId")
         const address = facilityAddress(row.facilityId, text(purposeId))
-        return versionOf("facility", row, "facilityId", [row.parentFacilityId, address && addressHash(address)])
+        return versionOf("facility", row, "facilityId", [chainOf(row.parentFacilityId), address && addressHash(address)])
     }
+    const read = version(facility)
     let place = own
     if (!place) {
         const address = facilityAddress(facility.facilityId, text(purposeId))
@@ -635,14 +643,14 @@ function facilityTarget(who, facilityId, purposeId) {
     return {
         label: facilityLabel(facility),
         place,
-        version: version(facility),
+        version: read,
         write: facilityWrite(who, facility),
         ownPoint: !!own,
         isInherited,
         homeIds,
         lock: () => {
             const row = find(FACILITY, {facilityId: facility.facilityId}).forUpdate(true).one()
-            return !!row && version(row) === version(facility)
+            return !!row && version(row) === read
         },
         apply: geoPointId => call("update#" + FACILITY, {facilityId: facility.facilityId, geoPointId}),
         links: [{label: facilityLabel(facility), route: ROUTES.facility, parameters: {facilityId: facility.facilityId}}]
@@ -652,7 +660,8 @@ function assetTarget(who, assetId) {
     const asset = blank(assetId) ? null : one(ASSET, {assetId})
     if (!assetRead(who, asset)) unavailable()
     const isOfHome = isHomes(ASSET, asset)
-    const version = row => versionOf("asset", row, "assetId", isOfHome ? [row.facilityId, row.containerId] : [])
+    const version = row => versionOf("asset", row, "assetId", isOfHome ? [chainOf(row.facilityId), row.containerId] : [])
+    const read = version(asset)
     const own = pointPlace(asset.geoPointId)
     const found = asset.facilityId ? one(FACILITY, {facilityId: asset.facilityId}) : null
     // only a facility the caller may read themselves
@@ -676,14 +685,14 @@ function assetTarget(who, assetId) {
     return {
         label: assetLabel(asset),
         place,
-        version: version(asset),
+        version: read,
         write: assetWrite(who, asset),
         ownPoint: !!own,
         isInherited: isOfHome && !own && !!place,
         homeIds: homeResources.homesOf(ASSET, asset),
         lock: () => {
             const row = find(ASSET, {assetId: asset.assetId}).forUpdate(true).one()
-            return !!row && version(row) === version(asset)
+            return !!row && version(row) === read
         },
         apply: geoPointId => {
             call("update#" + ASSET, {assetId: asset.assetId, geoPointId})
