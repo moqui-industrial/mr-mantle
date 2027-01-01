@@ -33,4 +33,22 @@ function sees(entityName, row) {
 // Whether a record is of a household that the request is not in: to somebody held to no organization, every organization is every business
 const isForeign = (entityName, row) => households.ids().length > 0 && organizationsOf[entityName](row).some(households.foreign)
 
-;({opens, sees, isForeign})
+// Of what people hold (AssetPartyAssignment rows), what is no household's: a thing they have at home is nothing of an employer's, to read, to
+// count or to take back, whoever reads it. A thing of nobody in a household's place is the household's; a business's that is there stays
+function atWork(holdings) {
+    if (!holdings.length || !households.ids().length) return holdings
+    const assets = ec.entity
+        .find("mantle.product.asset.Asset")
+        .condition("assetId", "in", Array.from(new Set(holdings.map(row => row.assetId))))
+        .selectField("assetId,ownerPartyId,facilityId")
+        .disableAuthz()
+        .list()
+    const atHome = new Set(
+        Array.from(assets)
+            .filter(({ownerPartyId, facilityId}) => households.isHousehold(ownerPartyId || ofPlace(facilityId)))
+            .map(row => row.assetId)
+    )
+    return holdings.filter(row => !atHome.has(row.assetId))
+}
+
+;({opens, sees, isForeign, atWork})

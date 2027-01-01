@@ -2105,10 +2105,11 @@ function impactOf(employment, kindEnumId, before, terms, at, closes = false) {
         )
         if (elsewhere.length) add("otherEmployment", "Their employment at another employer continues and is not changed")
         add("approvals", "Approvals waiting on them go to the step's alternate or the HR fallback")
-        // P7: the equipment they hold, the offboarding checklists and their account's access
-        const held = rows("mantle.product.asset.AssetPartyAssignment", {partyId: employment.partyId}).filter(
-            row => (ms(row.thruDate) ?? Infinity) > at
-        )
+        // P7: the equipment they hold (but what a household owns), the offboarding checklists and their account's access
+        const held = ec.resource
+            .script("component://mr-mantle/service/mantle/facility/HouseholdResources.js")
+            .atWork(Array.from(rows("mantle.product.asset.AssetPartyAssignment", {partyId: employment.partyId})))
+            .filter(row => (ms(row.thruDate) ?? Infinity) > at)
         if (held.length)
             add(
                 "equipment",

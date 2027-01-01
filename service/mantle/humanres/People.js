@@ -96,9 +96,9 @@ function partyIdsWithRole(partyIds, roleTypeIds) {
 // The employers a staff reader sees (none when the caller reads no employer), the active one and whether they are every one.
 function employers(caps, info) {
     if (!caps.staff) return {organizationPartyIds: [], activeOrganizationPartyId: null, allOrganizations: false}
-    // people administrator access (ADMIN holds every permission): every internal organization, or the active one
+    // people administrator access (ADMIN holds every permission): every business, and no household, or the active one
     if (caps.allOrganizations) {
-        const all = rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).map(row => row.partyId)
+        const all = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").businessIds()
         const activeId = all.includes(info.activeOrgId) ? info.activeOrgId : null
         return {
             organizationPartyIds: activeId ? [activeId] : all,
