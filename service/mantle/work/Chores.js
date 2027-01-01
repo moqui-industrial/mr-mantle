@@ -41,7 +41,7 @@ function openHome(organizationPartyId) {
     return here
 }
 // The same, held until the transaction ends. Every change of a chore and of who is on it holds it before the chore, as Chores comes to a guest and goes with them
-// (ChoreGuests.js). What a person does with one time holds the chore alone
+// (ChoreGuests.js), and so does what may give somebody a time (ChoreActs.js coming). What else a person does with one time holds the chore alone
 function holdHome(organizationPartyId) {
     const here = openHome(organizationPartyId)
     household().holdHouseholds([here])

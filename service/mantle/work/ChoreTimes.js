@@ -153,6 +153,18 @@ function giveUp({chore, work, time}, partyId) {
     if (!isHelper && statusId === "WeInProgress") writeTask(workEffortId, {statusId: "WeInPlanning", actualStartDate: null})
     remind(chore, workEffortId)
 }
+// The same for who is on the chore or in the household no more: one that they had by a swap goes back to whose turn it is, while that is still theirs
+function handBack(held, partyId) {
+    const {chore, work, time} = held
+    const {workEffortId} = work
+    const about = {recordEntityName: WORK, recordId: workEffortId, helpKindEnumId: "WhkSwap", thruDate: null}
+    const isSwapped = find(HELP, {...about, answeredByPartyId: partyId, isAgreed: "Y"}).useCache(false).count() > 0
+    giveUp(held, partyId)
+    const {turnPartyId} = time
+    if (!isSwapped || !turnPartyId || assignees(workEffortId).length) return
+    const now = around(chore, ec.user.nowTimestamp)
+    if (turnOf(chore, orderOf(chore), now, dueDayOf(time), turnPartyId) === turnPartyId) give(workEffortId, turnPartyId)
+}
 // Ends the questions about a time that isOver says of, answered ones too: who has it no more asks nothing about it
 function endQuestions(workEffortId, isOver) {
     const about = {recordEntityName: WORK, recordId: workEffortId}
@@ -645,7 +657,7 @@ function moved(row, {chore, work, time}) {
 // ===== the job =====
 // run#ChoreAdvance, every quarter of an hour: the open times whose zone is another now get their day and time in it, those of a chore that moves on are
 // closed when their day is over, unless a look keeps them open (ChoreLooks.js), what a closing left undone is done, and an active chore with nothing open
-// gets its next time. Each is one find of what there is to do; of the times it reads the open ones alone, by their index, and never the history. One that
+// gets its next time. A time that somebody has who is in the household no more is let go of. Each is one find of what there is to do; of the times it reads the open ones alone, by their index, and never the history. One that
 // fails is logged by its chore and the others go on. At the end Chores goes from the guests whose last one is over (ChoreGuests.js). A closed household is left as it is. Sends nothing. Out: {movedCount, passedCount, madeCount}
 function run() {
     const counts = {movedCount: 0, passedCount: 0, madeCount: 0}
@@ -687,6 +699,11 @@ function run() {
     each(list(find("mantle.work.chore.ChoreWithNothingOpen", {statusId: "ChoreActive"})), "madeCount", ({choreId}) =>
         mend(choreId, now)
     )
+    // one that came to somebody while their place ended, by a write that did not hold the household
+    const gone = find("mantle.work.chore.ChoreOccurrenceOfGone", {outcomeEnumId: null, roleTypeId: "Assignee"})
+        .condition("statusId", "not-in", CLOSED)
+        .conditionDate("fromDate", "thruDate", now)
+    for (const {choreId, workEffortId} of list(gone)) alone(choreId, () => letGo(workEffortId))
     // the household before its chores, so not with them
     const guests = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreGuests.js")
     guests.sweep((who, body) => alone(who, body))
@@ -704,6 +721,15 @@ function pass(workEffortId, now) {
     write(time, {outcomeEnumId: PASSED, doneByPartyId: null, doneDate: rule.endOf(dueDayOf(time), time.timeZone)})
     writeTask(workEffortId, {statusId: "WeCancelled", resolutionEnumId: "WerWontComplete"})
     return true
+}
+// Takes an open time off those who are in the household no more, as when their place ended after it
+function letGo(workEffortId) {
+    const {chore, work} = hold(workEffortId)
+    if (isClosed(work)) return
+    const isGone = ({partyId}) => !households.membershipOf(chore.organizationPartyId, partyId)
+    const gone = Array.from(new Set(assignees(workEffortId).filter(isGone).map(row => row.partyId)))
+    for (const partyId of gone) handBack(hold(workEffortId), partyId)
+    if (gone.length) settle(chore.choreId)
 }
 // The next time of an active chore that has none, after the last one that closed
 function mend(choreId, now) {
@@ -741,6 +767,7 @@ function alone(choreId, body) {
     giveDoer,
     take,
     giveUp,
+    handBack,
     HELPS,
     DID,
     OFF_LIST,

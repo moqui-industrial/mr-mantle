@@ -2,7 +2,7 @@
 // and gives it up, takes a Done or a Skip back, and asks and answers a question about it. ChoreAccess.js says who may and ChoreTimes.js writes the times.
 //
 // Each act is asked in the household whose request it is; a service with no such request, as a phone's, enters it (Access.js inHousehold). It holds the chore,
-// its task and the time (ChoreTimes.js hold) before it looks what is there, so of two at once the second finds what the first did. It is told that, as
+// its task and the time (ChoreTimes.js hold) before it looks what is there, and before them the household where it may give somebody a time (coming), so of two at once the second finds what the first did. It is told that, as
 // "Noah did this", with no error and nothing changed. So is one from a page that is older than what somebody did, where it says the revision it read. A page may send an act again that it kept without a network: by its operation key it is done once,
 // and answered as the first time. Who may not see the chore learns nothing, not that there is one.
 //
@@ -24,6 +24,7 @@ const definitions = ec.resource.script("component://mr-mantle/service/mantle/wor
 const looks = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreLooks.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/work/ChorePeople.js")
 const finds = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreFinds.js")
+const guests = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreGuests.js")
 const {OCCURRENCE, CLOSED, rightsIn, mayWith} = chores
 const {HELPS} = times
 const WORK = "mantle.work.effort.WorkEffort"
@@ -48,6 +49,13 @@ const requestOf = (verb, {operationKey}, scopeKey) => ({
     scopeKey,
     expireDate: new Date(ms(ec.user.nowTimestamp) + KEPT * 86400000)
 })
+// An act by which a time may come to somebody: the household is held before the chore, as who ends a place holds it, and what they may is read after that, so that nobody
+// has a time whose place ends at the same moment
+const coming = act => p => {
+    const organizationPartyId = definitions.holdHome(p.organizationPartyId)
+    if (!households.membershipOf(organizationPartyId, me())) missing()
+    return act(p)
+}
 const isSent = request => !!(request.callerKey && request.scopeKey && receipts.previous(request))
 // The time of a chore that p names, held, for body(held), which writes and answers whether it changed anything, or a map with that as isChanged and what
 // else the service answers. scopeKey: what the operation key is of beside the act, the time itself where none is given
@@ -142,7 +150,7 @@ function pressOf({pressedDate}, {chore, work, time}, now) {
     return {pressed, isInTime: isPassed && isGiven && ms(pressed) < ms(time.doneDate) + 1000}
 }
 // start#ChoreOccurrence. What nobody has is theirs from then on
-const start = p =>
+const start = coming(p =>
     acting("start", p, held => {
         const {work, time} = held
         const {workEffortId} = work
@@ -163,6 +171,7 @@ const start = p =>
         if (can.take) reminded(held)
         return true
     })
+)
 // complete# and skip#ChoreOccurrence. What closing it means for the chore follows by the rule of the task's service (ChoreTimes.js closed), which reads
 // what is written here first. The task is written here and not by set#TaskStatus, which knows no moment but now, no way from a day that passed to a Done,
 // and refuses work that has a service of its own
@@ -248,7 +257,7 @@ const move = p =>
         return true
     })
 // take#ChoreOccurrence: what nobody has
-const take = p =>
+const take = coming(p =>
     acting("take", p, held => {
         const {work, time} = held
         if (isClosed(work)) return toldOf(held)
@@ -265,6 +274,7 @@ const take = p =>
         reminded(held)
         return true
     })
+)
 // release#ChoreOccurrence, "I can't this time": anyone may take it then, and nobody has it, who helped neither. Who only helps takes themself off alone.
 // Whose turn it was stays as it is
 const release = p =>
@@ -278,7 +288,7 @@ const release = p =>
     })
 // give#ChoreOccurrence: somebody else has this one time, in place of who had it and who helped, by who arranges the chores. The turns and the chore's own people
 // stay as they are, and what was asked about it ends, as by a swap
-const give = p =>
+const give = coming(p =>
     acting("give", p, held => {
         const {chore, work, time} = held
         const {workEffortId} = work
@@ -306,14 +316,15 @@ const give = p =>
         })
         return true
     })
+)
 const isHelp = row => row.expectationEnumId === HELPS
 // Who had it worked on it, and who has it now has not begun
 const toDo = ({workEffortId, statusId}) =>
     statusId === "WeInProgress" && times.writeTask(workEffortId, {statusId: "WeInPlanning", actualStartDate: null})
 
 // ===== undo =====
-// reopen#ChoreOccurrence, by who closed it or who arranges the chores
-const reopen = p =>
+// reopen#ChoreOccurrence, by who closed it or who arranges the chores. With the chore or the time that it brings back to a guest comes Chores (ChoreGuests.js)
+const reopen = coming(p =>
     acting("reopen", p, held => {
         const {chore, work, time} = held
         if (!isClosed(work)) {
@@ -331,9 +342,13 @@ const reopen = p =>
         if (reason) refuse(reason, words)
         if (!mayWith(work, {isUndoTime: true}, time).undo) missing()
         if (isOlder(p, time)) return OLDER
+        const {choreId, organizationPartyId} = chore
+        const had = chore.statusId === "ChoreEnded" ? [] : definitions.aroundOf(choreId)
         times.apart(() => times.takeBack(work.workEffortId))
+        guests.settle(organizationPartyId, had, definitions.aroundOf(choreId))
         return true
     })
+)
 
 // correct#ChoreOccurrence: who did one that is done, by who arranges the chores. Nothing else of it changes: whose turn it was, when it was done and who closed
 // it stay, and nobody is told
@@ -469,7 +484,7 @@ function askLook(p, held) {
 }
 // answer#ChoreQuestion: a yes to a swap gives the time to who says it, and one to help puts them beside who has it. The turns stay as they are. A look that
 // is good closes the time as done by who did it, and one more thing leaves it with them
-function answer(p) {
+const answer = coming(p => {
     const workHelpRequestId = text(p.workHelpRequestId)
     const question = workHelpRequestId ? one(HELP, {workHelpRequestId}) : null
     const workEffortId = question?.recordEntityName === WORK ? question.recordId : null
@@ -511,7 +526,7 @@ function answer(p) {
         },
         workHelpRequestId
     )
-}
+})
 const NOT_THEIRS = "Somebody else who may look over the work of others answers this, and not who did it"
 function looked(held, {askedByPartyId, fromDate}, isAgreed) {
     const {time} = held

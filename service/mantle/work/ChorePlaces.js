@@ -113,8 +113,8 @@ function ofGuest(organizationPartyId, partyId, {isAll, isGiven}) {
 
 // ===== somebody is on a chore no more =====
 // Ends the part of a person in a chore inside apart(): their turn, when they are away and their reminder with their row, and the open time that they have, with the
-// reminder copied to it and what was asked about it. The round goes on with the next one after them. With one left nobody takes turns, and with nobody left the chore
-// needs someone, until somebody is put on it
+// reminder copied to it and what was asked about it. The round goes on with the next one after them, and what they had by a swap goes back to whose turn it is. With one
+// left nobody takes turns, and with nobody left the chore needs someone, until somebody is put on it
 function takeOff(choreId, partyId, {hasLeft = false} = {}) {
     const chore = times.holdChore(choreId)
     const theirs = chores.peopleOf(choreId).filter(row => row.partyId === partyId)
@@ -130,7 +130,7 @@ function takeOff(choreId, partyId, {hasLeft = false} = {}) {
     }
     if (theirs.length || Object.keys(fields).length) raised(chore, fields)
     const openId = times.openOf(choreId)
-    if (openId && chores.assigneesOf(openId).includes(partyId)) times.giveUp(times.hold(openId), partyId)
+    if (openId && chores.assigneesOf(openId).includes(partyId)) times.handBack(times.hold(openId), partyId)
     times.settle(choreId)
 }
 // A person's place in the household has ended (party/Household.js endPlace), which the caller holds. Nothing of it comes back when they do; what they did stays in the history,
@@ -236,8 +236,9 @@ function handTimes(choreId, toPartyId, fromPartyId) {
 }
 
 // ===== needs someone =====
-// find#UnassignedChores: the chores that somebody did who is here no more, or was taken off, and whom nobody is on now, and those whose open time such a person had last and
-// nobody has, for who manages the people of the household and sees its chores. One that nobody takes this time alone is not here, nor whose: who gives one up is told of to nobody
+// find#UnassignedChores: the chores that somebody did who is here no more, or was taken off, and whom nobody is on now, and those whose open time was somebody's until their
+// place ended and is nobody's since, for who manages the people of the household and sees its chores. One that nobody takes this time alone is not here, nor whose: who gives
+// one up is told of to nobody, and not either once they are gone. One that has an account that is closed for a time keeps what they have, and nothing of it is here
 function findUnassigned(p) {
     const organizationPartyId = definitions.home(p.organizationPartyId)
     if (!access.hasIn("HOUSEHOLD_MEMBER_MANAGE", organizationPartyId))
@@ -268,14 +269,19 @@ function findUnassigned(p) {
         ),
         row => row.workEffortId
     )
-    const here = households.peopleOf(organizationPartyId, true)
+    // who was here at a moment: a time that was given up before its person left was not taken off them by that
+    const places = Map.groupBy(all(find("mantle.party.HouseholdMember", {organizationPartyId})), row => row.partyId)
+    const wasHere = ({partyId, thruDate}) =>
+        (places.get(partyId) || []).some(
+            place => ms(place.fromDate) <= ms(thruDate) && (place.thruDate == null || ms(place.thruDate) > ms(thruDate))
+        )
     const lastOf = rows => rows.reduce((last, row) => (!last || ms(row.thruDate) >= ms(last.thruDate) ? row : last), null)
     const needs = list.flatMap(({choreId, choreName, assignmentEnumId}) => {
         const theirs = Array.from(on.get(choreId) || [])
         const times = had.get(timeOf.get(choreId)) || []
         const isNobodys = assignmentEnumId !== ANYONE && !theirs.some(row => active(row))
         const last = lastOf(isNobodys ? theirs : times)
-        const isLeft = !isNobodys && !!last && !times.some(row => active(row) && isOn(row)) && !here.includes(last.partyId)
+        const isLeft = !isNobodys && !!last && !times.some(row => active(row) && isOn(row)) && last.thruDate != null && !wasHere(last)
         return isNobodys || isLeft ? [{choreId, choreName, formerPartyId: last?.partyId || null}] : []
     })
     return {

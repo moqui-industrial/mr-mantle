@@ -1,10 +1,11 @@
 // The chores of a household as its people come and go (service/mantle/work/ChorePlaces.js, ChoreGuests.js; mr-home plan/design-home-auto.md §1.1, §11): a guest who is
 // named on one has Chores for as long, an invitation offers a chore, somebody who leaves has no turn any more, a person without an account gets one, and a chore is
 // found by its name. Bob organizes Jones Household and arranges its chores, Carol does chores and may invite guests, Ruth may invite them and has no Chores, Sam and
-// Tim are children, Dan and Meg are guests, and Gran has no account. Gus, Erin and Kit are of no household, and Wes works with Bob at Bob Jones Consulting.
+// Tim are children, Ann arranges chores and does none, Dan and Meg are guests, and so are Kit, a child at the Lake Household, and Ned, whose account is a child's. Gran has no
+// account, and a place at the lake too. Gus, Erin and Pat are of no household, and Wes works with Bob at Bob Jones Consulting.
 // Run: ./moq test mr-mantle --spec ChorePlaces
 const prefix = "CHP"
-const [HOME, WORKS] = [prefix + "_HOME", prefix + "_WORKS"]
+const [HOME, WORKS, LAKE] = ["_HOME", "_WORKS", "_LAKE"].map(name => prefix + name)
 const Household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const times = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
@@ -81,9 +82,9 @@ const turn = (name, isOn) =>
             appList: [{appKey: "Chores", on: isOn}]
         })
     )
-const joins = (name, kind, bundle) =>
+const joins = (name, kind, bundle, organizationPartyId = HOME) =>
     Household().join({
-        organizationPartyId: HOME,
+        organizationPartyId,
         partyId: id(name),
         memberKindEnumId: "Hmk" + kind,
         householdBundleId: prefix + "_" + bundle
@@ -96,10 +97,14 @@ const leaves = name =>
             endReason: "Moved"
         })
     )
+const guestOn = (name, verb, choreId, whom = "DAN", home = HOME) =>
+    said(by(name, C + verb + "#ChoreGuest", {choreId, partyId: id(whom)}, home))
 const daily = {scheduleEnumId: "ChsDays", rrule: "FREQ=DAILY"}
 const one = name => ({partyIdList: [id(name)]})
 const turns = (...names) => ({assignmentEnumId: "ChaTurns", partyIdList: names.map(id)})
 const anyone = {assignmentEnumId: "ChaAnyone"}
+// As the chores' own services write, in a transaction
+const written = body => system(() => ec.transaction.runRequireNew(null, null, () => chores.own(body)))
 const at = millis => ec.user.setEffectiveTime(millis)
 function job(name = C + "run#ChoreAdvance") {
     logout()
@@ -115,7 +120,8 @@ spec({
         system(() => {
             organization(HOME, "Jones Household", true)
             organization(WORKS, "Bob Jones Consulting", false)
-            make("mantle.party.HouseholdProfile", {organizationPartyId: HOME})
+            organization(LAKE, "Lake Household", true)
+            for (const organizationPartyId of [HOME, LAKE]) make("mantle.party.HouseholdProfile", {organizationPartyId})
             make("moqui.security.UserGroup", {userGroupId: prefix + "_USERS", description: "Chore places users"})
             grant(prefix, prefix + "_USERS", ["MANTLE_USER_ORG"])
             const bundle = (name, kind, permissions, appKeys) => {
@@ -148,17 +154,28 @@ spec({
             bundle("GUEST", "Guest", [DO], ["?Chores"])
             person("BOB", WORKS, [WORKS])
             person("WES", WORKS, [WORKS])
-            for (const name of ["CAROL", "RUTH", "SAM", "TIM", "LEO", "MAY"]) person(name, HOME, [])
-            for (const name of ["DAN", "MEG", "GUS", "ERIN", "KIT"]) person(name, "_NA_", [])
+            for (const name of ["CAROL", "RUTH", "SAM", "TIM", "LEO", "MAY", "ANN"]) person(name, HOME, [])
+            make("moqui.security.UserGroup", {userGroupId: prefix + "_GUARDED", description: "Chore places guarded"})
+            make("moqui.security.UserGroupPermission", {
+                userGroupId: prefix + "_GUARDED",
+                userPermissionId: "GUARDED_ACCOUNT",
+                fromDate: 0
+            })
+            for (const name of ["DAN", "MEG", "GUS", "ERIN", "PAT", "KIT"]) person(name, "_NA_", [])
+            person("NED", "_NA_", [], [prefix + "_GUARDED"])
             make("mantle.party.Party", {partyId: id("GRAN"), partyTypeEnumId: "PtyPerson", ownerPartyId: HOME})
             make("mantle.party.Person", {partyId: id("GRAN"), firstName: "Gran", lastName: "Jones"})
             joins("BOB", "Member", "ORGANIZER")
-            joins("RUTH", "Member", "PLAIN")
+            for (const name of ["RUTH", "ANN"]) joins(name, "Member", "PLAIN")
             for (const name of ["CAROL", "LEO", "MAY", "GRAN"]) joins(name, "Member", "MEMBER")
             for (const name of ["SAM", "TIM"]) joins(name, "Child", "CHILD")
-            for (const name of ["DAN", "MEG"]) joins(name, "Guest", "GUEST")
+            joins("KIT", "Child", "CHILD", LAKE)
+            joins("GRAN", "Member", "MEMBER", LAKE)
+            for (const name of ["DAN", "MEG", "KIT", "NED"]) joins(name, "Guest", "GUEST")
             // nobody else may look at the work of the others
             allow("LEO", HOME, "CHORE_ACCEPT")
+            allow("SAM", HOME, "HOUSEHOLD_GUEST_INVITE")
+            for (const permission of ["CHORE_VIEW", "CHORE_EDIT"]) allow("ANN", HOME, permission)
         })
     },
     cleanup() {
@@ -195,6 +212,27 @@ feature("a guest has Chores from the first chore that names them to the last, an
         at(Date.now() + 4 * DAY)
         job()
         step(chore(last).statusId, "MEG")
+        at(null)
+        // also where another chore of theirs ends meanwhile; and Undo brings the app back with the chore, as of one that an organizer turned off
+        const [hedge, other] = [
+            add("Cut the hedge", {...one("KIT"), ...daily, rrule: "FREQ=DAILY;COUNT=1", firstDueDate: today}),
+            add("Carry the boxes", one("KIT"))
+        ]
+        const cut = times.openOf(hedge)
+        act("KIT", "complete", cut)
+        step(revised("BOB", "end#Chore", other), "KIT")
+        step(act("KIT", "reopen", cut), "KIT")
+        act("BOB", "complete", cut, {doneByPartyId: id("KIT")})
+        step(turn("KIT", false), "KIT")
+        step(act("BOB", "reopen", cut), "KIT")
+        revised("BOB", "end#Chore", hedge)
+        // one time that they were given and that somebody else closed for them comes back to them, who are on the chore no more
+        const lamps = add("Dust the lamps", {...daily, ...turns("SAM", "KIT")})
+        const dusted = times.openOf(lamps)
+        act("BOB", "give", dusted, {toPartyId: id("KIT")})
+        act("BOB", "complete", dusted, {doneByPartyId: id("KIT")})
+        step(guestOn("BOB", "remove", lamps, "KIT"), "KIT")
+        step([act("BOB", "reopen", dusted), now(lamps)].join(), "KIT")
         return {steps, sams: has("SAM")}
     },
     then({steps, sams}) {
@@ -213,28 +251,35 @@ feature("a guest has Chores from the first chore that names them to the last, an
                 "yes, on does",
                 "yes, on does",
                 "the job, on does",
-                "ChoreEnded, off"
+                "ChoreEnded, off",
+                "yes, on does",
+                "yes, on does",
+                "yes, off",
+                "yes, on does",
+                "yes, on does",
+                "yes,KIT of SAM, on does"
             ]
         sams == "on does"
     }
 })
 
-feature("who arranges the chores puts a guest on one, and who does chores and may invite guests, and nobody else", {
+feature("who arranges the chores puts a guest on one, and who may invite guests on a chore that is theirs to change, and nobody else", {
     when() {
         const names = (name, more, choreName = "Guest of " + name) => said(by(name, C + "store#Chore", {choreName, ...more}))
         const carols = add("Carry the wood", one("DAN"), "CAROL")
+        const carolsOwn = add("Stack the wood", {}, "CAROL")
         const samsOwn = add("Walk the dog", {}, "SAM")
+        const [tims, bobs] = [add("Brush the dog", {}, "TIM"), add("Fill the bath", one("DAN"))]
         const listed = name =>
             Array.from(by(name, C + "find#ChorePeople").nameList || [], row => nameOf(row.partyId))
                 .sort()
                 .join()
         const open = add("Bring in the mail", anyone, "CAROL")
-        const guest = (name, verb, choreId, home) => said(by(name, C + verb + "#ChoreGuest", {choreId, partyId: id("DAN")}, home))
-        const added = guest("CAROL", "add", open)
+        const added = guestOn("CAROL", "add", open)
         return {
-            named: ["BOB", "CAROL", "RUTH", "SAM", "DAN"].map(name => names(name, one("DAN"))),
+            named: ["BOB", "CAROL", "SAM", "ANN", "RUTH", "TIM", "DAN"].map(name => names(name, one("DAN"))),
             others: names("CAROL", turns("CAROL", "SAM")),
-            listed: ["CAROL", "SAM"].map(listed),
+            listed: ["CAROL", "SAM", "ANN", "TIM"].map(listed),
             changes: [
                 revised("CAROL", "store#Chore", carols, {choreName: "Carry wood"}),
                 revised("SAM", "store#Chore", carols, {choreName: "Sam's"}),
@@ -245,39 +290,56 @@ feature("who arranges the chores puts a guest on one, and who does chores and ma
             // a change that says nothing of its people keeps the guest who finds it
             kept: [revised("CAROL", "store#Chore", open, {choreName: "Bring the mail in"}), on(open)],
             refused: [
-                guest("SAM", "add", samsOwn),
-                guest("RUTH", "add", samsOwn),
-                guest("DAN", "remove", open),
-                guest("WES", "add", samsOwn, AT_WORK),
-                said(by("CAROL", C + "add#ChoreGuest", {choreId: samsOwn, partyId: id("TIM")}))
+                guestOn("ANN", "add", samsOwn),
+                guestOn("RUTH", "add", samsOwn),
+                guestOn("DAN", "remove", open),
+                guestOn("WES", "add", samsOwn, "DAN", AT_WORK),
+                guestOn("CAROL", "add", carolsOwn, "TIM")
             ],
+            // somebody else's, whatever its people are
+            notTheirs: [
+                ...["CAROL", "SAM"].map(name => guestOn(name, "add", tims)),
+                ...["CAROL", "SAM"].map(name => guestOn(name, "remove", bobs)),
+                guestOn("SAM", "add", open, "MEG"),
+                on(tims),
+                on(bobs)
+            ],
+            // a child puts no child on one: who is a child at another household, or has the account of one
+            children: ["KIT", "NED"].flatMap(name => [guestOn("SAM", "add", samsOwn, name), names("SAM", one(name))]),
+            adults: ["KIT", "NED"].map(name => guestOn("CAROL", "add", carolsOwn, name)),
+            bySam: [guestOn("SAM", "add", samsOwn), on(samsOwn), guestOn("SAM", "remove", samsOwn), on(samsOwn)],
+            apart: ["KIT", "NED"].map(name => guestOn("CAROL", "remove", carolsOwn, name)),
             together: [
-                guest("CAROL", "add", samsOwn),
-                guest("CAROL", "add", samsOwn),
-                on(samsOwn),
-                chore(samsOwn).assignmentEnumId,
-                now(samsOwn)
+                guestOn("CAROL", "add", carolsOwn),
+                guestOn("CAROL", "add", carolsOwn),
+                on(carolsOwn),
+                chore(carolsOwn).assignmentEnumId,
+                now(carolsOwn)
             ],
-            apart: [guest("CAROL", "remove", samsOwn), on(samsOwn), chore(samsOwn).assignmentEnumId, has("DAN")],
+            alone: [guestOn("CAROL", "remove", carolsOwn), on(carolsOwn), chore(carolsOwn).assignmentEnumId, has("DAN")],
             left:
-                (revised("BOB", "end#Chore", carols),
-                revised("BOB", "end#Chore", open),
-                ending("Guest of BOB"),
-                ending("Guest of CAROL"),
+                ([carols, open, bobs].forEach(choreId => revised("BOB", "end#Chore", choreId)),
+                ["BOB", "CAROL", "SAM"].forEach(name => ending("Guest of " + name)),
                 has("DAN"))
         }
     },
     then(it) {
-        it.named == ["yes", "yes", "PERMISSION_DENIED", "PERMISSION_DENIED", "PERMISSION_DENIED"]
-        it.others == "PERMISSION_DENIED"
-        it.listed == ["CAROL,DAN,MEG", "SAM"]
-        it.changes == ["yes", "PERMISSION_DENIED", "PERMISSION_DENIED"]
+        const no = "PERMISSION_DENIED"
+        it.named == ["yes", "yes", "yes", no, no, no, no]
+        it.others == no
+        it.listed == ["CAROL,DAN,KIT,MEG,NED", "DAN,MEG,SAM", "ANN,BOB,CAROL,GRAN,LEO,MAY,RUTH,SAM,TIM", "TIM"]
+        it.changes == ["yes", no, no]
         it.added == "yes"
         it.anyones == ["DAN", "ChaAnyone", "nobody of null"]
         it.kept == ["yes", "DAN"]
-        it.refused == ["PERMISSION_DENIED", "RECORD_UNAVAILABLE", "PERMISSION_DENIED", "RECORD_UNAVAILABLE", "PARTY_UNAVAILABLE"]
-        it.together == ["yes", "yes", "SAM,DAN", "ChaTurns", "SAM of SAM"]
-        it.apart == ["yes", "SAM", "ChaOne", "on does"]
+        it.refused == [no, "RECORD_UNAVAILABLE", no, "RECORD_UNAVAILABLE", "PARTY_UNAVAILABLE"]
+        it.notTheirs == [no, no, no, no, no, "TIM", "DAN"]
+        it.children == [no, no, no, no]
+        it.adults == ["yes", "yes"]
+        it.bySam == ["yes", "SAM,DAN", "yes", "SAM"]
+        it.apart == ["yes", "yes"]
+        it.together == ["yes", "yes", "CAROL,DAN", "ChaTurns", "CAROL of CAROL"]
+        it.alone == ["yes", "CAROL", "ChaOne", "on does"]
         it.left == "off"
     }
 })
@@ -285,36 +347,37 @@ const ending = choreName => {
     for (const {choreId} of rows(chores.CHORE, {organizationPartyId: HOME, choreName})) revised("BOB", "end#Chore", choreId)
 }
 
-feature("an invitation offers a chore and none of its times, and the guest's page tells of it and ends it", {
+feature("an invitation offers a chore that is the inviter's to change and none of its times, and the guest's page tells of it and ends it", {
     when() {
-        const choreId = add("Water the garden", {...daily, ...one("SAM")})
-        const ended = add("Water the garden shed", one("SAM"))
-        revised("BOB", "end#Chore", ended)
-        const things = (name, more = {}) =>
+        const choreId = add("Water the garden", {...daily, ...one("CAROL")}, "CAROL")
+        const sams = add("Water the garden path", one("SAM"))
+        const ended = add("Water the garden shed", {}, "CAROL")
+        revised("CAROL", "end#Chore", ended)
+        const things = name =>
             Array.from(
-                by(name, INVITES + "find#InvitationThings", {organizationPartyId: HOME, term: "water the garden", ...more})
-                    .thingList || []
+                by(name, INVITES + "find#InvitationThings", {organizationPartyId: HOME, term: "water the garden"}).thingList || []
             )
         const offered = things("CAROL")
         const key = "chore:" + choreId
-        const invite = thingKey =>
+        const invite = (...recordIds) =>
             by("CAROL", INVITES + "invite#Person", {
                 organizationPartyId: HOME,
                 firstName: "Gus",
                 lastName: "Jones",
                 memberKindEnumId: "HmkGuest",
                 householdBundleId: prefix + "_GUEST",
-                thingList: [{thingKey}]
+                thingList: recordIds.map(recordId => ({thingKey: "chore:" + recordId}))
             })
-        const refused = [ended, times.openOf(choreId)].map(recordId => invite("chore:" + recordId).error)
-        const {householdInvitationId} = invite(key)
+        const refused = [ended, sams, times.openOf(choreId)].map(recordId => invite(recordId).error)
+        // one that is somebody else's by the time that it is accepted
+        const passed = add("Water the garden trough", {}, "CAROL")
+        const {householdInvitationId} = invite(choreId, passed)
+        revised("BOB", "store#ChoreParticipants", passed, people(["SAM"]))
         const {invitationUrl} = by("CAROL", INVITES + "reveal#Link", {householdInvitationId, baseUrl: "https://home.example.com"})
         login(id("GUS"))
         const token = invitationUrl.split("/h/")[1]
-        const shown = Array.from(
-            call(INVITES + "get#InvitationSummary", {token}).thingList,
-            row => row.typeText + ": " + row.name
-        )
+        const {thingList, appKeys} = call(INVITES + "get#InvitationSummary", {token})
+        const shown = [...Array.from(thingList, row => row.typeText + ": " + row.name), Array.from(appKeys).join()]
         call(INVITES + "accept#Invitation", {token})
         login("john.doe")
         const guest = {organizationPartyId: HOME, householdMemberId: place("GUS").householdMemberId}
@@ -328,10 +391,10 @@ feature("an invitation offers a chore and none of its times, and the guest's pag
         const end = name => said(by(name, OUTSIDE + "end#GuestThing", {...guest, thingKey: key}))
         return {
             offered: offered.map(row => [row.kind, row.typeText, row.name, row.whereText, row.thingKey === key].join()),
-            none: ["RUTH", "SAM"].map(name => things(name).length),
+            none: ["RUTH", "TIM"].map(name => things(name).length),
             refused,
             shown,
-            given: [on(choreId), now(choreId), has1],
+            given: [on(choreId), now(choreId), has1, on(passed)],
             found,
             told,
             ended: [end("SAM"), end("CAROL"), on(choreId), has("GUS"), hers("BOB").length]
@@ -340,12 +403,12 @@ feature("an invitation offers a chore and none of its times, and the guest's pag
     then(it) {
         it.offered == ["chore,Chore,Water the garden,in turn with who does it,true"]
         it.none == [0, 0]
-        it.refused == ["THING_UNAVAILABLE", "THING_UNAVAILABLE"]
-        it.shown == ["Chore: Water the garden"]
-        it.given == ["SAM,GUS", "SAM of SAM", "on does"]
+        it.refused == ["THING_UNAVAILABLE", "THING_UNAVAILABLE", "THING_UNAVAILABLE"]
+        it.shown == ["Chore: Water the garden", "Chores"]
+        it.given == ["CAROL,GUS", "CAROL of CAROL", "on does", "SAM"]
         it.found == ["Water the garden"]
         it.told == [["chore:ID,Chore,Water the garden,true"], ["chore:ID,Chore,Water the garden,true"], [], []]
-        it.ended == ["RECORD_UNAVAILABLE", "yes", "SAM", "off", 0]
+        it.ended == ["RECORD_UNAVAILABLE", "yes", "CAROL", "off", 0]
     }
 })
 
@@ -392,6 +455,24 @@ feature(
                     .length,
                 questions: mine.flatMap(choreId => open(rows(HELP, {recordId: times.openOf(choreId)}))).length
             })
+            // one that they had by a swap, one that somebody gave them, and one for anyone that they gave back long before
+            const [desk, socks, shelf] = [
+                add("Tidy the desk", {...daily, ...one("SAM")}),
+                add("Sort the socks", {...daily, ...one("SAM")}),
+                add("Dust the shelf", anyone)
+            ]
+            const {workHelpRequestId} = by("SAM", C + "ask#ChoreQuestion", {
+                workEffortId: times.openOf(desk),
+                helpKindEnumId: "WhkSwap",
+                askedPartyId: id("LEO")
+            })
+            by("LEO", C + "answer#ChoreQuestion", {workHelpRequestId, isAgreed: true})
+            act("BOB", "give", times.openOf(socks), {toPartyId: id("LEO")})
+            for (const verb of ["take", "release"]) act("LEO", verb, times.openOf(shelf))
+            const had = [desk, socks, shelf].map(now)
+            const notices = () =>
+                ["SAM", "CAROL"].map(name => rows("moqui.security.user.NotificationMessageUser", {userId: id(name)}).length).join()
+            const noticed = notices()
             const before = state()
             const openIds = mine.map(times.openOf).join()
             const left = leaves("LEO")
@@ -401,6 +482,9 @@ feature(
                 return error || Array.from(choreList, row => [row.choreName, row.formerName].join()).join("; ")
             }
             const told = {
+                had,
+                back: [desk, socks, shelf].map(now),
+                isQuiet: noticed === notices(),
                 needs: ["BOB", "CAROL"].map(needs),
                 isSame: openIds === mine.map(times.openOf).join(),
                 fence: task(times.openOf(fence)).statusId,
@@ -430,7 +514,14 @@ feature(
             after.questions == 1
             told ==
                 {
-                    needs: ["Empty the bin,LEO Household mode; Mow the lawn,LEO Household mode", "PERMISSION_DENIED"],
+                    had: ["LEO of SAM", "LEO of SAM", "nobody of null"],
+                    // the swap goes back to whose turn it is
+                    back: ["SAM of SAM", "nobody of SAM", "nobody of null"],
+                    isQuiet: true,
+                    needs: [
+                        "Empty the bin,LEO Household mode; Mow the lawn,LEO Household mode; Sort the socks,LEO Household mode",
+                        "PERMISSION_DENIED"
+                    ],
                     isSame: true,
                     fence: "WeInPlanning",
                     looks: [null, null, "yes"],
@@ -439,7 +530,8 @@ feature(
                     snow: ["ChoreEnded", ""]
                 }
             again.chores == ["SAM,TIM; TIM of TIM", "SAM; SAM of SAM", "; nobody of null", "SAM; SAM of SAM", "SAM; SAM of SAM"]
-            needed == ""
+            // nobody has taken them, and who had them is here again and was not given them back
+            needed == "Empty the bin,LEO Household mode; Sort the socks,LEO Household mode"
             has == "on does"
         }
     }
@@ -450,6 +542,14 @@ feature(
     {
         when() {
             system(() => ["ERIN", "CAROL"].map(name => allow(name, HOME, "CHORE_ACCEPT")))
+            // of the same person at another household nothing changes
+            const boat = by("KIT", C + "store#Chore", {choreName: "Bail the boat", ...daily}, LAKE).choreId
+            written(() => {
+                const [kits] = rows(chores.PARTICIPANT, {choreId: boat})
+                call("update#" + chores.PARTICIPANT, {...kits.getMap(), thruDate: Date.now()})
+                make(chores.PARTICIPANT, {choreId: boat, partyId: id("GRAN"), fromDate: Date.now(), sequenceNum: 1})
+                times.settle(boat)
+            })
             const garden = add("Weed the beds", {...daily, ...turns("SAM", "GRAN")})
             const sams = times.openOf(garden)
             act("SAM", "complete", sams)
@@ -476,7 +576,8 @@ feature(
             const state = () => [
                 [on(garden), now(garden), who(grans), nameOf(time(grans).doneByPartyId)].join("; "),
                 [on(taken), now(taken)].join("; "),
-                on(windows)
+                on(windows),
+                [on(boat), now(boat)].join("; ")
             ]
             const before = state()
             const member = place("GRAN")
@@ -488,11 +589,12 @@ feature(
             return {before, after: state(), looks, left, has: has("ERIN"), found: by("ERIN", C + "find#MyChores").error || ""}
         },
         then({before, after, looks, left, has, found}) {
-            before == ["SAM,GRAN; GRAN of GRAN; GRAN; GRAN", "; GRAN of null", "SAM,GRAN"]
-            after == ["SAM,ERIN; ERIN of ERIN; ERIN; ERIN", "; ERIN of null", "SAM,ERIN"]
+            before == ["SAM,GRAN; GRAN of GRAN; GRAN; GRAN", "; GRAN of null", "SAM,GRAN", "GRAN; GRAN of GRAN"]
+            after == ["SAM,ERIN; ERIN of ERIN; ERIN; ERIN", "; ERIN of null", "SAM,ERIN", "GRAN; GRAN of GRAN"]
             // who was said to have done it does not look at it, whoever they are now
             looks == ["PERMISSION_DENIED", "yes"]
-            left == [0, 0]
+            // those of the other household
+            left == [1, 1]
             has == "on does"
             found == ""
         }
@@ -536,28 +638,124 @@ feature(
     }
 )
 
-feature("a chore is found by its name, by who sees it, the ended ones last", {
+feature("a chore is found by who has Chores in the household's own request, no more of them than were asked for", {
     when() {
-        const [bread, cake] = [add("Bake 100% bread", one("SAM")), add("Bake a cake", one("DAN"))]
-        revised("BOB", "end#Chore", bread)
+        add("Bake 100% bread", one("SAM"))
+        add("Bake a cake", one("DAN"))
         const found = (name, text, home) => {
             const {choreList, error} = by(name, C + "search#Chores", {text}, home)
-            return error || Array.from(choreList, row => row.choreName + (row.statusId === "ChoreEnded" ? " (ended)" : "")).join()
+            return error || Array.from(choreList, row => row.choreName).join()
         }
         const some = by("BOB", C + "search#Chores", {text: "bake", limit: 1})
         return {
-            found: ["BOB", "CAROL", "SAM", "RUTH", "DAN"].map(name => found(name, "BAKE")),
-            words: [found("BOB", "100%"), found("BOB", "%"), found("BOB", "")],
+            found: ["SAM", "RUTH"].map(name => found(name, "BAKE")),
+            words: [found("BOB", "100%"), found("BOB", "")],
             work: found("WES", "bake", AT_WORK),
             some: [some.choreList.length, some.hasMore]
         }
     },
     then(it) {
-        const all = "Bake a cake,Bake 100% bread (ended)"
-        it.found == [all, all, all, "", "Bake a cake"]
-        it.words == ["Bake 100% bread (ended)", "Bake 100% bread (ended)", ""]
+        it.found == ["Bake 100% bread,Bake a cake", ""]
+        it.words == ["Bake 100% bread", ""]
         it.work == "RECORD_UNAVAILABLE"
         it.some == [1, true]
+    }
+})
+
+feature("what is given to somebody, or taken or swapped by them, as their place ends is not theirs afterwards, and the job lets go of one that is", {
+    when() {
+        const work = (threadNum, {first, second, key, HOME}) => {
+            const until = (test, tries) => {
+                for (let i = 0; i < tries && !test(); i++) sleep(10)
+            }
+            const sql = "SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted"
+            const waiting = () => Number(ec.entity.runSqlStatement("transactional", sql, 1).records[0][0])
+            const done = ec.cache.getCache("mantle.spec.choreGiven")
+            const [username, service, parameters] = threadNum ? second : first
+            if (threadNum) until(() => done.get(key), 500)
+            login(username)
+            ec.artifactExecution.disableAuthz()
+            try {
+                ec.resource.script("component://mr-mantle/service/mantle/Access.js").enterHousehold(HOME)
+                signedInAgo(0)
+                return ec.transaction.runRequireNew(30, "Not done", () => {
+                    ec.service.sync().name(service).parameters(parameters).disableAuthz().call()
+                    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+                    if (threadNum) return true
+                    // done and not committed, until the other waits for it or is through
+                    done.put(key, 1)
+                    until(() => waiting() > 0, 100)
+                    return true
+                })
+            } catch (error) {
+                return String(error.message).slice(0, 200)
+            } finally {
+                // what follows the commit of one whose place has ended by then is not for here
+                ec.message.clearErrors()
+            }
+        }
+        const joined = name => {
+            system(() => {
+                person(name, HOME, [])
+                joins(name, "Member", "MEMBER")
+            })
+            return place(name).householdMemberId
+        }
+        const given = (choreName, name, more, callOf) => {
+            const householdMemberId = joined(name)
+            const choreId = add(choreName, {...daily, ...more})
+            const first = callOf(times.openOf(choreId))
+            const second = [id("BOB"), S + "end#Member", {organizationPartyId: HOME, householdMemberId, endReason: "Moved"}]
+            const about = {first, second, key: choreName, HOME}
+            const came = Array.from(parallel(2, work, about, {timeout: 30, transaction: false}))
+            return [came.join(), !!place(name), now(choreId)].join("; ")
+        }
+        const give = given("Iron the shirts", "UMA", one("SAM"), workEffortId => [
+            id("BOB"),
+            C + "give#ChoreOccurrence",
+            {workEffortId, toPartyId: id("UMA")}
+        ])
+        const take = given("Iron the sheets", "VIC", anyone, workEffortId => [
+            id("VIC"),
+            C + "take#ChoreOccurrence",
+            {workEffortId}
+        ])
+        const start = given("Iron the towels", "XAN", anyone, workEffortId => [
+            id("XAN"),
+            C + "start#ChoreOccurrence",
+            {workEffortId}
+        ])
+        const swap = given("Iron the socks", "ZOE", one("SAM"), workEffortId => {
+            const question = {workEffortId, helpKindEnumId: "WhkSwap", askedPartyId: id("ZOE")}
+            const {workHelpRequestId} = by("SAM", C + "ask#ChoreQuestion", question)
+            return [id("ZOE"), C + "answer#ChoreQuestion", {workHelpRequestId, isAgreed: true}]
+        })
+        // one of somebody who is gone, and one that they help with, as if neither had been held
+        const householdMemberId = joined("YUL")
+        const [late, helped] = [add("Press the shirts", {...daily, ...one("SAM")}), add("Press the sheets", {...daily, ...one("SAM")})]
+        written(() => {
+            const openId = times.openOf(late)
+            times.take(times.assignees(openId), ec.user.nowTimestamp)
+            times.give(openId, id("YUL"))
+            times.give(times.openOf(helped), id("YUL"), {expectationEnumId: times.HELPS})
+            call("update#" + MEMBER, {householdMemberId, thruDate: ec.user.nowTimestamp})
+        })
+        const before = [late, helped].map(now)
+        job()
+        const needs = Array.from(
+            by("BOB", C + "find#UnassignedChores", {organizationPartyId: HOME}).choreList,
+            row => row.choreName
+        ).filter(choreName => /^(Iron|Press)/.test(choreName))
+        return {give, take, start, swap, before, after: [late, helped].map(now), needs}
+    },
+    then(it) {
+        it.give == "true,true; false; nobody of SAM"
+        it.take == "true,true; false; nobody of null"
+        it.start == "true,true; false; nobody of null"
+        it.swap == "true,true; false; SAM of SAM"
+        it.before == ["YUL of SAM", "SAM+YUL of SAM"]
+        it.after == ["nobody of SAM", "SAM of SAM"]
+        it.needs == ["Iron the sheets", "Iron the shirts", "Iron the towels", "Press the shirts"]
     }
 })
 
@@ -614,10 +812,10 @@ feature("who leaves, or takes a place, while the chore is done: both come throug
             S + "end#Member",
             {organizationPartyId: HOME, householdMemberId, endReason: "Moved"}
         ])
-        return {left, taken: both("Dust the lamps", "ROY", member => ["john.doe", "takePlace", [member.getMap(), id("KIT")]])}
+        return {left, taken: both("Dust the lamps", "ROY", member => ["john.doe", "takePlace", [member.getMap(), id("PAT")]])}
     },
     then({left, taken}) {
         left == "true,true,true; ChoDone; TIM; TIM of TIM"
-        taken == "true,true,true; ChoDone; TIM,KIT; KIT of KIT"
+        taken == "true,true,true; ChoDone; TIM,PAT; PAT of PAT"
     }
 })

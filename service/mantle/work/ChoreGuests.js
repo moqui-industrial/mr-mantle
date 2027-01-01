@@ -1,8 +1,8 @@
 // Chores of a guest (mr-home plan/design-home-auto.md §1.1): the app, and CHORE_DO with it, come with the first chore that names them and end with the last,
 // by the rule of an app that is given with a thing (party/Household.js keepApp), whose comment says what of it an organizer's own switch keeps. A chore is theirs
 // while it names them, paused too, or while they have the open time of one. Every writer of a chore's people is a service of chores and calls settle(): who may
-// name them was asked before (ChorePeople.js naming). It is called with the household held, which comes before the chore (Chores.js); what a Done ends, which
-// holds the chore alone, is left to the job.
+// name them was asked before (ChorePeople.js naming). It is called with the household held, which comes before the chore (Chores.js). Chores stays while a Done or a Skip may
+// bring something of theirs back, so what one ends, which holds the chore alone, is left to the job; an Undo (ChoreActs.js reopen) calls settle() too.
 //
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -14,6 +14,7 @@ const {APP_KEY} = ec.resource.script("component://mr-mantle/service/mantle/work/
 const times = () => ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js")
 const household = () => ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
 const {CHORE, PARTICIPANT, OCCURRENCE, CLOSED, PURPOSE, isOn} = chores
+const PARTY = "mantle.work.effort.WorkEffortParty"
 const DETAIL = OCCURRENCE + "Detail"
 const APP = "mantle.party.HouseholdMemberApp"
 const GUEST = "HmkGuest"
@@ -43,24 +44,38 @@ function havingIn(organizationPartyId, partyId) {
 const hasAny = (organizationPartyId, partyId) =>
     namedIn(organizationPartyId, partyId).some(row => row.statusId !== "ChoreEnded") ||
     havingIn(organizationPartyId, partyId).length > 0
-// Whether something that ended the last of them may still be taken back: a Done of its last day, or of a time that they alone had
+// Whether a Done or a Skip may still be taken back that they pressed, or that was of a chore or a time of theirs, by whomever: one of the last day of a chore ends it, and
+// one that they had alone leaves them nothing
 function mayComeBack(organizationPartyId, partyId) {
     const is = ec.entity.conditionFactory
-    const choreIds = namedIn(organizationPartyId, partyId).map(row => row.choreId)
-    const theirs = [is.makeCondition("closedByPartyId", "equals", partyId)]
-    if (choreIds.length) theirs.push(is.makeCondition("choreId", "in", choreIds))
+    // until the end of the day after it, wherever that is
+    const since = new Date(ms(ec.user.nowTimestamp) - 3 * 86400000)
+    const lately = ["doneDate", "lookedDate"].map(field => is.makeCondition(field, "greater-equals", since))
     const closed = all(
         find(DETAIL, {organizationPartyId})
-            .condition(is.makeCondition(theirs, "or"))
             .condition("outcomeEnumId", "in", ["ChoDone", "ChoSkipped"])
-            // until the end of the day after it, wherever that is
-            .condition("doneDate", "greater-equals", new Date(ms(ec.user.nowTimestamp) - 3 * 86400000))
+            .condition(is.makeCondition(lately, "or"))
     )
     if (!closed.length) return false
-    const byId = new Map(rowsIn(CHORE, "choreId", unique(closed.map(row => row.choreId))).map(row => [row.choreId, row]))
-    const undos = times().undosOf(closed.map(row => ({chore: byId.get(row.choreId), work: row, time: row})))
+    const {DID, OFF_LIST, undosOf} = times()
+    const ids = closed.map(row => row.workEffortId)
+    // who has one only for having done it has it no more then
+    const had = rowsIn(PARTY, "workEffortId", ids, {partyId, roleTypeId: "Assignee"}).filter(
+        row => row.statusId === OFF_LIST || (active(row) && row.expectationEnumId !== DID)
+    )
+    const on = new Set([
+        ...had.map(row => row.workEffortId),
+        ...namedIn(organizationPartyId, partyId).map(row => row.choreId)
+    ])
+    const theirs = closed.filter(row => row.closedByPartyId === partyId || on.has(row.choreId) || on.has(row.workEffortId))
+    if (!theirs.length) return false
+    const byId = new Map(rowsIn(CHORE, "choreId", unique(theirs.map(row => row.choreId))).map(row => [row.choreId, row]))
+    const undos = undosOf(theirs.map(row => ({chore: byId.get(row.choreId), work: row, time: row})))
     return Array.from(undos.values()).some(undo => undo.thruDate)
 }
+// What Chores stays on for, of a guest
+const isWanted = (organizationPartyId, partyId) =>
+    hasAny(organizationPartyId, partyId) || mayComeBack(organizationPartyId, partyId)
 // The place of a guest whose bundle has the app at all; null for everybody else
 function guestOf(organizationPartyId, partyId) {
     const member = households.membershipOf(organizationPartyId, partyId)
@@ -70,7 +85,7 @@ function guestOf(organizationPartyId, partyId) {
 }
 function keep(organizationPartyId, partyId, isGiven) {
     const member = guestOf(organizationPartyId, partyId)
-    if (member) household().keepApp(member, APP_KEY, {isGiven, isWanted: () => hasAny(organizationPartyId, partyId)})
+    if (member) household().keepApp(member, APP_KEY, {isGiven, isWanted: () => isWanted(organizationPartyId, partyId)})
 }
 // After a change of who is on a chore or has it. before and after: the party ids of those who had to do with it
 function settle(organizationPartyId, before, after) {
@@ -87,8 +102,7 @@ function sweep(alone) {
     const places = rowsIn("mantle.party.HouseholdMember", "householdMemberId", unique(on.map(row => row.householdMemberId)), {
         memberKindEnumId: GUEST
     })
-    const isOver = ({organizationPartyId, partyId}) =>
-        !hasAny(organizationPartyId, partyId) && !mayComeBack(organizationPartyId, partyId)
+    const isOver = ({organizationPartyId, partyId}) => !isWanted(organizationPartyId, partyId)
     for (const place of places.filter(row => active(row) && isOver(row)))
         alone("of guest " + place.partyId, () => keep(place.organizationPartyId, place.partyId, false))
 }

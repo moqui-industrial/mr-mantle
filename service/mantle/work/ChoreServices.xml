@@ -94,7 +94,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChorePlaces.js').addGuest(context))</script></actions>
     </service>
     <service verb="remove" noun="ChoreGuest" allow-remote="false">
-        <description>Takes a guest off a chore and off its open time, if they have it. The turns of the others go on.</description>
+        <description>Takes a guest off a chore and off its open time, if they have it, which goes back to whose turn it is where they had it by a swap. The turns of the others go on.</description>
         <implements service="mantle.work.ChoreServices.change#ChoreGuest"/>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChorePlaces.js').removeGuest(context))</script></actions>
     </service>
@@ -190,8 +190,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ChoreFinds.js').search(context))</script></actions>
     </service>
     <service verb="find" noun="UnassignedChores" allow-remote="false" read-only="true">
-        <description>The chores of the household that need someone: nobody does one now, or somebody who is here no more had its open time and nobody has it. One that is for anyone is
-            not one of them while nobody left it behind. Needs HOUSEHOLD_MEMBER_MANAGE, and answers none to who does not see the household's chores.</description>
+        <description>The chores of the household that need someone: nobody does one now, or somebody had its open time until their place ended and nobody has it. One that they had given up before is
+            not one of them, nor one that is for anyone and that nobody left behind. Needs HOUSEHOLD_MEMBER_MANAGE, and answers none to who does not see the household's chores.</description>
         <in-parameters><parameter name="organizationPartyId"/></in-parameters>
         <out-parameters>
             <parameter name="choreList" type="List"><description>{choreId, choreName, formerName: who did it last, if anybody}</description></parameter>
@@ -388,7 +388,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="reopen" noun="ChoreOccurrence">
         <description>Undo, by who closed it, which is who said that it looks good where somebody looked, or CHORE_EDIT: it is to do again, with whoever had it, and the next time is withdrawn. Until the end of the day after it was closed (UNDO_OVER), and
-            while nobody has done anything about the next one (CHANGED_SINCE). A day that passed is not opened again (NOTHING_TO_UNDO).</description>
+            while nobody has done anything about the next one (CHANGED_SINCE). Chores comes back to a guest with it. A day that passed is not opened again (NOTHING_TO_UNDO).</description>
         <implements service="mantle.work.ChoreServices.act#ChoreOccurrence"/>
         <in-parameters>
             <parameter name="expectedRevision"><description>The occurrence's revision that was read: when somebody has changed it since, nothing is changed and message says so (isStale); not asked when empty</description></parameter>
@@ -457,7 +457,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="run" noun="ChoreAdvance" allow-remote="false" authenticate="anonymous-all" transaction="ignore">
         <description>The job advance_Chores: moves the open times of chores whose household or home has another time zone to the same day and time in it, closes those of a chore that
-            moves on when their day is over, and makes the next time that is missing. Each chore is in a transaction of its own; one that fails is logged, and is tried
+            moves on when their day is over, makes the next time that is missing, and takes a time off who is in the household no more. Each chore is in a transaction of its own; one that fails is logged, and is tried
             again the next time. Tells nobody.</description>
         <out-parameters>
             <parameter name="movedCount" type="Integer"/>

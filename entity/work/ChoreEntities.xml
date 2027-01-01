@@ -214,6 +214,27 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="purposeEnumId" entity-alias="WORK"/>
         <alias name="lookRequestId" entity-alias="LOOK" field="workHelpRequestId"/>
     </view-entity>
+    <view-entity entity-name="ChoreOccurrenceOfGone" package="mantle.work.chore" generic-access="none">
+        <description>The times of chores that somebody has who has no place in the household now, for the job of mantle.work.ChoreServices, which takes them off.</description>
+        <member-entity entity-alias="OCC" entity-name="mantle.work.chore.ChoreOccurrence"/>
+        <member-relationship entity-alias="CHORE" join-from-alias="OCC" relationship="chore"/>
+        <member-relationship entity-alias="WORK" join-from-alias="OCC" relationship="workEffort"/>
+        <member-entity entity-alias="PART" entity-name="mantle.work.effort.WorkEffortParty" join-from-alias="OCC"><key-map field-name="workEffortId"/></member-entity>
+        <member-entity entity-alias="PLACE" entity-name="mantle.party.HouseholdMember" join-from-alias="CHORE" join-optional="true">
+            <key-map field-name="organizationPartyId"/>
+            <entity-condition><date-filter/><econdition field-name="partyId" to-entity-alias="PART"/></entity-condition></member-entity>
+        <alias name="workEffortId" entity-alias="OCC"/>
+        <alias name="choreId" entity-alias="OCC"/>
+        <alias name="outcomeEnumId" entity-alias="OCC"/>
+        <alias name="organizationPartyId" entity-alias="CHORE"/>
+        <alias name="statusId" entity-alias="WORK"/>
+        <alias name="partyId" entity-alias="PART"/>
+        <alias name="roleTypeId" entity-alias="PART"/>
+        <alias name="fromDate" entity-alias="PART"/>
+        <alias name="thruDate" entity-alias="PART"/>
+        <alias name="householdMemberId" entity-alias="PLACE"/>
+        <entity-condition><econdition entity-alias="PLACE" field-name="householdMemberId" operator="is-null"/></entity-condition>
+    </view-entity>
     <view-entity entity-name="ChoreWithNothingOpen" package="mantle.work.chore" generic-access="none">
         <description>The chores that have no time without an outcome, for the job of mantle.work.ChoreServices, which gives an active one its next.</description>
         <member-entity entity-alias="CHORE" entity-name="mantle.work.chore.Chore"/>
