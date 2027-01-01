@@ -43,6 +43,8 @@
 const periods = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenancePeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
+// the rule that a household's task is made a repair, and a repair a task, by Maintenance alone
+const {own} = ec.resource.script("component://mr-mantle/service/mantle/work/RepairTasks.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const procedures = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceProcedures.js")
 // P14: a preventive plan's generation, completion credit and Home's counts (MaintenancePlans.js)
@@ -2043,17 +2045,19 @@ const operations = {
 ;({
     execute: (op, parameters) => {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown maintenance work operation " + op)
-        return operations[op](parameters || {})
+        return own(() => operations[op](parameters || {}))
     },
     // P4: for Mantle's own callers only (MaintenanceIntake.js), never a service's parameters
     adoptForOwner,
     // P14: a plan's work order, for its generation alone (MaintenancePlans.js): the scope it resolved and the plan
     createForPlan: (userScope, p, options) =>
-        makeOrder(userScope, targetOf(userScope, p), p, {
-            maintenanceScheduleId: options.maintenanceScheduleId,
-            operationKey: null,
-            operationHash: null
-        }),
+        own(() =>
+            makeOrder(userScope, targetOf(userScope, p), p, {
+                maintenanceScheduleId: options.maintenanceScheduleId,
+                operationKey: null,
+                operationHash: null
+            })
+        ),
     policyOf,
     // P11: for MaintenanceCosts.js's report and estimate only
     scopedQuery,

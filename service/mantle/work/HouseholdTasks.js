@@ -9,12 +9,14 @@
 // entities (OrganizationScope.eecas.xml, WorkPeriods.eecas.xml) hold every other write to the same: a copy, the next one of a repeating
 // task, a sub-task, a message made into a task. A household's project and its items go by the rules of projects. A chore is a household's task too, and
 // who does what with it is said by ChoreAccess.js alone: it is asked here for such a task, and nobody makes, gives, moves or deletes one as a task.
+// Nor is a task made a repair, or a repair a task, but by Maintenance (RepairTasks.js).
 //
 // Not inert: whose request it is counts at each call. With no household on the server each answer is the one of a business's task.
 const {find, one, denied, active, partyName} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const access = () => ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
+const repairs = ec.resource.script("component://mr-mantle/service/mantle/work/RepairTasks.js")
 const WORK = "mantle.work.effort.WorkEffort"
 const PARTY = "mantle.work.effort.WorkEffortParty"
 const ORGANIZER = "HOUSEHOLD_ACCESS_MANAGE"
@@ -125,6 +127,7 @@ function making(p, organizationPartyId) {
     const home = parent ? householdOf(parent) : households.isHousehold(organizationPartyId) ? String(organizationPartyId) : null
     if ((home || households.mode()) && (chores.isChore(parent) || p.purposeEnumId === chores.PURPOSE))
         return {refusal: "CHORES_ONLY: " + L(chores.ONLY_THERE)}
+    if (home && repairs.refusal(p)) return {refusal: repairs.refusal(p)}
     if (home) return {refusal: makingFor(home, parent, p)}
     if (!households.mode() || organizationPartyId || parent?.organizationPartyId) return null
     const others = [p.ownerPartyId, p.assignToPartyId].some(id => id && String(id) !== me())
@@ -145,6 +148,7 @@ function guard(row, original) {
     if (!ec.user.userId || !(households.mode() || households.ids().length)) return
     // before its kind is asked, which a write may change too
     if (chores.isChore(row) || (original && chores.isChore(original))) return chores.guard(row, original)
+    repairs.guard(row, original)
     if (!isTask(row)) return
     if (original) {
         const joins = !original.organizationPartyId && households.isHousehold(row.organizationPartyId)

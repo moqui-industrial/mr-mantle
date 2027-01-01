@@ -177,15 +177,19 @@ spec({
                 intervalUomId: "TF_mon",
                 firstDueLocal: "2026-12-01 08:00"
             })
-            make(WORK, {
-                workEffortId: id("WORK"),
-                workEffortName: SECRET,
-                workEffortTypeEnumId: "WetTask",
-                purposeEnumId: "WepMaintenance",
-                statusId: "WeApproved",
-                ownerPartyId: HOME,
-                assetId: id("THING")
-            })
+            // as Maintenance makes it, and nothing else
+            const {own} = ec.resource.script("component://mr-mantle/service/mantle/work/RepairTasks.js")
+            own(() =>
+                make(WORK, {
+                    workEffortId: id("WORK"),
+                    workEffortName: SECRET,
+                    workEffortTypeEnumId: "WetTask",
+                    purposeEnumId: "WepMaintenance",
+                    statusId: "WeApproved",
+                    ownerPartyId: HOME,
+                    assetId: id("THING")
+                })
+            )
             make(M + "MaintenanceWorkOrder", {
                 workEffortId: id("WORK"),
                 assetId: id("THING"),

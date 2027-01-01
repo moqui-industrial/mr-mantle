@@ -37,15 +37,18 @@ spec({
                     organizationPartyId: ownerPartyId,
                     assetId: key
                 })
-                make("mantle.work.effort.WorkEffort", {
-                    workEffortId: key,
-                    workEffortTypeEnumId: "WetTask",
-                    purposeEnumId: "WepMaintenance",
-                    workEffortName: key,
-                    statusId: "WeApproved",
-                    ownerPartyId,
-                    assetId: key
-                })
+                // Maintenance alone makes a household's
+                ec.resource.script("component://mr-mantle/service/mantle/work/RepairTasks.js").own(() =>
+                    make("mantle.work.effort.WorkEffort", {
+                        workEffortId: key,
+                        workEffortTypeEnumId: "WetTask",
+                        purposeEnumId: "WepMaintenance",
+                        workEffortName: key,
+                        statusId: "WeApproved",
+                        ownerPartyId,
+                        assetId: key
+                    })
+                )
                 make("mantle.work.maintenance.MaintenanceWorkOrder", {workEffortId: key, assetId: key, revision: 1})
             }
         })

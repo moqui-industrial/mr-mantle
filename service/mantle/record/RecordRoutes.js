@@ -114,7 +114,7 @@ const personPages = partyId => {
 }
 // A household's repair, and a problem that was reported there, have no page yet, and a repair none as a task: until they do each opens on that of
 // the thing it is about, else of the place. With neither there is no link
-const isRepair = row => row?.purposeEnumId === "WepMaintenance" && households.isHousehold(row.organizationPartyId)
+const {isRepair} = ec.resource.script("component://mr-mantle/service/mantle/work/RepairTasks.js")
 function repairPages({workEffortId, facilityId}) {
     const assetId = one("mantle.work.maintenance.MaintenanceWorkOrder", {workEffortId})?.assetId
     return assetId ? PAGES[THING](assetId) : facilityId ? PAGES[PLACE](facilityId) : []

@@ -29,6 +29,8 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const products = () => ec.resource.script("component://mr-mantle/service/mantle/product/ProductReads.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
+// the rule that a household's task is made a repair, and a repair a task, by Maintenance alone
+const {own} = ec.resource.script("component://mr-mantle/service/mantle/work/RepairTasks.js")
 const workProcesses = ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
 // P8 review: People's restricted qualification kinds
 const development = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Development.js")
@@ -1602,7 +1604,7 @@ const operations = {
 ;({
     execute: (op, parameters) => {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown maintenance procedure operation " + op)
-        return operations[op](parameters || {})
+        return own(() => operations[op](parameters || {}))
     },
     procedureOf,
     requireProcedure,

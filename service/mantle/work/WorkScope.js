@@ -232,7 +232,7 @@ const ownServicePurposes = () =>
     Array.from(find("moqui.basic.EnumGroupMember", {enumGroupEnumId: OWN_SERVICE}).useCache(true).list(), row => row.enumId)
 // A household's repairs and care (Maintenance's work orders) are its Home & Auto's in the same way, and a business's are tasks of whoever
 // has them, as ever
-const REPAIR = "WepMaintenance"
+const {PURPOSE: REPAIR} = ec.resource.script(base + "work/RepairTasks.js")
 // For every list of tasks: a condition of the find that leaves out those of such a purpose, and the repairs of households
 const withoutOwnService = () => {
     const [purposes, homes] = [ownServicePurposes(), households.ids()]

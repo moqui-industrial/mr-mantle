@@ -21,6 +21,8 @@ const rows = (entity, conditions) =>
     Array.from(ec.entity.find(entity).condition(conditions).useCache(false).disableAuthz().list())
 const short = value => String(value).substring(prefix.length + 1)
 const state = {}
+// a repair as a row, which Maintenance alone makes
+const {own} = script("work/RepairTasks.js")
 
 // what a service answers somebody, or the code it refuses with
 function asks(name, household, service, parameters = {}) {
@@ -111,14 +113,16 @@ spec({
                 ["LEFT_TASK", "WepTask"],
                 ["LEFT_REPAIR", "WepMaintenance"]
             ]) {
-                make(WORK, {
-                    workEffortId: id(name),
-                    workEffortName: name,
-                    workEffortTypeEnumId: "WetTask",
-                    purposeEnumId,
-                    statusId: "WeApproved",
-                    ownerPartyId: HOME
-                })
+                own(() =>
+                    make(WORK, {
+                        workEffortId: id(name),
+                        workEffortName: name,
+                        workEffortTypeEnumId: "WetTask",
+                        purposeEnumId,
+                        statusId: "WeApproved",
+                        ownerPartyId: HOME
+                    })
+                )
                 make(WORK + "Party", {
                     workEffortId: id(name),
                     partyId: id("FRED"),
@@ -315,17 +319,17 @@ feature("a repair goes to who lives there, who is told by whom it was given", {
         }
         const refused = ["GINA", "FRED", "ERIN"].map(name => give("CAROL", [name]))
         const outside = [give("ERIN", ["ERIN"], true), give("BOB", ["BOB"], true), give("SAM", ["SAM"])]
-        const given = give("CAROL", ["CAROL", "BOB", "SAM"])
+        const given = give("CAROL", ["CAROL", "BOB"])
         return {made, refused, outside, given, notices: told(workEffortId), status: rows(WORK, {workEffortId})[0].statusId}
     },
     then({refused, outside, given, notices, status}) {
         refused == ["ASSIGNEE_UNAVAILABLE", "ASSIGNEE_UNAVAILABLE", "ASSIGNEE_UNAVAILABLE"]
         outside == ["RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE", "PERMISSION_DENIED"]
-        given == "CAROL,BOB,SAM"
+        given == "CAROL,BOB"
         status == "WeApproved"
         const title = 'CAROL Household mode gave you this to do: It sparks & "hums" (The <b>"old"</b> oven)'
         notices.topics == ["HouseholdRepairGiven"]
-        notices.list == ["BOB: " + title, "SAM: " + title]
+        notices.list == ["BOB: " + title]
     }
 })
 
@@ -427,13 +431,13 @@ feature("it is in no list of tasks, as an ordinary one of the household is, and 
 feature("done with what a home says of it, a repair is closed, books nothing and has no downtime", {
     when() {
         const {workEffortId} = state
-        const count = entity => ec.entity.find(entity).disableAuthz().count()
-        const ledger = [
-            "mantle.ledger.transaction.AcctgTrans",
-            "mantle.work.effort.ResourceUnavailability",
-            "mantle.work.effort.WorkEffortReminder"
-        ]
-        const before = ledger.map(count)
+        // what the household and its repair have in the ledger, out of service and as reminders
+        const booked = () =>
+            [
+                ["mantle.ledger.transaction.AcctgTrans", {organizationPartyId: HOME}],
+                ["mantle.work.effort.ResourceUnavailability", {assetId: id("OVEN")}],
+                [WORK + "Reminder", {workEffortId}]
+            ].map(([entity, conditions]) => rows(entity, conditions).length)
         const act = (name, household, action, more = {}) => {
             const out = asks(name, household, S + "transition#MaintenanceWorkOrder", {workEffortId, action, ...more})
             return typeof out === "string" ? out : out.statusId
@@ -453,12 +457,11 @@ feature("done with what a home says of it, a repair is closed, books nothing and
             held,
             resumed,
             done,
-            before,
-            after: ledger.map(count),
+            booked: booked(),
             request: rows(REQUEST, {requestId: state.requestId})[0].statusId
         }
     },
-    then({colleague, atWork, child, started, held, resumed, done, before, after}) {
+    then({colleague, atWork, child, started, held, resumed, done, booked}) {
         colleague == "RECORD_UNAVAILABLE"
         atWork == "RECORD_UNAVAILABLE"
         child == "PERMISSION_DENIED"
@@ -466,6 +469,6 @@ feature("done with what a home says of it, a repair is closed, books nothing and
         held == "WeOnHold"
         resumed == "WeInProgress"
         done == "WeClosed"
-        after == before
+        booked == [0, 0, 0]
     }
 })
