@@ -26,6 +26,7 @@ const belongings = ec.resource.script("component://mr-mantle/service/mantle/prod
 const {FACILITY: PLACE, ASSET: THING, BOX} = belongings
 const [DRIVE, ROOM] = ["moqui.resource.ResourceDrive", "moqui.chat.ChatRoom"]
 const MESSAGE = "mantle.party.communication.CommunicationEvent"
+const REQUEST = "mantle.request.Request"
 const ICONS = {
     "page.household": "sym_o_groups",
     "page.member": "sym_o_person",
@@ -111,12 +112,25 @@ const personPages = partyId => {
     const member = households.membershipOf(access.household(), partyId)
     return [...(member ? [["page.member", {householdMemberId: member.householdMemberId}]] : []), ["page.contact", {partyId}]]
 }
+// A household's repair, and a problem that was reported there, have no page yet, and a repair none as a task: until they do each opens on that of
+// the thing it is about, else of the place. With neither there is no link
+const isRepair = row => row?.purposeEnumId === "WepMaintenance" && households.isHousehold(row.organizationPartyId)
+function repairPages({workEffortId, facilityId}) {
+    const assetId = one("mantle.work.maintenance.MaintenanceWorkOrder", {workEffortId})?.assetId
+    return assetId ? PAGES[THING](assetId) : facilityId ? PAGES[PLACE](facilityId) : []
+}
+function problemPages(requestId) {
+    if (!householdOf(REQUEST, requestId)) return []
+    const about = find("mantle.request.RequestRecord", {requestId}).condition("recordEntityName", "in", [THING, PLACE])
+    return Array.from(about.list()).flatMap(({recordEntityName, recordId}) => PAGES[recordEntityName](recordId))
+}
 // The pages a record may have, in the order they are tried: [key, parameters]
 const PAGES = {
     [PARTY]: id => (id === access.household() ? [["page.household", {}]] : personPages(id)),
     [MEMBER]: householdMemberId => [["page.member", {householdMemberId}]],
     [WORK]: workEffortId => {
         const row = one(WORK, {workEffortId})
+        if (isRepair(row)) return repairPages(row)
         const key = {WetTask: "page.task", WetEvent: "page.event"}[row?.workEffortTypeEnumId]
         // one time of a chore opens on the page of its chore, and as a task for who has no Chores
         const chore = chores.isChore(row) ? one(OCCURRENCE, {workEffortId}) : null
@@ -125,6 +139,7 @@ const PAGES = {
             ...(key ? [[key, {workEffortId}]] : [])
         ]
     },
+    [REQUEST]: problemPages,
     [CHORE]: choreId => [["page.chore", {choreId}]],
     [PLACE]: facilityId => [["page.place", {facilityId}]],
     [THING]: assetId => [["page.belonging", {assetId}]],
@@ -214,6 +229,7 @@ const OWNERS = {
     [PARTY]: partyId => (households.isHousehold(partyId) ? partyId : one(PARTY, {partyId})?.ownerPartyId),
     [MEMBER]: householdMemberId => one(MEMBER, {householdMemberId})?.organizationPartyId,
     [WORK]: workEffortId => one(WORK, {workEffortId})?.organizationPartyId || calendarHousehold(workEffortId),
+    [REQUEST]: requestId => one(REQUEST, {requestId})?.organizationPartyId,
     [CHORE]: choreId => one(CHORE, {choreId})?.organizationPartyId,
     [PLACE]: placeOwner,
     [THING]: assetId => one(THING, {assetId})?.ownerPartyId,
@@ -254,12 +270,12 @@ function openUrl(recordEntityName, recordId, parameters = {}) {
 }
 // The links of a notice of a record (link() of ec.makeNotificationMessage): the one given, the business's, and after it HOME's on a server
 // with households. Each recipient gets the first they may open, so it does not matter which suite the sender is in.
-// A place, a thing or a box of a business has no page in HOME for anybody, so its notice has the business's link alone.
+// A request, a place, a thing or a box of a business has no page in HOME for anybody, so its notice has the business's link alone.
 function noticeLinks(url, recordEntityName, recordId, parameters) {
     const isHomes =
         !!PAGES[recordEntityName] &&
         households.ids().length > 0 &&
-        (![PLACE, THING, BOX].includes(recordEntityName) || !!householdOf(recordEntityName, recordId))
+        (![REQUEST, PLACE, THING, BOX].includes(recordEntityName) || !!householdOf(recordEntityName, recordId))
     const home = url && isHomes ? openUrl(recordEntityName, recordId, parameters) : null
     return [url, home].filter(Boolean)
 }

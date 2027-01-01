@@ -43,6 +43,7 @@
 const periods = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenancePeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const procedures = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceProcedures.js")
 // P14: a preventive plan's generation, completion credit and Home's counts (MaintenancePlans.js)
 const plans = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenancePlans.js")
@@ -1069,7 +1070,7 @@ function scheduleWorkOrder(p) {
     syncMaintenance(one(ORDER, {workEffortId: root.workEffortId}))
     if (added.length) notifyAssigned(root.workEffortId, added)
     // P14 review: a plan's work reminds the people assigned to it a day before its due date
-    if (order.maintenanceScheduleId) remindAssignees(root.workEffortId, added, removed)
+    remindAssignees(order, organizationPartyId, added, removed)
     return {workEffortId: root.workEffortId, revision, addedPartyIds: added, removedPartyIds: removed, qualificationWarnings}
 }
 // ===== take#MaintenanceWorkOrder =====
@@ -1105,18 +1106,21 @@ function takeWorkOrder(p) {
     const qualificationWarnings = dispatch().checkQualified(organizationPartyId, id, [partyId], root.estimatedStartDate ?? now)
     call("create#" + PARTY, {workEffortId: id, partyId, roleTypeId: assigneeRole, fromDate: now, statusId: "WeptAssigned"})
     const revision = bump(order)
-    if (order.maintenanceScheduleId) remindAssignees(id, [partyId], [])
+    remindAssignees(order, organizationPartyId, [partyId], [])
     return {workEffortId: id, revision, qualificationWarnings}
 }
 // The due reminders of a plan's work order (design §5.1, impl-maintenance P14 review): each person newly assigned to its root gets
 // a reminder a day before its due date (the root's planned finish; the reminder job, EventServices send#DueReminders, sends it on
 // the WorkEffortReminder topic) unless they have one on it already, and a person taken off it keeps none. Written here for the
-// assignee, as People's leave writes the person's (store#WorkEffortReminders sets only the caller's own).
-function remindAssignees(workEffortId, added, removed) {
+// assignee, as People's leave writes the person's (store#WorkEffortReminders sets only the caller's own). Not in a household, where
+// the person it reminds sets it (mr-home plan/design-home-auto.md §8.4); who is taken off work keeps none of their own either.
+function remindAssignees({workEffortId, maintenanceScheduleId}, organizationPartyId, added, removed) {
+    if (!maintenanceScheduleId) return
     for (const partyId of new Set(removed))
         if (!added.includes(partyId))
             for (const row of Array.from(find(REMINDER, {workEffortId, partyId}).list()))
                 call("delete#" + REMINDER, {workEffortId, partyId, reminderSeqId: row.reminderSeqId})
+    if (households.isHousehold(organizationPartyId)) return
     for (const partyId of new Set(added))
         if (!removed.includes(partyId) && find(REMINDER, {workEffortId, partyId}).count() === 0)
             call("create#" + REMINDER, {
@@ -1127,11 +1131,17 @@ function remindAssignees(workEffortId, added, removed) {
                 methodEnumId: "WermNotification"
             })
 }
-// The new assignees are told on MaintenanceWork (the work order and its target, never a cost); a failure is logged.
+// The new assignees are told on MaintenanceWork (the work order and its target, never a cost), and those of a household in its own words
+// (RepairNotices.js); a failure is logged.
 function notifyAssigned(workEffortId, partyIds) {
     try {
         const root = one(WORK, {workEffortId})
         const order = one(ORDER, {workEffortId})
+        if (households.isHousehold(root.organizationPartyId)) {
+            const notices = ec.resource.script("component://mr-mantle/service/mantle/work/RepairNotices.js")
+            notices.given(root, targetName(root, order), partyIds)
+            return
+        }
         const userIds = Array.from(
             find("moqui.security.UserAccount").condition("partyId", "in", partyIds).selectField("userId").list()
         )
@@ -1296,6 +1306,15 @@ function actionsFor(userScope, ctx) {
             }
         })
 }
+// Work that is not started is held and resumed by a permission of the status flow, which the update of a status asks of the user's groups. A
+// household's people have theirs by a grant in it, which refusalOf has asked: the row is changed as theirs, past that one question.
+const needsGroup = (from, to) =>
+    [from, to].includes("WeOnHold") && [from, to].some(each => ["WeInPlanning", "WeApproved"].includes(each))
+function moveAtHome(workEffortId, statusId) {
+    const row = find(WORK, {workEffortId}).forUpdate(true).one()
+    row.set("statusId", statusId)
+    ec.resource.script("component://mr-mantle/service/mantle/work/WorkRows.js").save(row)
+}
 function transitionWorkOrder(p) {
     const userScope = scopeWithAny(["plan", "supervise", "execute"])
     const ctx = readOrder(userScope, p.workEffortId)
@@ -1374,7 +1393,9 @@ function transitionWorkOrder(p) {
             break
         }
     }
-    call("update#" + WORK, workFields)
+    if (households.isHousehold(ctx.organizationPartyId) && needsGroup(root.statusId, workFields.statusId))
+        moveAtHome(root.workEffortId, workFields.statusId)
+    else call("update#" + WORK, workFields)
     // P5: the target out of service from the start, or left down at completion with its follow-up (ResourceOutages.js)
     const downtime = downtimeOf(userScope, ctx, action, p, workFields)
     // P10: CompleteWork's outside-service line, accepted under Purchasing's check in the completion's transaction

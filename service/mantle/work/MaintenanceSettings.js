@@ -19,6 +19,7 @@
 //   unavailable by name and the others go on.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const {find, one, oneWith, denied, call, ms} = lib
 
 const ENUM = "moqui.basic.Enumeration"
@@ -349,28 +350,23 @@ function permissionHolders(permission) {
 // The organization's technicians: the people who work for it now (an employee or an agent) and hold MAINTENANCE_EXECUTE, each
 // with their user ids.
 function techniciansOf(organizationPartyId) {
+    if (households.isHousehold(organizationPartyId))
+        return byPerson(maintenanceAccess.holders(organizationPartyId, "MAINTENANCE_EXECUTE"))
     const holders = permissionHolders("MAINTENANCE_EXECUTE")
     if (!holders.size) return []
     const accounts = Array.from(find("moqui.security.UserAccount").condition("userId", "in", Array.from(holders)).list()).filter(
         row => row.partyId && row.disabled !== "Y"
     )
     if (!accounts.length) return []
-    const members = new Set(
-        Array.from(
-            find("mantle.party.PartyRelationship")
-                .condition("toPartyId", organizationPartyId)
-                .condition("relationshipTypeEnumId", "in", ["PrtEmployee", "PrtAgent"])
-                .condition(
-                    "fromPartyId",
-                    "in",
-                    accounts.map(row => row.partyId)
-                )
-                .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-                .list()
-        ).map(row => row.fromPartyId)
+    const people = maintenanceAccess.peopleOf(
+        organizationPartyId,
+        accounts.map(row => row.partyId)
     )
+    return byPerson(accounts.filter(row => people.has(row.partyId)))
+}
+function byPerson(accounts) {
     const byParty = {}
-    for (const account of accounts) if (members.has(account.partyId)) (byParty[account.partyId] ||= []).push(account.userId)
+    for (const account of accounts) (byParty[account.partyId] ||= []).push(account.userId)
     return Object.entries(byParty).map(([partyId, userIds]) => ({partyId, userIds}))
 }
 const readinessChecks = [

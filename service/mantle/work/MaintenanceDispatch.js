@@ -47,7 +47,6 @@ const tagOf = teamPartyId => one(SETTING, {partyId: teamPartyId, partySettingTyp
 
 const teamRole = "OrgTeam"
 const assigneeRole = "Assignee"
-const memberRelationships = ["PrtEmployee", "PrtAgent"]
 const doneStatuses = ["WeComplete", "WeClosed", "WeCancelled"]
 const candidateCap = 200
 const candidateShown = 30
@@ -73,18 +72,11 @@ function scopeWithAny(capabilities) {
 }
 
 // ===== teams and people =====
-// The organization's people now: persons with a current employee or agent relationship to it.
+// The organization's people now (MaintenanceAccess.js peopleOf), persons alone.
 function organizationPeople(organizationPartyId) {
-    const partyIds = Array.from(
-        find(RELATIONSHIP)
-            .condition("toPartyId", organizationPartyId)
-            .condition("relationshipTypeEnumId", "in", memberRelationships)
-            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-            .selectField("fromPartyId")
-            .list()
-    ).map(row => row.fromPartyId)
+    const partyIds = Array.from(maintenanceAccess.peopleOf(organizationPartyId))
     if (!partyIds.length) return []
-    return Array.from(find("mantle.party.Person").condition("partyId", "in", ids(partyIds)).selectField("partyId").list()).map(
+    return Array.from(find("mantle.party.Person").condition("partyId", "in", partyIds).selectField("partyId").list()).map(
         row => row.partyId
     )
 }

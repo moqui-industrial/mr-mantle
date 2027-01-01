@@ -49,6 +49,7 @@
 const periods = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenancePeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const resources = ec.resource.script("component://mr-mantle/service/mantle/product/MaintenanceResources.js")
 const procedures = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceProcedures.js")
 // the work orders (create through the generation's own path, the organization's policy), loaded when used: it loads this module
@@ -1250,7 +1251,11 @@ function createSchedule(userScope, p) {
 // ===== occurrences and generation (P14) =====
 const stamp = millis => (millis == null ? null : new Date(millis))
 // The preventive generation job's scope (run#MaintenanceGeneration runs with no user): every organization, as a planner who reads
-// work and equipment and is no supervisor, so the work it makes waits for a supervisor's approval as a planner's would.
+// work and equipment and is no supervisor, so the work it makes waits for a supervisor's approval as a planner's would. A plan is
+// worked in the scope of its own organization alone (inPlan), which is how the job comes to a household's: a request has a household
+// in use only with somebody signed in who is in it, and every organization is every business.
+const inPlan = (userScope, schedule) =>
+    userScope.system ? {...userScope, allOrganizations: false, organizationPartyIds: [schedule.organizationPartyId]} : userScope
 function systemScope() {
     return {
         capabilities: {
@@ -1408,7 +1413,7 @@ function planOutcome(schedule, at, knownDue = null) {
 // by plan and obligation. The work is the procedure's (the checked instantiation) or ad hoc with the plan's name and estimate,
 // for the planned day (a catch-up from now), and the plan is set on it by this path alone.
 function makeWork(userScope, schedule, planned, at, options = {}) {
-    const {due, obligation, r} = planned
+    const {due, obligation, r, target} = planned
     const maintenanceScheduleId = schedule.maintenanceScheduleId
     let occurrence = options.occurrence || one(OCCURRENCE, {maintenanceScheduleId, obligationKey: obligation.key})
     if (occurrence && occurrence.statusId !== "MocOpen")
@@ -1433,14 +1438,17 @@ function makeWork(userScope, schedule, planned, at, options = {}) {
     const startMs = options.startMs ?? (due.plannedDate ? ms(due.plannedDate) : null)
     const dueMs = obligation.dueDate && !options.startMs ? ms(obligation.dueDate) : null
     const finishMs = startMs != null ? Math.max(dueMs ?? startMs, startMs + Math.max(1, Number(hours || 1)) * 3600 * 1000) : null
+    // a household reads these on the page of its repair
+    const isHome = households.isHousehold(schedule.organizationPartyId)
     const made = work().createForPlan(
         userScope,
         {
             assetId: schedule.assetId || null,
             facilityId: schedule.assetId ? null : schedule.facilityId,
-            workEffortName: schedule.scheduleName || "Preventive maintenance " + maintenanceScheduleId,
-            description:
-                options.description || "Preventive maintenance of plan " + maintenanceScheduleId + ", due " + obligation.text,
+            workEffortName: schedule.scheduleName || (isHome ? target.name : "Preventive maintenance " + maintenanceScheduleId),
+            description: isHome
+                ? null
+                : options.description || "Preventive maintenance of plan " + maintenanceScheduleId + ", due " + obligation.text,
             maintenanceKindEnumId: "MkPreventive",
             maintenanceTypeEnumId: r.maintenanceTypeEnumId || null,
             sourceEnumId: "MsrcSchedule",
@@ -1487,7 +1495,7 @@ function generateOne(userScope, maintenanceScheduleId, at, options = {}) {
             let query = find(SCHEDULE, {maintenanceScheduleId})
             if (!options.preview) query = query.forUpdate(true)
             schedule = query.one()
-            if (!schedule || !maintenanceAccess.covers(userScope, schedule.organizationPartyId))
+            if (!schedule || !maintenanceAccess.covers(inPlan(userScope, schedule), schedule.organizationPartyId))
                 unavailable(maintenanceScheduleId)
             result.scheduleName = schedule.scheduleName || maintenanceScheduleId
             if (!options.preview) syncOccurrences(maintenanceScheduleId)
@@ -1512,7 +1520,7 @@ function generateOne(userScope, maintenanceScheduleId, at, options = {}) {
                 return
             }
             if (planned.outcome !== "ready" || options.preview) return
-            made = makeWork(userScope, schedule, planned, at, options)
+            made = makeWork(inPlan(userScope, schedule), schedule, planned, at, options)
             Object.assign(result, {
                 outcome: "generated",
                 workEffortId: made.workEffortId,
@@ -1549,38 +1557,21 @@ function outcomeSummary(results, capped) {
         capped: !!capped
     }
 }
-// The users told on MaintenanceDue of new preventive work: the organization's maintenance planners (MAINTENANCE_PLAN through a
-// current group membership; a person employed by or an agent of it) but the one who made it. A failure is logged.
+// The users told on MaintenanceDue of new preventive work: the organization's maintenance planners (MaintenanceAccess.js holders of
+// MAINTENANCE_PLAN) but the one who made it; a household's are told in its own words (RepairNotices.js). A failure is logged.
 function notifyDue(schedule, workEffortId, obligationText) {
     try {
         const organizationPartyId = schedule.organizationPartyId
-        const groupIds = Array.from(find("moqui.security.UserGroupPermission", {userPermissionId: "MAINTENANCE_PLAN"}).list())
-            .filter(row => lib.active(row))
-            .map(row => row.userGroupId)
-        if (!groupIds.length || !organizationPartyId) return
-        const userIds = Array.from(find("moqui.security.UserGroupMember").condition("userGroupId", "in", groupIds).list())
-            .filter(row => lib.active(row))
+        if (!organizationPartyId) return
+        if (households.isHousehold(organizationPartyId)) {
+            const notices = ec.resource.script("component://mr-mantle/service/mantle/work/RepairNotices.js")
+            notices.due(organizationPartyId, workEffortId, scheduleTarget(schedule).name)
+            return
+        }
+        const recipients = maintenanceAccess
+            .holders(organizationPartyId, "MAINTENANCE_PLAN")
             .map(row => row.userId)
-        if (!userIds.length) return
-        const accounts = Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list()).filter(
-            row => row.partyId && row.disabled !== "Y" && row.userId !== ec.user.userId
-        )
-        if (!accounts.length) return
-        const members = new Set(
-            Array.from(
-                find("mantle.party.PartyRelationship")
-                    .condition(
-                        "fromPartyId",
-                        "in",
-                        accounts.map(row => row.partyId)
-                    )
-                    .condition("toPartyId", organizationPartyId)
-                    .condition("relationshipTypeEnumId", "in", ["PrtEmployee", "PrtAgent"])
-                    .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-                    .list()
-            ).map(row => row.fromPartyId)
-        )
-        const recipients = Array.from(new Set(accounts.filter(row => members.has(row.partyId)).map(row => row.userId)))
+            .filter(userId => userId !== ec.user.userId)
         if (!recipients.length) return
         ec.makeNotificationMessage()
             .topic("MaintenanceDue")

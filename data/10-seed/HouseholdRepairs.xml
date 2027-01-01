@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
+<!-- What the people of a household are told of its repairs and care (service/mantle/work/RepairNotices.js). A business is told of the same by
+    RequestTriage, MaintenanceWork and MaintenanceDue. The link of each topic is the application's (NotificationTopicLink), by recordEntityName
+    and recordId. A message has organizationPartyId, and the names that its title says. -->
+<entity-facade-xml type="seed">
+    <!-- to who plans repairs: personName, problemName, and targetName (empty with no thing or place, and the title without it) -->
+    <moqui.security.user.NotificationTopic topic="HouseholdProblemReported" inboxEnumId="NinNotifications"
+            description="Somebody of your household reported a problem" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="${personName} reported a problem with ${targetName}: ${problemName}"/>
+    <!-- to who was given it: personName, workName, targetName -->
+    <moqui.security.user.NotificationTopic topic="HouseholdRepairGiven" inboxEnumId="NinNotifications"
+            description="Somebody of your household gave you a repair or care to do" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="${personName} gave you this to do: ${workName} (${targetName})"/>
+    <!-- to who plans repairs, as the work of a plan is made: workName, targetName -->
+    <moqui.security.user.NotificationTopic topic="HouseholdCareDue" inboxEnumId="NinNotifications"
+            description="Planned care of something in your household is due" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="It is time for this: ${workName} (${targetName})"/>
+</entity-facade-xml>

@@ -27,11 +27,12 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, denied} = lib
 const access = lib.access
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+const {heldIn} = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+const {closed} = ec.resource.script("component://framework/service/org/moqui/impl/AccountMail.js")
 
 // a facility tree deeper than this is taken to be a cycle
 const facilityDepth = 12
-// the relationships that make a person one of an organization's people for assignment
-const memberRelationships = ["PrtEmployee", "PrtAgent"]
 
 // ===== capabilities =====
 const permissions = {
@@ -110,7 +111,7 @@ function requesterOrganizations() {
 function covers(userScope, partyId) {
     if (!partyId) return false
     // every organization is every business
-    return userScope.organizationPartyIds == null ? !ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").foreign(partyId) : userScope.organizationPartyIds.includes(partyId)
+    return userScope.organizationPartyIds == null ? !households.foreign(partyId) : userScope.organizationPartyIds.includes(partyId)
 }
 // A find past the filters, of the scope's organizations: every business's for every organization, and of the job of plans, which has the
 // system's scope, every one's
@@ -118,7 +119,7 @@ function ofScope(userScope, query, field = "organizationPartyId") {
     if (userScope.organizationPartyIds != null)
         return query.condition(field, "in", Array.from(userScope.organizationPartyIds).concat(["_NA_"]))
     if (userScope.system) return query
-    return ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").ofBusinesses(query, field)
+    return households.ofBusinesses(query, field)
 }
 function requireCapability(userScope, capability) {
     if (!Object.hasOwn(userScope.capabilities, capability)) throw new Error("Unknown maintenance capability " + capability)
@@ -128,17 +129,59 @@ function requireOrganization(userScope, partyId) {
     if (!covers(userScope, partyId)) denied("ORGANIZATION_DENIED", "Organization " + (partyId || "") + " is not available")
     return partyId
 }
-// One of the organization's people now: a person with a current employee or agent relationship to it.
+
+// ===== the organization's people =====
+// Who belongs to an organization now, a Set of party ids (of partyIds alone when given): the one rule of Maintenance, whoever is given
+// work, told of it or counted. They work for a business, as an employee or an agent, and live in a household, as a member (Household.js
+// relate): its guests have no such relationship, and a business's members are none of its people.
+function peopleOf(organizationPartyId, partyIds = null) {
+    if (!organizationPartyId || partyIds?.length === 0) return new Set()
+    const query = find("mantle.party.PartyRelationship")
+        .condition("toPartyId", organizationPartyId)
+        .condition(
+            "relationshipTypeEnumId",
+            "in",
+            households.isHousehold(organizationPartyId) ? ["PrtMember"] : ["PrtEmployee", "PrtAgent"]
+        )
+        .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+        .selectField("fromPartyId")
+    if (partyIds) query.condition("fromPartyId", "in", ids(partyIds))
+    return new Set(Array.from(query.list(), row => row.fromPartyId))
+}
 function requireMember(organizationPartyId, partyId) {
-    const member =
-        !!one("mantle.party.Person", {partyId}) &&
-        find("mantle.party.PartyRelationship")
-            .condition({fromPartyId: partyId, toPartyId: organizationPartyId})
-            .condition("relationshipTypeEnumId", "in", memberRelationships)
-            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-            .count() > 0
-    if (!member) denied("ASSIGNEE_UNAVAILABLE", "Person " + partyId + " does not work for the organization")
-    return partyId
+    if (one("mantle.party.Person", {partyId}) && peopleOf(organizationPartyId, [partyId]).size) return partyId
+    if (households.isHousehold(organizationPartyId))
+        denied("ASSIGNEE_UNAVAILABLE", ec.l10n.localize("Choose somebody who lives in this household"))
+    return denied("ASSIGNEE_UNAVAILABLE", "Person " + partyId + " does not work for the organization")
+}
+// The accounts of the organization's people who hold a permission there, for who is told of its work: through a user group for a
+// business, by a grant in the household itself for a household (Access.js heldIn). Those who can sign in alone.
+function holders(organizationPartyId, permission) {
+    if (!organizationPartyId) return []
+    const accountsBy = (field, values) =>
+        values.length ? Array.from(find("moqui.security.UserAccount").condition(field, "in", values).list()) : []
+    if (households.isHousehold(organizationPartyId)) {
+        const accounts = accountsBy("partyId", Array.from(peopleOf(organizationPartyId))).filter(row => !closed(row))
+        const held = heldIn(
+            accounts.map(row => row.userId),
+            permission,
+            organizationPartyId
+        )
+        return accounts.filter(row => held.includes(row.userId))
+    }
+    const groupIds = Array.from(find("moqui.security.UserGroupPermission", {userPermissionId: permission}).list())
+        .filter(row => lib.active(row))
+        .map(row => row.userGroupId)
+    if (!groupIds.length) return []
+    const userIds = Array.from(find("moqui.security.UserGroupMember").condition("userGroupId", "in", groupIds).list())
+        .filter(row => lib.active(row))
+        .map(row => row.userId)
+    const accounts = accountsBy("userId", ids(userIds)).filter(row => row.partyId && row.disabled !== "Y")
+    const people = peopleOf(
+        organizationPartyId,
+        accounts.map(row => row.partyId)
+    )
+    return accounts.filter(row => people.has(row.partyId))
 }
 const unavailable = (kind, id) => denied("RECORD_UNAVAILABLE", kind + " " + (id || "") + " is not available")
 
@@ -377,7 +420,9 @@ const workStatusLabels = () =>
     ofScope,
     requireCapability,
     requireOrganization,
+    peopleOf,
     requireMember,
+    holders,
     facilityOrganization,
     assetOrganization,
     rootOf,

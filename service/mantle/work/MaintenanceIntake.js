@@ -46,7 +46,6 @@ const workOpenStatuses = ["WeInPlanning", "WeApproved", "WeInProgress", "WeOnHol
 const maintenanceOpenStatuses = ["AsMntCreated", "AsMntScheduled", "AsMntInProcess"]
 const stockTypes = ["AstTpInventory", "AstTpSupplies"]
 const rejectReasons = ["RrRejected", "RrDuplicate", "RrWontFix", "RrInsufficient", "RrCantReproduce"]
-const memberRelationships = ["PrtEmployee", "PrtAgent"]
 const targetEntities = {asset: ASSET, facility: FACILITY}
 const facilityDepth = 6
 const queueScanLimit = 500
@@ -435,12 +434,12 @@ function findRequests(p) {
         .condition("requestTypeEnumId", requestType)
         .condition("organizationPartyId", "is-not-null", null)
     if (reach.triage) {
-        const organizationPartyIds = reach.userScope.organizationPartyIds
-        if (organizationPartyIds != null)
-            query.condition("organizationPartyId", "in", organizationPartyIds.length ? organizationPartyIds : ["_NA_"])
+        maintenanceAccess.ofScope(reach.userScope, query)
         if (!blank(p.organizationPartyId)) query.condition("organizationPartyId", text(p.organizationPartyId))
     } else {
         query.condition("filedByPartyId", reach.partyId || "_NA_")
+        // what they reported at home is there and nowhere else, and at work likewise
+        query.condition(households.conditionOf(households.here()))
     }
     if (!blank(p.requestId)) query.condition("requestId", text(p.requestId))
     const term = text(p.text)
@@ -516,17 +515,6 @@ function requestMaintenance(requestId) {
     }
     return null
 }
-// One of the organization's people now (an employee or agent), for the request's assignee.
-function requireMember(organizationPartyId, partyId) {
-    const member =
-        !!one("mantle.party.Person", {partyId}) &&
-        find("mantle.party.PartyRelationship")
-            .condition({fromPartyId: partyId, toPartyId: organizationPartyId})
-            .condition("relationshipTypeEnumId", "in", memberRelationships)
-            .conditionDate("fromDate", "thruDate", now())
-            .count() > 0
-    if (!member) denied("ASSIGNEE_UNAVAILABLE", "Person " + partyId + " does not work for the organization")
-}
 function triage(p) {
     const reach = requestScope()
     if (!reach.triage) denied("PERMISSION_DENIED", "Maintenance planning is required to triage a request")
@@ -554,7 +542,7 @@ function triage(p) {
     if (decision === "assign") {
         const assigneePartyId = text(p.assigneePartyId)
         if (!assigneePartyId) denied("ASSIGNEE_REQUIRED", "Choose who handles the request")
-        requireMember(organizationPartyId, assigneePartyId)
+        maintenanceAccess.requireMember(organizationPartyId, assigneePartyId)
         for (const row of Array.from(
             find(REQUEST_PARTY, {requestId, roleTypeId: "Assignee"}).conditionDate("fromDate", "thruDate", now()).list()
         ))
@@ -708,7 +696,7 @@ function unmanaged(p) {
 
 // ===== create#MaintenanceRequestFromEmail =====
 // The maintenance team a message is for: the rule's value (a team's partyId), else the team whose plus tag one of its To or Cc
-// addresses carries; only a team the rule's owner works for (an employee or agent of the team's organization), so a rule cannot
+// addresses carries; only a team the rule's owner works for (one of the people of the team's organization), so a rule cannot
 // file mail into another organization. {teamPartyId, organizationPartyId} or null.
 function intakeTeam(message, value, ruleOwnerUserId) {
     let candidates = []
@@ -734,14 +722,7 @@ function intakeTeam(message, value, ruleOwnerUserId) {
     for (const partyId of candidates) {
         const organizationPartyId = organizations[partyId] || null
         if (!organizationPartyId) continue
-        const member =
-            !!ownerPartyId &&
-            find("mantle.party.PartyRelationship")
-                .condition({fromPartyId: ownerPartyId, toPartyId: organizationPartyId})
-                .condition("relationshipTypeEnumId", "in", memberRelationships)
-                .conditionDate("fromDate", "thruDate", now())
-                .count() > 0
-        if (!member) {
+        if (!ownerPartyId || !maintenanceAccess.peopleOf(organizationPartyId, [ownerPartyId]).size) {
             ec.logger.warn(
                 "Email " +
                     message.emailMessageId +
@@ -871,43 +852,21 @@ function productionHandoff(requested) {
     }
 }
 // notify#RequestTriage's routing of a maintenance request (design §13.3 RequestTriageNotice): the users of its organization who
-// hold MAINTENANCE_PLAN (through a current group membership; a person employed by or an agent of it), and the title's name: its
-// target's, never the reporter's text. null for any other request.
+// hold MAINTENANCE_PLAN (MaintenanceAccess.js holders), and the title's name: its target's, never the reporter's text. null for any
+// other request. A household's is told here, in its own words (RepairNotices.js), and is answered with toldUserIds.
 function triageNotice(request) {
     if (request?.requestTypeEnumId !== requestType) return null
     const organizationPartyId = requestOrganization(request.requestId)
     const target = recordedTarget(request.requestId)
+    if (households.isHousehold(organizationPartyId))
+        return {
+            toldUserIds: ec.resource
+                .script("component://mr-mantle/service/mantle/work/RepairNotices.js")
+                .reported(request, target?.name || null)
+        }
     const requestName = target ? "Problem reported on " + target.name : "Problem reported, no target yet"
     if (!organizationPartyId) return {userIds: [], requestName}
-    const groupIds = ids(
-        Array.from(find("moqui.security.UserGroupPermission", {userPermissionId: "MAINTENANCE_PLAN"}).list())
-            .filter(row => lib.active(row))
-            .map(row => row.userGroupId)
-    )
-    if (!groupIds.length) return {userIds: [], requestName}
-    const userIds = ids(
-        Array.from(find("moqui.security.UserGroupMember").condition("userGroupId", "in", groupIds).list())
-            .filter(row => lib.active(row))
-            .map(row => row.userId)
-    )
-    if (!userIds.length) return {userIds: [], requestName}
-    const accounts = Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list()).filter(
-        row => row.partyId && row.disabled !== "Y"
-    )
-    const partyIds = ids(accounts.map(row => row.partyId))
-    const members = partyIds.length
-        ? new Set(
-              Array.from(
-                  find("mantle.party.PartyRelationship")
-                      .condition("fromPartyId", "in", partyIds)
-                      .condition("toPartyId", organizationPartyId)
-                      .condition("relationshipTypeEnumId", "in", memberRelationships)
-                      .conditionDate("fromDate", "thruDate", now())
-                      .list()
-              ).map(row => row.fromPartyId)
-          )
-        : new Set()
-    return {userIds: accounts.filter(row => members.has(row.partyId)).map(row => row.userId), requestName}
+    return {userIds: maintenanceAccess.holders(organizationPartyId, "MAINTENANCE_PLAN").map(row => row.userId), requestName}
 }
 
 const operations = {

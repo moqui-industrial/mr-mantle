@@ -59,7 +59,6 @@ const INSTRUCTION = "WectInstruction"
 const PUBLISHED = "WectPublishedProcedure"
 const TOPIC = "WorkProcessApproval"
 const statusNames = {WeInPlanning: "Draft", WeApproved: "Approved", WeClosed: "Retired"}
-const memberRelationships = ["PrtEmployee", "PrtAgent"]
 const listCap = 2000
 const minuteMs = 60 * 1000
 
@@ -1279,40 +1278,13 @@ function executionInstruction(workEffortId) {
 }
 
 // ===== approval =====
-// The approvers of an organization's procedures: users holding WORK_PROCESS_APPROVE through an active group membership whose
-// party is one of the organization's people now, but the procedure's last author unless self-approval is allowed.
+// The approvers of an organization's procedures: those of its people who hold WORK_PROCESS_APPROVE there (MaintenanceAccess.js holders), but
+// the procedure's last author unless self-approval is allowed.
 function approverUserIds(found) {
-    const groupIds = unique(
-        Array.from(find("moqui.security.UserGroupPermission").condition("userPermissionId", "WORK_PROCESS_APPROVE").list())
-            .filter(row => lib.active(row))
-            .map(row => row.userGroupId)
-    )
-    if (!groupIds.length) return []
-    const userIds = unique(
-        Array.from(find("moqui.security.UserGroupMember").condition("userGroupId", "in", groupIds).list())
-            .filter(row => lib.active(row))
-            .map(row => row.userId)
-    )
-    if (!userIds.length) return []
-    const accounts = Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list()).filter(
-        row => row.partyId && row.disabled !== "Y" && (ms(row.terminateDate) ?? Infinity) > nowMs()
-    )
-    const members = new Set(
-        accounts.length
-            ? Array.from(
-                  find("mantle.party.PartyRelationship")
-                      .condition(
-                          "fromPartyId",
-                          "in",
-                          accounts.map(row => row.partyId)
-                      )
-                      .condition("toPartyId", found.organizationPartyId)
-                      .condition("relationshipTypeEnumId", "in", memberRelationships)
-                      .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-                      .list()
-              ).map(row => row.fromPartyId)
-            : []
-    )
+    const accounts = maintenanceAccess
+        .holders(found.organizationPartyId, "WORK_PROCESS_APPROVE")
+        .filter(row => (ms(row.terminateDate) ?? Infinity) > nowMs())
+    if (!accounts.length) return []
     const self = selfApprovalAllowed(found.organizationPartyId)
     // the authors of the draft since its last approval are not told: they do not approve it
     const since = ms(approvals().lastApprovedDate(KIND, WORK, found.root.workEffortId))
@@ -1321,10 +1293,7 @@ function approverUserIds(found) {
             .filter(row => since == null || (ms(row.lastDate) ?? 0) >= since)
             .map(row => row.userId)
     )
-    return accounts
-        .filter(row => members.has(row.partyId))
-        .map(row => row.userId)
-        .filter(userId => self || !authors.has(userId))
+    return accounts.map(row => row.userId).filter(userId => self || !authors.has(userId))
 }
 function clearNotices(workEffortId) {
     const messageIds = Array.from(

@@ -1644,7 +1644,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Tells the triagers of a request that it is new to them, on the topic RequestTriage: the project's triage
             assignee (intakeTriagePartyId of its settings), else its managers (ProjectManager, Manager); for a request with no project, of a type
             Projects triages, the triage assignee of the organizations whose intake settings name one; for a maintenance request
-            (RqtMaintenance) the maintenance planners of its organization, the title naming its target only. Not the user who made
+            (RqtMaintenance) the maintenance planners of its organization, the title naming its target only, and of a household's
+            its planners on the topic HouseholdProblemReported. Not the user who made
             the change. Run by the Request rule of entity/Request.eecas.xml (a request Submitted, or given a project); a
             failure is logged, not the request's. A request is told once for its project (a request made and given its
             project in one change runs this twice); force tells again.</description>
@@ -1673,6 +1674,7 @@ along with this software (see the LICENSE.md file). If not, see
                 // a maintenance request (impl-maintenance P4, design-maintenance §13.3 RequestTriageNotice): its organization's
                 // maintenance planners, named by its target only; never Projects' triage
                 const maintenance = ec.resource.script('component://mr-mantle/service/mantle/work/MaintenanceIntake.js').triageNotice(request)
+                if (maintenance?.toldUserIds) { userIdList = maintenance.toldUserIds; return }
                 if (maintenance) {
                     userIdList = maintenance.userIds.filter((userId) => userId !== ec.user.userId)
                     if (!userIdList.length) return
