@@ -953,8 +953,7 @@ function termRow(term, schedule, editorId) {
 function findSchedules(p) {
     const userScope = listScope(readScope())
     let query = checkedFind(SCHEDULE)
-    if (userScope.organizationPartyIds != null)
-        query = query.condition("organizationPartyId", "in", Array.from(userScope.organizationPartyIds).concat(["_NA_"]))
+    query = maintenanceAccess.ofScope(userScope, query)
     if (text(p.organizationPartyId))
         query = query.condition(
             "organizationPartyId",
@@ -1628,8 +1627,7 @@ function generate(p) {
 // The scope's active plans, by organization, equipment or facility (with those inside it and the equipment in them), by id.
 function scopedActive(userScope, p) {
     let query = find(SCHEDULE, {statusId: "MschActive"}).selectField("maintenanceScheduleId").orderBy("maintenanceScheduleId")
-    if (userScope.organizationPartyIds != null)
-        query = query.condition("organizationPartyId", "in", Array.from(userScope.organizationPartyIds).concat(["_NA_"]))
+    query = maintenanceAccess.ofScope(userScope, query)
     if (text(p.organizationPartyId))
         query = query.condition(
             "organizationPartyId",
@@ -1952,8 +1950,7 @@ function compliance(p) {
     const from = blank(p.fromDate) ? thru - 90 * dayMs : ms(p.fromDate)
     if (!(from <= thru)) denied("DATE_INVALID", "The period ends before it starts")
     let query = find(SCHEDULE).condition("statusId", "in", ["MschActive", "MschEnded"])
-    if (userScope.organizationPartyIds != null)
-        query = query.condition("organizationPartyId", "in", Array.from(userScope.organizationPartyIds).concat(["_NA_"]))
+    query = maintenanceAccess.ofScope(userScope, query)
     if (text(p.organizationPartyId))
         query = query.condition(
             "organizationPartyId",
@@ -2276,8 +2273,7 @@ function findDue(p) {
     const at = blank(p.asOfDate) ? nowMs() : ms(p.asOfDate)
     const horizon = blank(p.thruDate) ? null : ms(p.thruDate)
     let query = find(SCHEDULE, {statusId: "MschActive"})
-    if (userScope.organizationPartyIds != null)
-        query = query.condition("organizationPartyId", "in", Array.from(userScope.organizationPartyIds).concat(["_NA_"]))
+    query = maintenanceAccess.ofScope(userScope, query)
     if (text(p.organizationPartyId))
         query = query.condition(
             "organizationPartyId",
