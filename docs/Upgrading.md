@@ -2148,7 +2148,7 @@ For code of your own:
 
 - **Files in a household's request.** The framework's `get#DriveAccess`, `get#Shares`, `create#Drive` and `share#Resource` ask `party/HouseholdFiles.js` by service ECAs (`service/FileHousehold.secas.xml`), so every service that asks them
   does. A request of a household knows its drive, the person's own files, a shared drive that only its people are on, and what they shared. A drive of the person's own stays there when somebody on it left the household. The drive of the records, mirrors, drives kept in git and
-  a business's drives are not there. A read of drives past these services has to ask `limitAccess` itself. A new drive is a plain folder.
+  a business's drives are not there. A read of drives past these services has to ask `limitAccess` itself. A new drive is a plain folder, or a directory of the server for a holder of `DATABASE_ADMIN`.
 - **Whom something may be shared with.** Ask `mayShareWith` before a share of your own is written, `offered()` for a list of user groups to choose from, `groupName` for the name of a household's
   group, whose description says none, and `givesLink` before a link is made or its address is shown. `checkLink` is for a service that its pages call with authorization disabled, which `givesLink` lets through.
 - **Events.** `get#FullCalendarData` answers `organizationPartyId` with each event. `WorkScope.js` `eventsHere(events, partyId)` keeps those that belong on a page of the request. `book#Resource` is refused in a household's request.
