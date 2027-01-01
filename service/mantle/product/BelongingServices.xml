@@ -27,21 +27,21 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="operationKey"><description>For a new one: the same key sent again answers the one that it made, with alreadyApplied, and makes none</description></parameter>
             <parameter name="organizationPartyId"/>
             <parameter name="expectedRevision"><description>For a change, the revision that was read: REVISION_CHANGED when somebody has changed it since, or moved the box it is in</description></parameter>
-            <parameter name="assetName"/>
+            <parameter name="assetName" allow-html="any"/>
             <parameter name="classEnumId"><description>What kind: of the types HomeAssetClass and AssetClass</description></parameter>
             <parameter name="facilityId"><description>A place of the household that is in use. Another one than it has takes it out of its box</description></parameter>
             <parameter name="locationSeqId"><description>A shelf of that place</description></parameter>
             <parameter name="containerId"><description>A box of the household that is in use, which says the place, whatever facilityId is. Empty takes it out of its box</description></parameter>
             <parameter name="whosePartyId"><description>Somebody who lives in the household; empty for everybody's</description></parameter>
             <parameter name="itemCount"><description>How many there are, such as six chairs: a number to read</description></parameter>
-            <parameter name="manufacturerName"/>
-            <parameter name="modelName"/>
+            <parameter name="manufacturerName" allow-html="any"/>
+            <parameter name="modelName" allow-html="any"/>
             <parameter name="modelYear"/>
-            <parameter name="serialNumber"/>
+            <parameter name="serialNumber" allow-html="any"/>
             <parameter name="shopBarcode"/>
             <parameter name="parentAssetId"><description>The belonging that it is a part of</description></parameter>
             <parameter name="acquiredDate"><description>yyyy-MM-dd</description></parameter>
-            <parameter name="acquiredFromName"/>
+            <parameter name="acquiredFromName" allow-html="any"/>
             <parameter name="acquireCost"><description>What was paid, as somebody typed it. Money holds the payment</description></parameter>
             <parameter name="acquireCostUomId"><description>Where none is given the one it has, or newPriceUomId of get#Belonging (CURRENCY_REQUIRED where there is none)</description></parameter>
             <parameter name="warrantyThruDate"><description>yyyy-MM-dd, the last day; empty for none, and for one that lasts for life, which the comments say</description></parameter>
@@ -193,7 +193,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="expectedRevision"><description>For a change, the revision that was read: REVISION_CHANGED when somebody has changed it since</description></parameter>
             <parameter name="boxNumber"><description>What is written on it, up to 20 characters; for a new one with none the next number (find#Boxes)</description></parameter>
-            <parameter name="boxName"/>
+            <parameter name="boxName" allow-html="any"/>
             <parameter name="containerTypeEnumId"><description>For a new one: of the types HomeContainerType and ContainerType, CtBox when empty</description></parameter>
             <parameter name="facilityId"/>
             <parameter name="locationSeqId"/>

@@ -199,6 +199,7 @@ feature(
                 again: again.facilityId === home && again.alreadyApplied,
                 first: first.error,
                 second: second.error,
+                words: second.text,
                 stale,
                 comments: row(home).description,
                 lists: [one.addedList, one.thereList, two.addedList, two.thereList, resent.addedList].map(names),
@@ -214,10 +215,11 @@ feature(
                 ]
             }
         },
-        then({again, first, second, stale, comments, lists, resent, shown, taken}) {
+        then({again, first, second, words, stale, comments, lists, resent, shown, taken}) {
             again
             !first
             second === "REVISION_CHANGED"
+            words.endsWith("Flat changed since you read it. Open it again")
             stale === "stale: This changed meanwhile. Look at it again"
             comments === "Third floor"
             lists.join("|") === "Kitchen,Bedroom||Bathroom|Bedroom|Bedroom,Kitchen"
@@ -401,7 +403,7 @@ feature("a closed place keeps what is in it, and opens again with the rooms that
         const chores = [before.openList, read(home, "CAROL").openList].map(list => list.map(row => row.name).join())
         // somebody made another by its name meanwhile
         const other = must(doing("BOB", "store#Place", {placeName: "Old flat"})).facilityId
-        const taken = doing("BOB", "reopen#Place", {facilityId: home}).error
+        const taken = doing("BOB", "reopen#Place", {facilityId: home})
         must(change(other, {placeName: "New flat"}))
         const opened = told(doing("CAROL", "reopen#Place", {facilityId: home, expectedRevision: closed.place.revision}))
         return {
@@ -429,9 +431,62 @@ feature("a closed place keeps what is in it, and opens again with the rooms that
         kept[1].includes("Old flat closed 1|-Hall closed 1|-Old attic closed 0")
         // Carol has no chores to see
         chores.join("|") === "DUST,SWEEP|"
-        taken === "NAME_TAKEN"
+        taken.error === "NAME_TAKEN"
+        taken.text.endsWith(
+            "There is another place named Old flat there now. Give that one another name first, and then open this one again"
+        )
         opened === "done 2"
         open.join() === "true,true,false"
+    }
+})
+
+feature("text is taken as it is written, of a new place and of one that is changed", {
+    when() {
+        const [name, comments] = ["Shelves <2 m> & more", "a < b, <b>bold</b>"]
+        const facilityId = must(doing("BOB", "store#Place", {placeName: name, comments, shutOffNotes: comments})).facilityId
+        const added = must(doing("BOB", "add#Places", {parentFacilityId: facilityId, ...rooms(["Under <1 m>"])})).addedList[0]
+        must(change(facilityId, {placeName: name + "!", comments: comments + "!"}))
+        const {place, roomList} = read(facilityId)
+        return {told: [place.placeName, place.comments, place.shutOffNotes, roomList[0].placeName], added}
+    },
+    then({told, added}) {
+        told.join("|") === "Shelves <2 m> & more!|a < b, <b>bold</b>!|a < b, <b>bold</b>|Under <1 m>"
+        added.placeName === "Under <1 m>"
+    }
+})
+
+feature("a home without a time zone, in a household without one, is changed in all but what needs one", {
+    when() {
+        system(() => {
+            allow("FINN", OTHER, "FACILITY_EDIT")
+            call("delete#mantle.party.PartySetting", {partyId: OTHER, partySettingTypeId: "OrganizationTimeZone"})
+        })
+        const home = id("THEIRS")
+        const store = more => {
+            const {place} = read(home, "FINN", OTHER)
+            return (
+                doing("FINN", "store#Place", {facilityId: home, expectedRevision: place.revision, ...more}, OTHER).error ||
+                "saved"
+            )
+        }
+        const noted = store({shutOffNotes: "Under the sink"})
+        const between = row(home)
+        return {
+            noted,
+            notes: between.shutOffNotes,
+            zone: between.timeZone || "none",
+            asked: [store({timeZone: ""}), doing("FINN", "store#Place", {placeName: "Hut"}, OTHER).error],
+            chosen: store({timeZone: "America/Denver"}),
+            later: row(home).timeZone
+        }
+    },
+    then({noted, notes, zone, asked, chosen, later}) {
+        noted === "saved"
+        notes === "Under the sink"
+        zone === "none"
+        asked.join() === "TIME_ZONE_REQUIRED,TIME_ZONE_REQUIRED"
+        chosen === "saved"
+        later === "America/Denver"
     }
 })
 

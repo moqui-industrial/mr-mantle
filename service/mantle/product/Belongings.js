@@ -291,8 +291,9 @@ function madeBy(query, operationKey) {
     const key = keyOf(operationKey)
     return key ? Array.from(query.condition("operationKey", key).limit(1).useCache(false).list())[0] || null : null
 }
+// By the record's own service, as a change is: create#Equipment takes no text with a < in it
 function create(fields, here) {
-    return uncheckedCall("mantle.product.EquipmentServices.create#Equipment", {
+    return uncheckedCall("create#" + ASSET, {
         ...fields,
         assetTypeEnumId: "AstTpEquipment",
         statusId: "AstInUse",

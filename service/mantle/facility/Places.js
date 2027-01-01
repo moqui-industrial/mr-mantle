@@ -234,8 +234,10 @@ const beside = (all, parentFacilityId) =>
     Array.from(all.values()).filter(
         row => isOpen(row) && (all.has(row.parentFacilityId) ? row.parentFacilityId : null) === parentFacilityId
     )
+const taken = (name, all, parentFacilityId, facilityId = null) =>
+    beside(all, parentFacilityId).find(row => row.facilityId !== facilityId && plain(nameOf(row)) === plain(name))
 function requireFree(name, all, parentFacilityId, facilityId = null) {
-    if (beside(all, parentFacilityId).some(row => row.facilityId !== facilityId && plain(nameOf(row)) === plain(name)))
+    if (taken(name, all, parentFacilityId, facilityId))
         refuse("NAME_TAKEN", "There is a place named ${name} there already", {name})
 }
 // The place that another one is put in: of the household, in use, and not in that one itself
@@ -263,8 +265,9 @@ const madeBy = (all, operationKey) => {
     const key = keyOf(operationKey)
     return key ? Array.from(all.values()).filter(row => row.operationKey === key) : []
 }
+// by the record's own service, as a change is: text is taken as it is written, and no contacts come with it
 const create = (fields, here) =>
-    uncheckedCall("mantle.facility.FacilityServices.create#Facility", {
+    uncheckedCall("create#" + FACILITY, {
         ...fields,
         ownerPartyId: here,
         openedDate: ec.user.nowTimestamp
@@ -296,8 +299,7 @@ function storePlace(p) {
     if (isNew || isMoved || plain(name) !== plain(row.facilityName)) requireFree(name, all, parentFacilityId, row?.facilityId)
     // a place in another goes by the time of that one
     if (parentFacilityId) fields.timeZone = null
-    else if (isNew || isMoved || !row.timeZone || given(p, "timeZone"))
-        fields.timeZone = zoneFor(textOrNull(p.timeZone), row, here)
+    else if (isNew || isMoved || given(p, "timeZone")) fields.timeZone = zoneFor(textOrNull(p.timeZone), row, here)
     if (isNew)
         return placeAnswer(create({...fields, parentFacilityId, operationKey: keyOf(p.operationKey)}, here), {
             isNew,
@@ -403,7 +405,13 @@ function reopenPlace(p) {
         .pop()
     if (closedAbove)
         refuse("PARENT_CLOSED", "It is in ${place}, which is closed. Open that again first", {place: nameOf(closedAbove)})
-    requireFree(nameOf(row), all, all.has(row.parentFacilityId) ? row.parentFacilityId : null, facilityId)
+    const other = taken(nameOf(row), all, all.has(row.parentFacilityId) ? row.parentFacilityId : null, facilityId)
+    if (other)
+        refuse(
+            "NAME_TAKEN",
+            "There is another place named ${name} there now. Give that one another name first, and then open this one again",
+            {name: nameOf(other)}
+        )
     const together = rows.filter(place => ms(place.closedDate) === ms(row.closedDate))
     for (const place of together) uncheckedCall("update#" + FACILITY, {facilityId: place.facilityId, closedDate: null})
     return placeAnswer(facilityId, {isChanged: true, placeCount: together.length})
