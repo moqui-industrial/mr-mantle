@@ -111,7 +111,8 @@ function limitWork(field = "workEffortId") {
         : {organizationPartyId: households}
     return {_exists: "mantle.work.effort.WorkEffort", _on: {[field]: "workEffortId"}, _not: true, _where: others}
 }
-// The household's tasks that a guest in its request has (HouseholdTasks.js), which are all of its work that they see; none for anybody else
+// The household's tasks that a guest in its request has (HouseholdTasks.js) and those of the chores they are on (ChoreAccess.js), which are all of
+// its work that they see; none for anybody else
 function guestTasks() {
     const now = mode()
     if (!now?.householdPartyId || inside(now)) return []
@@ -120,9 +121,11 @@ function guestTasks() {
         .selectField("workEffortId,statusId")
         .disableAuthz()
         .list()
+    const {namedTasks} = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
     return Array.from(rows)
         .filter(({statusId}) => !["WeptDeclined", "WeptUnassigned"].includes(statusId))
         .map(({workEffortId}) => workEffortId)
+        .concat(namedTasks(ec.user.userAccount?.partyId || [], now.householdPartyId))
 }
 // The comments of the household that a guest finds beside their own: those on these tasks. A list of maps, empty in every other request
 function guestNotes() {

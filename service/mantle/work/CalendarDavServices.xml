@@ -19,9 +19,9 @@ along with this software (see the LICENSE.md file). If not, see
         collection of VTODOs. Called as the user who logged in with an app password; every service checks the calendar's
         access as the screens do (check#CalendarAccess). An event a phone writes goes through store#CalendarFeedEvents, so it
         is matched by its UID, after the bookings of an event it moves are checked (check#ResourceBookings); a task a phone
-        changes goes through the task services (update#Task, set#TaskStatus along its status flow); an event a phone deletes is
-        cancelled, or only taken out of this calendar when it is in another too. Not carried over CalDAV: attendees and
-        organizer written by a client (the app's own are served), and the instances a client removes from a series.
+        changes goes through the task services (update#Task, set#TaskStatus along its status flow), and one time of a household's
+        chore through the chores' services (ChoreDav.js); an event a phone deletes is cancelled, or only taken out of this
+        calendar when it is in another too. Not carried over CalDAV: the alarms of a to-do, attendees and organizer written by a client (the app's own are served), and the instances a client removes from a series.
         Projected collections (impl-people P12, F22, F67; CX-SYNC): each CalendarProjection row (seeded by its owner's component)
         is a read-only VEVENT collection projected-{projectionId}, listed for a user its owner service admits and answered by it
         (define#ProjectionOwner): the kind reads no record of the owner, and a write to one is refused (the DAV server refuses a
@@ -105,25 +105,22 @@ along with this software (see the LICENSE.md file). If not, see
             changes it, and so is a confidential issue's task the user is no Owner of (design-smithy §8.3). A template and a step of managed work (a maintenance work order's, or of a process whose policy guards
             execution) are left out too, and a managed root (a maintenance work order) is listed read only (readOnly): a PUT or
             DELETE of it is refused (403) before anything changes, and its status changes only through its own lifecycle (IronStone
-            Maintenance design §13.3; impl-maintenance P3, F63).</description>
+            Maintenance design §13.3; impl-maintenance P3, F63). Not one time of a household's chore that asks for a look, which a
+            phone starts, skips and gives up.</description>
         <out-parameters>
             <parameter name="objectList" type="List"/>
             <parameter name="ctag"/>
         </out-parameters>
         <actions><script><![CDATA[
             const cf = ec.entity.conditionFactory
-            const hash = (text) => {
-                let a = 0x811c9dc5, b = 0x9747b28c
-                for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b ^ c, 2246822519) }
-                return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0')
-            }
+            const {hash, tagOf} = ec.resource.script('component://mr-mantle/service/mantle/work/DavTodos.js')
             const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             objectList = []
             const partyId = ec.user.userAccount?.partyId
             if (!partyId) { ctag = hash('none'); return }
             const households = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')
             const assigned = new Map(Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('partyId', partyId)
-                    .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list()).map((row) => [row.workEffortId, row]))
+                    .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('workEffortPartyId').list()).map((row) => [row.workEffortId, row]))
             const ids = Array.from(assigned.keys())
             const since = Date.now() - 30 * 86400000
             const tasks = ids.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition(cf.makeCondition('workEffortId', 'in', ids))
@@ -150,10 +147,9 @@ along with this software (see the LICENSE.md file). If not, see
                 const uid = task.universalId || null
                 const name = uid && /^[A-Za-z0-9@._:+-]+$/.test(uid) ? `${uid}.ics` : `${task.workEffortId}.ics`
                 objectList.push({workEffortId: task.workEffortId, name: name, uid: uid || `mantle-task-${task.workEffortId}`,
-                    readOnly: managed.has(task.workEffortId),
-                    etag: hash([task.workEffortId, task.workEffortName, task.description, task.statusId, task.priority, task.percentComplete,
-                        millis(task.estimatedStartDate), millis(task.estimatedCompletionDate), millis(task.actualCompletionDate),
-                        millis(task.lastUpdatedStamp), millis(assigned.get(task.workEffortId).lastUpdatedStamp)].map((part) => String(part ?? '')).join('|'))})
+                    // one time of a chore that asks for a look is not: its services say what a phone may do (ChoreDav.js)
+                    readOnly: managed.has(task.workEffortId) && task.purposeEnumId !== 'WepChore',
+                    etag: tagOf(task, assigned.get(task.workEffortId))})
             }
             ctag = hash(objectList.map((object) => `${object.name}:${object.etag}`).sort().join('|'))
         ]]></script></actions>
@@ -289,7 +285,6 @@ along with this software (see the LICENSE.md file). If not, see
             const names = objectNameList ? new Set(Array.from(objectNameList).map(String)) : null
             const tool = withData ? ec.factory.getTool('ICalendar') : null
             if (withData && tool == null) { ec.message.addError('The ICalendar tool is not available'); return }
-            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             // a projected collection (P12): its owner's events, read only
             if (String(collectionId).startsWith('projected-')) {
                 if (componentType && componentType !== 'VEVENT') return
@@ -310,24 +305,14 @@ along with this software (see the LICENSE.md file). If not, see
                 if (componentType && componentType !== 'VTODO') return
                 const tags = ec.service.sync().name('mantle.work.CalendarDavServices.get#TaskObjectTags').call()
                 const wanted = Array.from(tags.objectList || []).filter((object) => !names || names.has(object.name))
-                const status = {WeInProgress: 'IN-PROCESS', WeComplete: 'COMPLETED', WeClosed: 'COMPLETED', WeCancelled: 'CANCELLED'}
+                const {todoOf} = ec.resource.script('component://mr-mantle/service/mantle/work/DavTodos.js')
                 const rows = wanted.length && withData ? new Map(Array.from(ec.entity.find('mantle.work.effort.WorkEffort')
                         .condition(ec.entity.conditionFactory.makeCondition('workEffortId', 'in', wanted.map((object) => object.workEffortId))).list())
                         .map((row) => [row.workEffortId, row])) : new Map()
                 for (const object of wanted) {
                     const entry = {name: object.name, etag: object.etag, componentType: 'VTODO'}
                     const row = rows.get(object.workEffortId)
-                    if (row != null) {
-                        const due = millis(row.estimatedCompletionDate)
-                        // a due time of midnight is a due day
-                        const dueDay = due != null && ec.l10n.format(String(due), 'HH:mm:ss') === '00:00:00' ? ec.l10n.format(String(due), 'yyyy-MM-dd') : null
-                        entry.data = tool.write({calendarObject: true, timeZone: ec.user.timeZone, todos: [{uid: object.uid,
-                            sequence: row.revisionNumber == null ? 0 : Number(String(row.revisionNumber)), summary: row.workEffortName ?? null,
-                            description: row.description ?? null, status: status[row.statusId] || 'NEEDS-ACTION',
-                            priority: row.priority == null ? null : Number(String(row.priority)), percentComplete: row.percentComplete == null ? null : Number(String(row.percentComplete)),
-                            start: millis(row.estimatedStartDate), due: dueDay ? null : due, dueDate: dueDay, completed: millis(row.actualCompletionDate),
-                            timeZone: ec.user.timeZone || null, lastModified: millis(row.lastUpdatedStamp)}]})
-                    }
+                    if (row != null) entry.data = tool.write({calendarObject: true, timeZone: ec.user.timeZone, todos: [todoOf(row, object.uid)]})
                     objectList.push(entry)
                 }
                 return
@@ -370,7 +355,12 @@ along with this software (see the LICENSE.md file). If not, see
             TaskServices.update#Task, its status through set#TaskStatus along the task's status flow (get#TaskStatusFlow; Complete
             sets the resolution and the completion date), COMPLETED being Complete or Closed; a to-do reopened from Complete,
             Closed or Cancelled goes to the first open status the flow allows from there. A status move the flow has not is
-            refused with status 409 and nothing changes. A new start or end of an event that holds a meeting room or equipment
+            refused with status 409 and nothing changes. One time of a household's chore (ChoreDav.js) goes through the chores'
+            services: COMPLETED is Done and CANCELLED Skip, each when the phone says it was pressed, IN-PROCESS is Start, and
+            open again is Undo, also for one that the list has no more as it was just skipped. Its name, note and date are
+            changed for that time alone, and an entity tag is answered only for one that is as the phone sent it. With ifMatch
+            all of it is done or nothing, and what is refused is a 409; without it what the user may do is done, the rest is left,
+            and the answer is no error but has no tag, as Tasks.org names none and an error ends its sync of the whole account. A new start or end of an event that holds a meeting room or equipment
             (a current booking) is checked first as a move on the screens is (EventServices.check#ResourceBookings with the
             new time and checkOnly): a clash with another booking of it is refused with 409 and nothing changes; once stored,
             a booking of a resource with approvers is asked again (check#ResourceBookings), and a series booking a managed resource
@@ -412,6 +402,14 @@ along with this software (see the LICENSE.md file). If not, see
                 const todos = Array.from(parsed?.todos || [])
                 if (todos.length !== 1) { status = 400; return }
                 const todo = todos[0]
+                // one time of a household's chore, which the chores' own services change
+                const phone = ec.resource.script('component://mr-mantle/service/mantle/work/ChoreDav.js')
+                const chore = phone.timeOf(objectName)
+                if (chore) {
+                    const stored = phone.put(chore, todo, {data: data, ifMatch: ifMatch, ifNoneMatch: ifNoneMatch})
+                    status = stored.status; etag = stored.etag
+                    return
+                }
                 const tags = ec.service.sync().name('mantle.work.CalendarDavServices.get#TaskObjectTags').call()
                 const existing = Array.from(tags.objectList || []).find((object) => object.name === objectName)
                 if (failsPreconditions(existing)) { status = 412; return }
@@ -602,7 +600,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A CalDAV client's delete: an event series of a calendar (edit permission) is cancelled with its changed
             instances, or only taken out of this calendar when another calendar holds it for its editors (one that only shows it,
             CalendarWorkEffort.viewOnly, does not count); a task leaves the Tasks collection by the end of the user's assignment
-            (the task stays for the others on it). An event the calendar only shows (an attendee's invitation put there to be
+            (the task stays for the others on it), and one time of a household's chore is "I can't this time"
+            (release#ChoreOccurrence): anyone may take it then, who only helps takes themself off, and a finished one leaves the
+            list of this person alone. What is refused of these is a 409 with ifMatch, and no error without it. An event the calendar only shows (an attendee's invitation put there to be
             seen) is taken out of it and stays as it was. status 412 when ifMatch fails, 404 when the name is not there, 403 when
             the calendar may not be changed, or the event may not be changed by the user and the calendar does not only show it
             (EventServices.check#EventAccess: one an application keeps; Commons calendar editors, Nov 12, 2026).</description>
@@ -621,6 +621,9 @@ along with this software (see the LICENSE.md file). If not, see
             const cf = ec.entity.conditionFactory
             const bare = (tag) => String(tag || '').trim().replace(/^W\//, '').replace(/"/g, '')
             if (collectionId === 'tasks') {
+                const phone = ec.resource.script('component://mr-mantle/service/mantle/work/ChoreDav.js')
+                const chore = phone.timeOf(objectName)
+                if (chore) { status = phone.remove(chore, ifMatch).status ?? null; return }
                 const object = Array.from(ec.service.sync().name('mantle.work.CalendarDavServices.get#TaskObjectTags').call().objectList || [])
                         .find((candidate) => candidate.name === objectName)
                 if (object == null) { status = 404; return }

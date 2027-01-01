@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+<!-- The chores of a household (mr-home plan/design-home-auto.md §4, §10.2). A chore says what to do, when it comes round and who does it; an occurrence is
+    one time of doing it, and is one work effort: a task of the purpose WepChore. A chore has one open occurrence at the most. Written only by
+    mantle.work.ChoreServices, which asks who may (service/mantle/work/ChoreAccess.js), so the data tools read these rows and change none. Whose they
+    are, the permissions and the record link are in data/10-seed/Chores.xml. A time of day is local text, HH:mm, and never an instant. -->
+    <entity entity-name="Chore" package="mantle.work.chore" cache="never" generic-access="read">
+        <description>What a household does again and again: its schedule, whom it is for and what becomes of a date that passes. Its days and times
+            are those of timeZone, else of the home it is at, else of the household.</description>
+        <field name="choreId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true"><description>The household</description></field>
+        <field name="choreName" type="text-medium" not-null="true"/>
+        <field name="instructions" type="text-very-long"/>
+        <field name="statusId" type="id" not-null="true" enable-audit-log="update"/>
+        <field name="facilityId" type="id"><description>The place it is for</description></field>
+        <field name="assetId" type="id"><description>The thing it is for</description></field>
+        <field name="scheduleEnumId" type="id" not-null="true" enable-audit-log="update"/>
+        <field name="rrule" type="text-medium" enable-audit-log="update"><description>On certain days: the RFC 5545 rule, counted from the first day from
+            firstDueDate on that fits it</description></field>
+        <field name="intervalQuantity" type="number-integer" enable-audit-log="update"><description>Some time after it was last done: how many of
+            intervalUomId</description></field>
+        <field name="intervalUomId" type="id" enable-audit-log="update"><description>TF_day, TF_wk, TF_mon or TF_yr</description></field>
+        <field name="firstDueDate" type="date" enable-audit-log="update"/>
+        <field name="dueTime" type="text-short" enable-audit-log="update"><description>HH:mm; none when it is due on the day</description></field>
+        <field name="timeZone" type="text-short" enable-audit-log="update"/>
+        <field name="assignmentEnumId" type="id" not-null="true" enable-audit-log="update"/>
+        <field name="passedEnumId" type="id" not-null="true" enable-audit-log="update"/>
+        <field name="helpNote" type="text-medium"><description>Who helps with what, as words alone: "An adult helps with the oven"</description></field>
+        <field name="lookRequired" type="text-indicator" enable-audit-log="update"><description>Y: somebody looks at the work before it is done, which
+            needs lookReason</description></field>
+        <field name="lookReason" type="text-medium" enable-audit-log="update"/>
+        <field name="lookPartyId" type="id" enable-audit-log="update"><description>Who looks; none for anybody with CHORE_ACCEPT</description></field>
+        <field name="createdByPartyId" type="id"><description>Who added it, and changes it while nobody is on it; a merge of parties alone changes this</description></field>
+        <field name="createdDate" type="date-time" create-only="true"/>
+        <field name="revision" type="number-integer" not-null="true"><description>Raised by each change of the chore or of its people</description></field>
+        <field name="operationKey" type="text-medium" create-only="true"><description>The key of the create, so that one sent again makes no second</description></field>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Chore" related="moqui.basic.StatusItem" short-alias="status">
+            <key-map field-name="statusId"/></relationship>
+        <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
+        <relationship type="one" title="ChoreSchedule" related="moqui.basic.Enumeration" short-alias="schedule">
+            <key-map field-name="scheduleEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Interval" related="moqui.basic.Uom" short-alias="intervalUom">
+            <key-map field-name="intervalUomId" related="uomId"/></relationship>
+        <relationship type="one" title="ChoreAssignment" related="moqui.basic.Enumeration" short-alias="assignment">
+            <key-map field-name="assignmentEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="ChorePassed" related="moqui.basic.Enumeration" short-alias="passed">
+            <key-map field-name="passedEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Look" related="mantle.party.Party" short-alias="lookParty">
+            <key-map field-name="lookPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="mantle.party.Party">
+            <key-map field-name="createdByPartyId" related="partyId"/></relationship>
+        <relationship type="many" related="mantle.work.chore.ChoreParticipant" short-alias="participants">
+            <key-map field-name="choreId"/></relationship>
+        <relationship type="many" related="mantle.work.chore.ChoreOccurrence" short-alias="occurrences">
+            <key-map field-name="choreId"/></relationship>
+        <index name="CHORE_ORG_STATUS"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
+        <index name="CHORE_OPERATION" unique="true"><index-field name="operationKey"/></index>
+        <seed-data>
+            <moqui.basic.StatusType statusTypeId="Chore" description="Chore Status"/>
+            <moqui.basic.StatusItem statusId="ChoreActive" description="Active" sequenceNum="1" statusTypeId="Chore" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="ChorePaused" description="Paused" sequenceNum="2" statusTypeId="Chore" statusColor="warning"/>
+            <moqui.basic.StatusItem statusId="ChoreEnded" description="Ended" sequenceNum="3" statusTypeId="Chore" statusColor="grey-7"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ChoreActive" toStatusId="ChorePaused" transitionName="Pause"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ChoreActive" toStatusId="ChoreEnded" transitionName="End"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ChorePaused" toStatusId="ChoreActive" transitionName="Resume"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ChorePaused" toStatusId="ChoreEnded" transitionName="End"/>
+            <!-- the last date of a schedule was taken back -->
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ChoreEnded" toStatusId="ChoreActive" transitionName="Resume"/>
+            <moqui.basic.EnumerationType enumTypeId="ChoreSchedule" description="Chore Schedule"/>
+            <moqui.basic.Enumeration enumId="ChsDays" description="On certain days" sequenceNum="1" enumTypeId="ChoreSchedule"/>
+            <moqui.basic.Enumeration enumId="ChsAfterDone" description="Some time after it was last done" sequenceNum="2" enumTypeId="ChoreSchedule"/>
+            <moqui.basic.Enumeration enumId="ChsWhenever" description="Whenever it needs it" sequenceNum="3" enumTypeId="ChoreSchedule"/>
+            <moqui.basic.EnumerationType enumTypeId="ChoreAssignment" description="Chore Assignment"/>
+            <moqui.basic.Enumeration enumId="ChaOne" description="One person" sequenceNum="1" enumTypeId="ChoreAssignment"/>
+            <moqui.basic.Enumeration enumId="ChaTurns" description="Take turns" sequenceNum="2" enumTypeId="ChoreAssignment"/>
+            <moqui.basic.Enumeration enumId="ChaAnyone" description="Anyone" sequenceNum="3" enumTypeId="ChoreAssignment"/>
+            <moqui.basic.EnumerationType enumTypeId="ChorePassed" description="When a date of a chore passes"/>
+            <moqui.basic.Enumeration enumId="ChpStays" description="It stays" sequenceNum="1" enumTypeId="ChorePassed"/>
+            <moqui.basic.Enumeration enumId="ChpMovesOn" description="It moves on" sequenceNum="2" enumTypeId="ChorePassed"/>
+            <!-- the kinds of a chore's files (RecordContent) -->
+            <moqui.basic.EnumerationType enumTypeId="ChoreContentType" description="Chore Content Type"/>
+            <moqui.basic.Enumeration enumId="ChctPhoto" description="Photo" sequenceNum="1" enumTypeId="ChoreContentType"/>
+            <moqui.basic.Enumeration enumId="ChctDocument" description="Document" sequenceNum="2" enumTypeId="ChoreContentType"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="ChoreParticipant" package="mantle.work.chore" cache="never" generic-access="read">
+        <description>A person on a chore for a period: who does it, or one of those who take turns, in the order of sequenceNum. The reminder is the
+            person's own, and is told to nobody else.</description>
+        <field name="choreId" type="id" is-pk="true"/>
+        <field name="partyId" type="id" is-pk="true"/>
+        <field name="fromDate" type="date-time" is-pk="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="update"/>
+        <field name="sequenceNum" type="number-integer" enable-audit-log="update"/>
+        <field name="awayThruDate" type="date" enable-audit-log="update"><description>The last day they are away: until it is over they are passed
+            over, and keep their place in the order</description></field>
+        <field name="reminderMinutes" type="number-integer"><description>Minutes before the time of a chore that has one</description></field>
+        <field name="reminderTime" type="text-short"><description>HH:mm of the day it is due</description></field>
+        <field name="reminderMethodEnumId" type="id"/>
+        <relationship type="one" related="mantle.work.chore.Chore" short-alias="chore" filter-through="all"/>
+        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <relationship type="one" title="WorkEffortReminderMethod" related="moqui.basic.Enumeration" short-alias="reminderMethod">
+            <key-map field-name="reminderMethodEnumId" related="enumId"/></relationship>
+        <index name="CHORE_PART_PARTY"><index-field name="partyId"/></index>
+    </entity>
+    <entity entity-name="ChoreOccurrence" package="mantle.work.chore" cache="never" generic-access="read">
+        <description>One time of doing a chore, beside its task, which has the state, the due date and who does it now.</description>
+        <field name="workEffortId" type="id" is-pk="true"/>
+        <field name="choreId" type="id" not-null="true" create-only="true"/>
+        <field name="occurrenceKey" type="text-short" not-null="true"><description>The date the schedule gave it (yyyy-MM-dd), or a
+            number for one with no date: a chore has each once. A new schedule changes that of an open one</description></field>
+        <field name="scheduledDate" type="date"/>
+        <field name="movedDate" type="date"><description>The day it was moved to. The task's estimatedCompletionDate is worked out from this, or from
+            scheduledDate</description></field>
+        <field name="movedTime" type="text-short"><description>HH:mm</description></field>
+        <field name="timeZone" type="text-short"><description>The zone that the task's estimatedCompletionDate was worked out in: the job finds by it the open
+            ones whose chore has another now</description></field>
+        <field name="turnPartyId" type="id"><description>Whose turn it is, whoever does it</description></field>
+        <field name="outcomeEnumId" type="id"/>
+        <field name="doneByPartyId" type="id" enable-audit-log="true"><description>Who did it, or skipped it; of one that waits for a look, who is said to
+            have done it. The log keeps those of before, who do not look at it (ChoreLooks.js)</description></field>
+        <field name="closedByPartyId" type="id"><description>Who closed it, for themself or for doneByPartyId, or by saying that it looks good: who may
+            undo that</description></field>
+        <field name="doneDate" type="date-time"><description>When it was done or skipped, or its day ended; with a look, when it was said to be ready</description></field>
+        <field name="outcomeNote" type="text-medium"/>
+        <field name="coveredCount" type="number-integer"><description>The dates of the schedule that passed while it was open</description></field>
+        <field name="lookedByPartyId" type="id"/>
+        <field name="lookedDate" type="date-time"/>
+        <field name="revision" type="number-integer" not-null="true"><description>Raised by each change</description></field>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.chore.Chore" short-alias="chore" filter-through="all"/>
+        <relationship type="one" title="Turn" related="mantle.party.Party" short-alias="turnParty">
+            <key-map field-name="turnPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="ChoreOutcome" related="moqui.basic.Enumeration" short-alias="outcome">
+            <key-map field-name="outcomeEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="DoneBy" related="mantle.party.Party" short-alias="doneByParty">
+            <key-map field-name="doneByPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="ClosedBy" related="mantle.party.Party" short-alias="closedByParty">
+            <key-map field-name="closedByPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="LookedBy" related="mantle.party.Party" short-alias="lookedByParty">
+            <key-map field-name="lookedByPartyId" related="partyId"/></relationship>
+        <index name="CHORE_OCC_KEY" unique="true"><index-field name="choreId"/><index-field name="occurrenceKey"/></index>
+        <index name="CHORE_OCC_OPEN"><index-field name="outcomeEnumId"/><index-field name="choreId"/></index>
+        <seed-data>
+            <moqui.basic.EnumerationType enumTypeId="ChoreOutcome" description="Chore Outcome"/>
+            <moqui.basic.Enumeration enumId="ChoDone" description="Done" sequenceNum="1" enumTypeId="ChoreOutcome"/>
+            <moqui.basic.Enumeration enumId="ChoSkipped" description="Skipped" sequenceNum="2" enumTypeId="ChoreOutcome"/>
+            <moqui.basic.Enumeration enumId="ChoPassed" description="The day passed" sequenceNum="3" enumTypeId="ChoreOutcome"/>
+            <moqui.basic.Enumeration enumId="ChoWithdrawn" description="Withdrawn" sequenceNum="4" enumTypeId="ChoreOutcome"/>
+        </seed-data>
+    </entity>
+    <view-entity entity-name="ChoreOccurrenceDetail" package="mantle.work.chore" generic-access="none">
+        <description>The times of chores with their task's state, for the finds of mantle.work.ChoreServices.</description>
+        <member-entity entity-alias="OCC" entity-name="mantle.work.chore.ChoreOccurrence"/>
+        <member-relationship entity-alias="CHORE" join-from-alias="OCC" relationship="chore"/>
+        <member-relationship entity-alias="WORK" join-from-alias="OCC" relationship="workEffort"/>
+        <alias-all entity-alias="OCC"/>
+        <alias name="organizationPartyId" entity-alias="CHORE"/>
+        <alias name="choreName" entity-alias="CHORE"/>
+        <alias name="choreStatusId" entity-alias="CHORE" field="statusId"/>
+        <alias name="facilityId" entity-alias="CHORE"/>
+        <alias name="choreTimeZone" entity-alias="CHORE" field="timeZone"/>
+        <alias name="passedEnumId" entity-alias="CHORE"/>
+        <alias name="statusId" entity-alias="WORK"/>
+        <alias name="purposeEnumId" entity-alias="WORK"/>
+        <alias name="workEffortName" entity-alias="WORK"/>
+        <alias name="estimatedCompletionDate" entity-alias="WORK"/>
+    </view-entity>
+    <view-entity entity-name="ChoreWithNothingOpen" package="mantle.work.chore" generic-access="none">
+        <description>The chores that have no time without an outcome, for the job of mantle.work.ChoreServices, which gives an active one its next.</description>
+        <member-entity entity-alias="CHORE" entity-name="mantle.work.chore.Chore"/>
+        <member-entity entity-alias="OCC" entity-name="mantle.work.chore.ChoreOccurrence" join-from-alias="CHORE" join-optional="true">
+            <key-map field-name="choreId"/>
+            <entity-condition><econdition field-name="outcomeEnumId" operator="is-null"/></entity-condition></member-entity>
+        <alias name="choreId" entity-alias="CHORE"/>
+        <alias name="organizationPartyId" entity-alias="CHORE"/>
+        <alias name="statusId" entity-alias="CHORE"/>
+        <alias name="workEffortId" entity-alias="OCC"/>
+        <entity-condition><econdition entity-alias="OCC" field-name="workEffortId" operator="is-null"/></entity-condition>
+    </view-entity>
+    <view-entity entity-name="ChoreLastDone" package="mantle.work.chore" generic-access="none">
+        <description>When each chore was last done: a condition of outcomeEnumId ChoDone.</description>
+        <member-entity entity-alias="OCC" entity-name="mantle.work.chore.ChoreOccurrence"/>
+        <alias name="choreId" entity-alias="OCC"/>
+        <alias name="outcomeEnumId" entity-alias="OCC"/>
+        <alias name="lastDoneDate" entity-alias="OCC" field="doneDate" function="max"/>
+    </view-entity>
+</entities>

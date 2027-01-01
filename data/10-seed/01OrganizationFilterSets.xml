@@ -185,6 +185,13 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_RecordAudienceParty" entityName="mantle.party.RecordAudienceParty" joinOr="Y"
             filterMap="({organizationPartyId: activeOrgId, partyId: ec.user.userAccount?.partyId || []})"/>
 
+    <!-- The questions of a household about its work (WorkHelpRequest; service/mantle/work/WorkHelp.js): in its own request, by who asked and by who was asked
+        alone. One to anyone is told by find#WorkHelp to those who may answer it. In MANTLE_PRIVATE_CONTACT too, below. -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_WorkHelpRequest" entityName="mantle.work.effort.WorkHelpRequest"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkHelp.js').ownRows()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_WorkHelpRequest" entityName="mantle.work.effort.WorkHelpRequest"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkHelp.js').ownRows()"/>
+
     <!-- A payment method is held as its owner is, a party every organization may deal with; another internal organization's own
         bank accounts and cards are that organization's. A method with no owner is found only by who works in every business, or
         while the active organization is the only one. Seed, as the note filters above are. -->
@@ -240,4 +247,7 @@
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_HOME_RecordContent" someRecordsOnly="Y" entityName="mantle.record.RecordContent"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/Households.js').limit('organizationPartyId')"/>
+    <!-- the questions of a household about its work, as above -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_PRIVATE_CONTACT" entityFilterId="MPC_WorkHelpRequest" entityName="mantle.work.effort.WorkHelpRequest"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkHelp.js').ownRows()"/>
 </entity-facade-xml>

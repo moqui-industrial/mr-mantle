@@ -25,6 +25,8 @@ function association({workEffortId, toWorkEffortId, workEffortAssocTypeEnumId}, 
     )
 }
 function lockWork(workEffortId) {
+    // one time of a chore: the chore first (ChoreTimes.js)
+    ec.resource.script("component://mr-mantle/service/mantle/work/ChoreTimes.js").holdChoreOf(workEffortId)
     if (!find(WORK, {workEffortId}).forNoKeyUpdate(true).one()) denied(...refusals.parent)
 }
 function link(entity, key, id, row, original, options = {}) {

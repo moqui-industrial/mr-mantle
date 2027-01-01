@@ -13,12 +13,14 @@ const {find, one, active} = ec.resource.script("component://mr-mantle/service/ma
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const maps = ec.resource.script("component://framework/service/org/moqui/maps/MapRoutes.js")
+const chores = ec.resource.script("component://mr-mantle/service/mantle/work/ChoreAccess.js")
 const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 const HOME = "home"
 const OPEN = "page.open"
 const [WORK, PARTY, PAGE] = ["mantle.work.effort.WorkEffort", "mantle.party.Party", "moqui.resource.wiki.WikiPage"]
 const MEMBER = "mantle.party.HouseholdMember"
+const {CHORE, OCCURRENCE} = chores
 const [DRIVE, ROOM] = ["moqui.resource.ResourceDrive", "moqui.chat.ChatRoom"]
 const MESSAGE = "mantle.party.communication.CommunicationEvent"
 const ICONS = {
@@ -26,6 +28,7 @@ const ICONS = {
     "page.member": "sym_o_person",
     "page.contact": "sym_o_person",
     "page.task": "sym_o_task_alt",
+    "page.chore": "sym_o_cleaning_services",
     "page.event": "sym_o_event",
     "page.note": "sym_o_sticky_note_2",
     "page.wiki": "sym_o_description",
@@ -107,10 +110,16 @@ const PAGES = {
     [PARTY]: id => (id === access.household() ? [["page.household", {}]] : personPages(id)),
     [MEMBER]: householdMemberId => [["page.member", {householdMemberId}]],
     [WORK]: workEffortId => {
-        const type = one(WORK, {workEffortId})?.workEffortTypeEnumId
-        const key = {WetTask: "page.task", WetEvent: "page.event"}[type]
-        return key ? [[key, {workEffortId}]] : []
+        const row = one(WORK, {workEffortId})
+        const key = {WetTask: "page.task", WetEvent: "page.event"}[row?.workEffortTypeEnumId]
+        // one time of a chore opens on the page of its chore, and as a task for who has no Chores
+        const chore = chores.isChore(row) ? one(OCCURRENCE, {workEffortId}) : null
+        return [
+            ...(chore ? [["page.chore", {choreId: chore.choreId, workEffortId}]] : []),
+            ...(key ? [[key, {workEffortId}]] : [])
+        ]
     },
+    [CHORE]: choreId => [["page.chore", {choreId}]],
     [PAGE]: wikiPageId => {
         const own = one(PAGE, {wikiPageId})?.wikiSpaceId === "NOTES_" + ec.user.userId
         return [[own ? "page.note" : "page.wiki", {wikiPageId}]]
@@ -132,6 +141,10 @@ const SEEN = {
         const member = households.membershipOf(access.household(), partyId)
         return (!!member && SEEN[MEMBER](member.householdMemberId)) || byLinkInfo(PARTY, partyId)
     },
+    // the chores of the household in use, and of a guest those that name them
+    [CHORE]: choreId => !!chores.seenChore(choreId),
+    [WORK]: workEffortId =>
+        chores.isChore(one(WORK, {workEffortId})) ? !!chores.seenTask(workEffortId) : byLinkInfo(WORK, workEffortId),
     [DRIVE]: (driveId, {file, path}) =>
         Number(answer("org.moqui.resource.FileServices.get#DriveAccess", {driveId, path: file || path || null}).level || 0) > 0,
     [ROOM]: chatRoomId => !!answer("org.moqui.chat.ChatServices.get#RoomAccess", {chatRoomId}).canRead
@@ -187,6 +200,7 @@ const OWNERS = {
     [PARTY]: partyId => (households.isHousehold(partyId) ? partyId : one(PARTY, {partyId})?.ownerPartyId),
     [MEMBER]: householdMemberId => one(MEMBER, {householdMemberId})?.organizationPartyId,
     [WORK]: workEffortId => one(WORK, {workEffortId})?.organizationPartyId || calendarHousehold(workEffortId),
+    [CHORE]: choreId => one(CHORE, {choreId})?.organizationPartyId,
     [PAGE]: wikiPageId => profileOf("wikiSpaceId", one(PAGE, {wikiPageId})?.wikiSpaceId),
     [DRIVE]: driveId => profileOf("driveId", driveId),
     [ROOM]: chatRoomId => profileOf("chatRoomId", chatRoomId)

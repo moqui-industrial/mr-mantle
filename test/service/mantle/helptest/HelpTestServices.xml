@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- No copyright or license for a test's services, details here are not considered a creative work. -->
+<!-- Test runs only (test/MoquiConf.xml): the owner of a kind of record in WorkHelp.spec.js, whose records not everybody of a
+    household sees, and the services of an app that asks, answers and ends for its own page -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="define" noun="LessonHelpOwner" authenticate="anonymous-all" allow-remote="false" read-only="true">
+        <description>A lesson is seen by its learner (ownerPartyId). A look is given by who is asked and by the other helper
+            (ownerUserId), help by who is asked alone, and a guest is not asked.</description>
+        <implements service="mantle.work.HelpServices.define#WorkHelpOwner"/>
+        <actions><script><![CDATA[
+            const {rowsIn} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
+            answers = {}
+            for (const row of rowsIn('mantle.test.AudienceRecord', 'audienceRecordId', Array.from(recordIds)))
+                answers[row.audienceRecordId] = {
+                    everyMember: false,
+                    mayAnswer: askedPartyId === partyId || (helpKindEnumId === 'WhkReview' && row.ownerUserId === partyId),
+                    seesRecord: row.ownerPartyId === partyId
+                }
+        ]]></script></actions>
+    </service>
+    <service verb="ask" noun="Question" allow-remote="false">
+        <implements service="mantle.helptest.HelpTestServices.define#Question"/>
+        <out-parameters><parameter name="workHelpRequestId"/><parameter name="isNew" type="Boolean"/></out-parameters>
+        <actions><service-call name="mantle.work.HelpServices.request#WorkHelp" in-map="context" out-map="context"/></actions>
+    </service>
+    <service verb="answer" noun="Question" allow-remote="false">
+        <in-parameters>
+            <parameter name="workHelpRequestId"/>
+            <parameter name="recordEntityName" default-value="mantle.work.effort.WorkEffort"/>
+            <parameter name="isAgreed" type="Boolean"/>
+            <parameter name="answerText"/>
+        </in-parameters>
+        <out-parameters><parameter name="askedByPartyId"/></out-parameters>
+        <actions><service-call name="mantle.work.HelpServices.answer#WorkHelp" in-map="context" out-map="context"/></actions>
+    </service>
+    <service verb="end" noun="Question" allow-remote="false">
+        <in-parameters>
+            <parameter name="recordEntityName"/>
+            <parameter name="workHelpRequestId"/>
+            <parameter name="recordId"/>
+            <parameter name="helpKindEnumId"/>
+            <parameter name="askedByPartyId"/>
+            <parameter name="askedPartyId"/>
+        </in-parameters>
+        <out-parameters><parameter name="endedCount" type="Integer"/></out-parameters>
+        <actions><service-call name="mantle.work.HelpServices.end#WorkHelp" in-map="context" out-map="context"/></actions>
+    </service>
+    <service verb="define" noun="Question" type="interface">
+        <in-parameters>
+            <parameter name="recordEntityName" default-value="mantle.work.effort.WorkEffort"/>
+            <parameter name="recordId"/>
+            <parameter name="helpKindEnumId"/>
+            <parameter name="askedPartyId"/>
+            <parameter name="message"/>
+        </in-parameters>
+    </service>
+</services>

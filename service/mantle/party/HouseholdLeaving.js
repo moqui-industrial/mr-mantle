@@ -1,7 +1,8 @@
 // What a person who leaves a household leaves behind (mr-home plan/design-core-apps.md §4.6): the open tasks of the household that
-// were theirs to do have nobody and wait for an organizer to give them on, what they shared with it is shared no more, and the help
-// for a child to sign in passes to another household of the child. What each app of the application keeps besides is asked of the app
-// before (mr-home get#LeavingItems). Called by Household.js endMember, in its transaction. CC0 plus patent grant.
+// were theirs to do have nobody and wait for an organizer to give them on, what they asked and were asked about its work ends, what
+// they shared with it is shared no more, and the help for a child to sign in passes to another household of the child. What each app
+// of the application keeps besides is asked of the app before (mr-home get#LeavingItems). Called by Household.js endMember, in its
+// transaction. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const household = ec.resource.script("component://mr-mantle/service/mantle/party/Household.js")
@@ -46,6 +47,9 @@ function unassign(organizationPartyId, partyId) {
     if (partyId === ec.user.userAccount?.partyId) ec.artifactExecution.runAsSystem(end)
     else end()
 }
+// What they asked of somebody there and nobody answered, and what they were asked: an answer they gave stays with its question
+const endQuestions = (organizationPartyId, partyId) =>
+    ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js").endOfPerson(organizationPartyId, partyId)
 // The tasks given to the person of a place are those of who takes it: they are one person (Household.js takePlace)
 function handTasks(organizationPartyId, fromPartyId, toPartyId) {
     const {transfer} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkPartyPeriods.js")
@@ -62,7 +66,7 @@ function handTasks(organizationPartyId, fromPartyId, toPartyId) {
     }
 }
 // find#UnassignedTasks: those that somebody who is here no more had and nobody has now, for who manages the people. One that the user may
-// not see is left out, as it is anywhere else.
+// not see is left out, as it is anywhere else, and so is one that an app gives on by a service of its own, as a chore.
 function findUnassigned(p) {
     const {id} = household.reading(p.organizationPartyId)
     household.requireIn("HOUSEHOLD_MEMBER_MANAGE", id)
@@ -70,14 +74,16 @@ function findUnassigned(p) {
     const byTask = new Map()
     for (const row of assignments(id)) byTask.set(row.workEffortId, (byTask.get(row.workEffortId) || []).concat(row))
     const {recordSeen} = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
+    const appsOwn = ec.resource.script("component://mr-mantle/service/mantle/work/WorkScope.js").ownServicePurposes()
     const taskList = []
     for (const [workEffortId, assigned] of byTask) {
         const last = assigned[assigned.length - 1]
         if (taskList.length >= LISTED || assigned.some(row => active(row)) || here.includes(last.partyId)) continue
-        if (!recordSeen("MantleTask", workEffortId)) continue
+        const {workEffortName, purposeEnumId} = one(WORK, {workEffortId})
+        if (appsOwn.includes(purposeEnumId) || !recordSeen("MantleTask", workEffortId)) continue
         taskList.push({
             workEffortId,
-            workEffortName: one(WORK, {workEffortId}).workEffortName,
+            workEffortName,
             formerName: lib.partyName(last.partyId, {stored: true})
         })
     }
@@ -103,4 +109,4 @@ function passSignIn(member, isAdultNow = false) {
     if (changed.length && !isAdultNow) household.tell(member, null, LET_GO)
 }
 
-;({unassign, handTasks, findUnassigned, passSignIn})
+;({unassign, endQuestions, handTasks, findUnassigned, passSignIn})

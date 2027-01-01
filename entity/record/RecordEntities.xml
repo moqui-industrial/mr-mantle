@@ -100,6 +100,10 @@ along with this software (see the LICENSE.md file). If not, see
             record of the type (implementing mantle.record.RecordServices.check#RecordEditable: canChange, or an error naming
             why not), called with authorization disabled before a change the record's own services do not make: a tag
             (RecordTags.js). A type with none is changed by no such write.</description></field>
+        <field name="helpService" type="text-medium"><description>The service that answers for questions about records of the type in a
+            household (implementing mantle.work.HelpServices.define#WorkHelpOwner): who sees a record, who may answer, and whether a
+            question ends as the record closes, called with authorization disabled. Of a type with none nobody is asked for
+            help, a look or a swap (WorkHelpRequest).</description></field>
         <field name="parentEntityName" type="text-medium"/>
         <field name="parentEntityField" type="text-short"/>
         <field name="parentField" type="text-short"/>

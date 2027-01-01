@@ -959,6 +959,48 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="WE_SNOOZE_PARTY"><index-field name="partyId"/></index>
     </entity>
 
+    <entity entity-name="WorkHelpRequest" package="mantle.work.effort" cache="never" generic-access="none">
+        <description>A question of a person of a household about a task or a registered record: for help, for a look at it, or to swap it. To one person, or
+            to nobody by name, which is anyone whom the owner of the kind of record lets answer (RecordLinkType.helpService). It stands until thruDate. The
+            first answer closes it and it still stands, as who was asked reads the record until its owner ends it. Each asker has one unanswered
+            question of a kind about a record. It is found by who asked and by who was asked. Written only by mantle.work.HelpServices (service/mantle/work/WorkHelp.js).</description>
+        <field name="workHelpRequestId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true"><description>The household it was asked in, also where the
+            record names none.</description></field>
+        <field name="recordEntityName" type="text-medium" not-null="true" create-only="true"/>
+        <field name="recordId" type="id" not-null="true" create-only="true"/>
+        <field name="helpKindEnumId" type="id" not-null="true" create-only="true"/>
+        <field name="askedByPartyId" type="id" not-null="true"/>
+        <field name="askedPartyId" type="id"><description>Who is asked; empty for anyone.</description></field>
+        <field name="message" type="text-long"><description>What who asks says to it.</description></field>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"/>
+        <field name="isAgreed" type="text-indicator"><description>The answer: Y or N.</description></field>
+        <field name="answerText" type="text-long"/>
+        <field name="answeredByPartyId" type="id"><description>Who answered, also where that is not who was asked.</description></field>
+        <field name="answeredDate" type="date-time"/>
+        <field name="thruDate" type="date-time"><description>When it was taken back or ended, answered or not. An answer stays.</description></field>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="WorkHelpKind" related="moqui.basic.Enumeration" short-alias="helpKind">
+            <key-map field-name="helpKindEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="AskedBy" related="mantle.party.Party" short-alias="askedBy">
+            <key-map field-name="askedByPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Asked" related="mantle.party.Party" short-alias="asked">
+            <key-map field-name="askedPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="AnsweredBy" related="mantle.party.Party" short-alias="answeredBy">
+            <key-map field-name="answeredByPartyId" related="partyId"/></relationship>
+        <index name="WORK_HELP_RECORD"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
+        <index name="WORK_HELP_OPEN" unique="true"><index-field name="recordEntityName"/><index-field name="recordId"/><index-field name="helpKindEnumId"/>
+            <index-field name="askedByPartyId"/>
+            <econdition field-name="answeredDate" operator="is-null"/><econdition field-name="thruDate" operator="is-null"/></index>
+        <seed-data>
+            <moqui.basic.EnumerationType enumTypeId="WorkHelpKind" description="What a person of a household is asked for"/>
+            <moqui.basic.Enumeration enumId="WhkHelp" enumTypeId="WorkHelpKind" sequenceNum="1" description="Help"/>
+            <moqui.basic.Enumeration enumId="WhkReview" enumTypeId="WorkHelpKind" sequenceNum="2" description="A look at it"/>
+            <moqui.basic.Enumeration enumId="WhkSwap" enumTypeId="WorkHelpKind" sequenceNum="3" description="A swap"/>
+        </seed-data>
+    </entity>
+
     <entity entity-name="WorkEffortProduct" package="mantle.work.effort" cache="never">
         <field name="workEffortProductId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortProduct')"/>
         <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>

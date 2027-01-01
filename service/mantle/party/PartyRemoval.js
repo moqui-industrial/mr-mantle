@@ -129,6 +129,9 @@ const REFERENCES = {
     "mantle.shipment.carrier.ShippingGatewayMethod": ["carrierPartyId"],
     "mantle.work.calendar.Calendar": ["ownerPartyId"],
     "mantle.work.calendar.CalendarShare": ["partyId"],
+    "mantle.work.chore.Chore": ["organizationPartyId", "lookPartyId", "createdByPartyId"],
+    "mantle.work.chore.ChoreParticipant": ["partyId"],
+    "mantle.work.chore.ChoreOccurrence": ["turnPartyId", "doneByPartyId", "closedByPartyId", "lookedByPartyId"],
     "mantle.work.effort.WorkEffort": ["ownerPartyId"],
     "mantle.work.effort.WorkEffortCategory": ["ownerPartyId"],
     "mantle.work.effort.ProjectProfile": ["intakeTriagePartyId"],
@@ -136,6 +139,7 @@ const REFERENCES = {
     "mantle.work.effort.WorkEffortParty": ["partyId"],
     "mantle.work.effort.WorkEffortReminder": ["partyId"],
     "mantle.work.effort.WorkEffortSnooze": ["partyId"],
+    "mantle.work.effort.WorkHelpRequest": ["organizationPartyId", "askedByPartyId", "askedPartyId", "answeredByPartyId"],
     "mantle.work.time.TimeEntry": ["partyId", "teamPartyId", "clientPartyId"],
     "mantle.work.time.Timesheet": ["partyId", "clientPartyId"]
 }
