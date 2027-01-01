@@ -358,7 +358,8 @@ book and `GatDueFromOrg` in the seller's, each entry naming the other organizati
 a day, and says where the two books differ. `mantle.account.OrganizationSettlementServices` settles a pair's net balance in
 a currency with one delivered `PtOrgSettlement` payment from the one that owes: `preview#`, `get#...Preview` and
 `create#OrganizationSettlement` review and confirm it as a transfer is, in full or for an amount, for what is due through a
-day. `OrganizationSettlements.js` posts it for `post#Payment`, so it has no `PaymentTypeGlAccount`: each book clears its own
+day. A day given as its date, or as its reversal's, is the day both books post on, whatever their time zones and the user's.
+`OrganizationSettlements.js` posts it for `post#Payment`, so it has no `PaymentTypeGlAccount`: each book clears its own
 due accounts, both ways, at the base amounts they were booked at, against its cash at the day's rate, and books the
 difference to its own `GatForExGain` or `GatForExLoss`. A payment that no longer fits the balance is refused
 (`DUE_CHANGED`), also when it is made another way. What earlier settlements paid counts whatever day is asked for, so the
