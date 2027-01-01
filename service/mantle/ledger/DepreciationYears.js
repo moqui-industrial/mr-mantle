@@ -7,10 +7,18 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, bookDay, calendarDateText, addDays} = lib
 
-// The year a posting day is in. yearsRemaining counts it: 1 in the last year, 0 from the month of the end of life on.
+// The day a life ends. One given as the last day of its last year, the day before an anniversary of the day acquired (Jan 1 to
+// Dec 31), ends on that anniversary: the year is whole, and its last month is posted.
+function endOfLife(acquiredDay, endDay) {
+    const next = addDays(endDay, 1)
+    return next > acquiredDay && next.slice(5) === acquiredDay.slice(5) ? next : endDay
+}
+
+// The year a posting day is in. yearsRemaining counts it: 1 in the last year, 0 from the month of the end of life (endOfLife) on.
 // isLastYearPeriod: the month is the last of its year. The month acquired is posted and that of the end of life is not, 12 months
 // for each year.
-function yearOf(acquiredDay, endDay, day) {
+function yearOf(acquiredDay, lastDay, day) {
+    const endDay = endOfLife(acquiredDay, lastDay)
     const yearIn = text => Number(text.slice(0, 4)),
         monthIn = text => yearIn(text) * 12 + Number(text.slice(5, 7))
     const monthsToEnd = monthIn(endDay) - monthIn(day)
@@ -22,23 +30,30 @@ function yearOf(acquiredDay, endDay, day) {
     }
 }
 
+// The years (by yearsRemaining) that months posted have moved Asset.yearBeginDepreciation for. A year is that of the month before
+// the one that moved it: months posted before years were counted in months may have moved a year in the first month after it.
+function movedYears(months, acquiredDay, endDay) {
+    return new Set(
+        months
+            .filter(({month}) => month.isLastYearPeriod === "Y")
+            .map(({day}) => yearOf(acquiredDay, endDay, addDays(day.slice(0, 8) + "01", -1)).yearsRemaining)
+    )
+}
+
 // The depreciation at the begin of the year from the months posted, for an asset with an earlier year whose last month is posted
 // and did not move Asset.yearBeginDepreciation (no isLastYearPeriod): the stored amount is then less than what was posted. Null for
 // any other asset, whose stored amount stands: it may be given (an asset imported in the middle of a year), it is more than was
 // posted when months were left out, and a year whose last month is not posted moves it when that month is. Like a year that moved
 // it, a whole year counts by its annualDepreciation, so that no later month differs by the cents of the rounding.
-function yearBeginOfMonths(asset, acquiredDay, endDay, yearsRemaining, roundingLimit) {
+function yearBeginOfMonths(asset, months, acquiredDay, endDay, yearsRemaining, roundingLimit) {
     const stored = toDecimal(asset.yearBeginDepreciation ?? 0),
         isMore = (amount, than) => amount.subtract(than).compare(roundingLimit) > 0
     let posted = toDecimal(asset.depreciation ?? 0)
     if (!isMore(posted, stored)) return null
     const years = new Map(),
-        moved = new Set()
-    for (const {day, month} of postedMonths(asset)) {
+        moved = movedYears(months, acquiredDay, endDay)
+    for (const {day, month} of months) {
         const {yearsRemaining: inYear, isLastYearPeriod} = yearOf(acquiredDay, endDay, day)
-        // months posted before years were counted in months may have moved a year in the first month after it
-        if (month.isLastYearPeriod === "Y")
-            moved.add(yearOf(acquiredDay, endDay, addDays(day.slice(0, 8) + "01", -1)).yearsRemaining)
         const year = years.get(inYear) || {posted: toDecimal(0), annual: null}
         year.posted = year.posted.add(month.monthlyDepreciation ?? 0)
         if (isLastYearPeriod) year.annual = month.annualDepreciation ?? 0
@@ -75,8 +90,9 @@ function postedMonths(asset) {
 }
 
 // The year of an asset that a transaction's date is in (yearOf), with the currency it is posted in (the asset's or, when it has
-// none, its owner's), the most that the rounding of its years and months may leave, half a unit for each, and the depreciation at
-// the begin of the year.
+// none, its owner's), the most that the rounding of its years and months may leave, half a unit for each, the depreciation at
+// the begin of the year, and whether a month posted has moved the year already (isYearMoved), as where its last month was the one
+// before by an end of life given since as the last day of a year, or by the rule for such a day before Dec 31, 2026.
 function assetYear(asset, transactionDate) {
     const acquiredDay = bookDay(null, asset.acquiredDate, asset.ownerPartyId),
         endDay = calendarDateText(asset.expectedEndOfLife)
@@ -94,9 +110,16 @@ function assetYear(asset, transactionDate) {
         .multiply(13)
         .divide(2 * 10 ** digits)
     // after the end of life no year begins, and what is left goes on as it was
+    const months = postedMonths(asset)
     const ofMonths =
-        year.yearsRemaining > 0 ? yearBeginOfMonths(asset, acquiredDay, endDay, year.yearsRemaining, roundingLimit) : null
-    return {...year, depreciationUomId, roundingLimit, yearBeginDepreciation: ofMonths ?? asset.yearBeginDepreciation ?? null}
+        year.yearsRemaining > 0 ? yearBeginOfMonths(asset, months, acquiredDay, endDay, year.yearsRemaining, roundingLimit) : null
+    return {
+        ...year,
+        depreciationUomId,
+        roundingLimit,
+        yearBeginDepreciation: ofMonths ?? asset.yearBeginDepreciation ?? null,
+        isYearMoved: movedYears(months, acquiredDay, endDay).has(year.yearsRemaining)
+    }
 }
 
 ;({yearOf, assetYear})

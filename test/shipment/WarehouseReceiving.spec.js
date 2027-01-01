@@ -788,7 +788,7 @@ feature("an ad hoc cost needs financial read, else the product's last cost is us
         const costly = run("whr_receiver", "receive#AdHocStock", Object.assign({operationKey: key(), acquireCost: 7}, base))
         const plain = run("whr_receiver", "receive#AdHocStock", Object.assign({operationKey: key()}, base))
         // a closed fiscal period today refuses a receipt (read without locking the periods), then it is reopened
-        const today = ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
+        const today = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").todayOf(org)
         const current = Array.from(
             find("mantle.party.time.TimePeriod", {partyId: org})
                 .condition("fromDate", "less-equals", today)

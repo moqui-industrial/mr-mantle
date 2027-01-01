@@ -997,8 +997,9 @@ retry answers the first.
   `post#FixedAssetDepreciation` records no depreciation row or amount for a transaction that did not post, and deletes
   that transaction (F38, F260). A depreciation year runs between the anniversaries of the expected end of life, counted in
   months whatever day a run is dated (`ledger/DepreciationYears.js`): the month acquired is posted and the month of the end of
-  life is not. Fiscal months made by hand with two ends in one calendar month (a 4-4-5 calendar) can move a year twice; the periods made here
-  have one. The last month takes what rounding left, not months never posted. After the end of life the sum of the years'
+  life is not, unless the end is the last day of a year (the day before an anniversary of the day acquired), which is whole: Jan 1,
+  2027 to Dec 31, 2031 is five years. Fiscal months made by hand with two ends in one calendar month (a 4-4-5 calendar) can move a
+  year twice; the periods made here have one. The last month takes what rounding left, not months never posted. After the end of life the sum of the years'
   digits posts nothing; the other methods go on only while `Asset.yearBeginDepreciation` is below the cost less the residual.
   `preview#Depreciation` (a class or assets), `get#DepreciationPreview` (each asset's
   cost, residual, depreciation before, the month and the net book after) and `post#Depreciation` are the screen's calls
