@@ -63,6 +63,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="alreadyApplied" type="Boolean"><description>By operationKey: nothing was written, and this is what it made</description></parameter>
             <parameter name="isGone" type="Boolean"><description>With alreadyApplied: it is no longer the household's, as message says</description></parameter>
             <parameter name="isChangedByOthers" type="Boolean"><description>With alreadyApplied: somebody else has changed it since it was added</description></parameter>
+            <parameter name="endedPointCount" type="Integer"><description>How many points that somebody had chosen on the map ended, as they were for where this was before</description></parameter>
             <parameter name="message"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Belongings.js').store(context))</script></actions>
@@ -147,6 +148,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="isChanged" type="Boolean"/>
             <parameter name="isStale" type="Boolean"/>
+            <parameter name="endedPointCount" type="Integer"><description>How many points that somebody had chosen on the map ended, as they were for where this was before</description></parameter>
             <parameter name="message"/>
         </out-parameters>
     </service>
@@ -238,6 +240,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="isNew" type="Boolean"/>
             <parameter name="alreadyApplied" type="Boolean"><description>By operationKey: nothing was written, and this is what it made</description></parameter>
             <parameter name="isEnded" type="Boolean"><description>With alreadyApplied: the box is no longer in use, as message says</description></parameter>
+            <parameter name="endedPointCount" type="Integer"><description>How many points that somebody had chosen on the map ended, as they were for where this was before</description></parameter>
             <parameter name="message"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Belongings.js').storeBox(context))</script></actions>

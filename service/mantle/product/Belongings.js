@@ -161,7 +161,8 @@ const isAt = (row, place) => Object.keys(place).every(field => (row[field] || nu
 // As fields of a change
 const pointAt = (row, {facilityId}) =>
     row.geoPointId && (facilityId || null) !== (row.facilityId || null) ? {geoPointId: null} : {}
-// Puts things (their rows, locked) at a place or in a box. Answers how many were not there
+const endsPoint = (row, place) => pointAt(row, place).geoPointId === null
+// Puts things (their rows, locked) at a place or in a box. Answers how many were not there, and how many points ended by it
 function put(rows, place) {
     const moved = rows.filter(row => !isAt(row, place))
     for (const row of moved) uncheckedCall("update#" + ASSET, {assetId: row.assetId, ...place, ...pointAt(row, place)})
@@ -170,7 +171,7 @@ function put(rows, place) {
             moved.filter(row => !row.containerId),
             place
         )
-    return moved.length
+    return {movedCount: moved.length, endedPointCount: moved.filter(row => endsPoint(row, place)).length}
 }
 // The log has no row of a first value of containerId, which is logged on a change alone. So that a history says in which box a
 // thing was put, this writes it, as a part of the change of its place where that changed too
@@ -213,18 +214,19 @@ function contentsOf(containerIds, here, rows = null) {
         refuse("BOX_HAS_STOCK", "Something in that box is no belonging of the household: take it out first")
     return found.map(row => row.assetId)
 }
-// Puts a box (its row, locked) at a place, with what is in it
+// Puts a box (its row, locked) at a place, with what is in it. Answers as put does
 function moveBox(box, place, here) {
-    if (isAt(box, place)) return 0
+    if (isAt(box, place)) return {movedCount: 0, endedPointCount: 0}
     const {containerId} = box
     const contents = belongings.lockRows(contentsOf([containerId], here))
     contentsOf([containerId], here, contents)
     uncheckedCall("update#" + BOX, {containerId, ...place, facilityId_changeReason: WITH_BOX})
-    for (const row of contents.filter(each => pointAt(each, place).geoPointId === null))
+    const ended = contents.filter(row => endsPoint(row, place))
+    for (const row of ended)
         uncheckedCall("update#" + ASSET, {assetId: row.assetId, geoPointId: null, geoPointId_changeReason: WITH_BOX})
-    return 1
+    return {movedCount: 1, endedPointCount: ended.length}
 }
-// The points of the things at these places end, which were moved with what is at them (Places.js). Those that have left too, which may come back
+// The points of the things at these places end, which were moved with what is at them (Places.js). Those that have left too, which may come back. Answers how many
 function endPoints(facilityIds, here) {
     const ids = Array.from(
         belongings
@@ -236,8 +238,10 @@ function endPoints(facilityIds, here) {
             .list(),
         row => row.assetId
     )
-    for (const row of belongings.lockRows(ids).filter(each => each.geoPointId))
+    const ended = belongings.lockRows(ids).filter(row => row.geoPointId)
+    for (const row of ended)
         uncheckedCall("update#" + ASSET, {assetId: row.assetId, geoPointId: null, geoPointId_changeReason: WITH_PLACE})
+    return ended.length
 }
 
 // ===== whose it is =====
@@ -310,14 +314,14 @@ function store(p) {
         note(ASSET, id, {acquireCost, acquireCostUomId}, {change, changeOperation: row ? "update" : "create"})
     }
     if (row && Object.keys(fields).length) uncheckedCall("update#" + ASSET, {assetId, ...fields})
-    if (row && place) put([row], place)
+    const endedPointCount = row && place ? put([row], place).endedPointCount : 0
     if (given(p, "whosePartyId")) setWhose(id, p.whosePartyId, here)
     // the barcode is a record beside it
     const isCodeChanged = given(p, "shopBarcode") && setBarcode(id, p.shopBarcode)
     if (row && isCodeChanged) note(ASSET, id, {shopBarcode: textOrNull(p.shopBarcode)})
     if (row) noteRest(id, before, fields)
     addPhoto(ASSET, id, p.photoFile)
-    return thingAnswer(id, {isNew: !row, alreadyApplied: false})
+    return thingAnswer(id, {isNew: !row, alreadyApplied: false, endedPointCount})
 }
 // A thing before a change of it: all of its fields, and the rows of the log that there are (ids)
 const logOf = assetId => Array.from(find(AUDIT, {changedEntityName: ASSET, pkPrimaryValue: assetId}).useCache(false).list())
@@ -413,11 +417,14 @@ function move(p) {
     if (rows.some(isGone)) refuse("NOT_OURS", "Something of it is no longer the household's. Bring it back first")
     if (boxes.some(row => row.thruDate)) refuse("BOX_ENDED", "That box is no longer in use")
     const {facilityId, locationSeqId} = place
-    let movedCount = 0
-    for (const row of boxes) movedCount += moveBox(row, {facilityId, locationSeqId}, here)
+    const moves = boxes.map(row => moveBox(row, {facilityId, locationSeqId}, here))
     // one that is in a box that was moved along is where the box is now
-    movedCount += put(boxes.length && rows.length ? belongings.lockThings(assetIds, here) : rows, place)
-    return movedCount ? {isChanged: true, movedCount} : unchanged("It is there already##Belonging", {movedCount})
+    moves.push(put(boxes.length && rows.length ? belongings.lockThings(assetIds, here) : rows, place))
+    const sum = name => moves.reduce((count, each) => count + each[name], 0)
+    const movedCount = sum("movedCount")
+    return movedCount
+        ? {isChanged: true, movedCount, endedPointCount: sum("endedPointCount")}
+        : unchanged("It is there already##Belonging", {movedCount})
 }
 // retire#Belonging
 function retire(p) {
@@ -466,6 +473,7 @@ function restore(p) {
         ...back.place,
         isPlaceGone: back.isPlaceGone,
         isBoxGone: back.isBoxGone,
+        endedPointCount: endsPoint(row, back.place) ? 1 : 0,
         message: back.message
     })
 }
@@ -577,9 +585,9 @@ function storeBox(p) {
     }
     const thruDate = isEnded ? row.thruDate || ec.user.nowTimestamp : null
     uncheckedCall("update#" + BOX, {containerId, ...fields.own, thruDate})
-    if (place) moveBox(row, place, here)
+    const endedPointCount = place ? moveBox(row, place, here).endedPointCount : 0
     addPhoto(BOX, containerId, p.photoFile)
-    return boxAnswer(containerId, {isNew: false, alreadyApplied: false})
+    return boxAnswer(containerId, {isNew: false, alreadyApplied: false, endedPointCount})
 }
 function boxAnswer(containerId, more) {
     const row = one(BOX, {containerId})

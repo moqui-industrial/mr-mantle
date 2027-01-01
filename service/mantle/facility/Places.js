@@ -281,14 +281,15 @@ function changed(facilityId, expectedRevision, all) {
     return row
 }
 // The points on a map that somebody chose (MapPlaces.js) say where these places, and the things at them, were: where the place that they are in is moved, they end, as the
-// point of a thing does that is put elsewhere (Belongings.js pointAt)
+// point of a thing does that is put elsewhere (Belongings.js pointAt). Answers how many
 function endPoints(facilityIds, here) {
     const placed = find(FACILITY)
         .condition("facilityId", "in", facilityIds)
         .condition(ec.entity.conditionFactory.makeCondition("geoPointId", "is-not-null", null))
-    for (const place of Array.from(placed.orderBy("facilityId").useCache(false).forUpdate(true).list()))
-        uncheckedCall("update#" + FACILITY, {facilityId: place.facilityId, geoPointId: null})
-    ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js").endPoints(facilityIds, here)
+    const ended = Array.from(placed.orderBy("facilityId").useCache(false).forUpdate(true).list())
+    for (const place of ended) uncheckedCall("update#" + FACILITY, {facilityId: place.facilityId, geoPointId: null})
+    const things = ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js")
+    return ended.length + things.endPoints(facilityIds, here)
 }
 // store#Place
 function storePlace(p) {
@@ -317,9 +318,9 @@ function storePlace(p) {
         })
     const {facilityId} = row
     uncheckedCall("update#" + FACILITY, {facilityId, ...fields, ...(isMoved ? {parentFacilityId} : {})})
-    if (isMoved) endPoints(inside(facilityId, all), here)
+    const endedPointCount = isMoved ? endPoints(inside(facilityId, all), here) : 0
     zones.forget()
-    return placeAnswer(facilityId, {isNew, alreadyApplied: false})
+    return placeAnswer(facilityId, {isNew, alreadyApplied: false, endedPointCount})
 }
 // add#Places: several in one place, each once. A name that is there already makes no second and is answered as that
 function addPlaces(p) {
@@ -362,12 +363,14 @@ function storeAddress(p) {
     const address = ofHousehold || Object.fromEntries(ADDRESS_FIELDS.map(name => [name, textOrNull(p[name])]))
     // the point that was chosen for the address it had (MapPlaces.js) is none of another, as at an address of a person
     const before = addressAt(link)
-    if (row.geoPointId && before && ADDRESS_FIELDS.some(name => textOrNull(before[name]) !== textOrNull(address[name])))
-        uncheckedCall("update#" + FACILITY, {facilityId, geoPointId: null})
+    const isEnded =
+        !!row.geoPointId && !!before && ADDRESS_FIELDS.some(name => textOrNull(before[name]) !== textOrNull(address[name]))
+    if (isEnded) uncheckedCall("update#" + FACILITY, {facilityId, geoPointId: null})
+    const ended = {endedPointCount: isEnded ? 1 : 0}
     if (!Object.values(address).some(Boolean)) {
         if (link)
             uncheckedCall("update#" + LINK, {facilityContactMechId: link.facilityContactMechId, thruDate: ec.user.nowTimestamp})
-        return placeAnswer(facilityId)
+        return placeAnswer(facilityId, ended)
     }
     if (!address.address1 && !address.city) refuse("ADDRESS_REQUIRED", "Give the street and the city")
     const values = {facilityId, contactMechPurposeId: "PostalPrimary", ...address}
@@ -377,7 +380,7 @@ function storeAddress(p) {
             facilityContactMechId: link.facilityContactMechId
         })
     else uncheckedCall("mantle.party.ContactServices.create#PostalAddress", values)
-    return placeAnswer(facilityId)
+    return placeAnswer(facilityId, ended)
 }
 // The household's own address as a place takes it, or null
 const householdAddress = here =>
