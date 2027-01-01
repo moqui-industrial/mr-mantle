@@ -129,8 +129,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="assetId"/>
             <parameter name="facilityId"/>
-            <parameter name="workEffortName" allow-html="any"><description>Text as written, encoded where it is shown</description></parameter>
-            <parameter name="description" allow-html="any"/>
+            <parameter name="workEffortName"/>
+            <parameter name="description"/>
             <parameter name="maintenanceKindEnumId"/>
             <parameter name="maintenanceTypeEnumId"/>
             <parameter name="sourceEnumId"/>
@@ -504,8 +504,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="assetId"/>
             <parameter name="facilityId"/>
-            <parameter name="summary" allow-html="any"><description>Up to 255 characters, text as written, encoded where it is shown</description></parameter>
-            <parameter name="description" allow-html="any"><description>As the summary</description></parameter>
+            <parameter name="summary"/>
+            <parameter name="description"/>
             <parameter name="observedDate" type="Timestamp"/>
             <parameter name="priority"/>
             <parameter name="contentFile" type="FileItem"/>
