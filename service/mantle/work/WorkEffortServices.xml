@@ -718,8 +718,8 @@ along with this software (see the LICENSE.md file). If not, see
             - each item, a source's too, also has itemKey (entity:id, the one identity of the thing; the occurrences of an event
               share it and differ in instanceStart), appKey (the app whose service alone completes it, Commons here), state
               (toDo, working, waiting, done or skipped; null for an event) and stateText, group (earlier, today, later or anyone),
-              forPartyIds (whose it is, empty for anybody's), actions (at most three {key, label, needsText} that the person
-              may do now), note (a short caption: its project, the task it is under, or the place), othersSee (whether anybody else
+              forPartyIds (whose it is, empty for anybody's), actions (at most three that the person
+              may do now, each {key, label} and what HouseholdToday.js ACTION_FIELDS names, see mr-home's ironstone.home.TodayServices.define#TodayItems), note (a short caption: its project, the task it is under, or the place), othersSee (whether anybody else
               sees it) and inHousehold (whether it is the household's and not the person's own). Here the actions are done and start (mantle.work.TaskServices.set#TaskStatus to WeComplete and
               WeInProgress) and take (add#WorkEffortParty of oneself as the Assignee); undo#TaskStatus takes the first two back;
             - groupList has every item in its group, the household's tasks of no project that nobody has, for its members and

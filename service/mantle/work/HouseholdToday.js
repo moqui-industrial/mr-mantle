@@ -392,6 +392,22 @@ const homeFields = () => ({
 
 // ----- the items of the apps' sources -----
 const isGroup = key => GROUPS.some(([group]) => group === key)
+// What a source may say of an action beside its key and its words (mr-home TodayServices.xml define#TodayItems), and how each is read
+const ACTION_FIELDS = {
+    needsText: Boolean,
+    textLabel: value => value || null,
+    isTextOptional: Boolean,
+    needsPerson: Boolean,
+    personList: list => Array.from(list || [], ({partyId, name}) => ({partyId, name})),
+    anyoneText: value => value || null,
+    isButton: Boolean,
+    mayWait: Boolean
+}
+const actionOf = given => ({
+    key: given.key,
+    label: given.label,
+    ...Object.fromEntries(Object.entries(ACTION_FIELDS).map(([name, read]) => [name, read(given[name])]))
+})
 // An item of a source with every field, as get#UserTodayItems completes it, and the app and the key it is known by
 function fromSource(given, {appKey, label}) {
     const key =
@@ -406,11 +422,7 @@ function fromSource(given, {appKey, label}) {
         group: isGroup(given.group) ? given.group : "today",
         actions: Array.from(given.actions || [])
             .slice(0, 3)
-            .map(({key: actionKey, label: actionLabel, needsText}) => ({
-                key: actionKey,
-                label: actionLabel,
-                needsText: !!needsText
-            })),
+            .map(actionOf),
         source: label
     }
 }

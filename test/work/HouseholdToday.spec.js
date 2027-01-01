@@ -649,7 +649,10 @@ feature("a source is given the household, its version of a thing takes the place
         chore.appKey == "Chores"
         chore.source == "Chores"
         actions(chore) == "a,b,c"
-        Object.keys(chore.actions[0]).sort().join() == "key,label,needsText"
+        // what the contract names, and nothing else that a source says of an action or of a person
+        Object.keys(chore.actions[0]).includes("isExtra") == false
+        chore.actions.map(action => action.needsPerson).join() == "true,false,false"
+        JSON.stringify(chore.actions[0].personList) == '[{"partyId":"ONE","name":"One"}]'
         // the app's own version, not another source's word of it
         meals.map(item => item.title).join() == "Dinner"
         // two occurrences of one event, each once

@@ -7,7 +7,7 @@
         <out-parameters><parameter name="items" type="List"/></out-parameters>
         <actions><script><![CDATA[
             const task = 'mantle.work.effort.WorkEffort:HTD_DUE'
-            const action = (key) => ({key, label: key, isExtra: true})
+            const action = (key) => ({key, label: key, isExtra: true, needsPerson: key === 'a', personList: [{partyId: 'ONE', name: 'One', email: 'one@example.com'}]})
             items = [
                 {itemKey: 'spec.Chore:1', title: 'Feed the cat for ' + householdPartyId, group: 'anyone', actions: ['a', 'b', 'c', 'd'].map(action)},
                 // of another app, whose own version goes before this one
