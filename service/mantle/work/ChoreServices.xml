@@ -178,6 +178,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="workEffortIdList" type="List"/>
+            <parameter name="isToAsk" type="Boolean"><description>Of the times those alone that the user may ask about, without doerList: for a long list, as it is read at once</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="nameList" type="List"><description>For a chore: partyIdList of store#Chore. The user alone without CHORE_EDIT, none for who adds no chore</description></parameter>

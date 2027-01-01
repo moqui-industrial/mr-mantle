@@ -70,6 +70,14 @@ const openIn = questions => (questions || []).find(isOpen) || null
 // The open one about a time, for which it waits; null for none
 const waitingOf = workEffortId => openIn(questionsAbout(workEffortId))
 
+// Of some tasks (rows) those that wait for a look, a Set of their ids
+function waitingAmong(works) {
+    const started = works.filter(row => row.statusId === STARTED).map(row => row.workEffortId)
+    const asking = Array.from(reasonsOf(started).keys())
+    const questions = asking.length ? questionsOf(asking) : new Map()
+    return new Set(asking.filter(id => openIn(questions.get(id))))
+}
+
 // ===== who looks =====
 // The people of a household who may look at the work of others, [partyId], and who sees every chore, a Set. For the times of one answer, as it is read once.
 // Of these, mayLookAt() has those who may look at a chore that these people (onIds) are on: a guest sees no other
@@ -214,6 +222,7 @@ function lookOf(times, chores, organizationPartyId, partyId) {
     questionsAbout,
     openIn,
     waitingOf,
+    waitingAmong,
     people,
     mayLookAt,
     starterUserId,

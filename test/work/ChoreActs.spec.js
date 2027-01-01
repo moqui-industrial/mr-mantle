@@ -947,6 +947,19 @@ feature("a page offers whom the services take: on a chore, to ask, and as who di
             asGuest: people("DAN", guestTime),
             hidden: [people("DAN", samsTime), people("FINN", samsTime, OTHER)]
         }
+        // whom each may ask, as the page of a chore and as a day, which reads them at once
+        const asking = isToAsk =>
+            ["BOB", "SAM", "DAN"].map(name =>
+                session(name, () =>
+                    Array.from(
+                        doing(name, C + "find#ChorePeople", {workEffortIdList: [bobs, samsTime, guestTime], isToAsk}).timeList
+                    )
+                        .filter(time => time.hasOthers)
+                        .map(time => [time.workEffortId, names(time.askList)].join(": "))
+                        .join()
+                )
+            )
+        const asked = {each: asking(false), once: asking(true)}
         const shown = session("SAM", () =>
             Array.from(
                 doing("SAM", C + "find#ChoreOccurrences", {workEffortIdList: [samsTime, bobs]}).occurrenceList,
@@ -974,9 +987,21 @@ feature("a page offers whom the services take: on a chore, to ask, and as who di
                 return found ? [found.section, nameOf(found.doneByPartyId), found.may.undo] : null
             })
         )
-        return {offered, shown, alone, early, refused, corrected, closed, how: how(samsTime), who: who(samsTime), next: now(sams)}
+        return {
+            offered,
+            asked,
+            shown,
+            alone,
+            early,
+            refused,
+            corrected,
+            closed,
+            how: how(samsTime),
+            who: who(samsTime),
+            next: now(sams)
+        }
     },
-    then({offered, shown, alone, early, refused, corrected, closed, how, who, next}) {
+    then({offered, asked, shown, alone, early, refused, corrected, closed, how, who, next}) {
         offered.bob == ["BOB,CAROL,DAN,GRAN,LEE,SAM", ""]
         offered.sam == ["SAM", ""]
         offered.guest == ["", ""]
@@ -986,6 +1011,8 @@ feature("a page offers whom the services take: on a chore, to ask, and as who di
         offered.samOfBob == ["", "SAM,GRAN"]
         offered.asGuest == ["", "DAN"]
         offered.hidden == [[], []]
+        asked.each.every(Boolean) == true
+        asked.once == asked.each
         shown == [true, true]
         alone == [[true, false]]
         early == "NOT_DONE"
