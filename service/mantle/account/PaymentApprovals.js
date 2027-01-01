@@ -265,7 +265,7 @@ function deliverRefund(p) {
         paymentId,
         organizationPartyId,
         statusId: "PmntDelivered",
-        effectiveDate: p.effectiveDate || ec.user.nowTimestamp,
+        effectiveDate: lib.momentOf(p.effectiveDate, organizationPartyId) || ec.user.nowTimestamp,
         paymentRefNum: String(p.referenceNumber || "").trim() || record.paymentRefNum || null
     })
     // one made for a return's credit is applied to it by its delivery

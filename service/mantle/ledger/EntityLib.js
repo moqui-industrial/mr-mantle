@@ -262,6 +262,22 @@ function bookDay(day, stamp, organizationPartyId) {
 function dayStartOf(day, organizationPartyId) {
     return zones.dayStart(calendarDateText(day), zones.organizationZone(organizationPartyId))
 }
+// The moment of a date a user chose for an organization's record: a day (yyyy-MM-dd) is that day in the organization's zone, from
+// its start, whatever the user's zone; a time, or a text with one, stays as it is. A service takes such a date as type="Object":
+// a Timestamp parameter would read the day in the user's zone, the day before for an organization west of it.
+function momentOf(value, organizationPartyId) {
+    if (value == null || value === "") return null
+    const text = String(value)
+    const isDay = /^\d{4}-\d{2}-\d{2}$/.test(text)
+    const moment = isDay
+        ? dayStartOf(text, organizationPartyId)
+        : value instanceof Date || /^-?\d+$/.test(text)
+          ? new Date(ms(value))
+          : ec.l10n.parseTimestamp(text)
+    if (!moment || Number.isNaN(Number(moment)) || (isDay && bookDay(null, moment, organizationPartyId) !== text))
+        denied("DATE_INVALID", "Choose a valid date")
+    return moment
+}
 // The day a moment of a date range (a find's from or thru date, the start of a day in the user's zone) stands for, to compare
 // with a calendar day field; a day text stays as it is.
 function rangeDay(value) {
@@ -715,6 +731,7 @@ function previous(op) {
     calendarDateText,
     bookDay,
     dayStartOf,
+    momentOf,
     todayOf,
     rangeDay,
     addDays,

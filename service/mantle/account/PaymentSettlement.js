@@ -19,11 +19,9 @@ const terms = () => ec.resource.script("component://mr-mantle/service/mantle/acc
 // An effective date as its book day and timestamp, the day in the organization's zone.
 function dateInput(value, canonicalDay = null, organizationPartyId = null) {
     if (!value) denied("EFFECTIVE_DATE_REQUIRED", "Choose an effective accounting date")
-    const text = String(value),
-        bookDay = canonicalDay || (day.test(text) ? text : policy.bookDay(null, value, organizationPartyId))
-    const timestamp = day.test(text) ? policy.dayStartOf(bookDay, organizationPartyId) : lib.ms(value)
-    if (!timestamp || !day.test(bookDay) || (!canonicalDay && policy.bookDay(null, timestamp, organizationPartyId) !== bookDay))
-        denied("DATE_INVALID", "Choose a valid accounting date")
+    const timestamp = lib.ms(policy.momentOf(value, organizationPartyId)),
+        bookDay = canonicalDay || policy.bookDay(null, timestamp, organizationPartyId)
+    if (!day.test(bookDay)) denied("DATE_INVALID", "Choose a valid accounting date")
     return {day: bookDay, timestamp}
 }
 // The control account of a document's posting, with the organization's parents as of the document's date, or of the settlement's
@@ -286,7 +284,7 @@ function adjustmentRow(scope, date, byKey, row, index, earlier = {}) {
 function normalized(p, lock = false) {
     const scope = context(p, true, lock),
         date = dateInput(p.effectiveDate, p.accountingDate, scope.organizationPartyId),
-        selectionThroughDate = p.asOfDate || ec.user.nowTimestamp,
+        selectionThroughDate = lib.ms(policy.momentOf(p.asOfDate, scope.organizationPartyId) || ec.user.nowTimestamp),
         selectionThroughDay = p.selectionThroughDay || policy.bookDay(null, selectionThroughDate, scope.organizationPartyId)
     const allocations = Array.from(p.allocations || []),
         adjustments = Array.from(p.adjustments || [])

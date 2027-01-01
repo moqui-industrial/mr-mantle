@@ -314,6 +314,7 @@ function openItems(p) {
     const scope = context(p),
         activeKinds = p.sourceKind ? [p.sourceKind] : kinds
     if (activeKinds.some(kind => !kinds.includes(kind))) denied("SETTLEMENT_KIND_INVALID", "Choose a settlement record type")
+    const throughDate = lib.policy.momentOf(p.asOfDate, scope.organizationPartyId) || ec.user.nowTimestamp
     const result = {
         invoiceRows: [],
         creditRows: [],
@@ -328,8 +329,8 @@ function openItems(p) {
         capabilities: scope.capabilities,
         balanceBasis: "current",
         balanceAsOfDate: ec.user.nowTimestamp,
-        selectionThroughDate: p.asOfDate || ec.user.nowTimestamp,
-        selectionThroughDateText: lib.policy.bookDay(null, p.asOfDate || ec.user.nowTimestamp, scope.organizationPartyId),
+        selectionThroughDate: throughDate,
+        selectionThroughDateText: lib.policy.bookDay(null, throughDate, scope.organizationPartyId),
         totals: {basis: "page"}
     }
     for (const kind of activeKinds) {
@@ -995,9 +996,9 @@ function methodScope(p) {
 // When a payment's methods must be active: at some time of the payment's day, as its date is that day's start and an account or a
 // card may be added, or replaced, during the day. One of today must be active now, unless the payment was sent already (sent).
 function methodSpan(date, organizationPartyId, sent = false) {
-    const {bookDay, todayOf, dayStartOf, addDays} = lib.entityLib
+    const {bookDay, momentOf, todayOf, dayStartOf, addDays} = lib.entityLib
     const now = Number(lib.ms(ec.user.nowTimestamp))
-    const day = date ? bookDay(null, date, organizationPartyId) : todayOf(organizationPartyId)
+    const day = date ? bookDay(null, momentOf(date, organizationPartyId), organizationPartyId) : todayOf(organizationPartyId)
     const isToday = day === todayOf(organizationPartyId)
     return {
         from: isToday && !sent ? now : Number(lib.ms(dayStartOf(day, organizationPartyId))),

@@ -1532,7 +1532,9 @@ single-currency refusal of P4 and P19 (D18) is gone. The logic is in `ledger/Cur
 
 - `ledger/EntityLib.js`: the helpers the finance modules share: entity reads without artifact authorization (each
   module checks its permissions first), calls and probes, dates and book days (`bookDay`: the calendar day, else the
-  timestamp's day in the user's zone), display values, amounts, refusals with reason codes (`denied`, `reasonCode`),
+  timestamp's day in the organization's zone; `momentOf`: the moment of a date a user chose, a day being that day in the
+  organization's zone, for a parameter of `type="Object"`, since a Timestamp one reads a day in the user's zone, the day
+  before for an organization west of it), display values, amounts, refusals with reason codes (`denied`, `reasonCode`),
   party names that leave out private parties, paging and operation keys. Nothing in it authorizes.
 - `ledger/AccountingPolicy.js`: permissions, organization scope and record checks; a refusal has a reason code.
 - `ledger/Currencies.js`: rates by day, document rates, the base-currency conversion of a posting and of an
