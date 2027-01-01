@@ -70,12 +70,12 @@ const openIn = questions => (questions || []).find(isOpen) || null
 // The open one about a time, for which it waits; null for none
 const waitingOf = workEffortId => openIn(questionsAbout(workEffortId))
 
-// Of some tasks (rows) those that wait for a look, a Set of their ids
-function waitingAmong(works) {
-    const started = works.filter(row => row.statusId === STARTED).map(row => row.workEffortId)
-    const asking = Array.from(reasonsOf(started).keys())
-    const questions = asking.length ? questionsOf(asking) : new Map()
-    return new Set(asking.filter(id => openIn(questions.get(id))))
+// What the table of ChoreAccess.js asks of a look, without who gives it, for some tasks (rows) read at once: workEffortId => {asksLook, isWaiting}
+function looksAt(works) {
+    const reasons = reasonsOf(works.map(row => row.workEffortId))
+    const started = works.filter(row => row.statusId === STARTED && reasons.has(row.workEffortId)).map(row => row.workEffortId)
+    const questions = started.length ? questionsOf(started) : new Map()
+    return id => ({asksLook: reasons.has(id), isWaiting: !!openIn(questions.get(id))})
 }
 
 // ===== who looks =====
@@ -222,7 +222,7 @@ function lookOf(times, chores, organizationPartyId, partyId) {
     questionsAbout,
     openIn,
     waitingOf,
-    waitingAmong,
+    looksAt,
     people,
     mayLookAt,
     starterUserId,
