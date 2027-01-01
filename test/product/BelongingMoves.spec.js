@@ -273,7 +273,7 @@ feature(
             const entry = doing("SAM", "get#AssetHistory", {assetId: drill}).historyList[0]
             const states = rows(
                 "moqui.entity.EntityAuditLog",
-                {pkPrimaryValue: drill, changedFieldName: "statusId"},
+                {changedEntityName: ASSET, pkPrimaryValue: drill, changedFieldName: "statusId"},
                 "auditHistorySeqId"
             )
             return {

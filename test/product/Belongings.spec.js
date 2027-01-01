@@ -180,7 +180,7 @@ feature(
             // what Chatter shows of the thing's log
             const panel = changedFieldName =>
                 session("PAT", () => {
-                    const row = rows("moqui.entity.EntityAuditLog", {pkPrimaryValue: dear, changedFieldName})[0]
+                    const row = rows("moqui.entity.EntityAuditLog", {changedEntityName: ASSET, pkPrimaryValue: dear, changedFieldName})[0]
                     return !!call("mantle.party.CommunicationServices.get#RecordLinkInfo", {
                         ...{recordEntityName: "moqui.entity.EntityAuditLog", recordId: row.auditHistorySeqId, checkOnly: true}
                     }).recordVisible

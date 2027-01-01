@@ -38,6 +38,11 @@ const ofHomes = [
 // account's use; the accounts of a place, whose key is the place's own, so that such a find counts every place). A find that names their keys alone joins neither with no filter, and both with one: it has the rows without that record too,
 // or not. What reads them names a field of that record, so nothing is lost; they are counted by all their fields alone
 const joinedBetween = [
+    "mantle.humanres.employment.TimeEntryFacility",
+    "mantle.order.OrderHeaderPartFacilityStatus",
+    "mantle.product.issuance.AssetIssuanceOriginFacilityAndOwnerDetail",
+    "mantle.product.issuance.AssetIssuanceOriginSummary",
+    "mantle.shipment.ShipmentSegmentFacilityStatus",
     "mantle.facility.FacilityAndGlAppl",
     "mantle.facility.FacilityShippingReservationSummary",
     "mantle.ledger.transaction.AcctgTransEntryReceiptSummary",
