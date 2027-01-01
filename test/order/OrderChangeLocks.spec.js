@@ -50,6 +50,24 @@ feature("a line is added or taken off while another line of the order is changed
         removed == [["", ""], 15]
     }
 })
+// As a rule after the commit of its approval (DropShip.js) has the order, which it locks from its parts on. What writes a line itself, as
+// the entity REST API may, has the parts before the line too, so it waits with nothing that the other needs.
+feature("a line is written by itself while a service has its order: the write waits, and both are done", {
+    when() {
+        const run = (line, values) => {
+            const o = sold(), key = {orderId: o.orderId, orderItemSeqId: line}
+            const errors = queued([HEADER, {orderId: o.orderId}], [changed(o), [values ? "update#" + ORDER_ITEM : "delete#" + ORDER_ITEM, {...key, ...values}, null]])
+            return [errors, lib.num(one(HEADER, {orderId: o.orderId}).grandTotal)]
+        }
+        return {priced: run("02", {unitAmount: 6}), same: run("01", {quantity: 4}), described: run("01", {itemDescription: "Spec"}), removed: run("02")}
+    },
+    then({priced, same, described, removed}) {
+        priced == [["", ""], 21]
+        same == [["", ""], 24]
+        described == [["", ""], 19]
+        removed == [["", ""], 15]
+    }
+})
 feature("a purchase is cancelled while it is received: the first is done and the second refused in plain words", {
     when() {
         const run = receivedFirst => {
