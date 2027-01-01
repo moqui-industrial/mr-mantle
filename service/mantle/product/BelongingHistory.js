@@ -269,6 +269,8 @@ const passingBoxes = passing("passedBox", BOX, "containerId", {
 const endedThere = {
     key: "endedThere",
     of: "place",
+    // not all of its entries are of the place
+    isPartial: true,
     source: ({thingIds}) => ({find: () => logAmong(ASSET, "statusId", thingIds).condition(ENDED()), ...LOGGED}),
     dress(rows, {all, facilityIds}) {
         const records = recordsOf(rows, ASSET, "assetId")
@@ -365,17 +367,23 @@ function pageOf(about, p) {
             const [one, other] = [best?.rows.peek(), each.rows.peek()]
             return other && (!one || other.at > one.at) ? each : best
         }, null)
+    const take = count => {
+        const taken = []
+        for (let each = next(); each && taken.length < count; each = next()) taken.push({part: each.part, ...each.rows.take()})
+        return taken
+    }
     const list = []
     let last = null
     while (list.length < size) {
-        const taken = []
-        for (let each = next(); each && taken.length < size - list.length; each = next())
-            taken.push({part: each.part, ...each.rows.take()})
+        const taken = take(size - list.length)
         if (!taken.length) break
         last = taken[taken.length - 1]
         list.push(...told(taken, about))
     }
-    return {historyList: list, nextCursor: last && next() ? last.part.key + ":" + last.id : null}
+    // there is a next page where something follows that is told
+    let isMore = false
+    while (!isMore && next()) isMore = !next().part.isPartial || told(take(size), about).length > 0
+    return {historyList: list, nextCursor: isMore ? last.part.key + ":" + last.id : null}
 }
 // The entries in words, each part by one look at all of its own; those that are not to be told are left out
 function told(taken, about) {
