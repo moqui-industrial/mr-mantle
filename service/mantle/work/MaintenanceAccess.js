@@ -112,6 +112,14 @@ function covers(userScope, partyId) {
     // every organization is every business
     return userScope.organizationPartyIds == null ? !ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").foreign(partyId) : userScope.organizationPartyIds.includes(partyId)
 }
+// A find past the filters, of the scope's organizations: every business's for every organization, and of the job of plans, which has the
+// system's scope, every one's
+function ofScope(userScope, query, field = "organizationPartyId") {
+    if (userScope.organizationPartyIds != null)
+        return query.condition(field, "in", Array.from(userScope.organizationPartyIds).concat(["_NA_"]))
+    if (userScope.system) return query
+    return ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").ofBusinesses(query, field)
+}
 function requireCapability(userScope, capability) {
     if (!Object.hasOwn(userScope.capabilities, capability)) throw new Error("Unknown maintenance capability " + capability)
     if (!userScope.capabilities[capability]) denied("PERMISSION_DENIED", "Maintenance " + capability + " is required")
@@ -199,10 +207,11 @@ const openStatuses = ["WeInPlanning", "WeApproved", "WeInProgress", "WeOnHold"]
 const freeLimit = 2000
 function freeWork(userScope, workEffortIds = null) {
     if (!userScope.capabilities.execute || !userScope.partyId || workEffortIds?.length === 0) return []
-    const orders = find("mantle.work.maintenance.MaintenanceWorkOrderDetail").condition("statusId", "in", openStatuses)
+    const orders = ofScope(
+        userScope,
+        find("mantle.work.maintenance.MaintenanceWorkOrderDetail").condition("statusId", "in", openStatuses)
+    )
     if (workEffortIds) orders.condition("workEffortId", "in", workEffortIds)
-    if (userScope.organizationPartyIds != null)
-        orders.condition("organizationPartyId", "in", Array.from(userScope.organizationPartyIds).concat(["_NA_"]))
     const open = Array.from(orders.selectField("workEffortId").orderBy("workEffortId").limit(freeLimit).list()).map(
         row => row.workEffortId
     )
@@ -365,6 +374,7 @@ const workStatusLabels = () =>
     ownOrganizations,
     requesterOrganizations,
     covers,
+    ofScope,
     requireCapability,
     requireOrganization,
     requireMember,

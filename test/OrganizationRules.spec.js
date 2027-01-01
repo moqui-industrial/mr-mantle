@@ -238,6 +238,12 @@ feature("a view that sums over a held member it may not have, or reads a view of
     }
 })
 
+const hasIn = (node, alias, field) =>
+    node.children("alias").some(found => found.attribute("entity-alias") === alias
+        && !found.attribute("function") && (found.attribute("field") || found.attribute("name")) === field)
+    || node.children("alias-all").some(found => found.attribute("entity-alias") === alias
+        && !found.children("exclude").some(left => left.attribute("field") === field))
+
 // The filters of a household's records (the MPC_HOME rows of MANTLE_PRIVATE_CONTACT) are no condition until the server has a household,
 // and the set refuses a view without an alias of a field they compare: such a view finds nothing from then on.
 feature("a view with a record a household may have has an alias of each field its household filter compares", {
@@ -250,17 +256,19 @@ feature("a view with a record a household may have has an alias of each field it
             const named = Array.from(rule.matchAll(/'(\w+)'|(\w+):/g), found => found[1] || found[2]).filter(name => known.includes(name))
             const fields = rule.startsWith("limitParty") ? ["ownerPartyId", "partyId", "privateOwnerUserId"]
                 : rule.startsWith("limitRelationship") ? ["toPartyId", "fromPartyId", "relationshipTypeEnumId"]
-                : rule.startsWith("limitWork") ? ["workEffortId"] : named.length ? named : ["organizationPartyId"]
+                : rule.startsWith("limitWork") ? ["workEffortId"] : rule.startsWith("limitPlace") ? ["facilityId"] : named.length ? named : ["organizationPartyId"]
             compared.set(row.entityName, fields)
         }
+        // how a member is joined: from which one, by which relationship or fields
+        const joined = member => [member.attribute("entity-name"), member.attribute("join-from-alias"),
+            ...member.children("key-map").map(key => key.attribute("field-name") + "=" + (key.attribute("related") || ""))].join()
         const missing = viewNodes().flatMap(node => node.children("member-entity").flatMap(member => {
-            const alias = member.attribute("entity-alias")
-            const has = field => node.children("alias").some(found => found.attribute("entity-alias") === alias
-                    && !found.attribute("function") && (found.attribute("field") || found.attribute("name")) === field)
-                || node.children("alias-all").some(found => found.attribute("entity-alias") === alias
-                    && !found.children("exclude").some(left => left.attribute("field") === field))
+            // the field of the same record, in an optional member beside this one (FOWN of AssetFindView), is the one that the filter compares
+            const twins = node.children("member-entity").filter(other => joined(other) === joined(member) && other.attribute("join-optional") === "true")
+                .map(other => other.attribute("entity-alias"))
+            const has = field => [member.attribute("entity-alias"), ...twins].some(alias => hasIn(node, alias, field))
             return (compared.get(member.attribute("entity-name")) || []).filter(field => !has(field))
-                .map(field => node.attribute("entity-name") + " " + alias + "." + field)
+                .map(field => node.attribute("entity-name") + " " + member.attribute("entity-alias") + "." + field)
         }))
         return {entities: compared.size, missing}
     },

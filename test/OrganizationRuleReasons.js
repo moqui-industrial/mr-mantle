@@ -198,6 +198,12 @@
         "ChoreFinds.js and ChoreTimes.js alone read it, past the filters, for the chores that ChoreAccess.js gives their user": [
             "mantle.work.chore.ChoreOccurrenceDetail"
         ],
+        "ChoreFinds.js alone reads it, past the filters, for the chores that ChoreAccess.js gives their user": [
+            "mantle.work.chore.ChoreOccurrenceOfPerson"
+        ],
+        "ChoreTimes.js alone reads it, past the filters, for the job that takes the times of chores off who has left": [
+            "mantle.work.chore.ChoreOccurrenceOfGone"
+        ],
         "MediaCatalog.js alone reads it, past the filters, for the items of a library whose source counts no more": [
             "mantle.media.MediaItemFile"
         ],

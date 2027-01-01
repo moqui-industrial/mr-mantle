@@ -39,9 +39,9 @@ function facilityOf(userScope, facilityId, lock = false) {
 function facilityLabel(facility) {
     return facility.facilityName ? facility.facilityName + " (" + facility.facilityId + ")" : facility.facilityId
 }
-function enumOf(enumId, enumTypeId, label) {
+function enumOf(enumId, enumTypeId, label, enumTypeIds = [enumTypeId]) {
     const row = one("moqui.basic.Enumeration", {enumId})
-    if (!row || row.enumTypeId !== enumTypeId) denied("VALUE_INVALID", "Choose a valid " + label)
+    if (!row || !enumTypeIds.includes(row.enumTypeId)) denied("VALUE_INVALID", "Choose a valid " + label)
     return row
 }
 function closed(location, now = ms(ec.user.nowTimestamp)) {
@@ -69,7 +69,16 @@ function storeFacility(p) {
         denied("REASON_REQUIRED", "Give a reason for the change of owner")
     const facilityName = has("facilityName") ? text(p.facilityName) : existing?.facilityName
     if (!facilityName) denied("NAME_REQUIRED", "Give the facility a name")
-    if (!blank(p.facilityTypeEnumId)) enumOf(p.facilityTypeEnumId, "FacilityType", "facility type")
+    // a home's places have kinds of their own beside a business's
+    if (!blank(p.facilityTypeEnumId))
+        enumOf(
+            p.facilityTypeEnumId,
+            "FacilityType",
+            "facility type",
+            ec.resource
+                .script("component://mr-mantle/service/mantle/party/Households.js")
+                .kindTypes("FacilityType", ownerPartyId || inherited)
+        )
     const clearParent = p.clearParent === true || p.clearParent === "true" || p.clearParent === "Y"
     const parentChanged = !blank(p.parentFacilityId) && p.parentFacilityId !== existing?.parentFacilityId
     if (parentChanged) {

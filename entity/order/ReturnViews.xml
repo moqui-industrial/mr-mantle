@@ -118,6 +118,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="customerPartyId" entity-alias="OPRT"/>
         <alias name="lotId" entity-alias="ASST"/>
         <alias name="facilityId" entity-alias="ASST"/>
+        <!-- for the filter of households' records, only compared -->
+        <alias entity-alias="ASST" name="asstOwnerPartyId" field="ownerPartyId" default-select="false"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="SHPM" name="shpmFromPartyId" field="fromPartyId" default-select="false"/>
         <alias entity-alias="SHPM" name="shpmToPartyId" field="toPartyId" default-select="false"/>

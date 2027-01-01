@@ -199,12 +199,20 @@ along with this software (see the LICENSE.md file). If not, see
 
         <!-- hemp: mr-mantle:data-statement/Asset#d2kt5 -->
         <field name="serialNumber" type="text-medium" enable-audit-log="update"/>
+        <field name="manufacturerName" type="text-medium" enable-audit-log="update"><description>Who made it, as it says on the thing, for an asset
+            of no product: a household's belonging. With a productId the product says it.</description></field>
+        <field name="modelName" type="text-medium" enable-audit-log="update"/>
+        <field name="modelYear" type="number-integer" enable-audit-log="update"/>
+        <field name="itemCount" type="number-integer" enable-audit-log="update"><description>How many things one record is for, such as six chairs: a
+            number to read. It is no stock, which hasQuantity and its totals are.</description></field>
         <field name="softIdentifier" type="text-medium"/>
         <field name="activationNumber" type="text-medium"/>
         <field name="activationValidThru" type="date-time"/>
 
         <field name="receivedDate" type="date-time"/>
         <field name="acquiredDate" type="date-time"/>
+        <field name="acquiredFromName" type="text-medium" enable-audit-log="update"><description>Who it was bought or had from, as text: for an
+            asset with no acquireOrderId.</description></field>
         <field name="manufacturedDate" type="date-time"/>
         <field name="expectedEndOfLife" type="date" enable-audit-log="update"/>
         <field name="actualEndOfLife" type="date"/>
@@ -382,6 +390,21 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="System Software" enumId="AsClsSoftSystem" parentEnumId="AsClsComputerSoft" enumTypeId="AssetClass"/>
             <moqui.basic.Enumeration description="Application Software" enumId="AsClsSoftApp" parentEnumId="AsClsComputerSoft" enumTypeId="AssetClass"/>
             <moqui.basic.Enumeration description="Utility Software" enumId="AsClsSoftUtility" parentEnumId="AsClsComputerSoft" enumTypeId="AssetClass"/>
+
+            <!-- What a household has beside the classes above. A type of their own, as no list of a business's offers them (Households.js
+                kindTypes) -->
+            <moqui.basic.EnumerationType description="Kind of Belonging" enumTypeId="HomeAssetClass"/>
+            <moqui.basic.Enumeration description="Appliance" enumId="AsClsAppliance" enumTypeId="HomeAssetClass" sequenceNum="1"/>
+            <moqui.basic.Enumeration description="Furniture" enumId="AsClsFurniture" enumTypeId="HomeAssetClass" sequenceNum="2"/>
+            <moqui.basic.Enumeration description="Electronics" enumId="AsClsElectronics" enumTypeId="HomeAssetClass" sequenceNum="3"/>
+            <moqui.basic.Enumeration description="Tool" enumId="AsClsTool" enumTypeId="HomeAssetClass" sequenceNum="4"/>
+            <moqui.basic.Enumeration description="Bicycle" enumId="AsClsBicycle" enumTypeId="HomeAssetClass" sequenceNum="5"/>
+            <moqui.basic.Enumeration description="Motorcycle" enumId="AsClsMotorcycle" enumTypeId="HomeAssetClass" sequenceNum="6"/>
+            <moqui.basic.Enumeration description="Camper" enumId="AsClsCamper" enumTypeId="HomeAssetClass" sequenceNum="7"/>
+            <moqui.basic.Enumeration description="Sports Gear" enumId="AsClsSports" enumTypeId="HomeAssetClass" sequenceNum="8"/>
+            <moqui.basic.Enumeration description="Musical Instrument" enumId="AsClsInstrument" enumTypeId="HomeAssetClass" sequenceNum="9"/>
+            <moqui.basic.Enumeration description="Clothing" enumId="AsClsClothing" enumTypeId="HomeAssetClass" sequenceNum="10"/>
+            <moqui.basic.Enumeration description="Keepsake" enumId="AsClsKeepsake" enumTypeId="HomeAssetClass" sequenceNum="11"/>
 
             <!-- Asset Status -->
             <moqui.basic.StatusType description="Asset" statusTypeId="Asset"/>
@@ -611,6 +634,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Vehicle Identification Number (VIN)" enumId="AitVin" enumTypeId="AssetIdentificationType"/>
             <moqui.basic.Enumeration description="Gas Card Number" enumId="AitGasCard" enumTypeId="AssetIdentificationType"/>
             <moqui.basic.Enumeration description="License Plate Number" enumId="AitLicensePlate" enumTypeId="AssetIdentificationType"/>
+            <moqui.basic.Enumeration description="Shop Barcode" enumId="AitShopBarcode" enumTypeId="AssetIdentificationType"/>
         </seed-data>
     </entity>
 
@@ -777,6 +801,11 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Pallet EUR3 1.0x1.2m" enumId="CtPalletEur3" enumTypeId="ContainerType"/>
             <moqui.basic.Enumeration description="Container ISO 40ft" enumId="CtContainerIso40" enumTypeId="ContainerType"/>
             <moqui.basic.Enumeration description="Container ISO 20ft" enumId="CtContainerIso20" enumTypeId="ContainerType"/>
+
+            <!-- A household's box, whose name is its description; in a type of its own, as no list of a business's offers it
+                (Households.js kindTypes) -->
+            <moqui.basic.EnumerationType description="Kind of Box at Home" enumTypeId="HomeContainerType"/>
+            <moqui.basic.Enumeration description="Box" enumId="CtBox" enumTypeId="HomeContainerType" sequenceNum="1"/>
         </seed-data>
     </entity>
 

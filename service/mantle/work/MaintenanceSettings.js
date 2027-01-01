@@ -574,7 +574,9 @@ function readiness(p) {
             find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list()
         ).map(row => row.partyId)
         const scoped =
-            userScope.organizationPartyIds == null ? internal : userScope.organizationPartyIds.filter(id => internal.includes(id))
+            userScope.organizationPartyIds == null
+                ? ec.resource.script("component://mr-mantle/service/mantle/party/Households.js").businessIds()
+                : userScope.organizationPartyIds.filter(id => internal.includes(id))
         organizationPartyIds = scoped.filter(organizationPartyId => {
             // an organization whose use cannot be read is logged by name and the others go on
             try {

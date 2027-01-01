@@ -21,6 +21,7 @@
 // - A facility: in the caller's facility scope (FacilityScope.js) to read; FACILITY_EDIT there to write, as store#Facility.
 // - An asset: in the stock scope (StockScope.js: its owner's or its facility's owner's organization) to read;
 //   MAINTENANCE_RESOURCE_EDIT or FACILITY_EDIT there to write.
+// - A household's facility or asset: MAINTENANCE_RESOURCE_VIEW in that household beside it (facility/HouseholdResources.js).
 // - An event: who sees it reads where it is (EventServices.check#EventAccess); who may change it chooses the point, with
 //   PARTY_LOCATION_EDIT.
 // - A transaction's address (an order's, a shipment's or an invoice's own contact mechanism, kept by the document when the
@@ -44,6 +45,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const stockScope = ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js")
+const homeResources = ec.resource.script("component://mr-mantle/service/mantle/facility/HouseholdResources.js")
 // read only when a rule needs them: Sales' account scope and People's
 const salesAccess = () => ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const peopleAccess = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
@@ -281,22 +283,25 @@ function partyLabel(partyId) {
 
 // ===== facilities and assets =====
 function facilityRead(who, facility) {
-    return !!facility && !!who.userId && !who.external && facilityScope.ownsFacility(who.facilityScope(), facility)
+    return (
+        !!facility &&
+        !!who.userId &&
+        !who.external &&
+        facilityScope.ownsFacility(who.facilityScope(), facility) &&
+        homeResources.sees("mantle.facility.Facility", facility)
+    )
 }
 function facilityWrite(who, facility) {
     return facilityRead(who, facility) && access.has("FACILITY_EDIT")
 }
-// An asset of a household, or in a place of one, that the request is not in: every organization is every business
-const isForeignAsset = ({ownerPartyId, facilityId}) =>
-    households.ids().length > 0 &&
-    [ownerPartyId, facilityId && facilityScope.facilityOrganization(facilityId)].some(households.foreign)
 function assetRead(who, asset) {
     return (
         !!asset &&
         !!who.userId &&
         !who.external &&
         stockScope.assetAllowed({organizationIds: who.facilityScope().organizationPartyIds}, asset) &&
-        !isForeignAsset(asset)
+        !homeResources.isForeign("mantle.product.asset.Asset", asset) &&
+        homeResources.sees("mantle.product.asset.Asset", asset)
     )
 }
 function assetWrite(who, asset) {
@@ -1066,11 +1071,8 @@ function ancestorOrganizations(rows) {
     }
     return found
 }
-// A find of every organization's records, which is every business's: a household's are its people's to see
-const ofBusinesses = (query, ...fields) =>
-    households.ids().length
-        ? fields.reduce((narrowed, field) => narrowed.condition(households.conditionOf(households.limit(field))), query)
-        : query
+// The organizations whose facilities and assets a layer shows: those of the caller's scope, but a household whose places they may not see
+const layerOrganizations = who => who.facilityScope().organizationPartyIds?.filter(homeResources.opens) ?? null
 // The facilities of the caller's facility scope with their own point within the viewport, open ones only, at most limit.
 // A facility with no owner of its own is its nearest owning ancestor's: those of the viewport are read apart, a page of
 // limit + 1 at a time and each page scope-checked before it counts, at most OWNERLESS_PAGES pages; stopping there says
@@ -1080,8 +1082,7 @@ function facilityFeatures(p) {
     const box = extentOf(p.extent)
     const limit = limitOf(p.limit)
     if (!who.userId || who.external || !limit) return {features: [], truncated: false}
-    const userScope = who.facilityScope()
-    const organizations = userScope.organizationPartyIds
+    const organizations = layerOrganizations(who)
     if (organizations != null && !organizations.length) return {features: [], truncated: false}
     const cf = ec.entity.conditionFactory
     const open = cf.makeCondition(
@@ -1094,7 +1095,8 @@ function facilityFeatures(p) {
     let rows
     if (organizations == null) {
         const found = Array.from(
-            ofBusinesses(base(), "ownerPartyId")
+            households
+                .ofBusinesses(base(), "ownerPartyId")
                 .limit(limit + 1)
                 .list()
         )
@@ -1156,7 +1158,7 @@ function assetFeatures(p) {
     const box = extentOf(p.extent)
     const limit = limitOf(p.limit)
     if (!who.userId || who.external || !limit) return {features: [], truncated: false}
-    const organizations = who.facilityScope().organizationPartyIds
+    const organizations = layerOrganizations(who)
     if (organizations != null && !organizations.length) return {features: [], truncated: false}
     const cf = ec.entity.conditionFactory
     let query = find("mantle.product.asset.AssetGeoPoint")
@@ -1173,7 +1175,7 @@ function assetFeatures(p) {
                 "or"
             )
         )
-    else query = ofBusinesses(query, "ownerPartyId", "facilityOwnerPartyId")
+    else query = households.ofBusinesses(query, "ownerPartyId", "facilityOwnerPartyId")
     const found = Array.from(query.limit(limit + 1).list())
     const rows = found.slice(0, limit)
     const precision = precisions(rows.map(row => row.geoPointId))

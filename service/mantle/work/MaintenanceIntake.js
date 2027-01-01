@@ -27,6 +27,7 @@ const maintenanceStack = ec.resource.script("component://mr-mantle/service/mantl
 const units = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/UnitEmployers.js")
 const {checkedFind, checkedOne, find, one, denied, call, ms} = lib
 
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const REQUEST = "mantle.request.Request"
 const REQUEST_VIEW = "mantle.work.maintenance.MaintenanceRequestDetail"
 const REQUEST_PARTY = "mantle.request.RequestParty"
@@ -83,7 +84,7 @@ function reportOrganizations(userScope) {
     return userScope.capabilities.anyRead ? userScope.organizationPartyIds : maintenanceAccess.requesterOrganizations()
 }
 const covers = (organizationPartyIds, partyId) =>
-    !!partyId && (organizationPartyIds == null || organizationPartyIds.includes(partyId))
+    !!partyId && (organizationPartyIds == null ? !households.foreign(partyId) : organizationPartyIds.includes(partyId))
 
 // ===== targets =====
 // The one target of a report: equipment (not stock) or a facility, of the organizations; {kind, id, entityName, name,
@@ -157,7 +158,10 @@ function recordTarget(requestId, target) {
 // The facilities of organizations with those inside them (a room inherits its building's owner), bounded.
 function facilityTree(organizationPartyIds) {
     let level = Array.from(
-        (organizationPartyIds == null ? find(FACILITY) : find(FACILITY).condition("ownerPartyId", "in", organizationPartyIds))
+        (organizationPartyIds == null
+            ? households.ofBusinesses(find(FACILITY), "ownerPartyId")
+            : find(FACILITY).condition("ownerPartyId", "in", organizationPartyIds)
+        )
             .selectField("facilityId")
             .limit(queueScanLimit)
             .list()
@@ -273,7 +277,7 @@ function reportTargets(p) {
     const term = text(p.term)
     const facilityIds = facilityTree(organizationPartyIds)
     const options = []
-    const equipment = find(ASSET)
+    const equipment = (organizationPartyIds == null ? households.ofBusinesses(find(ASSET), "ownerPartyId") : find(ASSET))
         .condition("assetTypeEnumId", "not-in", stockTypes)
         .condition("assetTypeEnumId", "is-not-null", null)
         .orderBy("assetName")

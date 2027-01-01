@@ -96,8 +96,7 @@ function candidateRoots(userScope, p, from) {
             "or"
         )
     )
-    if (userScope.organizationPartyIds != null)
-        query = query.condition("ownerPartyId", "in", Array.from(userScope.organizationPartyIds).concat(["_NA_"]))
+    query = maintenanceAccess.ofScope(userScope, query, "ownerPartyId")
     const organizationId = text(p.organizationPartyId)
     if (organizationId) query = query.condition("ownerPartyId", maintenanceAccess.requireOrganization(userScope, organizationId))
     if (text(p.facilityId)) query = query.condition("facilityId", "in", subtreeIds(text(p.facilityId)))

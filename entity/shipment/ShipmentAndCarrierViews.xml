@@ -101,6 +101,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="statusDescription" entity-alias="STSI" field="description"/>
         <alias name="destinationFacilityName" entity-alias="DFAC" field="facilityName"/>
         <alias name="destinationFacilityPseudoId" entity-alias="DFAC" field="pseudoId"/>
+        <!-- for the filter of households' records, only compared -->
+        <alias name="destinationFacilityOwnerPartyId" entity-alias="DFAC" field="ownerPartyId" default-select="false"/>
         <alias name="fromRoleTypeId" entity-alias="FPTRL" field="roleTypeId"/>
     </view-entity>
 
@@ -118,6 +120,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="segmentStatusId" entity-alias="SHRS" field="statusId"/>
         <alias name="statusDescription" entity-alias="STSI" field="description"/>
         <alias name="originFacilityName" entity-alias="OFAC" field="facilityName"/>
+        <!-- for the filter of households' records, only compared -->
+        <alias name="originFacilityOwnerPartyId" entity-alias="OFAC" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="ShipmentSegmentFacilityStatus" package="mantle.shipment">

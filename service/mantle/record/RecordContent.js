@@ -96,6 +96,13 @@ function parentScope(type, p) {
         org = internal(one("mantle.product.asset.Asset", {assetId: p.assetId})?.ownerPartyId)
     if (type === "mantle.product.quality.QualityInspection" && p.facilityId && !org)
         org = internal(one("mantle.facility.Facility", {facilityId: p.facilityId})?.ownerPartyId)
+    // a box names no organization: its place's, or that of what the place is in
+    if (type === "mantle.product.asset.Container" && p.facilityId)
+        org = internal(
+            ec.resource
+                .script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+                .facilityOrganization(p.facilityId)
+        )
     fields.organizationPartyId = org && org !== "_NA_" ? org : null
     return fields
 }

@@ -23,6 +23,7 @@ const partyNotes = () => ec.resource.script("component://mr-mantle/service/mantl
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const {checkedFind, find, one, denied, call, ms} = lib
 
 const ASSET = "mantle.product.asset.Asset"
@@ -138,7 +139,7 @@ function equipmentFind(userScope, facilities, start = find(ASSET)) {
     let query = start
         .condition("assetTypeEnumId", "is-not-null", null)
         .condition("assetTypeEnumId", "not-in", stockTypes)
-    if (userScope.organizationPartyIds == null) return query
+    if (userScope.organizationPartyIds == null) return households.ofBusinesses(query, "ownerPartyId")
     const organizationPartyIds = Array.from(userScope.organizationPartyIds)
     if (!organizationPartyIds.length) return query.condition("assetId", "_NA_")
     const alternatives = [factory().makeCondition("ownerPartyId", "in", organizationPartyIds)]
@@ -361,7 +362,10 @@ function findFacilities(p) {
     const anchored = !blank(p.facilityId) || (!blank(p.parentFacilityId) && !String(p.parentFacilityId).startsWith("hidden-"))
     const userScope = listScope(scopeWith("resourceRead"), anchored)
     const facilities = scopedFacilities(userScope)
-    const scoped = query => (facilities == null ? query : query.condition("facilityId", "in", facilities.size ? Array.from(facilities) : ["_NA_"]))
+    const scoped = query =>
+        facilities == null
+            ? households.ofBusinesses(query, "ownerPartyId")
+            : query.condition("facilityId", "in", facilities.size ? Array.from(facilities) : ["_NA_"])
     let hiddenRows = []
     const filtered = () => {
         let query = scoped(find(FACILITY))

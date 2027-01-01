@@ -483,7 +483,7 @@ function startEquipmentReturn(p) {
     const at = ms(change.effectiveDate) ?? nowMs()
     const held = holdingsAt(
         [change.organizationPartyId],
-        rows(CUSTODY, {partyId: change.partyId}).filter(
+        custodyRows({partyId: change.partyId}).filter(
             row => (ms(row.thruDate) ?? Infinity) > at && (ms(row.fromDate) ?? -Infinity) <= Math.max(at, nowMs())
         )
     )
@@ -848,7 +848,11 @@ function submitExitInterview(p) {
 // The holdings (AssetPartyAssignment rows) that are the organizations' to read and to take back: those of a person they employ or
 // employed (a leaver's unreturned equipment too), of equipment one of them owns; and of equipment that is no other employer's of the
 // person (shared, leased or a parent's), a holding that began before the person left them. What a person holds from another
-// employer is that employer's.
+// employer is that employer's, and what a household owns is no employer's (custodyRows leaves it out for every reader).
+const custodyRows = conditions =>
+    ec.resource
+        .script("component://mr-mantle/service/mantle/facility/HouseholdResources.js")
+        .atWork(Array.from(rows(CUSTODY, conditions)))
 const ownerOf = asset => (asset.ownerPartyId && asset.ownerPartyId !== "_NA_" ? asset.ownerPartyId : null)
 function holdingsAt(organizationPartyIds, holdings) {
     const organizationIds = Array.from(organizationPartyIds || [])
@@ -893,7 +897,7 @@ function getAssignedEquipment(p) {
         denied("RECORD_UNAVAILABLE", "Person " + partyId + " is not available")
     }
     const at = nowMs()
-    const held = rows(CUSTODY, {partyId}).filter(row => openAt(row, at))
+    const held = custodyRows({partyId}).filter(row => openAt(row, at))
     return {
         equipmentList: equipmentRows(self ? held : hrHoldings(userScope, held)),
         canReturn: !!userScope.capabilities.hrEdit && hrReads(userScope, partyId)
@@ -957,7 +961,7 @@ function getEquipmentCustody(p) {
     const userScope = people.scopeOf()
     const assetId = text(p.assetId)
     const asset = assetId ? one("mantle.product.asset.Asset", {assetId}) : null
-    const history = asset ? rows(CUSTODY, {assetId}).sort((a, b) => ms(b.fromDate) - ms(a.fromDate)) : []
+    const history = asset ? custodyRows({assetId}).sort((a, b) => ms(b.fromDate) - ms(a.fromDate)) : []
     const asHr = hrHoldings(userScope, history)
     const own = row => row.partyId === userScope.partyId && !!userScope.capabilities.self
     const inScope = organizationPartyId => userScope.organizationPartyIds.includes(organizationPartyId)
@@ -1003,7 +1007,7 @@ function returnEquipment(p) {
     const assetId = text(p.assetId)
     const partyId = text(p.partyId)
     const roleTypeId = text(p.roleTypeId)
-    const holding = rows(CUSTODY, {assetId, partyId, roleTypeId}).find(row => openAt(row, nowMs()))
+    const holding = custodyRows({assetId, partyId, roleTypeId}).find(row => openAt(row, nowMs()))
     if (!holding || !hrHoldings(userScope, [holding]).length || (p.assetPartyAssignmentId && p.assetPartyAssignmentId !== holding.assetPartyAssignmentId))
         denied("RECORD_UNAVAILABLE", "This holding is not available")
     const newPartyId = text(p.newPartyId)

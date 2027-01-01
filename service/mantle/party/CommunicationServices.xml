@@ -2231,6 +2231,10 @@ along with this software (see the LICENSE.md file). If not, see
             restrictView Y a WikiPageUser row of the user with allowView Y; the ADMIN group sees every page; a page whose
             space is not found is not seen.
 
+            A household's facility, asset (and its AssetMaintenance) or container, its files and its comments are seen only in a request of
+            that household, by who holds MAINTENANCE_RESOURCE_VIEW there, for every caller with a user, authorization disabled or not
+            (mantle/facility/HouseholdResources.js).
+
             A merge request or a git repository (moqui.resource.GitMergeRequest, GitRepository, framework entities no entity
             filter covers) is seen by whoever may view the repository (org.moqui.git.GitServices.get#GitRepositoryAccess,
             canView), whenever authorization is on, as a wiki page is; so are the review comments filed on a merge request.
@@ -2788,6 +2792,10 @@ along with this software (see the LICENSE.md file). If not, see
                                     .customerVisibleContentType(value.contentTypeEnumId) && clientVisible(REQUEST, value.recordId)
                     return clientVisible(entityName, id)
                 }
+                // a household's place, thing or box, and so its files and comments, for who sees them there, and with authorization
+                // disabled too; a call with no user is the server's own
+                if ((authzOn || ec.user.userId) && !ec.resource.script('component://mr-mantle/service/mantle/facility/HouseholdResources.js')
+                        .sees(entityName, value)) return false
                 if (entityName === PARTY) {
                     if (value.privateOwnerUserId && value.privateOwnerUserId !== ec.user.userId) return false
                     // a party some organization owns is that organization's users' (as the MANTLE_USER_ORG Party filter, which an

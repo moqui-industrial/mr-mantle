@@ -271,8 +271,10 @@ along with this software (see the LICENSE.md file). If not, see
             // Direct catalog operations need the same checked membership for the nested product and stock reads.
             const org = access.organizations()
             const productsAdmin = access.areaAdmin('PRODUCTS')
-            organizationPartyIds = productsAdmin ? Array.from(ec.entity.find("mantle.party.PartyRole")
-                .condition("roleTypeId", "OrgInternal").selectField("partyId").disableAuthz().list(), row => row.partyId)
+            // every organization is every business: a household has no catalog
+            const {ofBusinesses} = ec.resource.script('component://mr-mantle/service/mantle/party/Households.js')
+            organizationPartyIds = productsAdmin ? Array.from(ofBusinesses(ec.entity.find("mantle.party.PartyRole")
+                .condition("roleTypeId", "OrgInternal"), "partyId").selectField("partyId").disableAuthz().list(), row => row.partyId)
                 : Array.from(org.userOrgIds || [])
             activeOrganizationPartyId = organizationPartyIds.includes(org.activeOrgId) ? org.activeOrgId : null
             ownerPartyIds = ['_NA_'].concat(activeOrganizationPartyId ? [activeOrganizationPartyId] : organizationPartyIds)

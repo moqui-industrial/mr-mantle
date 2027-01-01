@@ -411,6 +411,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="WEAA" entity-name="mantle.work.effort.WorkEffortAssetAssign" join-from-alias="WEFF" join-optional="true">
             <key-map field-name="workEffortId"/></member-entity>
         <alias entity-alias="WEAA" name="weaaAssetId" field="assetId" default-select="false"/>
+        <!-- for the filter of households' records, only compared -->
+        <alias entity-alias="WEAA" name="weaaWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="WEFF"><exclude field="workTypeEnumId"/></alias-all>
         <alias-all entity-alias="WEP"><exclude field="fromDate"/><exclude field="thruDate"/><exclude field="statusId"/></alias-all>
         <alias-all entity-alias="WEAA"><exclude field="fromDate"/><exclude field="thruDate"/><exclude field="statusId"/>
@@ -547,6 +549,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-condition><date-filter/></entity-condition>
         </member-entity>
         <member-relationship entity-alias="FAC" join-from-alias="WEFF" relationship="facility"/>
+        <!-- the owner of the facility apart, and optional: the filter of households' records compares it, and is to leave out no row without one -->
+        <member-relationship entity-alias="FOWN" join-from-alias="WEFF" relationship="facility" join-optional="true"/>
         <alias-all entity-alias="WEFF"/>
         <alias name="shipmentId" entity-alias="SHP"/>
         <alias name="shipFromPartyId" entity-alias="SHP" field="fromPartyId"/>
@@ -558,7 +562,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="roleTypeId" entity-alias="WEP"/>
         <alias name="facilityName" entity-alias="FAC"/>
         <!-- included to for user org and active org filter on Facility owner where ShipmentLoad (picklist) takes place, make sure at least one field on FAC selected -->
-        <alias name="facilityOwnerPartyId" entity-alias="FAC" field="ownerPartyId"/>
+        <alias name="facilityOwnerPartyId" entity-alias="FOWN" field="ownerPartyId"/>
         <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false" is-pk="false"/>
     </view-entity>
 
@@ -678,6 +682,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="WMMT"><exclude field="description"/></alias-all>
         <alias name="productStatusId" entity-alias="PROD" field="statusId"/>
         <alias name="productMeasurementTypeDescription" entity-alias="WMMT" field="description"/>
+        <!-- for the filter of households' records, only compared: workEffortId here is the product's -->
+        <alias entity-alias="WMM" name="measurementWorkEffortId" field="workEffortId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WikiPageAndWorkEffort" package="mantle.work.effort">
