@@ -29,6 +29,9 @@
 # Dec 31, 2026: server raised with the user's agreement by the measured share of stage 1 of Home & Auto (mr-home
 # plan/impl-home-auto.md): the eight specs of chores, of questions for help and of permissions that come with an app took
 # 42.0 s in focused runs of a release build. The gap between all of Mantle's time and the budget is as it was.
-server = 1736
+# Jan 1, 2027: server raised with the user's agreement by the measured share of stage 3 of Home & Auto (mr-home
+# plan/impl-home-auto.md, AP13 to AP17): the ten specs of a household's places and belongings took 29.3 s in focused runs,
+# rounded up. The gap between all of Mantle's time and the budget is as it was.
+server = 1766
 # Dec 17, 2026: server raised with the user's agreement to the quiet ./moq test-apps after Big-Reviews1's steps 1 to 6
 # and the Assist-Upgrades2 merge (measured on a machine that Spotlight was indexing): server 1588.6 s, rounded up.
