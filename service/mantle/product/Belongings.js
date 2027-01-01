@@ -108,6 +108,9 @@ function fieldsOf(p, row, here) {
     take("itemCount", value => numberOf(value, [1, 99999], "Say how many there are as a whole number"))
     take("warrantyThruDate", value => dayOf(value, "Give the last day of the warranty as a date"))
     take("acquiredDate", value => {
+    take("warrantyForLife", value => (yes(value) ? "Y" : null))
+    // one with a last day is none for life
+    if (given(p, "warrantyThruDate") ? fields.warrantyThruDate : row?.warrantyThruDate) fields.warrantyForLife = null
         const day = dayOf(value, "Give the day it was bought as a date")
         return day ? zones.dayStart(day, belongings.zoneOf(here)) : null
     })

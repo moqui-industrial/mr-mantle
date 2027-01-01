@@ -147,7 +147,7 @@ feature("what somebody else has changed or added a file to is not taken back, an
             ...{facilityId: {facilityId}, locationSeqId: {facilityId, locationSeqId: "01"}},
             ...{containerId: {containerId: addBox("GARAGE", {boxName: "Chest"})}, parentAssetId: {parentAssetId: add("Whole")}},
             ...{itemCount: {itemCount: 6}, modelYear: {modelYear: 2020}, acquireCost: price, acquireCostUomId: price},
-            ...{acquiredDate: {acquiredDate: "2024-03-05"}, warrantyThruDate: {warrantyThruDate: "2099-03-05"}},
+            ...{acquiredDate: {acquiredDate: "2024-03-05"}, warrantyThruDate: {warrantyThruDate: "2099-03-05"}, warrantyForLife: {warrantyForLife: "Y"}},
             ...Object.fromEntries(
                 ["manufacturerName", "modelName", "serialNumber", "shopBarcode", "acquiredFromName", "comments"].map(name => [name, {[name]: "A1"}])
             )

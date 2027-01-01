@@ -153,6 +153,7 @@ function dressed(rows, here, all = belongings.places(here)) {
             shopBarcode: codes.get(row.assetId)?.idValue || null,
             acquiredDay: zones.dayIn(row.acquiredDate, zone) || null,
             warrantyThruDate: dayText(row.warrantyThruDate),
+            isWarrantyForLife: row.warrantyForLife === "Y",
             addedDay: zones.dayIn(row.receivedDate, zone) || null,
             photoContentId: photos.get(row.assetId) || null,
             isGone: isGone(row),

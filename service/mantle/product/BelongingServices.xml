@@ -44,7 +44,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acquiredFromName" allow-html="any"/>
             <parameter name="acquireCost"><description>What was paid, as somebody typed it. Money holds the payment</description></parameter>
             <parameter name="acquireCostUomId"><description>Where none is given the one it has, or newPriceUomId of get#Belonging (CURRENCY_REQUIRED where there is none)</description></parameter>
-            <parameter name="warrantyThruDate"><description>yyyy-MM-dd, the last day; empty for none, and for one that lasts for life, which the comments say</description></parameter>
+            <parameter name="warrantyThruDate"><description>yyyy-MM-dd, the last day; empty for none, and for one that lasts for life</description></parameter>
+            <parameter name="warrantyForLife"><description>Y: the warranty has no last day; of no effect with warrantyThruDate</description></parameter>
             <parameter name="comments" allow-html="any"><description>Text as written, encoded where it is shown</description></parameter>
             <parameter name="photoFile" type="FileItem"><description>A picture, beside those it has</description></parameter>
             <!-- named here to be refused, and not left out without a word -->
@@ -93,7 +94,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="belongingList" type="List"><description>{assetId, assetName, classEnumId, kindText, parentAssetId, facilityId, locationSeqId, placeName, containerId, boxName, boxNumber, whosePartyId,
-                whoseName, itemCount, manufacturerName, modelName, modelYear, serialNumber, shopBarcode, acquiredDay, acquiredFromName, warrantyThruDate, addedDay, photoContentId (a RecordContent), isGone, endedDay, endReasonEnumId,
+                whoseName, itemCount, manufacturerName, modelName, modelYear, serialNumber, shopBarcode, acquiredDay, acquiredFromName, warrantyThruDate, isWarrantyForLife, addedDay, photoContentId (a RecordContent), isGone, endedDay, endReasonEnumId,
                 endReasonText, endedToName, acquireCost and acquireCostUomId (with seesValue), revision}; a day is yyyy-MM-dd</description></parameter>
             <parameter name="seesValue" type="Boolean"/>
             <parameter name="newPriceUomId"><description>With seesValue: the currency of a new price where none is chosen, that of the household's books or else the user's; none where there is neither</description></parameter>

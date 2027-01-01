@@ -229,6 +229,8 @@ along with this software (see the LICENSE.md file). If not, see
             F20): the day it runs through and who gives it. Customer Service's warranty on a product sold (PftWarranty) is another fact,
             and full warranty terms, when needed, are an Agreement linked to the asset. -->
         <field name="warrantyThruDate" type="date" enable-audit-log="update"/>
+        <field name="warrantyForLife" type="text-indicator" enable-audit-log="update"><description>Y when the warranty has no
+            last day, as of a pan: warrantyThruDate is empty then</description></field>
         <field name="warrantyPartyId" type="id" enable-audit-log="update"/>
 
         <field name="facilityId" type="id" enable-audit-log="true">
