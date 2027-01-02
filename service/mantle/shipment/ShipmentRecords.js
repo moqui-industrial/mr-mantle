@@ -206,6 +206,23 @@ function requireShipmentParty(partyId) {
     if (internal(partyId) && !facilityScope.owns(posting.scope(), partyId))
         denied("PARTY_UNAVAILABLE", "Organization " + partyId + " is not available")
 }
+// A transfer's two ends, the origin of its first segment and the last destination of its route, have one owner (Transfers.js)
+const TRANSFER = "ShpTpTransfer"
+function requireTransferOwner(segments) {
+    const ends = [
+        segments[0]?.originFacilityId,
+        [...segments].reverse().find(segment => !blank(segment.destinationFacilityId))?.destinationFacilityId
+    ]
+    ec.resource
+        .script("component://mr-mantle/service/mantle/shipment/Transfers.js")
+        .requireOneOwner(...ends.map(id => (blank(id) ? null : one("mantle.facility.Facility", {facilityId: String(id)}))))
+}
+const inRouteOrder = segments =>
+    segments.sort((a, b) => String(a.shipmentRouteSegmentSeqId).localeCompare(String(b.shipmentRouteSegmentSeqId)))
+// The same for a shipment that stock is packed on or that ships
+function requireTransferRoute({shipmentId, shipmentTypeEnumId}) {
+    if (shipmentTypeEnumId === TRANSFER) requireTransferOwner(inRouteOrder(segmentsOf(shipmentId)))
+}
 function requirePersonUpdate(p) {
     if (!lib.personCall()) return
     posting.requirePermission(WORK)
@@ -219,9 +236,7 @@ function requirePersonUpdate(p) {
         ["receipt.AssetReceipt", "issuance.AssetIssuance"].some(name => rows("mantle.product." + name, {shipmentId}).length)
     )
         denied("SHIPMENT_TYPE_FIXED", "Shipment " + shipmentId + " has stock received or issued on it; its type stays")
-    const segments = segmentsOf(shipment.shipmentId).sort((a, b) =>
-        String(a.shipmentRouteSegmentSeqId).localeCompare(String(b.shipmentRouteSegmentSeqId))
-    )
+    const segments = inRouteOrder(segmentsOf(shipment.shipmentId))
     const segment = blank(p.shipmentRouteSegmentSeqId)
         ? segments[0]
         : segments.find(row => row.shipmentRouteSegmentSeqId === String(p.shipmentRouteSegmentSeqId))
@@ -240,6 +255,14 @@ function requirePersonUpdate(p) {
     }
     const facilities = SEGMENT_FACILITIES.filter(changed)
     const addresses = SEGMENT_ADDRESSES.filter(changed)
+    const typeAfter = String(p.shipmentTypeEnumId ?? shipmentTypeEnumId ?? "")
+    if (typeAfter === TRANSFER && (facilities.length || typeAfter !== shipmentTypeEnumId))
+        requireTransferOwner(
+            segments.map(row => {
+                const after = field => (row === segment && p[field] != null ? p[field] : row[field])
+                return Object.fromEntries(SEGMENT_FACILITIES.map(field => [field, after(field)]))
+            })
+        )
     if (!facilities.length && !addresses.length) return
     if (!UNSHIPPED.includes(shipment.statusId))
         denied("SHIPMENT_SHIPPED", "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; its addresses stay")
@@ -261,6 +284,7 @@ function requirePersonCreate(p) {
         denied("WORK_PATH", "A shipment is put on a picklist or an assembly by its own services")
     const userScope = posting.scope()
     const [origin, destination] = SEGMENT_FACILITIES.map(field => (blank(p[field]) ? null : posting.facility(userScope, String(p[field]))))
+    if (p.shipmentTypeEnumId === TRANSFER) requireTransferOwner([p])
     const parties = {
         fromPartyId: blank(p.fromPartyId) ? origin?.ownerPartyId || null : String(p.fromPartyId),
         toPartyId: blank(p.toPartyId) ? destination?.ownerPartyId || null : String(p.toPartyId)
@@ -318,7 +342,9 @@ function requirePersonItems(shipmentId) {
 // ship#Shipment and deliver#Shipment: SHIPMENT_SHIP, or for an incoming shipment STOCK_RECEIVE too
 function requirePersonShip(shipmentId) {
     const shipment = requirePersonWork(shipmentId, ["SHIPMENT_SHIP", "STOCK_RECEIVE"])
-    if (shipment && !incoming(shipment)) posting.requirePermission("SHIPMENT_SHIP")
+    if (!shipment) return
+    if (!incoming(shipment)) posting.requirePermission("SHIPMENT_SHIP")
+    if (UNSHIPPED.includes(shipment.statusId)) requireTransferRoute(shipment)
 }
 // What update#ShipmentPackageAndRouteSeg takes from a person's call: the package's box, weight, amounts and tracking codes. Its
 // label is the gateway's (request#ShipmentLabels), and its tracking status a carrier's or a recorded delivery's
@@ -342,10 +368,12 @@ function requirePersonContent(shipmentContentId) {
 // pack#ShipmentProduct's check for a person's call (a screen, REST, an app's service; EntityLib.personCall): the warehouse
 // pack permission (SHIPMENT_PACK) and a shipment of a facility of the user's organizations; Mantle's own callers beneath
 // (the warehouse and production services) pass. pack#ShipmentProductScan, which a screen offers too, asks it itself.
-function requirePersonPack(shipmentId) {
+// taking: stock goes on the shipment, as it does in each but an unpack.
+function requirePersonPack(shipmentId, taking = true) {
     if (!lib.personCall()) return
     posting.requirePermission("SHIPMENT_PACK")
-    shipmentOf(shipmentId, false)
+    const shipment = shipmentOf(shipmentId, false)
+    if (taking) requireTransferRoute(shipment)
 }
 // pack#ShipmentItemSource's check for a person's call: requirePersonPack for the shipment of the source line (a line not
 // found is refused as not available)
@@ -403,7 +431,7 @@ function requirePersonPackIssuance(assetIssuanceId) {
     const issuance = blank(assetIssuanceId) ? null : one("mantle.product.issuance.AssetIssuance", {assetIssuanceId})
     if (!issuance || blank(issuance.shipmentId))
         denied("RECORD_UNAVAILABLE", "Issuance " + (assetIssuanceId || "") + " is not available")
-    requirePersonPack(issuance.shipmentId)
+    requirePersonPack(issuance.shipmentId, false)
 }
 // produce#AvailableAssemblies's check for a person's call (Shipment Detail's and Pack Shipment's Produce, which name any work
 // effort and shipment): with a shipment, requirePersonPack for it, since the pack beneath sees this Mantle service and passes;

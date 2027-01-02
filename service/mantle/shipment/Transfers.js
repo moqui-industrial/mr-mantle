@@ -62,6 +62,12 @@ function productOf(productId) {
     return product
 }
 
+// A transfer's facilities have one owner: between two companies of ours goods move by a sale.
+function requireOneOwner(origin, destination) {
+    if (origin && destination && origin.ownerPartyId !== destination.ownerPartyId)
+        denied("OWNER_MISMATCH", "Facilities " + origin.facilityId + " and " + destination.facilityId + " have different owners")
+}
+
 // ===== the subcontract keys =====
 // The production work (an operation of a run, or the run) and the service purchase order item, linked by
 // OrderItemWorkEffort: the run the organization's (its owner, and its facility when it has one, in the user's scope), the
@@ -116,8 +122,7 @@ function create(userScope, p) {
     const origin = openFacility(userScope, p.originFacilityId)
     const destination = openFacility(userScope, p.destinationFacilityId)
     if (origin.facilityId === destination.facilityId) denied("SAME_FACILITY", "A transfer goes to another facility; use Move")
-    if (origin.ownerPartyId !== destination.ownerPartyId)
-        denied("OWNER_MISMATCH", "Facilities " + origin.facilityId + " and " + destination.facilityId + " have different owners")
+    requireOneOwner(origin, destination)
     const lineRows = Array.from(p.lines || []).filter(row => row && !blank(row.productId))
     if (!lineRows.length) denied("LINES_REQUIRED", "Add a product and quantity to transfer")
     const lines = lineRows.map(row => {
@@ -191,9 +196,11 @@ function transferOf(userScope, shipmentId, side, lock = true) {
         custodianPartyId: custodianOf(destinationId) || custodianOf(originId)
     }
 }
+// What is asked before stock is sent on it. Its receipt asks no owner, so that what is on the way can always be received.
 function requireOpen(tr) {
     if (!openStatuses.includes(tr.shipment.statusId))
         denied("TRANSFER_SHIPPED", "Transfer " + tr.shipmentId + " is " + tr.shipment.statusId + "; nothing more is sent on it")
+    requireOneOwner(tr.origin, tr.destination)
 }
 // A source line of the transfer, locked; one of another shipment (a forged id) is refused as missing.
 function sourceOf(tr, shipmentItemSourceId, lock = true) {
@@ -638,6 +645,7 @@ function writeAllocation(req, row, fields, operationKey) {
     openStatuses,
     usableStatuses,
     custodianOf,
+    requireOneOwner,
     create,
     transferOf,
     requireOpen,

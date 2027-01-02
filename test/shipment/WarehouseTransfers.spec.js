@@ -205,12 +205,26 @@ feature("a transfer goes between two facilities of one owner; the same facility,
         state.lineB = created.result?.lines?.[1]?.shipmentItemSourceId
         const notShipped = run("wtr_receiver", T + "receive#TransferStock", {operationKey: key(), shipmentId: state.transfer,
             productId: "WTR_A", quantityAccepted: 1})
-        return {same, owners, outsider, issuer, created, retry, notShipped, shipment: one("mantle.shipment.Shipment",
+        // an ordinary shipment of the type keeps to one owner too
+        const SHIPMENTS = "mantle.shipment.ShipmentServices."
+        const plain = destinationFacilityId =>
+            run("john.doe", SHIPMENTS + "create#Shipment", {
+                shipmentTypeEnumId: "ShpTpTransfer",
+                originFacilityId: origin,
+                destinationFacilityId
+            })
+        const made = plain(destination)
+        const byHand = {made, owners: plain(foreign), moved: run("john.doe", SHIPMENTS + "update#ShipmentAndRouteSegment",
+            {shipmentId: made.shipmentId, destinationFacilityId: foreign}), back: run("john.doe",
+            SHIPMENTS + "update#ShipmentAndRouteSegment", {shipmentId: made.shipmentId, destinationFacilityId: vendor})}
+        return {byHand, same, owners, outsider, issuer, created, retry, notShipped, shipment: one("mantle.shipment.Shipment",
             {shipmentId: state.transfer}), segment: rows("mantle.shipment.ShipmentRouteSegment", {shipmentId: state.transfer})[0]}
     },
-    then({same, owners, outsider, issuer, created, retry, notShipped, shipment, segment}) {
+    then({byHand, same, owners, outsider, issuer, created, retry, notShipped, shipment, segment}) {
         same.error.includes("SAME_FACILITY")
         owners.error.includes("RECORD_UNAVAILABLE") || owners.error.includes("OWNER_MISMATCH")
+        byHand.made.error === "" && byHand.back.error === ""
+        byHand.owners.error.includes("OWNER_MISMATCH") && byHand.moved.error.includes("OWNER_MISMATCH")
         outsider.error.includes("RECORD_UNAVAILABLE")
         issuer.error.includes("PERMISSION_DENIED")
         created.error === ""
