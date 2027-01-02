@@ -714,7 +714,8 @@ function storePaymentGatewayOrganization(p) {
         !one("mantle.party.PartyRole", {partyId: organizationPartyId, roleTypeId: "OrgInternal"})
     )
         throw new Error("Organization " + organizationPartyId + " is not available")
-    const config = paymentGatewayConfigId ? one(CONFIG, {paymentGatewayConfigId}) : null
+    // held until the end, so of two administrators who permit a gateway nobody uses yet, the second finds it used
+    const config = paymentGatewayConfigId ? find(CONFIG, {paymentGatewayConfigId}).forNoKeyUpdate(true).one() : null
     if (!config) throw new Error("Payment gateway " + paymentGatewayConfigId + " is not available")
     // SEC-BOS-129: a test gateway (PgtTest, which approves without a charge) is permitted for no organization on a production
     // instance unless the operator allows them (TestGateways.js); its operations are refused there too, whatever binds it
@@ -845,17 +846,22 @@ function findRemoteConsumers(p) {
     lib.requireView(VIEW, MANAGE)
     const systemMessageRemoteId = text(p.connectionKey)
     const found = []
-    for (const row of rows(CONFIG, {systemMessageRemoteId}))
+    for (const row of rows(CONFIG, {systemMessageRemoteId})) {
+        // one that the gateway's own page keeps from the caller is said with no id and no name of its own
+        const hidden = !!paymentGatewayHidden(row.paymentGatewayConfigId)
         found.push({
             ownerName: "Payment gateways",
             recordType: "PaymentGatewayConfig",
-            recordId: row.paymentGatewayConfigId,
-            recordName: row.description || row.paymentGatewayConfigId,
+            recordId: hidden ? null : row.paymentGatewayConfigId,
+            recordName: hidden
+                ? ec.l10n.localize("A gateway of an organization you do not administer")
+                : row.description || row.paymentGatewayConfigId,
             use: "The gateway's connection",
             state: "ok",
             // the remote is changed through the gateway, so the gateway's rules (its provider's addresses) hold on every path
             ownsConnection: true
         })
+    }
     for (const row of rows(SHIPPING, {systemMessageRemoteId}))
         found.push({
             ownerName: "Shipping gateways",
