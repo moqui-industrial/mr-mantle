@@ -410,12 +410,17 @@ function validate(p) {
             .map(r => ms(r.fromDate))
     ]
     for (const boundary of [...new Set(dates)]) {
+        // the BOMs found free of a cycle at this date, which another path to them does not walk again
+        const free = new Set()
+        let lineCount = 0
         function visit(bom, path) {
             if (path.includes(bom.productBomId)) throw new Error("BOM cycle: " + [...path, bom.productBomId].join(" → "))
             if (path.length >= 64) throw new Error("BOM depth exceeds 64")
+            if (free.has(bom.productBomId)) return
             const header = bom.productBomId === g.bom.productBomId ? bom : headerAt(bom, boundary).header,
                 selected = bom.productBomId === g.bom.productBomId ? projected(bom, boundary) : items(bom.productBomId, boundary)
             for (const r of selected.filter(r => r.roleEnumId === "BmirConsume")) {
+                if (++lineCount > lineLimit) throw new Error("BOM exceeds " + lineLimit + " lines")
                 const child = choose(r.productId, bom.organizationPartyId, boundary, r.componentProductBomId)
                 if (child)
                     visit(Object.assign({}, child.header, {organizationPartyId: bom.organizationPartyId}), [
@@ -423,6 +428,7 @@ function validate(p) {
                         bom.productBomId
                     ])
             }
+            free.add(bom.productBomId)
         }
         try {
             visit(g.bom, [])
@@ -529,6 +535,8 @@ function applicable(row, features) {
             .every(f => features.has(f))
     )
 }
+// the most lines an explosion answers, and a check for a cycle reads at each date
+const lineLimit = 10000
 function explode(p, bom = null) {
     const g = bom || getBom(p.productBomId),
         date = p.asOfDate || ec.user.nowTimestamp,
@@ -553,7 +561,7 @@ function explode(p, bom = null) {
         const base = toDecimal(header.baseQuantity)
         if (base.compare(0) <= 0) throw new Error("BOM base quantity is invalid")
         for (const row of items(header.productBomId, date)) {
-            if (out.length >= 10000) throw new Error("Explosion exceeds 10000 lines")
+            if (out.length >= lineLimit) throw new Error("Explosion exceeds " + lineLimit + " lines")
             const occurrence = [...path, row.productBomItemId],
                 node = Object.assign(pick(row, lineFields), {
                     bomItemId: row.productBomItemId,

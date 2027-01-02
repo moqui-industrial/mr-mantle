@@ -219,14 +219,18 @@ function validate(p, batch = null) {
             add(product, id, "error", String(e.message || e), "Correct this record and retry this check")
         }
     }
+    // a record found free of a cycle is not walked again from another path
     const graph = (start, edges, key, read) => {
+        const free = new Set()
         const walk = (id, path = []) => {
             if (path.includes(id)) throw new Error("Cycle: " + [...path, id].join(" → "))
             if (path.length >= 100) throw new Error("Graph exceeds 100 levels")
+            if (free.has(id)) return
             for (const edge of edges(id).filter(r => active(r, date))) {
                 read(edge[key])
                 walk(edge[key], [...path, id])
             }
+            free.add(id)
         }
         walk(start)
     }

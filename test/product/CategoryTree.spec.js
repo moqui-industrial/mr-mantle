@@ -171,6 +171,30 @@ feature("a corrected placement keeps its ID, a return gets a new one, and only s
     }
 })
 
+feature("categories that share parents take one more parent, and a cycle through any of their paths is refused", {
+    when() {
+        login(editor)
+        const cat = categoryName =>
+            settle().call(T + "store#CatalogMaster", {kind: "category", categoryName, ownerPartyId: f.org}).productCategoryId
+        const levels = ["top", "middle", "low"].map(level => [1, 2].map(number => cat("shared " + level + " " + number)))
+        const parentOf = (productCategoryId, parentProductCategoryId) => ({productCategoryId, parentProductCategoryId})
+        const store = edge => settle().call(T + "store#CategoryParent", edge)
+        for (const [level, parents] of [
+            [levels[1], levels[0]],
+            [levels[2], levels[1]]
+        ])
+            for (const child of level) for (const parent of parents) store(parentOf(child, parent))
+        const leaf = cat("shared leaf")
+        for (const parent of levels[2]) store(parentOf(leaf, parent))
+        const cycles = levels[0].map(top => settle().rejected(T + "store#CategoryParent", parentOf(top, leaf)))
+        return {parents: rows("mantle.product.category.ProductCategoryRollup", {productCategoryId: leaf}).length, cycles}
+    },
+    then({parents, cycles}) {
+        parents == 2
+        cycles.every(message => message.includes("CATEGORY_CYCLE")) == true
+    }
+})
+
 feature("opposite concurrent first edges cannot make a category cycle", {
     when() {
         login(editor)

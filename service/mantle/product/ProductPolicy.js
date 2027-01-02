@@ -95,6 +95,8 @@ function unusableLines(p) {
         })
     return {lines: lines.filter(line => line.reason)}
 }
+// the most component links one change of a kit reads on its way down
+const kitEdgeLimit = 10000
 function kit(p) {
     find("moqui.basic.EnumerationType", {enumTypeId: "ProductAssocType"}).forUpdate(true).one()
     const parent = find("mantle.product.Product", {productId: p.productId}).forUpdate(true).one()
@@ -111,16 +113,23 @@ function kit(p) {
     const from = millis(data.fromDate),
         thru = millis(data.thruDate) ?? Infinity
     // Graph lock precedes product locks so reciprocal writers cannot deadlock on different parents.
+    // A component found free of a cycle for a period is not walked again for it.
+    const free = new Set()
+    let edgeCount = 0
     const walk = (id, low, high, path) => {
         if (id === p.productId) throw new Error("Kit component cycle: " + path.concat(id).join(" → "))
         if (path.length >= 100 || path.includes(id))
             throw new Error("Invalid existing kit component path: " + path.concat(id).join(" → "))
+        const key = JSON.stringify([id, String(low), String(high)])
+        if (free.has(key)) return
         if (one("mantle.product.Product", {productId: id})?.productTypeEnumId !== "PtPickAssembly") return
         for (const edge of rows("mantle.product.ProductAssoc", {productId: id, productAssocTypeEnumId: "PatMfgBom"})) {
+            if (++edgeCount > kitEdgeLimit) throw new Error("The kit has more than " + kitEdgeLimit + " component links")
             const a = Math.max(low, millis(edge.fromDate) ?? -Infinity),
                 b = Math.min(high, millis(edge.thruDate) ?? Infinity)
             if (a < b) walk(edge.toProductId, a, b, path.concat(id))
         }
+        free.add(key)
     }
     walk(p.toProductId, from, thru, [])
     const saved = call((old ? "update#" : "create#") + "mantle.product.ProductAssoc", data)
