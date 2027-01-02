@@ -38,6 +38,7 @@ const ROUTE = "mantle.request.support.ServiceRoute",
     PROFILE = "mantle.request.support.CaseProfile",
     CASE = "mantle.request.support.CaseRequest",
     MESSAGE = "moqui.basic.email.EmailMessage",
+    ACCOUNT = "moqui.basic.email.EmailAccount",
     REQUEST_MAIL = "mantle.request.RequestEmailMessage",
     COMM = "mantle.party.communication.CommunicationEvent",
     R = "mantle.request.RequestServices."
@@ -176,6 +177,45 @@ const memberNow = userGroupId =>
         .conditionDate("fromDate", "thruDate", now())
         .count() > 0
 
+// The mail accounts a route of an organization may name, as its settings offer them (mr-boss
+// ironstone/customerservice/Channels.js): the organization's own, those the user owns or is a member of now, and those its
+// routes have already. In use or not, so a new account can be chosen.
+const routesKept = organizationPartyId =>
+    Array.from(find(ROUTE, {organizationPartyId}).list()).filter(row => !row.thruDate || ms(row.thruDate) > ms(now()))
+function routeAccountFind(organizationPartyId) {
+    const userId = ec.user.userId
+    const member = userId
+        ? Array.from(
+              find(ACCOUNT + "User", {userId})
+                  .conditionDate("fromDate", "thruDate", now())
+                  .list()
+          )
+        : []
+    const accountIds = member
+        .concat(routesKept(organizationPartyId))
+        .map(row => row.emailAccountId)
+        .filter(Boolean)
+    const factory = ec.entity.conditionFactory
+    const any = [factory.makeCondition("ownerPartyId", "equals", organizationPartyId)]
+    if (userId) any.push(factory.makeCondition("ownerUserId", "equals", userId))
+    if (accountIds.length) any.push(factory.makeCondition("emailAccountId", "in", Array.from(new Set(accountIds))))
+    return find(ACCOUNT).condition(factory.makeCondition(any, "or"))
+}
+const accountUsable = (emailAccountId, organizationPartyId) =>
+    routeAccountFind(organizationPartyId).condition("emailAccountId", emailAccountId).count() > 0
+// The identities a route may reply as: those of these accounts, and those the organization's routes have already.
+const routeIdentityIds = organizationPartyId =>
+    Array.from(
+        new Set(
+            routesKept(organizationPartyId)
+                .map(row => row.replyEmailIdentityId)
+                .filter(Boolean)
+        )
+    )
+const identityUsable = (identity, organizationPartyId) =>
+    accountUsable(identity.emailAccountId, organizationPartyId) ||
+    routeIdentityIds(organizationPartyId).includes(identity.emailIdentityId)
+
 // save#ServiceRoute (design ChannelRouting RouteEdit): a queue's route from its date, ending the route it replaces (the same
 // channel, queue and account, or site and category); with end, ends it. Needs SUPPORT_POLICY_EDIT and the queue's organization.
 function saveRoute(p) {
@@ -218,8 +258,14 @@ function saveRoute(p) {
         forumContactListId: null
     }
     if (channelEnumId === "SrcEmail" && text(p.emailAccountId)) {
-        const account = one("moqui.basic.email.EmailAccount", {emailAccountId: p.emailAccountId})
-        if (!account || account.statusId === "EasRemoved")
+        const account = one(ACCOUNT, {emailAccountId: p.emailAccountId})
+        // an account that is new on the route is one the organization's settings offer
+        const kept = inEffect && !!account && account.emailAccountId === existing.emailAccountId
+        if (
+            !account ||
+            account.statusId === "EasRemoved" ||
+            !(kept || accountUsable(account.emailAccountId, organizationPartyId))
+        )
             denied("ACCOUNT_UNAVAILABLE", "Mail account " + p.emailAccountId + " is not available")
         values.emailAccountId = account.emailAccountId
     }
@@ -297,6 +343,10 @@ function saveRoute(p) {
         const identity = one("moqui.basic.email.EmailIdentity", {emailIdentityId: replyEmailIdentityId})
         if (!identity || (values.emailAccountId && identity.emailAccountId !== values.emailAccountId))
             denied("IDENTITY_UNAVAILABLE", "Choose an identity of the route's mail account")
+        // as the account: one the route does not have yet is one the organization's settings offer
+        const kept = inEffect && identity.emailIdentityId === existing.replyEmailIdentityId
+        if (!kept && !identityUsable(identity, organizationPartyId))
+            denied("IDENTITY_UNAVAILABLE", "Choose an identity of a mail account of the organization or of yours")
     }
     const count = (value, max, code) => {
         if (blank(value)) return null
@@ -1198,6 +1248,9 @@ const operations = {saveRoute, previewRoute, mailIntake, createToken, removeToke
         runInternal(() => mayJoinByReference(message, requestId, referencedIds)),
     // the text blocks a route may acknowledge with (Customer Service's options name the same)
     serviceGroupOf,
+    // the mail accounts and identities a route may name (the same)
+    routeAccountFind,
+    routeIdentityIds,
     // each operation checks its own permission and organization, and reads and writes with artifact authorization off
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown support channel operation " + op)

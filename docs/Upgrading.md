@@ -2264,3 +2264,19 @@ Nothing is to be loaded. What may be refused now that was not:
 - A message of store orders holds at most 2 MiB, and an order in one at most 200 lines, as an import file does. An X12 receipt holds at
   most 2,000 transaction sets. Ask a partner who sends more to send it in parts.
 - An award whose budget could not be checked is stopped. Before, it went on as if the budget were decided at the order's approval.
+
+## Mail routes, tracking links and names (January 2027)
+
+Nothing is to be loaded. What may be refused or answered otherwise now:
+
+- A mail route of a service queue (Customer Service, Settings, Channel routing) takes a mail account that the queue's organization
+  owns (`EmailAccount.ownerPartyId`), one that the editor owns or is a member of, or one on the organization's routes already, and an
+  identity of such an account. A shared account with no owner organization is offered only to its members: set its organization. The
+  routes in effect go on as they are.
+- A tracking link goes to a host only while that is a host of the organization's sites or on its list of allowed domains. When a host
+  was taken off the list or a site's host was changed, the links to it go to their safe destination, or to the page that says that the
+  link is not available. Set the destination of those that are still in use.
+- A name or a description of a Smithy group, repository or fork with a word that the site's rules censor is refused, as with a word
+  that they block. What is stored stays until its next change.
+- `send#ContactListEmail` leaves out who withdrew marketing email for the list's organization or for every one, whatever consent the
+  person gave another organization since.

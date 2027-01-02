@@ -846,6 +846,60 @@ feature(
     }
 )
 
+feature("a mail route names an account of its organization or of the user, or one the user is a member of", {
+    when() {
+        const made = (suffix, fields) => {
+            const emailAccountId = prefix + suffix
+            call("store#moqui.basic.email.EmailAccount", {
+                emailAccountId,
+                accountKindEnumId: "EakShared",
+                emailAddress: suffix.toLowerCase() + "@sch.example",
+                statusId: "EasActive",
+                ...fields
+            })
+            call("store#moqui.basic.email.EmailIdentity", {
+                emailIdentityId: emailAccountId + "_ID",
+                emailAccountId,
+                emailAddress: suffix.toLowerCase() + "@sch.example"
+            })
+            return emailAccountId
+        }
+        const member = made("_ACCT_MEMBER", {ownerPartyId: otherOrg})
+        call("create#moqui.basic.email.EmailAccountUser", {
+            emailAccountId: member,
+            userId: state.admin,
+            fromDate: since,
+            permissionEnumId: "EapRead"
+        })
+        const accounts = {
+            organization: made("_ACCT_ORG", {ownerPartyId: org}),
+            member,
+            agents: made("_ACCT_AGENT", {ownerUserId: state.agent}),
+            other: made("_ACCT_OTHER", {ownerPartyId: otherOrg})
+        }
+        const save = p =>
+            run(
+                state.admin,
+                S + "save#ServiceRoute",
+                Object.assign({requestCategoryId: state.queue, channelEnumId: "SrcEmail", acknowledge: "N"}, p)
+            )
+        const out = {}
+        for (const [name, emailAccountId] of Object.entries(accounts)) {
+            const saved = save({emailAccountId, replyEmailIdentityId: emailAccountId + "_ID"})
+            out[name] = code(saved)
+            if (saved.serviceRouteId) save({serviceRouteId: saved.serviceRouteId, end: "Y"})
+        }
+        out.identity = code(save({replyEmailIdentityId: accounts.agents + "_ID"}))
+        return out
+    },
+    then(r) {
+        !r.organization && !r.member
+        r.agents == "ACCOUNT_UNAVAILABLE"
+        r.other == "ACCOUNT_UNAVAILABLE"
+        r.identity == "IDENTITY_UNAVAILABLE"
+    }
+})
+
 feature("the dry run names the outcome without writing; a route that ignores unknown senders makes nothing", {
     when() {
         const before = rows(REQUEST, {requestCategoryId: state.queue}).length
