@@ -1,5 +1,5 @@
 // What a person who leaves a household leaves behind (mr-home plan/design-core-apps.md §4.6): the open tasks of the household that
-// were theirs to do have nobody and wait for an organizer to give them on, their turns at its chores end and the round goes on, what they asked and were asked about its work ends, what
+// were theirs to do have nobody and wait for an organizer to give them on, their turns at its chores end and the round goes on, what they asked and were asked about its work ends, they follow none of its records, what
 // they shared with it is shared no more, and the help for a child to sign in passes to another household of the child. What each app
 // of the application keeps besides is asked of the app before (mr-home get#LeavingItems). Called by Household.js endMember, in its
 // transaction. CC0 plus patent grant.
@@ -56,6 +56,26 @@ function unassign(organizationPartyId, partyId, {onlyRepairs = false} = {}) {
     if (partyId === ec.user.userAccount?.partyId) ec.artifactExecution.runAsSystem(end)
     else end()
 }
+// The records of the household that they follow: who left is told of none of them any more, and who is a guest now (isGuest, once their place as one is there) of those alone that they may
+// open. What they follow elsewhere stays.
+const FOLLOWER = "mantle.record.RecordFollower"
+function endFollows(organizationPartyId, partyId, {isGuest = false} = {}) {
+    const {householdOf} = ec.resource.script("component://mr-mantle/service/mantle/record/RecordRoutes.js")
+    for (const {userId} of rows("moqui.security.UserAccount", {partyId}))
+        for (const {recordEntityName, recordId} of rows(FOLLOWER, {userId})) {
+            if (householdOf(recordEntityName, recordId) !== organizationPartyId) continue
+            if (isGuest && opensFor(userId, recordEntityName, recordId)) continue
+            uncheckedCall("delete#" + FOLLOWER, {recordEntityName, recordId, userId})
+        }
+}
+const opensFor = (userId, recordEntityName, recordId) =>
+    Array.from(
+        uncheckedCall("mantle.party.CommunicationServices.filter#RecordVisibleUsers", {
+            ...{recordEntityName, recordId},
+            userIds: [userId],
+            anyApp: true
+        }).visibleUserIds || []
+    ).includes(userId)
 // What they asked of somebody there and nobody answered, and what they were asked: an answer they gave stays with its question
 const endQuestions = (organizationPartyId, partyId) =>
     ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js").endOfPerson(organizationPartyId, partyId)
@@ -119,4 +139,4 @@ function passSignIn(member, isAdultNow = false) {
     if (changed.length && !isAdultNow) household.tell(member, null, LET_GO)
 }
 
-;({endChores, unassign, endQuestions, handTasks, findUnassigned, passSignIn})
+;({endChores, unassign, endFollows, endQuestions, handTasks, findUnassigned, passSignIn})

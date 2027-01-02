@@ -852,6 +852,7 @@ function changeKind(p) {
     // their chores stay, and with them the app, unless an organizer had turned it off
     if (memberKindEnumId === GUEST)
         choreGuests().becameGuest(organizationPartyId, member.partyId, appKeys.includes(choreGuests().APP_KEY))
+    if (memberKindEnumId === GUEST) leaving().endFollows(organizationPartyId, member.partyId, {isGuest: true})
     if (member.managesSignIn === "Y" && memberKindEnumId !== CHILD) leaving().passSignIn(member, memberKindEnumId === "HmkMember")
     for (const {userId} of accountsOf(member.partyId)) for (const id of byHand) grant(next, userId, id)
     // what they let the others see is their own, and stays as they had it
@@ -916,6 +917,7 @@ function endPlace(member, endReason, left = () => {}) {
     leaving().endChores(organizationPartyId, partyId)
     leaving().unassign(organizationPartyId, partyId)
     leaving().endQuestions(organizationPartyId, partyId)
+    leaving().endFollows(organizationPartyId, partyId)
 }
 // The place of a guest that ends by itself, which nobody says of another
 function endGuest(member) {

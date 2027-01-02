@@ -27,6 +27,7 @@ const {FACILITY: PLACE, ASSET: THING, BOX} = belongings
 const [DRIVE, ROOM] = ["moqui.resource.ResourceDrive", "moqui.chat.ChatRoom"]
 const MESSAGE = "mantle.party.communication.CommunicationEvent"
 const REQUEST = "mantle.request.Request"
+const CARE_PLAN = "mantle.work.maintenance.MaintenanceSchedule"
 const ICONS = {
     "page.household": "sym_o_groups",
     "page.member": "sym_o_person",
@@ -230,6 +231,7 @@ const OWNERS = {
     [WORK]: workEffortId => one(WORK, {workEffortId})?.organizationPartyId || calendarHousehold(workEffortId),
     [REQUEST]: requestId => one(REQUEST, {requestId})?.organizationPartyId,
     [CHORE]: choreId => one(CHORE, {choreId})?.organizationPartyId,
+    [CARE_PLAN]: maintenanceScheduleId => one(CARE_PLAN, {maintenanceScheduleId})?.organizationPartyId,
     [PLACE]: placeOwner,
     [THING]: assetId => one(THING, {assetId})?.ownerPartyId,
     [BOX]: containerId => placeOwner(one(BOX, {containerId})?.facilityId),

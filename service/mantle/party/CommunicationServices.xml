@@ -4850,7 +4850,8 @@ along with this software (see the LICENSE.md file). If not, see
             notifyActivities, notifyChanges), on topic RecordFollow, less the author and excludeUserIds. The message is
             that of notify#RecordMention plus kind and workEffortId; a record of a ConfidentialRecordType is told to the
             followers alone (directOnly), as there. A follower not found to open the record now is told on RecordFollowHidden
-            instead, with the author's name and the kind alone (SH-UI-009), as notify#RecordMention does, but of an internal note or
+            instead, with the author's name and the kind alone (SH-UI-009), as notify#RecordMention does, but of a household's record who may not
+            open it is told nothing, and of an internal note or
             message of a support case only the followers who read it are told (CaseNotes.js). notifiedUserIds is
             everyone told, withheldUserIds those told without the record. Of a private note only the followers who may read it
             are told. A failed send is logged and notifies no one.
@@ -4982,7 +4983,8 @@ along with this software (see the LICENSE.md file). If not, see
             (topic, with message and link) to the users of userIds who may open it (filter#RecordVisibleUsers), and to the topic's
             subscribers to every message (NotificationTopicUser allNotifications) who may, unless the record type is confidential;
             sent directly to them alone, and not at all when none may, so no notice holding its text is kept for nobody. The other
-            users of userIds get hiddenTopic with hiddenMessage, which names no record and holds no text, and no link.
+            users of userIds get hiddenTopic with hiddenMessage, which names no record and holds no text, and no link; a follower of a
+            household's record gets it only where they may open the record in another app.
             notifiedUserIds is everyone told; withheldUserIds those told without the record. A private note is told to those of
             them who may read it; the other users are told nothing and are in unreachedUserIds. A failed send is logged.</description>
         <in-parameters>
@@ -5030,15 +5032,20 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.logger.error(`${topic} notification for ${recordEntityName} ${recordId} not sent: ${err}`)
             }
             const hidden = direct.filter((id) => !visible.has(id))
+            // who follows a household's record and may open it in none of their apps now, as who left, is told nothing of it
+            const isHomes = hiddenTopic === 'RecordFollowHidden' && hidden.length > 0
+                    && !!ec.resource.script('component://mr-mantle/service/mantle/record/RecordRoutes.js').householdOf(recordEntityName, recordId)
+            const unnamed = !isHomes ? hidden : Array.from(ec.service.sync().name('mantle.party.CommunicationServices.filter#RecordVisibleUsers').parameters({
+                recordEntityName: recordEntityName, recordId: recordId, userIds: hidden, anyApp: true}).call()?.visibleUserIds || [])
             if (ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').isPrivate(message.communicationEventId)) {
                 unreachedUserIds = hidden
             } else if (hiddenTopic === 'RecordFollowHidden' && message.communicationEventId
                     && ec.resource.script('component://mr-mantle/service/mantle/request/CaseNotes.js').onCase([message.communicationEventId])) {
                 // who follows a support case and does not read its internal notes is not told that it has one
-            } else if (hidden.length) try {
-                ec.makeNotificationMessage().topic(hiddenTopic).message(hiddenMessage).userIds(hidden).directOnly().send()
-                for (const id of hidden) told.add(id)
-                withheldUserIds = hidden
+            } else if (unnamed.length) try {
+                ec.makeNotificationMessage().topic(hiddenTopic).message(hiddenMessage).userIds(unnamed).directOnly().send()
+                for (const id of unnamed) told.add(id)
+                withheldUserIds = unnamed
             } catch (err) {
                 ec.logger.error(`${hiddenTopic} notification for ${recordEntityName} ${recordId} not sent: ${err}`)
             }
