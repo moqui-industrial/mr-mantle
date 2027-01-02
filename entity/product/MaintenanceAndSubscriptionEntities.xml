@@ -135,6 +135,67 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <view-entity entity-name="AssetMeterLastDate" package="mantle.product.maintenance" cache="never">
+        <description>When each meter of each thing was read last, for the last readings of a page of things by one find
+            (BelongingMeters.js lastsOf).</description>
+        <member-entity entity-alias="AMTR" entity-name="mantle.product.maintenance.AssetMeter"/>
+        <alias entity-alias="AMTR" name="assetId"/>
+        <alias entity-alias="AMTR" name="productMeterId"/>
+        <alias entity-alias="AMTR" name="productMeterTypeId"/>
+        <alias entity-alias="AMTR" name="lastReadingDate" field="readingDate" function="max"/>
+    </view-entity>
+
+    <entity entity-name="AssetMeterSetting" package="mantle.product.maintenance" cache="never">
+        <description>A meter of a thing that has no catalog product, such as the odometer of a family's car: what a product's
+            meter (ProductMeter) says of each of its kind, said of this thing alone. Its readings are the AssetMeter rows of
+            this type with no productMeterId (MaintenanceResources.js meterOf; mr-home plan/design-home-auto.md §10.2).</description>
+        <field name="assetId" type="id" is-pk="true"/>
+        <field name="productMeterTypeId" type="id" is-pk="true"/>
+        <field name="meterUomId" type="id" not-null="true" enable-audit-log="update"><description>The unit of its readings, which name none: it stays once
+            there is a reading</description></field>
+        <field name="isCumulative" type="text-indicator" enable-audit-log="update"><description>Y when the meter only counts up: a lower reading needs a
+            reason, as a product's (ProductMeter.isCumulative)</description></field>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
+        <relationship type="one" related="mantle.product.maintenance.ProductMeterType"/>
+        <relationship type="one" title="Meter" related="moqui.basic.Uom"><key-map field-name="meterUomId"/></relationship>
+    </entity>
+
+    <entity entity-name="AssetEnergyEntry" package="mantle.product.maintenance" cache="never">
+        <description>Fuel put into a thing, or a battery charged, once: how much of what, and the meter then. No amount of money: that is of
+            the household's books, which name this record. Written by mantle.product.BelongingServices.store#AssetEnergyEntry, with its
+            reading in one transaction; what was used between two full fills is worked out as it is read (EnergyUse.js).</description>
+        <field name="assetEnergyEntryId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.product.maintenance.AssetEnergyEntry')"/>
+        <field name="assetId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="entryDate" type="date-time" not-null="true" enable-audit-log="update"><description>A moment of the day it was: that of its reading, where
+            it has one</description></field>
+        <field name="energyTypeEnumId" type="id" not-null="true" enable-audit-log="update"/>
+        <field name="quantity" type="number-decimal" not-null="true" enable-audit-log="update"/>
+        <field name="quantityUomId" type="id" not-null="true" enable-audit-log="update"/>
+        <field name="isFull" type="text-indicator" enable-audit-log="update"><description>Y: full after it, which is from where and up to where use is
+            worked out</description></field>
+        <field name="missedPrevious" type="text-indicator" enable-audit-log="update"><description>Y: one before this was not written down, so
+            nothing is worked out across it</description></field>
+        <field name="chargeBefore" type="number-decimal" enable-audit-log="update"><description>Of a battery, in percent</description></field>
+        <field name="chargeAfter" type="number-decimal" enable-audit-log="update"/>
+        <field name="assetMeterId" type="id" enable-audit-log="update"><description>Its reading, which goes with it</description></field>
+        <field name="operationKey" type="text-medium" create-only="true"><description>The key of the create that made it, so that one sent again makes no second</description></field>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
+        <relationship type="one" title="AssetEnergyType" related="moqui.basic.Enumeration">
+            <key-map field-name="energyTypeEnumId"/></relationship>
+        <relationship type="one" title="Quantity" related="moqui.basic.Uom"><key-map field-name="quantityUomId"/></relationship>
+        <relationship type="one" related="mantle.product.maintenance.AssetMeter"/>
+        <index name="ASSET_ENERGY_DATE"><index-field name="assetId"/><index-field name="entryDate"/></index>
+        <index name="ASSET_ENERGY_METER"><index-field name="assetMeterId"/></index>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Fuel or Energy" enumTypeId="AssetEnergyType"/>
+            <moqui.basic.Enumeration description="Gasoline" enumId="AenGasoline" enumTypeId="AssetEnergyType" sequenceNum="1"/>
+            <moqui.basic.Enumeration description="Diesel" enumId="AenDiesel" enumTypeId="AssetEnergyType" sequenceNum="2"/>
+            <moqui.basic.Enumeration description="Autogas (LPG)" enumId="AenLpg" enumTypeId="AssetEnergyType" sequenceNum="3"/>
+            <moqui.basic.Enumeration description="Electricity" enumId="AenElectric" enumTypeId="AssetEnergyType" sequenceNum="4"/>
+        </seed-data>
+    </entity>
+
     <!-- hemp: mr-mantle:data-statement/Maintenance#dj6y7 -->
     <entity entity-name="AssetRegistration" package="mantle.product.maintenance" cache="never">
         <field name="assetId" type="id" is-pk="true"/>
@@ -145,9 +206,41 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="govAgencyPartyId" type="id"/>
         <field name="registrationNumber" type="text-medium"/>
         <field name="licenseNumber" type="text-medium"/>
+        <!-- of a household's papers (BelongingPapers.js); a business's registration has none of these -->
+        <field name="fromDay" type="date"><description>The first day, as it is on the paper: a day, which no time zone moves, in place of fromDate</description></field>
+        <field name="thruDay" type="date"><description>The last day, in place of thruDate</description></field>
+        <field name="registrationTypeEnumId" type="id"><description>What paper it is; none for a registration of a business</description></field>
+        <field name="providerPartyId" type="id"><description>With whom it is, such as the insurer</description></field>
+        <field name="description" type="text-medium"><description>What it is called, such as Parking permit</description></field>
+        <field name="renewsAssetRegSeqId" type="id"><description>The paper of the same thing that this one goes on from, which is kept and is nobody's reminder any more</description></field>
+        <field name="isEnded" type="text-indicator"><description>Y: it was ended and is not to be renewed, so nobody is told that it ends</description></field>
+        <field name="operationKey" type="text-medium" create-only="true"><description>The key of the create that made it, so that one sent again makes no second</description></field>
         <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
         <relationship type="one" title="GovAgency" related="mantle.party.Party">
             <key-map field-name="govAgencyPartyId"/></relationship>
+        <relationship type="one" title="Provider" related="mantle.party.Party">
+            <key-map field-name="providerPartyId"/></relationship>
+        <relationship type="one" title="AssetRegistrationType" related="moqui.basic.Enumeration">
+            <key-map field-name="registrationTypeEnumId"/></relationship>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Paper of a Thing" enumTypeId="AssetRegistrationType"/>
+            <moqui.basic.Enumeration description="Registration" enumId="ArtRegistration" enumTypeId="AssetRegistrationType" sequenceNum="1"/>
+            <moqui.basic.Enumeration description="Inspection" enumId="ArtInspection" enumTypeId="AssetRegistrationType" sequenceNum="2"/>
+            <moqui.basic.Enumeration description="Insurance" enumId="ArtInsurance" enumTypeId="AssetRegistrationType" sequenceNum="3"/>
+            <moqui.basic.Enumeration description="Other" enumId="ArtOther" enumTypeId="AssetRegistrationType" sequenceNum="4"/>
+        </seed-data>
+    </entity>
+
+    <entity entity-name="AssetRegistrationContent" package="mantle.product.maintenance" cache="never">
+        <description>Which files of a thing are of one of its papers. The file is the thing's (RecordContent of the Asset), so who sees the
+            thing and its papers reads it, and nobody else.</description>
+        <field name="assetId" type="id" is-pk="true"/>
+        <field name="assetRegSeqId" type="id" is-pk="true"/>
+        <field name="recordContentId" type="id" is-pk="true"/>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
+        <relationship type="one" related="mantle.product.maintenance.AssetRegistration"/>
+        <!-- who changes the files of the thing may delete one -->
+        <relationship type="one-nofk" related="mantle.record.RecordContent"/>
     </entity>
 
     <entity entity-name="ProductMeter" package="mantle.product.maintenance">

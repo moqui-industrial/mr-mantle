@@ -99,7 +99,7 @@ const REFERENCES = {
     "mantle.product.asset.PhysicalInventory": ["partyId"],
     "mantle.product.asset.InventoryCount": ["assigneePartyId"],
     "mantle.product.issuance.AssetIssuanceParty": ["partyId"],
-    "mantle.product.maintenance.AssetRegistration": ["govAgencyPartyId"],
+    "mantle.product.maintenance.AssetRegistration": ["govAgencyPartyId", "providerPartyId"],
     "mantle.product.Product": ["ownerPartyId"],
     "mantle.product.ProductParty": ["partyId"],
     "mantle.product.category.ProductCategory": ["ownerPartyId"],

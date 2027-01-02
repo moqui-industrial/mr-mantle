@@ -9,11 +9,12 @@
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, uncheckedCall, given, ms} = lib
-const {text, textOrNull, unique, yes, blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, textOrNull, unique, yes, blank, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const belongings = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
 const content = () => ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+const meters = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingMeters.js")
 const finds = () => ec.resource.script("component://mr-mantle/service/mantle/product/BelongingFinds.js")
 const {ASSET, BOX, FACILITY, L, refuse, hold, isGone} = belongings
 const AUDIT = "moqui.entity.EntityAuditLog"
@@ -21,6 +22,10 @@ const ASSIGNMENT = "mantle.product.asset.AssetPartyAssignment"
 const IDENTIFICATION = "mantle.product.asset.AssetIdentification"
 const BARCODE = "AitShopBarcode"
 const OWNER = "Owner"
+// Who drives a vehicle, and so hears that a paper of it ends (BelongingPapers.js)
+const OPERATOR = "Operator"
+// What is written on a thing and is a record beside it, by the field of a form
+const CODES = {shopBarcode: BARCODE, licensePlate: "AitLicensePlate", vin: "AitVin"}
 // The reasons of the log by which the history tells a move from what comes with something else (BelongingHistory.js)
 const WITH_BOX = "The box was moved"
 const WITH_PLACE = "The place was moved"
@@ -189,7 +194,7 @@ function noteBoxed(rows, {containerId, facilityId}) {
 }
 // Writes the log of first values that it has no rows of, {field: value}, as one change. change: the row of one that they are a
 // part of
-function note(changedEntityName, pkPrimaryValue, values, {change = null, changeOperation = "update"} = {}) {
+function note(changedEntityName, pkPrimaryValue, values, {change = null, changeOperation = "update", changeReason = null} = {}) {
     // the rows of one change have one moment
     const changedDate = change?.changedDate || ec.user.nowTimestamp
     let changeId = change?.changeId
@@ -199,7 +204,7 @@ function note(changedEntityName, pkPrimaryValue, values, {change = null, changeO
         uncheckedCall("create#" + AUDIT, {
             ...{auditHistorySeqId, changeId, changeOperation, changedEntityName, changedFieldName, pkPrimaryValue},
             newValueText: String(value ?? ""),
-            changedDate,
+            ...{changedDate, changeReason},
             changedByUserId: ec.user.userId,
             changedInVisitId: ec.user.visitId || null
         })
@@ -244,26 +249,33 @@ function endPoints(facilityIds, here) {
     return ended.length
 }
 
-// ===== whose it is =====
-// A note, which gives nobody anything: an assignment in the role Owner. The household owns the thing, so it is nothing that an
+// ===== whose it is, and who drives it =====
+// A note, which gives nobody anything: an assignment in the role Owner or Operator. The household owns the thing, so it is nothing that an
 // employer reads (HouseholdResources.js atWork)
-function setWhose(assetId, value, here) {
+function setPerson(assetId, roleTypeId, value, here) {
     const partyId = textOrNull(value)
     const now = ec.user.nowTimestamp
-    const rows = Array.from(find(ASSIGNMENT, {assetId, roleTypeId: OWNER}).useCache(false).list()).filter(row => lib.active(row))
-    if (rows.some(row => row.partyId === partyId)) return
+    const rows = Array.from(find(ASSIGNMENT, {assetId, roleTypeId}).useCache(false).list()).filter(row => lib.active(row))
+    if (rows.length ? rows.some(row => row.partyId === partyId) : !partyId) return false
     if (partyId && !households.peopleOf(here).includes(partyId)) refuse("PARTY_UNAVAILABLE", "Choose somebody of the household")
     for (const {assetPartyAssignmentId, fromDate} of rows) {
         // one of this same moment was never so
         if (ms(fromDate) >= ms(now)) uncheckedCall("delete#" + ASSIGNMENT, {assetPartyAssignmentId})
         else uncheckedCall("update#" + ASSIGNMENT, {assetPartyAssignmentId, thruDate: now})
     }
-    if (partyId) uncheckedCall("create#" + ASSIGNMENT, {assetId, partyId, roleTypeId: OWNER, fromDate: now})
+    if (partyId) uncheckedCall("create#" + ASSIGNMENT, {assetId, partyId, roleTypeId, fromDate: now})
+    return true
 }
-function setBarcode(assetId, value) {
+// Who has these things in a role now, of those who live in the household: a Map of assetId to the party
+function personsOf(assetIds, roleTypeId, here) {
+    const people = households.peopleOf(here)
+    const rows = Array.from(rowsIn(ASSIGNMENT, "assetId", assetIds, {roleTypeId}))
+    return new Map(rows.filter(row => lib.active(row) && people.includes(row.partyId)).map(row => [row.assetId, row.partyId]))
+}
+function setCode(assetId, identificationTypeEnumId, value) {
     const idValue = textOrNull(value)
     if (idValue && idValue.length > 100) refuse("TEXT_TOO_LONG", "That text is too long")
-    const key = {assetId, identificationTypeEnumId: BARCODE}
+    const key = {assetId, identificationTypeEnumId}
     const [row] = Array.from(find(IDENTIFICATION, key).useCache(false).list())
     const assetIdentificationId = row?.assetIdentificationId
     if ((row?.idValue || null) === idValue) return false
@@ -315,14 +327,27 @@ function store(p) {
     }
     if (row && Object.keys(fields).length) uncheckedCall("update#" + ASSET, {assetId, ...fields})
     const endedPointCount = row && place ? put([row], place).endedPointCount : 0
-    if (given(p, "whosePartyId")) setWhose(id, p.whosePartyId, here)
-    // the barcode is a record beside it
-    const isCodeChanged = given(p, "shopBarcode") && setBarcode(id, p.shopBarcode)
-    if (row && isCodeChanged) note(ASSET, id, {shopBarcode: textOrNull(p.shopBarcode)})
+    const persons = [
+        ["whosePartyId", OWNER],
+        ["operatorPartyId", OPERATOR]
+    ].filter(([name, roleTypeId]) => given(p, name) && setPerson(id, roleTypeId, p[name], here))
+    // its codes and its meter are records beside it
+    const beside = {}
+    for (const [name, typeId] of Object.entries(CODES))
+        if (given(p, name) && setCode(id, typeId, p[name])) beside[name] = textOrNull(p[name])
+    const meterUomId = given(p, "meterUomId") ? textOrNull(p.meterUomId) : firstMeter(id, fields, here)
+    if (meterUomId !== undefined && meters.setMeter(one(ASSET, {assetId: id}), meterUomId)) beside.meterUomId = meterUomId
+    if (row && Object.keys(beside).length) note(ASSET, id, beside)
     if (row) noteRest(id, before, fields)
+    // who has read the thing before finds it changed by that too
+    if (row && (persons.length || Object.keys(beside).length))
+        uncheckedCall("update#" + ASSET, {assetId, besideDate: ec.user.nowTimestamp})
     addPhoto(ASSET, id, p.photoFile)
     return thingAnswer(id, {isNew: !row, alreadyApplied: false, endedPointCount})
 }
+// The meter of what becomes a vehicle and has none, where nothing is said of it; undefined for no change
+const firstMeter = (assetId, {classEnumId}, here) =>
+    (classEnumId && !meters.settingsOf(assetId).length && meters.firstUnit(classEnumId, here)) || undefined
 // A thing before a change of it: all of its fields, and the rows of the log that there are (ids)
 const logOf = assetId => Array.from(find(AUDIT, {changedEntityName: ASSET, pkPrimaryValue: assetId}).useCache(false).list())
 const stateOf = assetId => ({
@@ -529,6 +554,7 @@ const ABOUT = [
     ["mantle.product.maintenance.AssetMaintenance", "assetId"],
     ["mantle.product.maintenance.AssetMeter", "assetId"],
     ["mantle.product.maintenance.AssetRegistration", "assetId"],
+    [meters.ENTRY, "assetId"],
     ["mantle.request.RequestRecord", "recordId", {recordEntityName: ASSET}],
     [ASSET, "parentAssetId"]
 ]
@@ -544,15 +570,18 @@ function remove(p) {
     const files = Array.from(content().find(ASSET, assetId, true).list())
     if (files.some(file => file.userId !== ec.user.userId) || isChangedByOthers(assetId))
         refuse("BELONGING_IN_USE", 'Somebody else has changed it or added a file since. Use "No longer ours" instead')
-    for (const file of files) {
-        const {contentLocation} = file
-        content().remove(file)
-        if (contentLocation) ec.resource.getLocationReference(contentLocation).delete()
-    }
-    for (const entity of [ASSIGNMENT, IDENTIFICATION])
+    files.forEach(removeFile)
+    for (const entity of [ASSIGNMENT, IDENTIFICATION, meters.SETTING])
         for (const row of Array.from(find(entity, {assetId}).useCache(false).list())) row.delete()
     uncheckedCall("delete#" + ASSET, {assetId})
     return {assetId}
+}
+
+// A file of a record, with its bytes
+function removeFile(file) {
+    const {contentLocation} = file
+    content().remove(file)
+    if (contentLocation) ec.resource.getLocationReference(contentLocation).delete()
 }
 
 // ===== a box =====
@@ -639,12 +668,19 @@ const notePoint = (assetId, geoPointId) => note(ASSET, assetId, {geoPointId})
     restore,
     remove,
     storeBox,
+    note,
     notePoint,
     endPoints,
     nextNumber,
+    dayOf,
+    keyOf,
+    removeFile,
+    personsOf,
     TAKEN_BACK,
     WITH_BOX,
     LEFT_BOX,
     OWNER,
-    BARCODE
+    OPERATOR,
+    BARCODE,
+    CODES
 })

@@ -56,6 +56,38 @@ function unassign(organizationPartyId, partyId, {onlyRepairs = false} = {}) {
     if (partyId === ec.user.userAccount?.partyId) ec.artifactExecution.runAsSystem(end)
     else end()
 }
+// What a person has of the household's things, in these roles: rows of AssetPartyAssignment (Belongings.js OWNER, OPERATOR)
+const HAS = "mantle.product.asset.AssetPartyAssignment"
+const thingsOf = (organizationPartyId, partyId, roleTypeIds) =>
+    Array.from(rows(HAS, {partyId})).filter(
+        row =>
+            roleTypeIds.includes(row.roleTypeId) &&
+            active(row) &&
+            one("mantle.product.asset.Asset", {assetId: row.assetId})?.ownerPartyId === organizationPartyId
+    )
+function endHaving({assetPartyAssignmentId, assetId, fromDate}) {
+    const thruDate = ec.user.nowTimestamp
+    // a form of the thing that was opened before finds it changed
+    uncheckedCall("update#mantle.product.asset.Asset", {assetId, besideDate: thruDate})
+    // one of this same moment was never so
+    if (lib.ms(fromDate) >= lib.ms(thruDate)) uncheckedCall("delete#" + HAS, {assetPartyAssignmentId})
+    else uncheckedCall("update#" + HAS, {assetPartyAssignmentId, thruDate})
+}
+// They drive its vehicles no more, as they left or are a guest now, so that who is told of the papers is somebody there. What was theirs says so
+// still: it stays in the house
+function endDriving(organizationPartyId, partyId) {
+    const end = () => thingsOf(organizationPartyId, partyId, ["Operator"]).forEach(endHaving)
+    if (partyId === ec.user.userAccount?.partyId) ec.artifactExecution.runAsSystem(end)
+    else end()
+}
+// What is theirs and what they drive is of who takes their place
+function handThings(organizationPartyId, fromPartyId, toPartyId) {
+    for (const row of thingsOf(organizationPartyId, fromPartyId, ["Owner", "Operator"])) {
+        endHaving(row)
+        const {assetId, roleTypeId} = row
+        uncheckedCall("create#" + HAS, {assetId, roleTypeId, partyId: toPartyId, fromDate: ec.user.nowTimestamp})
+    }
+}
 // The records of the household that they follow: who left is told of none of them any more, and who is a guest now (isGuest, once their place as one is there) of those alone that they may
 // open. What they follow elsewhere stays.
 const FOLLOWER = "mantle.record.RecordFollower"
@@ -139,4 +171,4 @@ function passSignIn(member, isAdultNow = false) {
     if (changed.length && !isAdultNow) household.tell(member, null, LET_GO)
 }
 
-;({endChores, unassign, endFollows, endQuestions, handTasks, findUnassigned, passSignIn})
+;({endChores, unassign, endDriving, endFollows, endQuestions, handTasks, handThings, findUnassigned, passSignIn})

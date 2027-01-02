@@ -168,6 +168,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetId" type="id" is-pk="true"/>
         <field name="operationKey" type="text-medium" create-only="true"><description>The key of the create of a household's belonging, so that
             one sent again makes no second (BelongingServices.store#Belonging)</description></field>
+        <field name="besideDate" type="date-time"><description>Of a household's belonging, when something was changed that is a record beside it: its
+            codes, its meter, whose it is or who drives it. So each change of it is one of this row, whose revision who read it before has</description></field>
         <field name="parentAssetId" type="id"/>
         <field name="assetTypeEnumId" type="id"/>
         <field name="classEnumId" type="id"/>

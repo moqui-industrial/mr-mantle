@@ -151,7 +151,8 @@ along with this software (see the LICENSE.md file). If not, see
             F19, F70): MAINTENANCE_RESOURCE_EDIT, or MAINTENANCE_EXECUTE with the work (workEffortId, the step it was taken in)
             assigned to the user, or MAINTENANCE_SUPERVISE with work of the user's organizations (the supervisor who completes it;
             impl-maintenance P14 review). The meter is one of the equipment model's (productMeterId, or productMeterTypeId) or a meter
-            type for equipment whose model has none (METER_UNAVAILABLE), in its unit (UNIT_MISMATCH). The reading time is now
+            type for equipment whose model has none (METER_UNAVAILABLE), in its unit (UNIT_MISMATCH), which with the next check is the
+            model's or, where a thing has a meter of its own, that setting's (AssetMeterSetting). The reading time is now
             or earlier (DATE_FUTURE) and no other reading of this meter has it (READING_EXISTS: a reading is never
             overwritten). On a cumulative meter a reading below the one before or above the one after is READING_DECREASING
             unless the reason is a reset; a correction names its assetMeterId. A reset and a correction
@@ -188,8 +189,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="store" noun="MaintenanceRegistration" allow-remote="false">
         <description>A registration of one piece of the user's equipment (MAINTENANCE_RESOURCE_EDIT), over AssetRegistration: a
-            new one, or a change to one (assetRegSeqId). Needs a registration or license number (NUMBER_REQUIRED); through is
-            not before from (DATES_INVALID).</description>
+            new one, or a change to one (assetRegSeqId). Needs a registration or license number (NUMBER_REQUIRED), unless it is another kind
+            of paper (registrationTypeEnumId); through is not before from (DATES_INVALID). HOME keeps a household's papers by
+            BelongingServices.store#AssetPaper, in days and with their files.</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
             <parameter name="assetRegSeqId"/>
@@ -199,6 +201,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="govAgencyPartyId"/>
             <parameter name="registrationNumber"/>
             <parameter name="licenseNumber"/>
+            <parameter name="registrationTypeEnumId"><description>Of the type AssetRegistrationType; none for a registration</description></parameter>
+            <parameter name="providerPartyId"><description>With whom it is: a party the user reads, and for a household's thing a contact
+                that it shares (PROVIDER_UNAVAILABLE)</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="assetId"/>

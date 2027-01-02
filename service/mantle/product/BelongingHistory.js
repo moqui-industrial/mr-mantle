@@ -21,7 +21,9 @@ const access = ec.resource.script("component://mr-mantle/service/mantle/Access.j
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const belongings = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
 const {WITH_BOX, LEFT_BOX} = ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js")
-const {ASSET, BOX, home} = belongings
+const meters = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingMeters.js")
+const papersOf = () => ec.resource.script("component://mr-mantle/service/mantle/product/BelongingPapers.js")
+const {ASSET, BOX, VIEW, home} = belongings
 const AUDIT = "moqui.entity.EntityAuditLog"
 const TIMES = "mantle.work.chore.ChoreOccurrenceDetail"
 const METER = "mantle.product.maintenance.AssetMeter"
@@ -170,26 +172,89 @@ function statesOf(values, logged) {
 const readings = {
     key: "reading",
     of: "thing",
+    // one that was taken with fuel is told of there
+    isPartial: true,
     source: ({assetId}) => ({find: () => find(METER, {assetId}), date: "readingDate", id: "assetMeterId"}),
-    dress(rows) {
-        const meters = belongings.byKey(
+    dress(rows, {assetId}) {
+        const models = belongings.byKey(
             rowsIn("mantle.product.maintenance.ProductMeter", "productMeterId", unique(rows.map(row => row.productMeterId))),
             "productMeterId"
         )
-        const typeOf = row => row.productMeterTypeId || meters.get(row.productMeterId)?.productMeterTypeId
+        const own = belongings.byKey(meters.settingsOf(assetId), "productMeterTypeId")
+        const withFuel = new Set(
+            Array.from(
+                rowsIn(
+                    meters.ENTRY,
+                    "assetMeterId",
+                    rows.map(row => row.assetMeterId)
+                ),
+                row => row.assetMeterId
+            )
+        )
+        const typeOf = row => row.productMeterTypeId || models.get(row.productMeterId)?.productMeterTypeId
+        const unitOf = row => (row.productMeterId ? models.get(row.productMeterId) : own.get(row.productMeterTypeId))?.meterUomId
         const types = belongings.byKey(
             rowsIn("mantle.product.maintenance.ProductMeterType", "productMeterTypeId", unique(rows.map(typeOf))),
             "productMeterTypeId"
         )
-        return rows.map(row => ({
-            kind: "reading",
-            assetMeterId: row.assetMeterId,
-            meterText: types.get(typeOf(row))?.description || null,
-            meterValue: row.meterValue,
-            meterUomId: meters.get(row.productMeterId)?.meterUomId || null,
-            reasonText:
-                row.readingReasonEnumId && row.readingReasonEnumId !== "AmrReading" ? enumText(row.readingReasonEnumId) : null
-        }))
+        return rows.map(row =>
+            withFuel.has(row.assetMeterId)
+                ? null
+                : {
+                      kind: "reading",
+                      assetMeterId: row.assetMeterId,
+                      meterText: types.get(typeOf(row))?.description || null,
+                      meterValue: row.meterValue,
+                      meterUomId: unitOf(row) || null,
+                      reasonText: meters.reasonText(row.readingReasonEnumId)
+                  }
+        )
+    }
+}
+// The papers of it, on the day that each was written down
+const papers = {
+    key: "paper",
+    of: "thing",
+    permission: VIEW,
+    source: ({assetId}) => ({
+        find: () =>
+            find("mantle.product.maintenance.AssetRegistration", {assetId}).condition("registrationDate", "is-not-null", null),
+        date: "registrationDate",
+        id: "assetRegSeqId"
+    }),
+    dress: (rows, {here}) =>
+        papersOf()
+            .dressed(rows, here, belongings.today(here))
+            .map(row => ({
+                kind: "paper",
+                ...lib.pick(row, ["assetRegSeqId", "registrationTypeEnumId", "kindText", "description", "registrationNumber"]),
+                ...lib.pick(row, ["providerName", "fromDay", "thruDay", "isEnded"]),
+                isRenewal: !!row.renewsAssetRegSeqId
+            }))
+}
+// What was filled up or charged, with what the meter read then
+const fuel = {
+    key: "fuel",
+    of: "thing",
+    permission: VIEW,
+    source: ({assetId}) => ({find: () => find(meters.ENTRY, {assetId}), date: "entryDate", id: "assetEnergyEntryId"}),
+    dress(rows, {assetId}) {
+        const taken = belongings.byKey(
+            rowsIn(METER, "assetMeterId", unique(rows.map(row => row.assetMeterId).filter(Boolean))),
+            "assetMeterId"
+        )
+        const own = belongings.byKey(meters.settingsOf(assetId), "productMeterTypeId")
+        return rows.map(row => {
+            const reading = taken.get(row.assetMeterId)
+            return {
+                kind: "fuel",
+                ...lib.pick(row, ["assetEnergyEntryId", "energyTypeEnumId", "quantity", "quantityUomId"]),
+                energyText: enumText(row.energyTypeEnumId),
+                isFull: row.isFull === "Y",
+                meterValue: reading?.meterValue ?? null,
+                meterUomId: (reading && own.get(reading.productMeterTypeId)?.meterUomId) || null
+            }
+        })
     }
 }
 // The chores that were done of it, or there. Who did one is told as the chore's own history tells it, to who sees all chores
@@ -338,7 +403,7 @@ const endedThere = {
         })
     }
 }
-const PARTS = [movedThing, ended, price, readings, chores, repairs, passingThings, passingBoxes, endedThere]
+const PARTS = [movedThing, ended, price, readings, papers, fuel, chores, repairs, passingThings, passingBoxes, endedThere]
 
 // ===== the one list =====
 // The entries of a part in order, read as they are asked for: peek() the next one or null, {at, id, row}; take() goes on. after:

@@ -39,6 +39,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="modelYear"/>
             <parameter name="serialNumber" allow-html="any"/>
             <parameter name="shopBarcode"/>
+            <parameter name="licensePlate" allow-html="any"><description>Of a vehicle, as the next two</description></parameter>
+            <parameter name="vin" allow-html="any"><description>The number that its maker gave the vehicle</description></parameter>
+            <parameter name="operatorPartyId"><description>Somebody who lives in the household and drives it, and is told that a paper of it ends (find#AssetPapers); empty for nobody in particular.
+                It gives them nothing</description></parameter>
+            <parameter name="meterUomId"><description>What its meter counts in: LEN_mi or LEN_km, an odometer, or TF_hr, the hours of an engine; empty for no meter. Where it is not given, what becomes a car,
+                a truck, a motorcycle or a camper gets an odometer in the household's unit, a boat or a tractor the hours, and anything else none. It stays as it is once it was read (METER_IN_USE)</description></parameter>
             <parameter name="parentAssetId"><description>The belonging that it is a part of</description></parameter>
             <parameter name="acquiredDate"><description>yyyy-MM-dd</description></parameter>
             <parameter name="acquiredFromName" allow-html="any"/>
@@ -68,15 +74,245 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Belongings.js').store(context))</script></actions>
     </service>
+    <!-- ===== vehicles and other things with a meter (BelongingMeters.js, BelongingEnergy.js, BelongingPapers.js) ===== -->
+    <service verb="store" noun="AssetMeterSetting">
+        <description>A meter that a thing has by itself, as no catalog product says it: a second one beside that of store#Belonging (meterUomId), one that does not only count up, or none any more (isRemoved).
+            Once it was read its unit stays and it is not taken away (METER_IN_USE). A change of one that is there names the revision that was read; the same said once more changes nothing.</description>
+        <in-parameters>
+            <parameter name="assetId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="productMeterTypeId"><description>PdMtrOdometer or PdMtrMotorTime; by the unit when empty</description></parameter>
+            <parameter name="meterUomId"><description>LEN_mi or LEN_km for an odometer, TF_hr for the hours of an engine</description></parameter>
+            <parameter name="isCumulative"><description>N for one that may go down; Y for a new one when empty</description></parameter>
+            <parameter name="isRemoved"/>
+            <parameter name="expectedRevision"><description>For one that is there, that of meterList: REVISION_CHANGED when somebody has changed it since</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="assetId"/>
+            <parameter name="productMeterTypeId"/>
+            <parameter name="revision"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingMeters.js').storeSetting(context))</script></actions>
+    </service>
+    <service verb="record" noun="AssetReading">
+        <description>What the meter of a thing reads on a day, over MaintenanceResourceServices.record#MaintenanceMeter, or a reading put right (assetMeterId). One of an earlier day is held against those around it
+            and not only the last: less than the one before it is READING_LOWER unless reason says why, as of a new odometer, and more than the one after it is READING_HIGHER. On a day on which
+            the meter was set back, one that could be from before that and from after it is READING_UNCLEAR unless isBeforeReset says which. The same number of the same day is one
+            reading. One that was written down with fuel is changed there (READING_IN_USE).</description>
+        <in-parameters>
+            <parameter name="assetId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="assetMeterId"><description>To put this one right</description></parameter>
+            <parameter name="expectedRevision"><description>For a change, the revision that was read: REVISION_CHANGED when somebody has changed it since</description></parameter>
+            <parameter name="productMeterTypeId"><description>Which of its meters; the first when empty (METER_UNAVAILABLE where it has none)</description></parameter>
+            <parameter name="meterValue"/>
+            <parameter name="readingDay"><description>yyyy-MM-dd; today when empty, and no later day (DATE_FUTURE)</description></parameter>
+            <parameter name="reason" allow-html="any"><description>Why it does not go on from what it read before, as of a new one or one that was set back: what is said here starts it anew, whether it is less or more than before, also of a
+                reading that is put right</description></parameter>
+            <parameter name="isBeforeReset"><description>On a day on which it was set back: Y for what it read before that, N for after it</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="assetMeterId"/>
+            <parameter name="readingDay"/>
+            <parameter name="revision"/>
+            <parameter name="isNew" type="Boolean"/>
+            <parameter name="alreadyApplied" type="Boolean"><description>It was there already, and nothing was written</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingMeters.js').record(context))</script></actions>
+    </service>
+    <service verb="delete" noun="AssetReading">
+        <description>Takes back a reading that was a mistake. One that was written down with fuel goes with it (delete#AssetEnergyEntry), and one of a repair or a service stays (READING_IN_USE).</description>
+        <in-parameters>
+            <parameter name="assetId" required="true"/>
+            <parameter name="assetMeterId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="expectedRevision"/>
+        </in-parameters>
+        <out-parameters><parameter name="assetMeterId"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingMeters.js').remove(context))</script></actions>
+    </service>
+    <service verb="find" noun="AssetReadings" read-only="true">
+        <description>The readings of a thing, a page of them, the latest first.</description>
+        <in-parameters>
+            <parameter name="assetId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="productMeterTypeId"/>
+            <parameter name="pageIndex" type="Integer"/>
+            <parameter name="pageSize" type="Integer"/>
+            <parameter name="pageNoLimit"><description>true: all of them on one page, for a file</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="readingList" type="List"><description>{assetMeterId, readingDay, meterValue, productMeterTypeId, meterText, meterUomId, reasonText (of one that was set back, corrected or taken in work), isWithFuel (changed with
+                its fuel), workEffortId (the repair it is of), revision}</description></parameter>
+            <parameter name="meterList" type="List"><description>As find#Belongings has it</description></parameter>
+            <parameter name="mayEdit" type="Boolean"/>
+            <parameter name="readingListCount" type="Integer"/>
+            <parameter name="readingListPageIndex" type="Integer"/>
+            <parameter name="readingListPageSize" type="Integer"/>
+            <parameter name="readingListPageMaxIndex" type="Integer"/>
+            <parameter name="readingListPageRangeLow" type="Integer"/>
+            <parameter name="readingListPageRangeHigh" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingMeters.js').findReadings(context))</script></actions>
+    </service>
+
+    <service verb="store" noun="AssetEnergyEntry">
+        <description>Fuel or a charge, with what the meter read, written as one; or a change of one (assetEnergyEntryId), whose fields that are not given stay as they are. The reading is checked as in record#AssetReading, and there is
+            none where none is given. It has no amount of money: Money's entry names this record.</description>
+        <in-parameters>
+            <parameter name="assetEnergyEntryId"><description>None for a new one</description></parameter>
+            <parameter name="assetId"><description>For a new one</description></parameter>
+            <parameter name="organizationPartyId"/>
+            <parameter name="operationKey"><description>For a new one: the same key sent again answers the one that it made, with alreadyApplied, and makes none</description></parameter>
+            <parameter name="expectedRevision"><description>For a change, the revision that was read: REVISION_CHANGED when somebody has changed it since</description></parameter>
+            <parameter name="entryDay"><description>yyyy-MM-dd; today when empty, and no later day (DATE_FUTURE)</description></parameter>
+            <parameter name="energyTypeEnumId"><description>Of the type AssetEnergyType (KIND_REQUIRED)</description></parameter>
+            <parameter name="quantity"/>
+            <parameter name="quantityUomId"><description>VLIQ_galUS, VLIQ_galUK or VLIQ_L, and EN_kw_h for electricity (UNIT_MISMATCH); the household's own when empty</description></parameter>
+            <parameter name="isFull"><description>Y: it is full now</description></parameter>
+            <parameter name="missedPrevious"><description>Y: one before this was not written down</description></parameter>
+            <parameter name="chargeBefore"><description>Of a battery, in percent, as the next</description></parameter>
+            <parameter name="chargeAfter"/>
+            <parameter name="meterValue"><description>What the thing's first meter reads; empty takes the reading away</description></parameter>
+            <parameter name="reason" allow-html="any"><description>Why it does not go on from what it read before, as of a new one or one that was set back: what is said here starts it anew, whether it is less or more than before, also of a
+                reading that is put right</description></parameter>
+            <parameter name="isBeforeReset"><description>On a day on which it was set back: Y for what it read before that, N for after it</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="assetEnergyEntryId"/>
+            <parameter name="assetId"/>
+            <parameter name="assetMeterId"/>
+            <parameter name="entryDay"/>
+            <parameter name="revision"/>
+            <parameter name="isNew" type="Boolean"/>
+            <parameter name="alreadyApplied" type="Boolean"><description>By operationKey: nothing was written, and this is what it made</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingEnergy.js').store(context))</script></actions>
+    </service>
+    <service verb="delete" noun="AssetEnergyEntry">
+        <description>Takes back fuel or a charge that was a mistake, with its reading.</description>
+        <in-parameters>
+            <parameter name="assetEnergyEntryId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="expectedRevision"/>
+        </in-parameters>
+        <out-parameters><parameter name="assetEnergyEntryId"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingEnergy.js').remove(context))</script></actions>
+    </service>
+    <service verb="find" noun="AssetEnergyEntries" read-only="true">
+        <description>The fuel and the charges of a thing, a page of them, the latest first, each with what was used up to it since the full one before, in the household's units: miles and gallons, or kilometers and liters, and
+            kWh (EnergyUse.js). Nothing is said where it would be a guess: with no full one or reading before it, one that was missed, a meter that was set back or counts hours, or a unit that is none of the kind.</description>
+        <in-parameters>
+            <parameter name="assetId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="energyTypeEnumId"><description>Of this kind alone</description></parameter>
+            <parameter name="pageIndex" type="Integer"/>
+            <parameter name="pageSize" type="Integer"/>
+            <parameter name="pageNoLimit"><description>true: all of them on one page, for a file</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="energyList" type="List"><description>{assetEnergyEntryId, assetId, entryDay, energyTypeEnumId, energyText, quantity, quantityUomId, isFull, missedPrevious, chargeBefore, chargeAfter, assetMeterId, meterValue, meterUomId, use,
+                revision}. use, or none: {distance, distanceUomId, quantity, quantityUomId, distancePerQuantity, quantityPer100 (for 100 of the distance), isWithOther (something else was put in
+                meanwhile, as of a car with a tank and a battery)}</description></parameter>
+            <parameter name="useList" type="List"><description>Of each kind there is, over all: {energyTypeEnumId, energyText, entryCount, use (as above, or none)}</description></parameter>
+            <parameter name="meterList" type="List"><description>As find#Belongings has it</description></parameter>
+            <parameter name="mayEdit" type="Boolean"/>
+            <parameter name="energyListCount" type="Integer"/>
+            <parameter name="energyListPageIndex" type="Integer"/>
+            <parameter name="energyListPageSize" type="Integer"/>
+            <parameter name="energyListPageMaxIndex" type="Integer"/>
+            <parameter name="energyListPageRangeLow" type="Integer"/>
+            <parameter name="energyListPageRangeHigh" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingEnergy.js').findEntries(context))</script></actions>
+    </service>
+
+    <service verb="store" noun="AssetPaper">
+        <description>A paper of a thing, or a change of one (assetRegSeqId), whose fields that are not given stay as they are: a registration, which needs a number (NUMBER_REQUIRED), an inspection, an insurance or
+            another. To renew one a new one is made that names it (renewsAssetRegSeqId), and the old one stays.</description>
+        <in-parameters>
+            <parameter name="assetId" required="true"/>
+            <parameter name="assetRegSeqId"><description>None for a new one; counted for each thing by itself</description></parameter>
+            <parameter name="organizationPartyId"/>
+            <parameter name="operationKey"><description>For a new one: the same key sent again answers the one that it made, with alreadyApplied, and makes none</description></parameter>
+            <parameter name="expectedRevision"><description>For a change, the revision that was read: REVISION_CHANGED when somebody has changed it since</description></parameter>
+            <parameter name="registrationTypeEnumId"><description>Of the type AssetRegistrationType (KIND_REQUIRED)</description></parameter>
+            <parameter name="registrationNumber" allow-html="any"/>
+            <parameter name="description" allow-html="any"><description>What it is called, such as Parking permit</description></parameter>
+            <parameter name="providerPartyId"><description>With whom it is: a contact that the household shares (PROVIDER_UNAVAILABLE)</description></parameter>
+            <parameter name="fromDay"><description>yyyy-MM-dd, the first day</description></parameter>
+            <parameter name="thruDay"><description>yyyy-MM-dd, the last day; empty for none</description></parameter>
+            <parameter name="renewsAssetRegSeqId"><description>For a new one, the paper of the same thing that it goes on from (ALREADY_RENEWED where another does)</description></parameter>
+            <parameter name="paperFile" type="FileItem"><description>A file of it, beside those it has: a file of the thing, for who sees the thing</description></parameter>
+            <parameter name="removeContentId"><description>One of its files (fileList) to take away</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="assetId"/>
+            <parameter name="assetRegSeqId"/>
+            <parameter name="revision"/>
+            <parameter name="isNew" type="Boolean"/>
+            <parameter name="alreadyApplied" type="Boolean"><description>By operationKey: nothing was written, and this is what it made</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingPapers.js').store(context))</script></actions>
+    </service>
+    <service verb="end" noun="AssetPaper">
+        <description>A paper is over on a day and is not renewed, as an insurance that was given up: it is kept, and nobody is told any more that it ends.</description>
+        <in-parameters>
+            <parameter name="assetId" required="true"/>
+            <parameter name="assetRegSeqId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="expectedRevision"/>
+            <parameter name="endedDay"><description>yyyy-MM-dd; today when empty. One that was over before that day stays so</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="assetId"/>
+            <parameter name="assetRegSeqId"/>
+            <parameter name="revision"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingPapers.js').end(context))</script></actions>
+    </service>
+    <service verb="delete" noun="AssetPaper">
+        <description>Takes back a paper that was written down by mistake, with its files. One that another renews stays (PAPER_IN_USE).</description>
+        <in-parameters>
+            <parameter name="assetId" required="true"/>
+            <parameter name="assetRegSeqId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="expectedRevision"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="assetId"/>
+            <parameter name="assetRegSeqId"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingPapers.js').remove(context))</script></actions>
+    </service>
+    <service verb="find" noun="AssetPapers" read-only="true">
+        <description>The papers of a thing, the one that lasts longest first (assetId); or those of all things of the household that end soon or ended lately (endsWithinDays), the first to end first, without what was renewed or
+            ended and what is no longer the household's.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="assetId"/>
+            <parameter name="endsWithinDays"><description>Those whose last day is at most so many days from today or before it, 0 to 400; also of one thing</description></parameter>
+            <parameter name="isForMe"><description>Y: those alone that the user is to hear of</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="paperList" type="List"><description>{assetId, assetName, assetRegSeqId, registrationTypeEnumId, kindText, description, registrationNumber, providerPartyId and providerName (where the household shares the contact still),
+                fromDay, thruDay, daysLeft (below 0 once it is over), isOver, isEnded, isRenewed, renewsAssetRegSeqId, fileList ({recordContentId, fileName}), hearerPartyIds (who is to hear that it ends: who drives the vehicle, where they see such things, else
+                everybody who may change them), isForMe, revision}</description></parameter>
+            <parameter name="mayEdit" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingPapers.js').findPapers(context))</script></actions>
+    </service>
+
     <service verb="find" noun="Belongings" read-only="true">
         <description>The belongings of the household, a page of them. With seesValue each has what it cost; for anybody else no row has such a field, and the list is in no such order
             (CHOICE_UNAVAILABLE, as for any field that is not offered).</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
-            <parameter name="text"><description>A part of the name, maker, model, serial number or comments, or a whole shop barcode or id</description></parameter>
-            <parameter name="code"><description>What a scanner read: a whole serial number, shop barcode or id</description></parameter>
+            <parameter name="text"><description>A part of the name, maker, model, serial number or comments, of a plate or a vehicle number, or a whole shop barcode or id</description></parameter>
+            <parameter name="code"><description>What a scanner read: a whole serial number, shop barcode, plate, vehicle number or id</description></parameter>
             <parameter name="isAddedByMe"><description>Y: what the user added within a day, and may take back (delete#Belonging)</description></parameter>
             <parameter name="assetIdList" type="List"/>
+            <parameter name="isVehicle"><description>Y: vehicles alone, by their kind</description></parameter>
             <parameter name="classEnumId"/>
             <parameter name="facilityId"><description>At this place or one inside it, in a box or not</description></parameter>
             <parameter name="containerId"/>
@@ -96,7 +332,8 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="belongingList" type="List"><description>{assetId, assetName, classEnumId, kindText, parentAssetId, facilityId, locationSeqId, placeName, containerId, boxName, boxNumber, whosePartyId,
                 whoseName, itemCount, manufacturerName, modelName, modelYear, serialNumber, shopBarcode, acquiredDay, acquiredFromName, warrantyThruDate, isWarrantyForLife, addedDay, photoContentId (a RecordContent), isGone, endedDay, endReasonEnumId,
-                endReasonText, endedToName, acquireCost and acquireCostUomId (with seesValue), revision}; a day is yyyy-MM-dd</description></parameter>
+                endReasonText, endedToName, acquireCost and acquireCostUomId (with seesValue), isVehicle, licensePlate, vin, operatorPartyId, operatorName, meterList, revision}; a day is yyyy-MM-dd. meterList has each of its meters,
+                an odometer first: {productMeterTypeId, productMeterId, meterText, meterUomId, isCumulative, lastValue and lastDay (none where it was never read)}</description></parameter>
             <parameter name="seesValue" type="Boolean"/>
             <parameter name="newPriceUomId"><description>With seesValue: the currency of a new price where none is chosen, that of the household's books or else the user's; none where there is neither</description></parameter>
             <parameter name="mayEdit" type="Boolean"/>
@@ -274,7 +511,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="search" noun="Belongings" read-only="true">
-        <description>The places, boxes and things of the household by a part of their name, a thing also by its serial number and a box by its number, for a list of what is found anywhere (MAINTENANCE_RESOURCE_VIEW). Of these
+        <description>The places, boxes and things of the household by a part of their name, a thing also by its serial number, a vehicle by its plate and its vehicle number, and a box by its number, for a list of what is found anywhere (MAINTENANCE_RESOURCE_VIEW). Of these
             no closed place, no box that is no longer in use and nothing that has left the household, which find#Belongings and the others answer where they are asked for. Nothing is said of a price, nor
             of comments.</description>
         <in-parameters>
@@ -300,7 +537,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="historyList" type="List"><description>{entryId, day (yyyy-MM-dd), kind, and by the kind: added; moved (from and to, each {facilityId, placeName, containerId, boxName} where it is known; isPlaceChanged, and isWithBox
-                where its box was moved); retired (endReasonEnumId, endReasonText, endedToName, and endedDay, the day that it left); restored; price (fromAmount and fromUomId, toAmount and toUomId; the first has no from); reading (assetMeterId, meterText, meterValue, meterUomId, reasonText); chore (choreId, workEffortId, choreName,
+                where its box was moved); retired (endReasonEnumId, endReasonText, endedToName, and endedDay, the day that it left); restored; price (fromAmount and fromUomId, toAmount and toUomId; the first has no from); reading (assetMeterId, meterText, meterValue, meterUomId, reasonText); paper (assetRegSeqId, registrationTypeEnumId, kindText, description, registrationNumber, providerName, fromDay, thruDay, isEnded, isRenewal), on the day it was written down; fuel
+                (assetEnergyEntryId, energyTypeEnumId, energyText, quantity, quantityUomId, isFull, meterValue, meterUomId), with its reading, which has no entry of its own; chore (choreId, workEffortId, choreName,
                 doneByName); repair, and care for what was done and not broken (workEffortId, repairName, outcomeEnumId, doneByName; at a place ofName, the thing, and placeName). At a place, added and moved name the thing (assetId, assetName) or the box (containerId, boxName), retired and restored the thing and its placeName, and chore has placeName. A page passes over a kind that it
                 does not know, as later ones are added}</description></parameter>
             <parameter name="nextCursor"><description>Empty at the end</description></parameter>
