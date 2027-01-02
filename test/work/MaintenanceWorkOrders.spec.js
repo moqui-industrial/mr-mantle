@@ -215,6 +215,13 @@ feature(
                 workEffortName: "Pump leaks badly",
                 operationKey: prefix + "-corrective"
             })
+            const otherPeople = as(state.planner, S + "create#MaintenanceWorkOrder", {
+                assetId: prefix + "_PUMP",
+                workEffortName: "Pump leaks",
+                teamPartyId: prefix + "_TEAM",
+                roleParties: {Worker: state.TECH_PARTY || prefix + "_TEAM"},
+                operationKey: prefix + "-corrective"
+            })
             const stale = as(state.planner, S + "store#MaintenanceWorkOrder", {
                 workEffortId: state.corrective,
                 expectedRevision: 0,
@@ -234,13 +241,13 @@ feature(
             const listed = as(state.otherPlanner, S + "find#MaintenanceWorkOrders", {statusId: "all"})
             // History shows the priority's change and who made it (WorkEffort does not audit it; the service does)
             const history = as(state.planner, S + "get#MaintenanceWorkOrder", {workEffortId: state.corrective}).historyList
-            return {retry, changed, stale, stored, otherReads, otherTarget, missing, listed, history}
+            return {retry, changed, otherPeople, stale, stored, otherReads, otherTarget, missing, listed, history}
         },
-        then({retry, changed, stale, stored, otherReads, otherTarget, missing, listed, history}) {
+        then({retry, changed, otherPeople, stale, stored, otherReads, otherTarget, missing, listed, history}) {
             history.some(row => row.fieldText == "Priority" && row.oldText == "5" && row.newText == "2" && !!row.changedByName)
             retry.workEffortId == state.corrective
             retry.repeated == true
-            changed == "OPERATION_KEY_CONFLICT"
+            changed == "OPERATION_KEY_CONFLICT" && otherPeople == "OPERATION_KEY_CONFLICT"
             stale == "RECORD_CHANGED"
             stored.revision > 1
             work(state.corrective).priority == 2

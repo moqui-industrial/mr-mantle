@@ -605,6 +605,15 @@ const createFields = [
     "teamPartyId",
     "templateWorkEffortId"
 ]
+// The parties named for a procedure's roles (roleParties: role to party), the blank ones left out
+function namedRoles(p) {
+    const named = p.roleParties && typeof p.roleParties === "object" ? p.roleParties : {}
+    return Object.fromEntries(
+        Object.keys(named)
+            .map(roleTypeId => [roleTypeId, text(named[roleTypeId])])
+            .filter(([, partyId]) => partyId)
+    )
+}
 // The request's fingerprint: text and numbers as they are, a date by its instant (P6: every text once hashed as NaN, Date.parse
 // of a name, so changed input under a key went unseen)
 function requestHash(p) {
@@ -617,6 +626,9 @@ function requestHash(p) {
     const values = createFields.map(field => valueOf(p[field]))
     // P5: offline intent, hashed only when set
     if (flag(p.offlineIntent)) values.push("offline")
+    // and so are the people named for its roles
+    for (const [roleTypeId, partyId] of Object.entries(namedRoles(p)).sort(([a], [b]) => (a < b ? -1 : 1)))
+        values.push("role " + roleTypeId + " " + partyId)
     return lib.hash(values)
 }
 // A retry of a create under its operation key: the first root, or OPERATION_KEY_CONFLICT for changed input.
@@ -667,18 +679,12 @@ function makeOrder(userScope, target, p, options) {
     if (templateId) {
         if (template?.isTemplate === "Y" && template.organizationPartyId && template.organizationPartyId !== target.organizationPartyId)
             denied("PROCESS_NOT_APPLICABLE", "Procedure " + templateId + " is another organization's")
-        const roleParties = {}
-        const named = p.roleParties && typeof p.roleParties === "object" ? p.roleParties : {}
-        for (const roleTypeId of Object.keys(named)) {
-            const partyId = text(named[roleTypeId])
-            if (partyId) roleParties[roleTypeId] = partyId
-        }
         instantiatedId = procedures().instantiateWith(userScope, {
             templateWorkEffortId: templateId,
             assetId: target.assetId,
             facilityId: target.assetId ? null : target.facilityId,
             startDate: p.estimatedStartDate || null,
-            roleParties,
+            roleParties: namedRoles(p),
             rootFields: {workEffortName: name, description: text(p.description) ?? template.description ?? null, ownerPartyId: target.organizationPartyId}
         }).workEffortId
         if (hours != null) call("update#" + WORK, {workEffortId: instantiatedId, estimatedWorkTime: hours})

@@ -354,15 +354,16 @@ feature("a rejected report keeps its reason", {
                 as(state.requester, S + "find#MaintenanceRequests", {requestId: state.report3, statusId: "all"}).requestList,
                 state.report3
             ),
-            createAfter: triage({requestId: state.report3, decision: "create"})
+            createAfter: triage({requestId: state.report3, decision: "create"}),
+            assignAfter: triage({requestId: state.report3, decision: "assign", assigneePartyId: state.TECH_PARTY || "_NA_"})
         }
     },
-    then({noReason, rejected, row, followed, createAfter}) {
+    then({noReason, rejected, row, followed, createAfter, assignAfter}) {
         noReason == "REASON_REQUIRED"
         rejected.statusId == "ReqCancelled"
         row.requestResolutionEnumId == "RrDuplicate"
         followed.resolutionText == "Duplicate"
-        createAfter == "REQUEST_CLOSED"
+        createAfter == "REQUEST_CLOSED" && assignAfter == "REQUEST_CLOSED"
     }
 })
 

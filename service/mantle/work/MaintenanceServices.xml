@@ -601,7 +601,8 @@ along with this software (see the LICENSE.md file). If not, see
             can't reproduce; the request cancelled with it and the comment as a request comment) or assign (the request's
             assignee, a person of the organization, ASSIGNEE_UNAVAILABLE). Create and link review the request and link it to the
             work order. A request is triaged once: create again, or link to the same order, answers its work order (repeated);
-            another decision is REQUEST_TRIAGED; a closed request REQUEST_CLOSED. A retry under operationKey answers the first.</description>
+            another decision but assign, which an open request takes after its triage too, is REQUEST_TRIAGED; a closed
+            request REQUEST_CLOSED. A retry under operationKey answers the first.</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="decision" required="true"><description>create, link, reject or assign</description></parameter>
