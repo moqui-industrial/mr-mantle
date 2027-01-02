@@ -41,6 +41,22 @@ feature("catalog report CSV quotes values and prevents spreadsheet formulas in u
         parsed.rows[0].sourceValues.code == '=HYPERLINK("example")'
     }
 })
+feature(
+    "a CSV cell with white space first is text for a spreadsheet when a formula follows, else as it is, and reads back the same",
+    {
+        where: [
+            {value: "  =1+2", written: "'  =1+2"},
+            {value: "' @name", written: "'' @name"},
+            {value: "  Cash on hand", written: "  Cash on hand"},
+            {value: " -12.50", written: " -12.50"},
+            {value: "+1 555-0100", written: "+1 555-0100"}
+        ],
+        expect({value, written}) {
+            csv().cell(value) == written
+            csv().unguarded(written) == value
+        }
+    }
+)
 feature("CSV uploads reject malformed UTF-8 instead of storing replacement characters", {
     expect() {
         csv().validateUtf8([65, 194, 162, 226, 130, 172, 240, 159, 152, 128]) == true
