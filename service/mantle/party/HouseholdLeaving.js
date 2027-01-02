@@ -65,8 +65,10 @@ const thingsOf = (organizationPartyId, partyId, roleTypeIds) =>
             active(row) &&
             one("mantle.product.asset.Asset", {assetId: row.assetId})?.ownerPartyId === organizationPartyId
     )
-function endHaving({assetPartyAssignmentId, fromDate}) {
+function endHaving({assetPartyAssignmentId, assetId, fromDate}) {
     const thruDate = ec.user.nowTimestamp
+    // a form of the thing that was opened before finds it changed
+    uncheckedCall("update#mantle.product.asset.Asset", {assetId, besideDate: thruDate})
     // one of this same moment was never so
     if (lib.ms(fromDate) >= lib.ms(thruDate)) uncheckedCall("delete#" + HAS, {assetPartyAssignmentId})
     else uncheckedCall("update#" + HAS, {assetPartyAssignmentId, thruDate})
