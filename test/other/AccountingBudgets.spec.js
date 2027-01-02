@@ -1032,6 +1032,7 @@ feature("an editor moves amounts within the approved total; a raise waits for a 
         const approved = decide({approvalId: again.approvalId, decision: "approve"})
         const afterApproval = amounts()
         // where the organization allows it, one who may approve budgets revises at once
+        login("john.doe")
         const selfApproval = value =>
             svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, allowAccountingSelfApproval: value})
         selfApproval("Y")

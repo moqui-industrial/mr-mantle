@@ -434,6 +434,8 @@ feature(
         when() {
             const theirs = order(ids.other, true)
             deliver(theirs.shipmentId)
+            // the delivery's own request is queued on a worker after the commit
+            waitFor(() => one("mantle.party.MessageDelivery", {eventKey: "reviewRequest:" + theirs.orderId + ":01"}))
             const again = run("john.doe", M + "queue#ReviewRequests", {orderId: theirs.orderId, orderItemSeqId: "01"})
             const deliveries = list("mantle.party.MessageDelivery", {eventKey: "reviewRequest:" + theirs.orderId + ":01"})
             const built = run("john.doe", M + "build#ReviewRequest", {eventKey: "reviewRequest:" + theirs.orderId + ":01"})

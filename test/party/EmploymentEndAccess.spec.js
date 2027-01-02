@@ -270,7 +270,7 @@ function invited(key, {fromDate = since, by = state.operator, employment = null}
 function linkOf(conditions) {
     const invitation = one("mantle.party.UserInvitation", conditions)
     if (!invitation) return ""
-    const shown = as(state.operator.username, S + "reveal#InvitationLink", {invitationId: invitation.userInvitationId})
+    const shown = as(state.operator.username, S + "reveal#InvitationLink", {invitationId: invitation.userInvitationId}, true)
     return String(shown.acceptUrl || "").split("/i/")[1] || ""
 }
 // the link opened by its holder, who makes an account; the refusal, or "" with who.userId
