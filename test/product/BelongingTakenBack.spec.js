@@ -144,12 +144,13 @@ feature("what somebody else has changed or added a file to is not taken back, an
         const price = {acquireCost: "12.50", acquireCostUomId: "USD"}
         const changes = {
             ...{assetName: {assetName: "Hers"}, classEnumId: {classEnumId: "AsClsTool"}, whosePartyId: {whosePartyId: id("SAM")}},
+            ...{operatorPartyId: {operatorPartyId: id("SAM")}, meterUomId: {meterUomId: "LEN_km"}},
             ...{facilityId: {facilityId}, locationSeqId: {facilityId, locationSeqId: "01"}},
             ...{containerId: {containerId: addBox("GARAGE", {boxName: "Chest"})}, parentAssetId: {parentAssetId: add("Whole")}},
             ...{itemCount: {itemCount: 6}, modelYear: {modelYear: 2020}, acquireCost: price, acquireCostUomId: price},
             ...{acquiredDate: {acquiredDate: "2024-03-05"}, warrantyThruDate: {warrantyThruDate: "2099-03-05"}, warrantyForLife: {warrantyForLife: "Y"}},
             ...Object.fromEntries(
-                ["manufacturerName", "modelName", "serialNumber", "shopBarcode", "acquiredFromName", "comments"].map(name => [name, {[name]: "A1"}])
+                ["manufacturerName", "modelName", "serialNumber", "shopBarcode", "licensePlate", "vin", "acquiredFromName", "comments"].map(name => [name, {[name]: "A1"}])
             )
         }
         const xml = ec.resource.getLocationText("component://mr-mantle/service/mantle/product/BelongingServices.xml", false)
@@ -180,7 +181,7 @@ feature("what somebody else has changed or added a file to is not taken back, an
     },
     then({missing, fields, hers, mine, withFile, files, boxed}) {
         missing == []
-        fields === 20
+        fields === 24
         hers.filter(text => !text.endsWith(",true,BELONGING_IN_USE")) == []
         mine.filter(text => !text.endsWith(",false,gone")) == []
         withFile == "false,BELONGING_IN_USE"

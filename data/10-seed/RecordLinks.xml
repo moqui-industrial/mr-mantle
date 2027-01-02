@@ -26,6 +26,9 @@
     <!-- a container names no organization: who sees its facility sees it, and its files are of that facility's organization (RecordContent.js) -->
     <mantle.record.RecordLinkType recordEntityName="mantle.product.asset.Container" contentPath="container" contentEnumTypeId="AssetContentType" ownerText="Mantle: a container, by its facility"
             parentEntityName="mantle.facility.Facility" parentField="facilityId"/>
+    <!-- fuel or a charge of a thing, which Money names as what an amount was for: who sees the thing sees it -->
+    <mantle.record.RecordLinkType recordEntityName="mantle.product.maintenance.AssetEnergyEntry" ownerText="Mantle: fuel or a charge, by its asset"
+            parentEntityName="mantle.product.asset.Asset" parentField="assetId"/>
     <mantle.record.RecordLinkType recordEntityName="mantle.product.quality.QualityInspection" contentPath="inspection" contentEnumTypeId="QualityInspectionContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
     <mantle.record.RecordLinkType recordEntityName="mantle.order.return.ReturnHeader" contentPath="return" contentEnumTypeId="ReturnContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
     <mantle.record.RecordLinkType recordEntityName="mantle.humanres.employment.Employment" contentPath="employment" contentEnumTypeId="EmploymentContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>

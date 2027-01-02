@@ -14,7 +14,10 @@ const {text, textOrNull, unique, yes, rowsIn, likeText, enumText} = ec.resource.
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const belongings = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
-const {nextNumber, OWNER, BARCODE, TAKEN_BACK} = ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js")
+const {nextNumber, personsOf, OWNER, OPERATOR, CODES, TAKEN_BACK} = ec.resource.script(
+    "component://mr-mantle/service/mantle/product/Belongings.js"
+)
+const meters = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingMeters.js")
 const {ASSET, BOX, FACILITY, LEFT, home, isGone} = belongings
 const takenAs = (...ids) => ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdRepairs.js").takenAs(...ids)
 const ASSIGNMENT = "mantle.product.asset.AssetPartyAssignment"
@@ -58,8 +61,16 @@ const atPlace = (facilityId, all) => {
     const ids = belongings.inside(facilityId, all)
     return ids.length ? ids : [null]
 }
-const withBarcode = words =>
-    is().makeConditionExists(IDENTIFICATION, {assetId: "assetId"}, {identificationTypeEnumId: BARCODE, idValue: words})
+// Those with a shop barcode, a plate or a vehicle number that toMatch, a condition of idValue, finds
+const coded = (toMatch, ...typeIds) =>
+    is().makeConditionExists(
+        IDENTIFICATION,
+        {assetId: "assetId"},
+        is().makeCondition([is().makeCondition("identificationTypeEnumId", "in", typeIds), toMatch], "and")
+    )
+const isCode = words => is().makeCondition("idValue", "equals", words).ignoreCase()
+const withCode = words => coded(isCode(words), ...Object.values(CODES))
+const ofVehicle = toMatch => coded(toMatch, CODES.licensePlate, CODES.vin)
 // Those that the user added within a day (ids), which delete#Belonging takes back
 function addedByMe(here) {
     const since = new Date(ms(ec.user.nowTimestamp) - TAKEN_BACK)
@@ -84,16 +95,18 @@ function findThings(p) {
     const [words, code] = [text(p.text), text(p.code)]
     if (code) {
         const serial = is().makeCondition("serialNumber", "equals", code).ignoreCase()
-        query.condition(either(serial, is().makeCondition("assetId", "equals", code), withBarcode(code)))
+        query.condition(either(serial, is().makeCondition("assetId", "equals", code), withCode(code)))
     }
     if (words)
         query.condition(
             either(
                 ...["assetName", "serialNumber", "manufacturerName", "modelName", "comments"].map(name => like(name, words)),
                 is().makeCondition("assetId", "equals", words),
-                withBarcode(words)
+                withCode(words),
+                ofVehicle(like("idValue", words))
             )
         )
+    if (yes(p.isVehicle)) query.condition("classEnumId", "in", Object.keys(meters.VEHICLES))
     for (const name of ["classEnumId", "containerId", "parentAssetId"]) if (field(name)) query.condition(name, field(name))
     for (const [name, other] of [
         ["assetId", "exceptAssetId"],
@@ -124,8 +137,13 @@ function dressed(rows, here, all = belongings.places(here)) {
         rowsIn(ASSIGNMENT, "assetId", ids, {roleTypeId: OWNER}).filter(row => lib.active(row)),
         "assetId"
     )
-    const names = lib.partyNames(Array.from(owners.values(), row => row.partyId))
-    const codes = belongings.byKey(rowsIn(IDENTIFICATION, "assetId", ids, {identificationTypeEnumId: BARCODE}), "assetId")
+    const drivers = personsOf(ids, OPERATOR, here)
+    const names = lib.partyNames([...Array.from(owners.values(), row => row.partyId), ...drivers.values()])
+    const codes = new Map(
+        Array.from(rowsIn(IDENTIFICATION, "assetId", ids), row => [row.assetId + "|" + row.identificationTypeEnumId, row.idValue])
+    )
+    const codeOf = (assetId, name) => codes.get(assetId + "|" + CODES[name]) || null
+    const metersOf = meters.metersOf(rows)
     const zone = belongings.zoneOf(here)
     const seesValue = belongings.seesValue(here)
     const kinds = new Map(unique(rows.map(row => row.classEnumId)).map(id => [id, enumText(id)]))
@@ -151,7 +169,13 @@ function dressed(rows, here, all = belongings.places(here)) {
             whoseName: whosePartyId ? names[whosePartyId] || ec.l10n.localize("Somebody") : null,
             modelYear: number(row.modelYear),
             itemCount: number(row.itemCount),
-            shopBarcode: codes.get(row.assetId)?.idValue || null,
+            shopBarcode: codeOf(row.assetId, "shopBarcode"),
+            isVehicle: meters.isVehicle(row.classEnumId),
+            licensePlate: codeOf(row.assetId, "licensePlate"),
+            vin: codeOf(row.assetId, "vin"),
+            operatorPartyId: drivers.get(row.assetId) || null,
+            operatorName: drivers.has(row.assetId) ? names[drivers.get(row.assetId)] || ec.l10n.localize("Somebody") : null,
+            meterList: meters.dressedMeters(row.assetId, metersOf.get(row.assetId), zone),
             acquiredDay: zones.dayIn(row.acquiredDate, zone) || null,
             warrantyThruDate: dayText(row.warrantyThruDate),
             isWarrantyForLife: row.warrantyForLife === "Y",
@@ -324,7 +348,8 @@ function countsIn(containerIds, here) {
 const SOUGHT = {
     place: {of: FACILITY, id: "facilityId", names: ["facilityName"]},
     box: {of: BOX, id: "containerId", names: ["description", "serialNumber"]},
-    thing: {of: ASSET, id: "assetId", names: ["assetName", "serialNumber"]}
+    // by the plate and the number of a vehicle too
+    thing: {of: ASSET, id: "assetId", names: ["assetName", "serialNumber"], beside: ofVehicle}
 }
 const openPlaces = here =>
     find(FACILITY, {ownerPartyId: here}).condition(
@@ -370,15 +395,21 @@ function search(p) {
             .list()
         found.push(...Array.from(rows, row => ({kind, row})))
     }
+    const beside = (kind, toMatch) => (SOUGHT[kind].beside ? [SOUGHT[kind].beside(toMatch)] : [])
     const begins = name => is().makeCondition(name, "like", likeText(words).slice(1)).ignoreCase()
     const passes = [
-        kind => either(...SOUGHT[kind].names.map(name => is().makeCondition(name, "equals", words).ignoreCase())),
+        kind =>
+            either(
+                ...SOUGHT[kind].names.map(name => is().makeCondition(name, "equals", words).ignoreCase()),
+                ...beside(kind, isCode(words))
+            ),
         kind =>
             either(
                 ...SOUGHT[kind].names.map(begins),
-                ...(kind === "box" && boxNumber ? [is().makeCondition("serialNumber", "equals", boxNumber)] : [])
+                ...(kind === "box" && boxNumber ? [is().makeCondition("serialNumber", "equals", boxNumber)] : []),
+                ...beside(kind, begins("idValue"))
             ),
-        kind => either(...SOUGHT[kind].names.map(name => like(name, words)))
+        kind => either(...SOUGHT[kind].names.map(name => like(name, words)), ...beside(kind, like("idValue", words)))
     ]
     for (const toMatch of passes)
         for (const [kind, asked] of Object.entries(SOUGHT)) if (found.length <= most) named(kind, asked, toMatch(kind))

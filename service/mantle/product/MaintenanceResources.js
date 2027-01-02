@@ -31,6 +31,7 @@ const FACILITY = "mantle.facility.Facility"
 const METER = "mantle.product.maintenance.AssetMeter"
 const PRODUCT_METER = "mantle.product.maintenance.ProductMeter"
 const ASSIGNMENT = "mantle.product.asset.AssetPartyAssignment"
+const METER_SETTING = "mantle.product.maintenance.AssetMeterSetting"
 const REGISTRATION = "mantle.product.maintenance.AssetRegistration"
 const FEATURE = "mantle.facility.FacilityFeature"
 // stock, counted by quantity; every other asset type is equipment here
@@ -623,10 +624,7 @@ function recordMeter(p) {
     const changeReason = text(p.changeReason)
     if (lowering.includes(reasonEnumId) && !changeReason) denied("REASON_REQUIRED", "Give the reason for the reset or correction")
     if (meter.isCumulative && value.compare(0) < 0) denied("VALUE_INVALID", "A counting meter does not read below zero")
-    const sameMeter = query =>
-        meter.productMeterId
-            ? query.condition("productMeterId", meter.productMeterId)
-            : query.condition("productMeterId", "is-null", null).condition("productMeterTypeId", meter.productMeterTypeId)
+    const sameMeter = query => readingsOf(meter, query)
 
     // An ID cannot cross equipment or meters. Legacy callers must still identify exactly one reading.
     if (!blank(p.assetMeterId) || !blank(p.correctReadingDate)) {
@@ -637,11 +635,14 @@ function recordMeter(p) {
         const matches = Array.from(query.forUpdate(true).list())
         if (matches.length !== 1) denied("RECORD_UNAVAILABLE", "That reading is not available")
         const old = matches[0]
+        // a meter of the thing's own keeps what it was set back at, and a reading that is put right fits those around it
+        const isReset = meter.isOwn && old.readingReasonEnumId === "AmrReset"
+        if (meter.isOwn && meter.isCumulative) requireBetween(asset, meter, value, old.readingDate, isReset)
         call("update#" + METER, {
             assetMeterId: old.assetMeterId,
             meterValue: value,
             meterValue_changeReason: changeReason,
-            readingReasonEnumId: reasonEnumId
+            readingReasonEnumId: isReset ? "AmrReset" : reasonEnumId
         })
         return {assetMeterId: old.assetMeterId, assetId: asset.assetId, readingDate: old.readingDate, corrected: true}
     }
@@ -651,22 +652,7 @@ function recordMeter(p) {
     if (ms(readingDate) > ms(ec.user.nowTimestamp) + 60 * 1000) denied("DATE_FUTURE", "A reading is taken now or earlier")
     if (sameMeter(find(METER, {assetId: asset.assetId, readingDate})).count())
         denied("READING_EXISTS", "A reading of this meter is already recorded at that time")
-    if (meter.isCumulative && reasonEnumId !== "AmrReset") {
-        const before = sameMeter(find(METER, {assetId: asset.assetId}))
-            .condition("readingDate", "less", readingDate)
-            .orderBy("-readingDate")
-            .limit(1)
-            .one()
-        if (before?.meterValue != null && value.compare(before.meterValue) < 0)
-            denied("READING_DECREASING", "The reading is below the one before it (" + String(before.meterValue) + "); record a reset or a correction")
-        const after = sameMeter(find(METER, {assetId: asset.assetId}))
-            .condition("readingDate", "greater", readingDate)
-            .orderBy("readingDate")
-            .limit(1)
-            .one()
-        if (after?.meterValue != null && after.readingReasonEnumId !== "AmrReset" && value.compare(after.meterValue) > 0)
-            denied("READING_DECREASING", "The reading is above the one after it (" + String(after.meterValue) + ")")
-    }
+    if (meter.isCumulative && reasonEnumId !== "AmrReset") requireBetween(asset, meter, value, readingDate)
     const {assetMeterId} = call("create#" + METER, {
         meterValue_changeReason: changeReason,
         assetId: asset.assetId,
@@ -680,8 +666,27 @@ function recordMeter(p) {
     })
     return {assetMeterId, assetId: asset.assetId, readingDate, corrected: false}
 }
+// The readings of one meter of a thing, as a find
+const readingsOf = (meter, query) =>
+    meter.productMeterId
+        ? query.condition("productMeterId", meter.productMeterId)
+        : query.condition("productMeterId", "is-null", null).condition("productMeterTypeId", meter.productMeterTypeId)
+// The readings of a meter before and after a moment, {before, after}: null where there is none
+function readingsAround(assetId, meter, at) {
+    const next = (operator, orderBy) =>
+        readingsOf(meter, find(METER, {assetId})).condition("readingDate", operator, at).orderBy(orderBy).limit(1).one()
+    return {before: next("less", "-readingDate"), after: next("greater", "readingDate")}
+}
+// A counting meter's reading is not below the one before it, but where it was set back, nor above the one after it
+function requireBetween(asset, meter, value, at, isReset = false) {
+    const {before, after} = readingsAround(asset.assetId, meter, at)
+    if (!isReset && before?.meterValue != null && value.compare(before.meterValue) < 0)
+        denied("READING_DECREASING", "The reading is below the one before it (" + String(before.meterValue) + "); record a reset or a correction")
+    if (after?.meterValue != null && after.readingReasonEnumId !== "AmrReset" && value.compare(after.meterValue) > 0)
+        denied("READING_DECREASING", "The reading is above the one after it (" + String(after.meterValue) + ")")
+}
 // The meter of a reading: the model's meter (productMeterId, or the model's meter of the type given), else a meter type for
-// equipment whose model has none.
+// equipment whose model has none, in the unit and with the check that the thing's own setting says (AssetMeterSetting; isOwn).
 function meterOf(asset, p) {
     const modelMeters = asset.productId ? Array.from(find(PRODUCT_METER, {productId: asset.productId}).list()) : []
     let meter = null
@@ -704,28 +709,50 @@ function meterOf(asset, p) {
     if (modelMeters.length || blank(p.productMeterTypeId)) denied("METER_UNAVAILABLE", "Choose one of this equipment's meters")
     const type = one("mantle.product.maintenance.ProductMeterType", {productMeterTypeId: p.productMeterTypeId})
     if (!type) denied("METER_UNAVAILABLE", "Choose one of this equipment's meters")
-    return {productMeterId: null, productMeterTypeId: type.productMeterTypeId, meterUomId: type.defaultUomId || null, isCumulative: false}
+    const own = one(METER_SETTING, {assetId: asset.assetId, productMeterTypeId: type.productMeterTypeId})
+    return {
+        productMeterId: null,
+        productMeterTypeId: type.productMeterTypeId,
+        meterUomId: own?.meterUomId || type.defaultUomId || null,
+        isCumulative: own?.isCumulative === "Y",
+        isOwn: !!own
+    }
 }
 
 // ===== store#MaintenanceRegistration =====
 // A registration of one of the caller's pieces of equipment (MAINTENANCE_RESOURCE_EDIT): a new one, or a change to one
-// (assetRegSeqId). Needs a registration or license number; through is not before from (DATES_INVALID); an agency is a party.
+// (assetRegSeqId). Needs a registration or license number, unless it is another kind of paper (registrationTypeEnumId); through is
+// not before from (DATES_INVALID); an agency and a provider are parties that the caller reads, and of a household's thing the provider
+// is a contact that the household shares, as all who see the thing read who it is.
+const REGISTRATION_FIELDS = [
+    ...["fromDate", "thruDate", "registrationDate", "govAgencyPartyId", "registrationNumber", "licenseNumber"],
+    ...["registrationTypeEnumId", "providerPartyId"]
+]
+function mayProvide(asset, partyId) {
+    if (!households.isHousehold(asset.ownerPartyId)) return partyNotes().reads(partyId)
+    return ec.resource.script("component://mr-mantle/service/mantle/party/HouseholdContacts.js").isShared(partyId)
+}
 function storeRegistration(p) {
     const userScope = scopeWith("resourceEdit")
     const asset = equipmentOf(userScope, p.assetId, true)
     const existing = blank(p.assetRegSeqId) ? null : one(REGISTRATION, {assetId: asset.assetId, assetRegSeqId: p.assetRegSeqId})
     if (!blank(p.assetRegSeqId) && !existing) denied("RECORD_UNAVAILABLE", "That registration is not available")
     const values = {}
-    for (const name of ["fromDate", "thruDate", "registrationDate", "govAgencyPartyId", "registrationNumber", "licenseNumber"])
+    for (const name of REGISTRATION_FIELDS)
         if (lib.given(p, name)) values[name] = blank(p[name]) ? null : p[name]
     const merged = Object.assign({}, existing ? lib.map(existing) : {}, values)
-    if (blank(merged.registrationNumber) && blank(merged.licenseNumber))
+    if (values.registrationTypeEnumId) enumOf(values.registrationTypeEnumId, "AssetRegistrationType", "kind of paper")
+    const needsNumber = blank(merged.registrationTypeEnumId) || merged.registrationTypeEnumId === "ArtRegistration"
+    if (needsNumber && blank(merged.registrationNumber) && blank(merged.licenseNumber))
         denied("NUMBER_REQUIRED", "Give the registration or license number")
     if (merged.fromDate != null && merged.thruDate != null && ms(merged.thruDate) < ms(merged.fromDate))
         denied("DATES_INVALID", "The registration cannot end before it starts")
     const agencyPartyId = values.govAgencyPartyId
     if (!blank(agencyPartyId) && agencyPartyId !== existing?.govAgencyPartyId && !partyNotes().reads(agencyPartyId))
         denied("VALUE_INVALID", "Choose a valid agency")
+    const {providerPartyId} = values
+    if (!blank(providerPartyId) && providerPartyId !== existing?.providerPartyId && !mayProvide(asset, providerPartyId))
+        denied("PROVIDER_UNAVAILABLE", ec.l10n.localize("Choose a contact that the household shares. Everybody who sees this reads who it is with"))
     if (existing) {
         call("update#" + REGISTRATION, Object.assign({assetId: asset.assetId, assetRegSeqId: existing.assetRegSeqId}, values))
         return {assetId: asset.assetId, assetRegSeqId: existing.assetRegSeqId}
@@ -955,4 +982,4 @@ function run(op, p) {
     if (!Object.hasOwn(operations, op)) throw new Error("Unknown maintenance resource operation " + op)
     return operations[op](p || {})
 }
-;({execute: run, requirePersonAsset, changesAsset, requirePersonEquipment, modelRow, facilityTimeZone, facilityIdsOf, equipmentFind, subtreeIds, stockTypes})
+;({execute: run, readingsAround, requirePersonAsset, changesAsset, requirePersonEquipment, modelRow, facilityTimeZone, facilityIdsOf, equipmentFind, subtreeIds, stockTypes})
