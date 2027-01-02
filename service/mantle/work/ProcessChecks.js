@@ -223,6 +223,18 @@ function earlierUnderKey(entity, operationKey, hash) {
 }
 
 // ===== record#ProcessStep =====
+const filesOf = value => asList(value).filter(file => file && (file.size == null || Number(file.size) > 0))
+// What a response gives besides its values, hashed only when given: when it was observed, why a check is corrected, its files by
+// name and size
+function givenBeside(p) {
+    const named = (kind, files) => files.map(file => [kind, file.name || "", file.size ?? ""].join(" "))
+    return [
+        ...(p.observedDate == null || p.observedDate === "" ? [] : ["observed " + (ms(p.observedDate) ?? p.observedDate)]),
+        ...(text(p.correctionReason) ? ["reason " + text(p.correctionReason)] : []),
+        ...named("file", filesOf(p.contentFile)).sort(),
+        ...named("voice", filesOf(p.voiceFile))
+    ]
+}
 function recordStep(p) {
     const userScope = scopeWithAny(["execute", "supervise"])
     const ctx = executionNode(userScope, p.workEffortId, true)
@@ -245,15 +257,20 @@ function recordStep(p) {
         text(p.measurementUomId),
         text(p.comments),
         unique(asList(p.evidenceContentIds).map(text)).sort(),
-        text(p.supersededCheckId)
+        text(p.supersededCheckId),
+        ...givenBeside(p)
     ])
     const earlier = earlierUnderKey(CHECK, operationKey, hash)
     if (earlier) return answerOf(earlier, true)
 
-    if (action === "start") {
-        if (doneStatuses.includes(node.statusId)) denied("STEP_DONE", "Step " + node.workEffortId + " is " + statusText(node.statusId))
+    const requireReady = () => {
         const waiting = openDependencies(ex, node.workEffortId)
         if (waiting.length) denied("DEPENDENCY_OPEN", "Step " + node.workEffortId + " waits for " + waiting.map(w => w.name).join(", "))
+    }
+    if (action === "start") {
+        if (doneStatuses.includes(node.statusId))
+            denied("STEP_DONE", "Step " + node.workEffortId + " is " + statusText(node.statusId))
+        requireReady()
         setStatus(node.workEffortId, "WeInProgress")
         rollUp(root.workEffortId, node.workEffortId)
         return {workEffortId: node.workEffortId, statusId: "WeInProgress", accepted: false, findingList: []}
@@ -261,6 +278,8 @@ function recordStep(p) {
     if (action === "skip") {
         if (doneStatuses.includes(node.statusId)) denied("STEP_DONE", "Step " + node.workEffortId + " is " + statusText(node.statusId))
         if (requiredStep(policy)) denied("SKIP_NOT_ALLOWED", "A required step is done or waived, not skipped")
+        // a later step may wait for this one alone
+        requireReady()
         const reason = text(p.comments)
         if (!reason) denied("REASON_REQUIRED", "Say why the step is skipped")
         const checkId = writeCheck(node, root, {
@@ -288,8 +307,7 @@ function recordStep(p) {
     }
     if (node.statusId === "WeClosed" || node.statusId === "WeCancelled" || (node.statusId === "WeComplete" && !superseded))
         denied("STEP_DONE", "Step " + node.workEffortId + " is " + statusText(node.statusId) + "; a correction names the check it replaces")
-    const waiting = openDependencies(ex, node.workEffortId)
-    if (waiting.length) denied("DEPENDENCY_OPEN", "Step " + node.workEffortId + " waits for " + waiting.map(w => w.name).join(", "))
+    requireReady()
     const observed = p.observedDate == null || p.observedDate === "" ? ec.user.nowTimestamp : p.observedDate
     if (ms(observed) > nowMs() + minuteMs) denied("DATE_FUTURE", "An observation is made now or earlier")
 
@@ -335,7 +353,7 @@ function recordStep(p) {
         evidence.push({workEffortContentId: contentId, evidenceKindEnumId: "WceFile"})
     }
     const stepName = node.workEffortName || node.workEffortId
-    for (const file of asList(p.contentFile).filter(file => file && (file.size == null || Number(file.size) > 0)))
+    for (const file of filesOf(p.contentFile))
         evidence.push({
             workEffortContentId: call("mantle.work.WorkEffortServices.create#WorkEffortContent", {
                 workEffortId: root.workEffortId,
@@ -346,7 +364,7 @@ function recordStep(p) {
             evidenceKindEnumId: "WceFile"
         })
     let voiceContentId = null
-    const voice = asList(p.voiceFile).find(file => file && (file.size == null || Number(file.size) > 0))
+    const [voice] = filesOf(p.voiceFile)
     if (voice) {
         voiceContentId = call("mantle.work.WorkEffortServices.create#WorkEffortContent", {
             workEffortId: root.workEffortId,
