@@ -57,9 +57,15 @@ feature("an agreement's content records", {
         call("mantle.party.AgreementServices.update#AgreementContent", { agreementContentId: contentId, description: "terms edited" })
         const fileId = call("mantle.party.AgreementServices.create#AgreementContent", { agreementId, contentTypeEnumId: type, contentFile: uploadedFile("agr.txt", "signed") }).agreementContentId
         call("mantle.party.AgreementServices.update#AgreementContent", { agreementContentId: fileId, contentFile: uploadedFile("agr2.txt", "signed 2") })
-        return { content: ec.entity.find("mantle.record.RecordContent").condition("recordContentId",contentId).one() }
+        // who adds a document is its author, and stays so when another changes it
+        ec.entity.find("mantle.record.RecordContent").condition("recordContentId", contentId).updateAll({userId: "EX_JOHN_DOE"})
+        call("mantle.party.AgreementServices.update#AgreementContent", {agreementContentId: contentId, userId: ec.user.userId})
+        const rowOf = id => ec.entity.find("mantle.record.RecordContent").condition("recordContentId", id).one()
+        return {content: rowOf(contentId), file: rowOf(fileId)}
     },
-    then({ content }) {
+    then({content, file}) {
+        file.userId == ec.user.userId
+        content.userId == "EX_JOHN_DOE"
         content.description == "terms edited"
         content.recordEntityName == "mantle.party.agreement.Agreement"
         content.recordId == agreementId
