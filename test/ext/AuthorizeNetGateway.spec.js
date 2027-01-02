@@ -504,6 +504,58 @@ feature("a payment profile made from a browser token is used for later payments 
     }
 })
 
+// a saved card goes at the provider however its method ends (GatewayCards.js)
+feature("a saved card's profile goes at the provider when its method is ended by date or its rows are removed, and stays for an open payment", {
+    when() {
+        const method = cim => {
+            const {paymentMethodId} = call("create#mantle.account.method.PaymentMethod", {
+                paymentMethodTypeEnumId: "PmtCreditCard",
+                ownerPartyId: customerId,
+                description: "Visa 4242",
+                paymentGatewayConfigId: "ANET_SPEC",
+                gatewayCustomerId: "70010",
+                gatewayCimId: cim,
+                fromDate: "2000-01-01T00:00:00Z"
+            })
+            call("create#mantle.account.method.CreditCard", {
+                paymentMethodId,
+                cardNumber: "XXXX4242",
+                creditCardTypeEnumId: "CctVisa"
+            })
+            return paymentMethodId
+        }
+        const row = paymentMethodId =>
+            ec.entity.find("mantle.account.method.PaymentMethod").condition("paymentMethodId", paymentMethodId).one()
+        const ended = method("80011"),
+            waiting = method("80012"),
+            removed = method("80013")
+        answer("deleteCustomerPaymentProfileRequest", {messages: ok}, 3)
+        const end = paymentMethodId =>
+            call("mantle.account.PaymentMethodServices.update#PaymentMethodMutable", {paymentMethodId, thruDate: ec.user.nowTimestamp})
+        end(ended)
+        const paymentId = cardPayment(27, "ANET_SPEC", {paymentMethodId: waiting})
+        end(waiting)
+        const keptCard = row(waiting).gatewayCimId
+        const {lastUpdatedStamp} = ec.entity.find("mantle.account.payment.Payment").condition("paymentId", paymentId).one()
+        call("update#mantle.account.payment.Payment", {paymentId, statusId: "PmntCancelled", lastUpdatedStamp})
+        call("mantle.account.PaymentMethodServices.expunge#PaymentMethod", {paymentMethodId: removed})
+        return {
+            ended: row(ended),
+            keptCard,
+            waited: row(waiting),
+            removed: row(removed),
+            asked: sent().map(request => requestOf(request).customerPaymentProfileId)
+        }
+    },
+    then({ended, keptCard, waited, removed, asked}) {
+        ended.gatewayCimId == null
+        keptCard == "80012"
+        waited.gatewayCimId == null
+        removed == null
+        asked == ["80011", "80012", "80013"]
+    }
+})
+
 feature("a clerk under a filtered grant removes a customer's saved card, and its profile goes at the provider", {
     when() {
         const since = "2000-01-01T00:00:00Z"

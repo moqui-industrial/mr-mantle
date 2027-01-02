@@ -507,7 +507,7 @@ function doneWith(entry, paymentMethodIds) {
 const methodsOf = ({paymentGatewayConfigId, gatewayCustomerId}) =>
     gatewayCustomerId ? rows(METHOD, {paymentGatewayConfigId, gatewayCustomerId}) : []
 // The cards of a one-order entry removed here and at the gateway once they are done with. A payment method keeps the gateway's
-// reference until the gateway confirmed that the card is gone (each gateway's rule after delete#PaymentMethod), and is asked again until
+// reference until the gateway confirmed that the card is gone (GatewayCards.js, after delete#PaymentMethod), and is asked again until
 // then; then the entry's own record there goes, with any card in it that nobody saw. True once all is gone.
 function removeDone(paymentCardEntryId) {
     const entry = locked(paymentCardEntryId)

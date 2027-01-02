@@ -380,7 +380,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="update" noun="PaymentMethodMutable">
-        <description>Update limited fields a PaymentMethod record without cloning it (as store#PaymentMethodInfo does on update). A
+        <description>Update limited fields a PaymentMethod record without cloning it (as store#PaymentMethodInfo does on update). One that
+            this ends, with no open payment, has its card removed at the payment gateway too (GatewayCards.js). A
             person's call needs the right to change the method, and PAYMENT_EDIT for what finance decides of it
             (PaymentMethodAccess.js)</description>
         <in-parameters>
@@ -412,6 +413,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="update#mantle.account.method.PaymentMethod" in-map="context"/>
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="methodAfter" disable-authz="true"/>
             <set field="endDateChanged" from="String(methodBefore?.thruDate ?? '') !== String(methodAfter?.thruDate ?? '')"/>
+            <if condition="endDateChanged"><script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewayCards.js').removeEnded(paymentMethodId)</script></if>
         </actions>
     </service>
     <service verb="delete" noun="PaymentMethod">
@@ -440,11 +442,13 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="checkDelete" noun="PaymentPaymentMethods">
-        <description>Check PaymentMethod records associated with Payment, if thruDateSetAuto is Y then call delete#PaymentMethod to expire</description>
+        <description>Check PaymentMethod records associated with Payment, if thruDateSetAuto is Y then call delete#PaymentMethod to expire.
+            The card of one that ended by its date is removed at its payment gateway now (GatewayCards.js)</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <if condition="['PmntProposed', 'PmntPromised', 'PmntAuthorized', 'PmntDeclined'].includes(payment?.statusId)"><return/></if>
+            <if condition="payment?.paymentMethodId"><script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewayCards.js').removeEnded(payment.paymentMethodId)</script></if>
             <!-- a method already marked for deletion, by either side's own people -->
             <if condition="payment?.paymentMethodId">
                 <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true">
@@ -467,8 +471,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="expunge" noun="PaymentMethod">
         <description>This does an actual delete to remove payment method information from the system. It will delete the
             record with the specified ID and all cloned records back to the original (because of the clone on update
-            to make immutable). This should only be used when total removal of data is needed. A person's call needs the
-            right to change the method, and PAYMENT_EDIT (PaymentMethodAccess.js).</description>
+            to make immutable). This should only be used when total removal of data is needed. Its card is removed at the payment
+            gateway first; refused when payments name the method, and when the gateway did not remove the card (GatewayCards.js). A
+            person's call needs the right to change the method, and PAYMENT_EDIT (PaymentMethodAccess.js).</description>
         <in-parameters><parameter name="paymentMethodId"/></in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentMethodAccess.js').requireExpunge(paymentMethodId)</script>
@@ -478,6 +483,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.account.method.PaymentMethod" list="pmList">
                     <econdition field-name="originalPaymentMethodId" from="paymentMethod.originalPaymentMethodId"/>
                 </entity-find>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewayCards.js').removeBeforeExpunge(Array.from(new Set(
+                    pmList.map(row =&gt; row.paymentMethodId).concat(paymentMethod.originalPaymentMethodId))))</script>
 
                 <iterate list="pmList" entry="pmValue">
                     <!-- TODO: clear paymentMethodId references for FK error on delete -->
@@ -495,6 +502,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="delete#mantle.account.method.PaymentMethod" in-map="{paymentMethodId:origPm.paymentMethodId}"/>
                 </if>
             </then><else>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewayCards.js').removeBeforeExpunge([paymentMethodId])</script>
                 <!-- TODO: clear paymentMethodId references for FK error on delete -->
                 <service-call name="delete#mantle.account.method.BankAccount" in-map="{paymentMethodId:paymentMethodId}"/>
                 <service-call name="delete#mantle.account.method.CreditCard" in-map="{paymentMethodId:paymentMethodId}"/>
@@ -812,6 +820,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="update#mantle.account.method.PaymentMethod" in-map="context"/>
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="methodAfter" disable-authz="true"/>
             <set field="endDateChanged" from="String(methodBefore?.thruDate ?? '') !== String(methodAfter?.thruDate ?? '')"/>
+            <if condition="endDateChanged"><script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewayCards.js').removeEnded(paymentMethodId)</script></if>
             <service-call name="update#mantle.account.method.BankAccount" in-map="context"/>
         </actions>
     </service>

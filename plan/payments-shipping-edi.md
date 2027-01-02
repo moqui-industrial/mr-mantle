@@ -606,7 +606,7 @@ the signature key in `X-ANET-Signature`, up to 10 retries, no ordering or duplic
 
 - mr-mantle: `service/mantle/ext/account/gateway/AuthorizeNetServices.xml` and `AuthorizeNet.js` (new: the five gateway services and
   `authorizeAndCapture#Payment`, `store#`/`delete#CustomerPaymentProfile`, `receive#`/`consume#Webhook`,
-  `get#BrowserPaymentConfig`, `submit#BrowserPaymentToken`), `service/AuthorizeNet.secas.xml` (new: a deleted method's
+  `get#BrowserPaymentConfig`, `submit#BrowserPaymentToken`), `service/mantle/account/GatewayCards.js` (a deleted method's
   profile), `entity/account/MethodEntities.xml` (`PaymentGatewayAuthorizeNet`, non-secret options, and the `PgtAuthorizeNet`
   seed), `data/AuthorizeNetSetupData.xml` (seed: SystemMessageType `AuthorizeNetWebhook`), `data/AuthorizeNetDemoData.xml`
   (demo: gateway `AuthorizeNetDemo` and remote `AuthorizeNetSandbox`, no credentials), `service/mantle.rest.xml`
@@ -738,7 +738,7 @@ Protect.js client key) and `PUT /v3/invoice/by-transaction-id/{id}` (Enhanced Da
 
 - mr-mantle, new: `service/mantle/ext/account/gateway/PayTrace.js` and `PayTraceServices.xml` (the five gateway services and
   `authorizeAndCapture#Payment`, `send#`/`retry#EnhancedData`, `store#`/`delete#CustomerPaymentProfile`,
-  `get#BrowserPaymentConfig`, `submit#BrowserPaymentToken`), `service/PayTrace.secas.xml` (a deleted method's vault
+  `get#BrowserPaymentConfig`, `submit#BrowserPaymentToken`), `service/mantle/account/GatewayCards.js` (a deleted method's vault
   customer), `service/mantle/ext/account/gateway/GatewayLib.js` (shared with P1, below), `data/PayTraceSeedData.xml` (seed:
   `PidtCommodityCode`), `data/PayTraceSetupData.xml` (seed-initial: the paused job `retry_PayTraceEnhancedData`),
   `data/PayTraceDemoData.xml` (demo: gateway `PayTraceDemo`, remote `PayTraceSandbox`, no credentials, merchant or
