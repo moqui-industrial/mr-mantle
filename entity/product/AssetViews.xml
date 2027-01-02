@@ -563,7 +563,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ASPP"/>
         <alias-all entity-alias="PTY"/>
         <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
-        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="roleDescription" entity-alias="RTP" field="description"/>
     </view-entity>

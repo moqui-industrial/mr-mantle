@@ -26,7 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
         <alias-all entity-alias="FAC"/>
         <alias-all entity-alias="PTY"><exclude field="pseudoId"/><exclude field="ownerPartyId"/><exclude field="externalId"/></alias-all>
-        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="partyPseudoId" entity-alias="PTY" field="pseudoId"/>
         <alias entity-alias="PTY" name="ptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
@@ -46,7 +46,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
         <alias-all entity-alias="FAC"/>
         <alias-all entity-alias="PTY"><exclude field="pseudoId"/><exclude field="ownerPartyId"/><exclude field="externalId"/></alias-all>
-        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="partyPseudoId" entity-alias="PTY" field="pseudoId"/>
         <alias name="roleTypeId" entity-alias="PTRL"/>

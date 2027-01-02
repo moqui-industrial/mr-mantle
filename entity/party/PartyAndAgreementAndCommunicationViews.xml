@@ -287,7 +287,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <member-entity entity-alias="USRACT" entity-name="moqui.security.UserAccount" join-from-alias="PER" join-optional="true">
             <key-map field-name="partyId"/></member-entity>
-        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="USRACT"><exclude field="partyId"/></alias-all>
         <alias name="partyId" entity-alias="PTY"/>
         <alias name="pseudoId" entity-alias="PTY"/>
@@ -303,7 +303,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <member-entity entity-alias="USRACT" entity-name="moqui.security.UserAccount" join-from-alias="PER">
             <key-map field-name="partyId"/></member-entity>
-        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="USRACT"><exclude field="partyId"/></alias-all>
         <alias name="partyId" entity-alias="PTY"/>
         <alias name="pseudoId" entity-alias="PTY"/>
@@ -335,7 +335,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="PTY" join-optional="true">
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="PTY"/>
-        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="customFields" entity-alias="PTY" default-select="false"/>
         <alias entity-alias="PTRL" name="roleTypeId"/>
@@ -368,7 +368,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PREL"/>
         <alias-all entity-alias="PTY"><exclude field="partyId"/><exclude field="comments"/></alias-all>
         <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
-        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="ORG"><exclude field="partyId"/></alias-all>
     </view-entity>
 
@@ -383,7 +383,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PREL"/>
         <alias-all entity-alias="PTY"><exclude field="partyId"/><exclude field="comments"/></alias-all>
         <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
-        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="ORG"><exclude field="partyId"/></alias-all>
     </view-entity>
 
@@ -404,11 +404,11 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PREL"/>
         <alias-all entity-alias="PTYF" prefix="from"><exclude field="partyId"/><exclude field="comments"/></alias-all>
         <alias entity-alias="PTYF" name="ptyfPartyId" field="partyId" default-select="false" is-pk="false"/>
-        <alias-all entity-alias="PERF" prefix="from"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PERF" prefix="from"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="ORGF" prefix="from"><exclude field="partyId"/></alias-all>
         <alias-all entity-alias="PTYT" prefix="to"><exclude field="partyId"/><exclude field="comments"/></alias-all>
         <alias entity-alias="PTYT" name="ptytPartyId" field="partyId" default-select="false" is-pk="false"/>
-        <alias-all entity-alias="PERT" prefix="to"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PERT" prefix="to"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="ORGT" prefix="to"><exclude field="partyId"/></alias-all>
     </view-entity>
 
