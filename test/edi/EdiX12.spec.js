@@ -604,6 +604,7 @@ feature("malformed input is kept and quarantined: not X12, another sender, an IE
             ["sender", interchange([{sets: [po("0001", "PO-5001", [lineA(1)])]}], {sender: "SOMEONEELSE"})],
             ["iea", interchange([{sets: [po("0001", "PO-5002", [lineA(1)])]}], {ieaControl: "000000001"})],
             ["count", interchange([{sets: [po("0001", "PO-5003", [lineA(1)])]}], {groupCount: 3})],
+            ["sets", interchange([{sets: Array(2001).fill(txSet("850", "0001", []))}])],
             ["unconnected", interchange([{sets: [po("0001", "PO-5004", [lineA(1)])]}])]
         ]) {
             const receipt = receive(text, name === "unconnected" ? "EDI_NOT_CONNECTED" : remote)
@@ -627,6 +628,9 @@ feature("malformed input is kept and quarantined: not X12, another sender, an IE
         r.sender.documents.length == 0
         r.iea.interchanges[0].reasonCode == "CONTROL_MISMATCH"
         r.count.interchanges[0].reasonCode == "COUNT_MISMATCH"
+        // more sets than a receipt may hold: none of them is stored
+        r.sets.interchanges[0].reasonCode == "TOO_MANY_SETS"
+        r.sets.documents.length == 0
         // routed by the connection it came on: the payload's IDs do not pick an organization
         r.unconnected.interchanges[0].reasonCode == "CONNECTION_UNKNOWN"
         rows("mantle.order.OrderPart", {otherPartyOrderId: "PO-5004"}).length == 0

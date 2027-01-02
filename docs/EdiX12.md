@@ -46,7 +46,8 @@ Message Remote screen or a deployment's own data file.
    recorded (`EdiInterchange`, `EdiGroup`, `EdiDocument` with its exact text). An interchange that cannot be trusted is
    quarantined with its text and the receipt is put in error after the others are processed: no ISA, its fixed form,
    ISA12 other than `00401`, ISA13, IEA01/IEA02, segments outside a group, a sender, receiver, application code or usage
-   other than the connection's, or a remote that is no EDI connection. The connection routes; IDs in the payload never
+   other than the connection's, a remote that is no EDI connection, or more than 2,000 transaction sets in the receipt up
+   to its end (`TOO_MANY_SETS`; the partner sends the rest in another file). The connection routes; IDs in the payload never
    pick an organization or mapping. A group is rejected as a whole (AK905) for its trailer (3), GE02 (4), GE01 (5),
    GS06 (6), version (2, visible as `UNSUPPORTED_VERSION`) or a functional ID the profile does not take (1). A set is
    rejected (AK502) for its SE (2), SE02 (3), SE01 (4), ST02 (7, 23 when repeated) or ST01 (1, 6).
