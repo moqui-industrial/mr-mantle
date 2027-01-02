@@ -652,7 +652,10 @@ function lossPlan(userScope, run, p) {
     const base = dec(line.stockQuantity)
     const lost = reason.threshold == null ? quantity : quantity.add(unapprovedLoss(run, line, reason.category, losses))
     const percent = base.compare(0) > 0 ? lost.multiply(toDecimal(100)).divide(base, 6, "HALF_UP") : zero()
-    const exceptional = reason.threshold != null && percent.compare(dec(reason.threshold)) > 0
+    // so is one in output units not in stock yet of more than the line may still take, whatever its reason: units made beyond the
+    // target are truly lost, and a supervisor says so
+    const beyond = !asset && type !== "PltComponentScrap" && quantity.compare(outputFigures(run, line, losses).receivable) > 0
+    const exceptional = beyond || (reason.threshold != null && percent.compare(dec(reason.threshold)) > 0)
     return {
         type,
         quantity,
