@@ -526,7 +526,8 @@ function getProcess(p) {
     const edges = dependenciesOf(nodeIds)
     const names = Object.fromEntries(ordered.map(node => [node.workEffortId, node.workEffortName || node.workEffortId]))
     const requirements = requirementsOf(nodeIds)
-    const instructions = currentInstructions(nodeIds)
+    // who reads it only for the work given to them sees what is approved
+    const instructions = currentInstructions(nodeIds, found.assignedRead)
     const editable = !found.readOnly && !!caps.processEdit && root.statusId !== "WeClosed"
     const steps = ordered
         .filter(node => node.workEffortId !== root.workEffortId)
@@ -1136,12 +1137,13 @@ function textOf(location) {
     }
 }
 const summaryOf = value => (value == null ? "" : String(value).replace(/\s+/g, " ").trim().slice(0, 120))
-// Each node's current instruction: its open draft (a draft procedure's), else its published one in effect.
-function currentInstructions(nodeIds) {
+// Each node's current instruction: its open draft (a draft procedure's), passed over with publishedOnly, else its published one
+// in effect.
+function currentInstructions(nodeIds, publishedOnly = false) {
     const out = {}
     const at = nowMs()
     for (const id of nodeIds) {
-        const draft = draftOf(id)
+        const draft = publishedOnly ? null : draftOf(id)
         const published = instructionAt(id, at)
         const row = draft || published
         if (!row) continue
