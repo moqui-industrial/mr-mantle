@@ -260,6 +260,9 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ============================================ -->
 
     <service verb="assign" noun="BankAccountCheckNumber">
+        <description>Gives a payment from a bank account the account's next check number, when it was not sent yet (Proposed, Promised or
+            Authorized). Another, and one not from a bank account, is left as it is with a message and no error, so the others of a
+            bulk call go on.</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
             <!-- a person's call: who may change the payment (PaymentRuns.js) -->
@@ -267,6 +270,9 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="!payment?.paymentMethodId">
                 <return message="Payment [${paymentId}] has no From Payment Method, not assigning check number"/></if>
+            <!-- a check that was sent keeps the number it was printed with -->
+            <if condition="!['PmntProposed', 'PmntPromised', 'PmntAuthorized'].includes(payment.statusId)">
+                <return message="Payment [${paymentId}] is not waiting to be sent, not assigning check number"/></if>
             <!-- no number for a check that waits for a second person's approval -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js').requireApproved(payment)</script>
             <set field="paymentMethodId" from="payment.paymentMethodId"/>
