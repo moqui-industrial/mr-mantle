@@ -38,13 +38,19 @@ const endChores = (organizationPartyId, partyId) =>
     ec.resource.script("component://mr-mantle/service/mantle/work/ChorePlaces.js").leave(organizationPartyId, partyId)
 // Nobody does them for now: the household's history keeps who did. Who leaves by themselves is in the household's request no more, where
 // those that follow the task are told of the change, so that is the system's work.
-function unassign(organizationPartyId, partyId) {
+// onlyRepairs: of somebody who stays as a guest, who keeps the tasks that were given to them and sees no repair any more
+function unassign(organizationPartyId, partyId, {onlyRepairs = false} = {}) {
     const {lockWork} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkPeriods.js")
+    const {isRepair} = ec.resource.script("component://mr-mantle/service/mantle/work/RepairTasks.js")
     const thruDate = ec.user.nowTimestamp
     const end = () => {
         for (const {workEffortId, workEffortPartyId} of theirs(organizationPartyId, partyId)) {
+            const repair = isRepair(one(WORK, {workEffortId}))
+            if (onlyRepairs && !repair) continue
             lockWork(workEffortId)
             uncheckedCall("update#" + PARTY, {workEffortPartyId, thruDate})
+            // a page that was opened before says so when somebody presses a button there
+            if (repair) ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdRepairs.js").touch(workEffortId)
         }
     }
     if (partyId === ec.user.userAccount?.partyId) ec.artifactExecution.runAsSystem(end)
@@ -70,7 +76,7 @@ function handTasks(organizationPartyId, fromPartyId, toPartyId) {
 }
 // find#UnassignedTasks: those that somebody who is here no more had and nobody has now, for who manages the people. One that the user may
 // not see is left out, as it is anywhere else, and so is one that an app gives on by a service of its own, as a chore (find#UnassignedChores)
-// or a repair.
+// or a repair (HouseholdRepairs.js leftBehind).
 function findUnassigned(p) {
     const {id} = household.reading(p.organizationPartyId)
     household.requireIn("HOUSEHOLD_MEMBER_MANAGE", id)

@@ -15,7 +15,7 @@ const {find, one, ms, denied} = lib
 const {text, unique, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const households = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
-const {isRepair} = ec.resource.script("component://mr-mantle/service/mantle/work/RepairTasks.js")
+const {isRepair, PURPOSE} = ec.resource.script("component://mr-mantle/service/mantle/work/RepairTasks.js")
 const {stateOf} = ec.resource.script("component://mr-mantle/service/mantle/work/StatusWords.js")
 const REQUEST = "mantle.request.Request"
 const WORK = "mantle.work.effort.WorkEffort"
@@ -150,6 +150,9 @@ function sees(ids) {
         throw error
     }
 }
+// Whether the work is a repair that the user sees and nobody has, nobody from outside either
+const isForAnyone = workEffortId =>
+    sees({workEffortId}) && ![ASSIGNEE, CONTRACTOR].some(role => assigneesOf([workEffortId], role).length)
 const recordOf = ({request, work}) =>
     request ? {recordEntityName: REQUEST, recordId: request.requestId} : {recordEntityName: WORK, recordId: work.workEffortId}
 // What the page read: a report until it is taken, and the work order from then, so that a page of the one is not of the other
@@ -340,11 +343,8 @@ function list({organizationPartyId, words, pageIndex, pageSize, pageNoLimit, ...
         rights
     }
 }
-function dressed(rows) {
-    const workIds = rows.map(row => row.workEffortId).filter(Boolean)
-    const people = new Map()
-    for (const row of workIds.length ? [...assigneesOf(workIds), ...assigneesOf(workIds, CONTRACTOR)] : [])
-        people.set(row.workEffortId, (people.get(row.workEffortId) || []).concat(row))
+// Each with the name of the thing and the place that it is of
+function placed(rows) {
     const open = rows.filter(row => !row.workEffortId).map(row => row.requestId)
     const about = new Map()
     for (const row of rowsIn(ABOUT, "requestId", open))
@@ -358,6 +358,17 @@ function dressed(rows) {
         rowsIn(FACILITY, "facilityId", unique(withTarget.map(row => row.facilityId).filter(Boolean))),
         "facilityId"
     )
+    return withTarget.map(row => ({
+        ...row,
+        thingName: row.assetId ? things.get(row.assetId)?.assetName || "" : null,
+        placeName: row.facilityId ? places.get(row.facilityId)?.facilityName || "" : null
+    }))
+}
+function dressed(rows) {
+    const workIds = rows.map(row => row.workEffortId).filter(Boolean)
+    const people = new Map()
+    for (const row of workIds.length ? [...assigneesOf(workIds), ...assigneesOf(workIds, CONTRACTOR)] : [])
+        people.set(row.workEffortId, (people.get(row.workEffortId) || []).concat(row))
     const names = lib.partyNames(
         unique(
             Array.from(people.values())
@@ -365,18 +376,157 @@ function dressed(rows) {
                 .map(row => row.partyId)
         )
     )
-    return withTarget.map(row => {
+    return placed(rows).map(row => {
         const mine = people.get(row.workEffortId) || []
         const named = role => mine.filter(each => each.roleTypeId === role).map(each => names[each.partyId] || "")
         return {
             ...row,
-            thingName: row.assetId ? things.get(row.assetId)?.assetName || "" : null,
-            placeName: row.facilityId ? places.get(row.facilityId)?.facilityName || "" : null,
             assigneeNames: named(ASSIGNEE),
             contractorNames: named(CONTRACTOR),
             isMine: mine.some(each => each.roleTypeId === ASSIGNEE && each.partyId === me())
         }
     })
+}
+
+// ===== the search =====
+// search: those with these words in their name, or in that of the thing or the place that they are of, and the one with this number, as the lists have them: {repairList, hasMore}. What has that
+// number or is called so comes first, what is open before what is done, and what was dropped after all else
+function search({organizationPartyId, text: words, limit}) {
+    const here = home(organizationPartyId)
+    const sought = text(words).toLowerCase()
+    const size = Math.min(50, Math.max(1, Number(limit) || 5))
+    if (!sought) return {repairList: [], hasMore: false}
+    const parts = sought.split(/\s+/)
+    const number = sought.replace(/^#/, "")
+    const has = (...names) => parts.every(part => names.some(name => (name || "").toLowerCase().includes(part)))
+    const rankOf = ({requestId, workEffortId, name, thingName, placeName}) => {
+        const called = name.toLowerCase()
+        if ([requestId, workEffortId].some(id => id && id.toLowerCase() === number)) return 0
+        if (called === sought) return 1
+        if (called.startsWith(sought)) return 2
+        return has(name) ? 3 : has(name, thingName, placeName) ? 4 : null
+    }
+    const last = row => Number(row.state === "skipped")
+    const found = placed(all({state: "all"}, here, rightsIn(here)).rows)
+        .map(row => ({...row, rank: rankOf(row)}))
+        .filter(row => row.rank != null)
+        .sort((a, b) => last(a) - last(b) || a.rank - b.rank || inOrder(a, b))
+    return {repairList: found.slice(0, size).map(({rank, ...row}) => row), hasMore: found.length > size}
+}
+
+// ===== a person's day =====
+const OF_PERSON = "mantle.work.effort.WorkEffortAndParty"
+const DAY_FIELDS = "workEffortId,workEffortName,statusId,priority,estimatedStartDate,estimatedCompletionDate"
+// What the user has in the household and has not ended, by one find, as the badge asks it at every push: rows of DAY_FIELDS, each once, with isPutOff
+function mine(here) {
+    const rows = find(OF_PERSON, {
+        partyId: me() || "_NA_",
+        roleTypeId: ASSIGNEE,
+        organizationPartyId: here,
+        purposeEnumId: PURPOSE
+    })
+        .condition("statusId", "not-in", ENDED)
+        .condition(is().makeCondition("partyStatusId", "not-in", ["WeptDeclined", "WeptUnassigned"], true))
+        .condition(is().makeCondition("isTemplate", "not-equals", "Y", true))
+        .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+        .selectField(DAY_FIELDS + ",snoozedThruDate")
+        .useCache(false)
+        .list()
+    const found = new Map()
+    for (const row of Array.from(rows, each => each.getMap())) {
+        const isPutOff = ms(row.snoozedThruDate) > ms(ec.user.nowTimestamp) || !!found.get(row.workEffortId)?.isPutOff
+        found.set(row.workEffortId, {...row, isPutOff})
+    }
+    return Array.from(found.values())
+}
+// What nobody has and somebody should take: what cannot wait, reported or already work, and the work of a plan whose day has come (before: the end of today). The newest, and no more than a day can show; rows
+// as of mine, or {requestId, requestName} of what is only reported. Whether the user may see or take one is not said here: read asks it of each
+const MOST_OF_DAY = 30
+function unclaimed(here, before) {
+    const isUrgent = is().makeCondition("priority", "less-equals", 3)
+    const isPlans = [
+        is().makeCondition("sourceEnumId", "equals", "MsrcSchedule"),
+        is().makeCondition("estimatedStartDate", "less", before)
+    ]
+    const orders = Array.from(
+        find(DETAIL, {organizationPartyId: here})
+            .condition(is().makeCondition("isTemplate", "not-equals", "Y", true))
+            .condition("statusId", "not-in", ENDED)
+            .condition(is().makeCondition([isUrgent, is().makeCondition(isPlans, "and")], "or"))
+            .selectField(DAY_FIELDS)
+            .orderBy("-workEffortId")
+            .useCache(false)
+            .limit(MOST)
+            .list(),
+        row => row.getMap()
+    )
+    const ids = orders.map(row => row.workEffortId)
+    const held = new Set([...assigneesOf(ids), ...assigneesOf(ids, CONTRACTOR)].map(row => row.workEffortId))
+    const free = orders.filter(row => !held.has(row.workEffortId)).slice(0, MOST_OF_DAY)
+    const later = free.length
+        ? find("mantle.work.effort.WorkEffortSnooze", {partyId: me() || "_NA_"})
+              .condition(is().makeCondition("snoozedThruDate", "greater", ec.user.nowTimestamp))
+              .useCache(false)
+              .list()
+        : []
+    const putOff = new Set(Array.from(later, row => row.workEffortId))
+    const reports = Array.from(
+        find(REQUEST, {organizationPartyId: here, requestTypeEnumId: TYPE})
+            .condition("statusId", "not-in", [DROPPED, "ReqCompleted"])
+            .condition(isUrgent)
+            .selectField("requestId,requestName")
+            .orderBy("-requestDate,-requestId")
+            .useCache(false)
+            .limit(MOST)
+            .list(),
+        row => row.getMap()
+    )
+    const links = Array.from(
+        rowsIn(
+            LINK,
+            "requestId",
+            reports.map(row => row.requestId)
+        )
+    )
+    const isOrder = new Set(links.length ? ordersAmong(links.map(row => row.workEffortId)) : [])
+    const taken = new Set(links.filter(row => isOrder.has(row.workEffortId)).map(row => row.requestId))
+    return [
+        ...reports.filter(row => !taken.has(row.requestId)).slice(0, MOST_OF_DAY),
+        ...free.map(row => ({...row, isPutOff: putOff.has(row.workEffortId)}))
+    ]
+}
+
+// ===== who left =====
+// The open work of the household that somebody had who does not live there now, a guest neither, and that nobody has: [{workEffortId, name, formerPartyId}]. What a contact still comes for has somebody
+function leftBehind(here) {
+    const people = households.peopleOf(here)
+    const orders = Array.from(
+        find(DETAIL, {organizationPartyId: here})
+            .condition(is().makeCondition("isTemplate", "not-equals", "Y", true))
+            .condition("statusId", "not-in", ENDED)
+            .selectField("workEffortId,workEffortName")
+            .orderBy("workEffortId")
+            .useCache(false)
+            .limit(MOST)
+            .list()
+    )
+    const ids = orders.map(row => row.workEffortId)
+    const held = new Set([...assigneesOf(ids), ...assigneesOf(ids, CONTRACTOR)].map(row => row.workEffortId))
+    const had = new Map()
+    for (const row of Array.from(rowsIn(PARTY, "workEffortId", ids)).filter(row => row.roleTypeId === ASSIGNEE)) {
+        const last = had.get(row.workEffortId)
+        if (!last || (ms(row.thruDate) ?? 0) > (ms(last.thruDate) ?? 0)) had.set(row.workEffortId, row)
+    }
+    return orders.flatMap(({workEffortId, workEffortName}) => {
+        const formerPartyId = had.get(workEffortId)?.partyId
+        const isLeft = formerPartyId && !held.has(workEffortId) && !people.includes(formerPartyId)
+        return isLeft ? [{workEffortId, name: workEffortName || "", formerPartyId}] : []
+    })
+}
+// Who is on a repair is part of what a page has read, and a step of the work alone counts its revision: whoever ends or starts a part in it calls this
+function touch(workEffortId) {
+    const row = find(ORDER, {workEffortId}).useCache(false).forUpdate(true).one()
+    if (row) lib.uncheckedCall("update#" + ORDER, {workEffortId, revision: Number(row.revision || 0) + 1})
 }
 
 // ===== a thing that does not work properly =====
@@ -426,6 +576,20 @@ function filesOf(recordEntityName, recordId) {
 
 ;({
     ...{REQUEST, WORK, ORDER, DETAIL, LINK, PARTY, ASSET, FACILITY, TYPE, CONTRACTOR, ASSIGNEE, DONE, ENDED, DROPPED, URGENCY},
-    ...{home, rightsIn, read, sees, recordOf, aboutOf, revisionOf, stateOfRepair, urgencyOf, assigneesOf, reportsOf, takenAs},
-    ...{hold, lock, list, brokenSince, filesOf}
+    ...{
+        home,
+        rightsIn,
+        read,
+        sees,
+        isForAnyone,
+        recordOf,
+        aboutOf,
+        revisionOf,
+        stateOfRepair,
+        urgencyOf,
+        assigneesOf,
+        reportsOf,
+        takenAs
+    },
+    ...{hold, lock, touch, list, search, mine, unclaimed, leftBehind, brokenSince, filesOf}
 })

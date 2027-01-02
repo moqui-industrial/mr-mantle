@@ -839,6 +839,7 @@ function changeKind(p) {
         leaveSeat(organizationPartyId, member.partyId)
         // asked as one who lives here, by an owner that may not ask a guest
         leaving().endQuestions(organizationPartyId, member.partyId)
+        leaving().unassign(organizationPartyId, member.partyId, {onlyRepairs: true})
     }
     const next = join({
         organizationPartyId,

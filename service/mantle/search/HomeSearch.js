@@ -1,7 +1,7 @@
 // What a search finds in a request of HOME (mr-home plan/design-core-apps.md §13.2, §13.3; UniversalSearchServices.xml search#Universal asks here
 // in place of the organizations' scopes of SearchScope.js). For a member or child of the household in use: its people, by their names alone,
 // the contacts it shares and the person's own; its tasks, but no time of a chore (a chore is found by ChoreServices.xml search#Chores, and a place, a thing or a box by
-// BelongingServices.xml search#Belongings, by the rules of their pages), and events, the events of its calendar whoever is on them, and the person's
+// BelongingServices.xml search#Belongings, and a repair by work/HouseholdRepairs.js search, by the rules of their pages), and events, the events of its calendar whoever is on them, and the person's
 // own; its pages and the person's notes. A guest, and who is in no household, finds what is their own or names them. Nothing of a business, of
 // another household or of somebody else is a hit, a part of a count or a reason to find one of these.
 //
