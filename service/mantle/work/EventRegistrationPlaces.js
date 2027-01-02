@@ -78,7 +78,8 @@ const {
     textOrNull: text,
     enumText,
     statusText,
-    nowMillis: nowMs
+    nowMillis: nowMs,
+    rowsIn
 } = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const emailPattern =
@@ -749,7 +750,17 @@ function expireHolds(p) {
         }
     }
     // the waiting places of an occurrence that has started end; each offer with free seats offers its waitlist
-    const published = Array.from(find(OFFER, {statusId: "EroPublished"}).limit(500).list())
+    const waiting = Array.from(
+        find(REGISTRATION, {statusId: "EvrWaitlisted"}).selectField("eventRegistrationOfferId").distinct(true).list(),
+        row => row.eventRegistrationOfferId
+    ).sort()
+    const published = []
+    for (let index = 0; index < waiting.length; index += 500)
+        published.push(
+            ...rowsIn(OFFER, "eventRegistrationOfferId", waiting.slice(index, index + 500)).filter(
+                offer => offer.statusId === "EroPublished"
+            )
+        )
     let offered = 0
     for (const offer of published) {
         try {
@@ -763,8 +774,6 @@ function expireHolds(p) {
                 })
                 continue
             }
-            if (!find(REGISTRATION, {eventRegistrationOfferId: offer.eventRegistrationOfferId, statusId: "EvrWaitlisted"}).count())
-                continue
             ec.transaction.runRequireNew(null, "Offer the waitlist of " + offer.eventRegistrationOfferId, () => {
                 offered += offerWaitlist(offer.eventRegistrationOfferId).offered
             })
