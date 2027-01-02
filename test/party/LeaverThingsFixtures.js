@@ -85,7 +85,7 @@
     }
     // how often the operator was told of the operation with the text
     const toldOften = (operationId, actionText) => toldOf(operationId).filter(told => told.startsWith(actionText)).length
-    const disable = (who, effectiveDate, calendars) =>
+    const disable = (who, effectiveDate, calendars, unansweredList = []) =>
         as(
             state.operator.username,
             S + "start#Lifecycle",
@@ -94,6 +94,7 @@
                 kind: "disable",
                 reason: "Leaves",
                 ...(effectiveDate ? {effectiveDate} : {}),
+                unansweredList,
                 participantSteps: calendars.map(([resourceId, resourceName]) => ({
                     providerKey: "spec.calendars",
                     title: "Calendars",

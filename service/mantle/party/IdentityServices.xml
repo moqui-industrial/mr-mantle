@@ -568,6 +568,8 @@ along with this software (see the LICENSE.md file). If not, see
             resourceName}): a pause runs now, or for a later date on it (People's daily job, as the operator who asked); a
             transfer waits for a new owner; a service that does not carry the owned-resource contract
             (org.moqui.admin.IdentityServices define#OwnedResourcePause or define#OwnedResourceTransfer) is a failed step.
+            A disable with an unansweredList, the participants whose things could not be looked up for the caller, records them as
+            a failed lookup step, which People's daily job and retry#LifecycleStep look up again.
             expectedRevision, when given, is the account's revision (get#Account); a retry with the same operationKey answers the
             first operation (retried). Refused as preview#Lifecycle says, or REVISION_CHANGED. Needs
             ADMIN_IDENTITY_MANAGE.</description>
@@ -581,6 +583,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="operationKey"/>
             <parameter name="sourceReference"/>
             <parameter name="participantSteps" type="List"/>
+            <parameter name="unansweredList" type="List"><description>Each {participantKey, title}, as the
+                mantle@leaver-resources-service answers them</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="applied" type="Boolean"/>
