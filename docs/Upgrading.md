@@ -2239,3 +2239,16 @@ A program of yours that calls these services as a person (`approve#Timesheet`, `
 `staff#Allocation`, `decide#Correction`, `decide#Adjustment`, `change#BudgetState` to approve) reads the record first and sends its
 `recordRevision`: `get#TimesheetAccess` or `find#Timesheets`, `find#Allocations` or `get#TeamPlan`, `find#Attendance` or `get#Day`,
 `find#Adjustments` (its `revision`), `get#BudgetAmounts`.
+
+## Order, promotion and message limits (January 2027)
+
+Nothing is to be loaded. What may be refused now that was not:
+
+- `update#OrderRecur` called by a person for a sale needs `SALES_RECURRENCE_MANAGE`, and `RECEIVABLE_EDIT` to turn automatic
+  invoicing on. Look whether a group of your own that changes the schedule of recurring sales has them. The status operations of an
+  order (`apply#OrderBatchItem`, Marble's Hold, Close and Complete) leave the base of a recurring order to its Schedule, Pause and End.
+- A store order priced with a promotion or code that has ended since is not placed until it is repriced. A checkout that was submitted,
+  a registration whose payment was begun and a quote that was issued before the end keep it.
+- A message of store orders holds at most 2 MiB, and an order in one at most 200 lines, as an import file does. An X12 receipt holds at
+  most 2,000 transaction sets. Ask a partner who sends more to send it in parts.
+- An award whose budget could not be checked is stopped. Before, it went on as if the budget were decided at the order's approval.
