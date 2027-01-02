@@ -382,24 +382,14 @@ function checkLines(ch, lineRows, strict, tools) {
             // a line on a draft invoice billed before it shipped (Accounting's invoice of the order) keeps the old price there:
             // Accounting changes or cancels that invoice first. Only a packed shipment's draft invoice is released below, so the
             // draft quantity past what those invoices bill is a conflict (SEC-BAP-131)
-            const packInvoiceIds = new Set(
-                Array.from(facts.packed.keys()).flatMap(shipmentId =>
-                    tools
-                        .invoicesOf(shipmentId)
-                        .filter(row => row.statusId === "InvoiceInProcess")
-                        .map(row => row.invoiceId)
-                )
-            )
-            const packBilled = rows("mantle.order.OrderItemBilling", {orderId: facts.item.orderId, orderItemSeqId})
-                .filter(row => packInvoiceIds.has(row.invoiceId))
-                .reduce((sum, row) => sum + Number(String(row.quantity ?? 0)), 0)
-            if (facts.units.exceeds(facts.billedInProcess, packBilled))
+            const draft = tools.draftOutsidePacks(facts)
+            if (draft > 0)
                 conflict(
                     "BILLING_CONFLICT",
                     "Line " +
                         orderItemSeqId +
                         " has " +
-                        quantityText(facts.billedInProcess - packBilled) +
+                        quantityText(draft) +
                         " on a draft invoice; Accounting changes or cancels it first"
                 )
             // between pack and ship: the packed quantity's draft invoice is released first, by a receivables editor's authority
@@ -657,7 +647,7 @@ function effects(ch, checked, amounts) {
 
 // ===== apply =====
 // The commercial writes under the order's lock, once OrderChanges.js has checked the proposal's and the order's revisions, the
-// approval and the fiscal period. tools: lineFacts, invoicesOf, storeApplied, clearNotices, linesOf, voidApproval.
+// approval and the fiscal period. tools: lineFacts, invoicesOf, draftOutsidePacks, storeApplied, clearNotices, linesOf, voidApproval.
 function apply(ch, p, revision, tools) {
     requireApply(ch)
     const so = ch.so
@@ -843,24 +833,38 @@ function getShipment(p) {
         }
     })
     const segments = rows("mantle.shipment.ShipmentRouteSegment", {shipmentId})
-    const trackingRows = rows("mantle.shipment.ShipmentPackageRouteSeg", {shipmentId}).map(row => {
-        const segment = segments.find(seg => seg.shipmentRouteSegmentSeqId === row.shipmentRouteSegmentSeqId) || {}
-        return {
-            packageSeqId: row.shipmentPackageSeqId,
-            carrierName: partyName(segment.carrierPartyId),
-            methodText: enumText(segment.shipmentMethodEnumId),
-            trackingText: row.trackingCode || "",
-            trackingUrl: row.trackingUrl || "",
-            stateText: enumText(row.trackingStatusEnumId)
-        }
-    })
-    const packageRows = rows("mantle.shipment.ShipmentPackage", {shipmentId}).map(pkg => ({
-        packageSeqId: pkg.shipmentPackageSeqId,
-        contentsText: rows("mantle.shipment.ShipmentPackageContent", {shipmentId, shipmentPackageSeqId: pkg.shipmentPackageSeqId})
-            .map(content => quantityText(content.quantity) + " × " + productText(content.productId))
-            .join(", "),
-        weightText: pkg.weight == null ? "" : quantityText(pkg.weight) + (pkg.weightUomId ? " " + pkg.weightUomId : "")
-    }))
+    // a package's contents name no order: with another order on the shipment, only the products issued for those the caller sees,
+    // and the packages that have some of them
+    const otherOrdersHidden =
+        sources.some(row => !orderIds.includes(row.orderId)) || issued.some(row => row.orderId && !orderIds.includes(row.orderId))
+    const seenProducts = new Set(issued.filter(row => orderIds.includes(row.orderId)).map(row => row.productId))
+    const contents = rows("mantle.shipment.ShipmentPackageContent", {shipmentId}).filter(
+        row => !otherOrdersHidden || seenProducts.has(row.productId)
+    )
+    const contentsOf = packageSeqId => contents.filter(row => row.shipmentPackageSeqId === packageSeqId)
+    const seenPackage = row => !otherOrdersHidden || contentsOf(row.shipmentPackageSeqId).length > 0
+    const trackingRows = rows("mantle.shipment.ShipmentPackageRouteSeg", {shipmentId})
+        .filter(seenPackage)
+        .map(row => {
+            const segment = segments.find(seg => seg.shipmentRouteSegmentSeqId === row.shipmentRouteSegmentSeqId) || {}
+            return {
+                packageSeqId: row.shipmentPackageSeqId,
+                carrierName: partyName(segment.carrierPartyId),
+                methodText: enumText(segment.shipmentMethodEnumId),
+                trackingText: row.trackingCode || "",
+                trackingUrl: row.trackingUrl || "",
+                stateText: enumText(row.trackingStatusEnumId)
+            }
+        })
+    const packageRows = rows("mantle.shipment.ShipmentPackage", {shipmentId})
+        .filter(seenPackage)
+        .map(pkg => ({
+            packageSeqId: pkg.shipmentPackageSeqId,
+            contentsText: contentsOf(pkg.shipmentPackageSeqId)
+                .map(content => quantityText(content.quantity) + " × " + productText(content.productId))
+                .join(", "),
+            weightText: pkg.weight == null ? "" : quantityText(pkg.weight) + (pkg.weightUomId ? " " + pkg.weightUomId : "")
+        }))
     const destination = segments.map(seg => seg.destPostalContactMechId).find(Boolean)
     return {
         shipmentFound: true,
@@ -875,7 +879,7 @@ function getShipment(p) {
             estimatedShipText: shipment.estimatedShipDate ? lib.dateText(shipment.estimatedShipDate) : "",
             estimatedArrivalText: shipment.estimatedArrivalDate ? lib.dateText(shipment.estimatedArrivalDate) : "",
             shipped: shippedStatuses.includes(shipment.statusId),
-            otherOrdersHidden: sources.some(row => !orderIds.includes(row.orderId))
+            otherOrdersHidden
         },
         orderIds,
         itemRows,

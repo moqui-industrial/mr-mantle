@@ -513,6 +513,24 @@ function availableFor(productId, so, orderPartSeqId) {
 }
 
 // ===== checking a proposal's lines =====
+// How much of a line draft invoices bill beside those of its packed shipments, which a change releases by itself: an invoice made
+// before the goods ship, which Accounting changes or cancels first.
+function draftOutsidePacks(facts) {
+    const packInvoiceIds = new Set(
+        Array.from(facts.packed.keys()).flatMap(shipmentId =>
+            packing()
+                .invoicesOf(shipmentId)
+                .filter(row => row.statusId === "InvoiceInProcess")
+                .map(row => row.invoiceId)
+        )
+    )
+    const packBilled = rows("mantle.order.OrderItemBilling", {orderId: facts.item.orderId, orderItemSeqId: facts.orderItemSeqId})
+        .filter(row => packInvoiceIds.has(row.invoiceId))
+        .reduce((sum, row) => sum.add(row.quantity ?? 0), toDecimal(0))
+    return facts.units.exceeds(facts.billedInProcess, packBilled)
+        ? number(toDecimal(facts.billedInProcess).subtract(packBilled))
+        : 0
+}
 // Each line against the order as it is now: {lines: [{line, facts, cancelQuantity, reopen, substitute}], conflicts}. With
 // strict, the first conflict is refused by its code (apply); otherwise each is listed (preview, save).
 function checkLines(ch, lineRows, strict) {
@@ -536,11 +554,21 @@ function checkLines(ch, lineRows, strict) {
         const quantity = number(item.quantity)
         const entry = {item, orderItemSeqId, facts, quantity, cancelQuantity: 0, reopen: [], substitute: null}
         const found = conflicts.length
+        // whether what comes off and what is shipped or billed are more than the line has, by more than the rounding of a unit
+        const beyond = (off, taken) => facts.units.exceeds(toDecimal(off).add(toDecimal(taken)), facts.quantity)
+        // what comes off is on no invoice, but for the packed quantity's draft
+        const billedStays = off => {
+            const draft = draftOutsidePacks(facts)
+            if (!beyond(off, toDecimal(facts.billedFinal).add(draft))) return
+            const billed = [
+                facts.billedFinal > 0 ? quantityText(facts.billedFinal) + " on a finalized invoice" : "",
+                draft > 0 ? quantityText(draft) + " on a draft invoice, which Accounting changes or cancels first" : ""
+            ]
+            conflict("BILLING_CONFLICT", "Line " + orderItemSeqId + " has " + billed.filter(Boolean).join(" and "))
+        }
         if (item.changeActionEnumId === "OclCancel") {
             const shipped = facts.inLineUnit(facts.shipped)
-            // whether it and what is shipped or billed are more than the line has, by more than the rounding of a unit
-            const beyond = taken => facts.units.exceeds(toDecimal(quantity).add(toDecimal(taken)), facts.quantity)
-            if (beyond(shipped))
+            if (beyond(quantity, shipped))
                 conflict(
                     "ALREADY_SHIPPED",
                     "Line " +
@@ -551,11 +579,7 @@ function checkLines(ch, lineRows, strict) {
                         quantityText(Math.max(0, facts.quantity - shipped)) +
                         " can be cancelled, and a return handles the rest"
                 )
-            if (beyond(facts.billedFinal))
-                conflict(
-                    "BILLING_CONFLICT",
-                    "Line " + orderItemSeqId + " has " + quantityText(facts.billedFinal) + " on a finalized invoice"
-                )
+            billedStays(quantity)
             entry.cancelQuantity = Math.min(quantity, Math.max(0, facts.quantity - shipped))
             // between pack and ship: the packed quantity comes off its package first, counted in stock units as a package is
             let need = number(facts.units.stock(Math.max(0, entry.cancelQuantity - facts.open)))
@@ -616,6 +640,7 @@ function checkLines(ch, lineRows, strict) {
             if (exception.resolutionEnumId === "SpresSubstitute" && ch.request.statusId === "ReqCompleted")
                 conflict("CHANGE_CLOSED", "Short pick " + exception.shipmentPickExceptionId + " is already substituted")
             entry.cancelQuantity = Math.min(facts.inLineUnit(number(exception.quantityShort)), facts.open)
+            billedStays(entry.cancelQuantity)
             entry.substitute = {exception, shipment, productId: item.productId, quantity}
         }
         entry.open = conflicts.length === found
@@ -1964,6 +1989,7 @@ function answerKind(p) {
 const salesTools = {
     lineFacts: (orderId, orderItemSeqId) => lineFacts(orderId, orderItemSeqId),
     invoicesOf: shipmentId => packing().invoicesOf(shipmentId),
+    draftOutsidePacks: facts => draftOutsidePacks(facts),
     storeApplied: (ch, lines, revision, printLines) => storeApplied(ch, lines, revision, printLines),
     clearNotices: requestId => clearNotices(requestId),
     // the approvals of the order's other open proposals no longer hold once its revision moves
