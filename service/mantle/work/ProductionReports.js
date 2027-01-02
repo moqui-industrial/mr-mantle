@@ -564,27 +564,23 @@ function creditsOf(report, ctx, centerIds) {
     const notes = new Map(centerIds.map(id => [id, new Set()]))
     if (!centerIds.length) return {credits, notes}
     // the runs with quantity events in the period, in the scope and of the product asked for
-    const events = Array.from(
-        find(QEVENT)
-            .condition("quantityEventTypeEnumId", "in", countedEventTypes)
-            .condition("eventDate", "greater-equals", fromDate)
-            .condition("eventDate", "less-than", thruDate)
-            .condition(
-                ec.entity.conditionFactory.makeCondition(
-                    [
-                        ec.entity.conditionFactory.makeCondition("approvalStatusId", "is-null", null),
-                        ec.entity.conditionFactory.makeCondition("approvalStatusId", "equals", "PapApproved")
-                    ],
-                    "or"
-                )
+    let query = find(QEVENT)
+        .condition("quantityEventTypeEnumId", "in", countedEventTypes)
+        .condition("eventDate", "greater-equals", fromDate)
+        .condition("eventDate", "less-than", thruDate)
+        .condition(
+            ec.entity.conditionFactory.makeCondition(
+                [
+                    ec.entity.conditionFactory.makeCondition("approvalStatusId", "is-null", null),
+                    ec.entity.conditionFactory.makeCondition("approvalStatusId", "equals", "PapApproved")
+                ],
+                "or"
             )
-            .list()
-    )
-    let runIds = unique(events.map(event => event.workEffortId))
-    if (!blank(report.p.productId)) {
-        const ofProduct = new Set(runIdsOfProduct(report.p.productId))
-        runIds = runIds.filter(id => ofProduct.has(id))
-    }
+        )
+    if (report.organizationPartyIds) query = query.condition("organizationPartyId", "in", report.organizationPartyIds)
+    if (!blank(report.p.productId)) query = narrowTo(runIdsOfProduct(report.p.productId))(query)
+    const events = cappedList(report, "Counted quantities", query, 5000)
+    const runIds = unique(events.map(event => event.workEffortId))
     const reworkRunIds = new Set(
         rowsIn(LOSS, "reworkWorkEffortId", runIds)
             .filter(loss => loss.statusId === "PlsApproved")
@@ -1011,6 +1007,7 @@ function lossReport(p) {
             let query = find(QEVENT, {quantityEventTypeEnumId: "PqetGood"})
                 .condition("eventDate", "greater-equals", fromDate)
                 .condition("eventDate", "less-than", thruDate)
+            if (report.organizationPartyIds) query = query.condition("organizationPartyId", "in", report.organizationPartyIds)
             if (!blank(p.operationWorkEffortId)) query = query.condition("operationWorkEffortId", p.operationWorkEffortId)
             return cappedList(report, "Good output", query, 5000)
         }) || null
