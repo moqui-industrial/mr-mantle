@@ -2307,7 +2307,8 @@ Nothing is to be loaded. What may be refused now that was not:
 - A shipment of the transfer type is between facilities of one owner, also when it is made or changed by hand, packed or shipped
   (`OWNER_MISMATCH`). One that is open between two of your organizations is cancelled and made as a sale. What has shipped is received.
 - `create#ShipmentLoadsForOrders` with no operation key needs `SHIPMENT_LOAD_EDIT` and a facility of the user's organizations.
-- `TaskServices.get#FullCalendarData` answers a range of at most 400 days, as the calendar of events does.
+- `TaskServices.get#FullCalendarData` answers a range of at most 400 days, as the calendar of events does. Of either only a service of
+  Mantle's own asks for more: with `maxRangeDays` 0 or over 400 a screen, a REST call or a service of your own has 400 days a call.
 - An optional step of a checklist is skipped once the steps that it waits for are done. An operation key that is used again with another
   time, reason or file of a check, or with other people for the roles of a work order, is refused (`OPERATION_KEY_CONFLICT`).
 - A technician who reads a procedure only for the work given to them reads its published instructions, not a draft.

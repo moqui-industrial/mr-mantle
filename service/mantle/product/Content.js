@@ -407,7 +407,8 @@ function detail(p) {
         versionRows,
         conflictRows,
         canEdit: a.canEdit,
-        diff: null
+        diff: null,
+        diffMessage: null
     }
     if (p.fromVersion && document.isText) {
         if (
@@ -415,7 +416,12 @@ function detail(p) {
             (p.toVersion && !versionRows.some(v => v.versionName === p.toVersion))
         )
             throw new Error("Content version is not available")
-        result.diff = ref.getVersionDiff(p.fromVersion, p.toVersion || "")
+        // versions that cannot be compared here leave the rest of the answer as it is
+        try {
+            result.diff = ref.getVersionDiff(p.fromVersion, p.toVersion || "")
+        } catch (e) {
+            result.diffMessage = ec.resource.expand("The versions could not be compared: ${error}", "", {error: String(e.message || e)})
+        }
     }
     return result
 }

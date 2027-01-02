@@ -69,6 +69,7 @@
             <parameter name="conflictRows" type="List" />
             <parameter name="canEdit" type="Boolean" />
             <parameter name="diff" type="Map" />
+            <parameter name="diffMessage"><description>Why there is no diff: a version is over 2 MB, or is not UTF-8 text</description></parameter>
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').execute('detail',context))</script>
