@@ -608,6 +608,7 @@ function takePlace(member, toPartyId) {
         .mergeChosen(toPartyId, partyId, organizationPartyId)
     chorePlaces().mergeParties(toPartyId, partyId, organizationPartyId)
     leaving().handTasks(organizationPartyId, partyId, toPartyId)
+    leaving().handThings(organizationPartyId, partyId, toPartyId)
     const help = ec.resource.script("component://mr-mantle/service/mantle/work/WorkHelp.js")
     help.mergeParties(toPartyId, partyId, organizationPartyId)
     const party = one("mantle.party.Party", {partyId})
@@ -840,6 +841,7 @@ function changeKind(p) {
         // asked as one who lives here, by an owner that may not ask a guest
         leaving().endQuestions(organizationPartyId, member.partyId)
         leaving().unassign(organizationPartyId, member.partyId, {onlyRepairs: true})
+        leaving().endDriving(organizationPartyId, member.partyId)
     }
     const next = join({
         organizationPartyId,
@@ -916,6 +918,7 @@ function endPlace(member, endReason, left = () => {}) {
     ec.resource.script("component://mr-mantle/service/mantle/party/Audience.js").endChosen(organizationPartyId, partyId)
     leaving().endChores(organizationPartyId, partyId)
     leaving().unassign(organizationPartyId, partyId)
+    leaving().endDriving(organizationPartyId, partyId)
     leaving().endQuestions(organizationPartyId, partyId)
     leaving().endFollows(organizationPartyId, partyId)
 }
