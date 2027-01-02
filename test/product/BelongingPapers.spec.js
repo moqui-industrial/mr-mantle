@@ -5,7 +5,7 @@ const fixture = ec.resource
     .script("component://mr-mantle/test/product/VehicleFixture.js")
     .vehicles({prefix: "HVP", artifact: "mantle.spec.BelongingPapers", call, login})
 const {HOME, ASSET, PAPER} = fixture
-const {id, rows, doing, must, add, thing, revision, day, setUp, car, paper} = fixture
+const {id, system, rows, doing, must, add, thing, revision, day, setUp, car, paper} = fixture
 const papersOf = (assetId, name = "SAM") => must(doing(name, "find#AssetPapers", {assetId})).paperList
 const one = (assetId, seqId) => papersOf(assetId).find(row => row.assetRegSeqId === seqId)
 const change = (assetId, seqId, more, service = "store#AssetPaper") =>
@@ -35,8 +35,6 @@ feature("a registration needs its number and no other paper does, and each has i
         const row = one(assetId, first.assetRegSeqId)
         return {
             row,
-            // the whole of its last day, where they live
-            thru: new Date(Number(rows(PAPER, {assetId})[0].thruDate)).toISOString(),
             refused: [
                 paper(assetId, {registrationTypeEnumId: "ArtRegistration"}),
                 paper(assetId, {registrationTypeEnumId: ""}),
@@ -54,14 +52,13 @@ feature("a registration needs its number and no other paper does, and each has i
             ].map(out => out.error || "")
         }
     },
-    then({row, thru, refused}) {
+    then({row, refused}) {
         row.kindText == "Insurance"
         row.registrationNumber == "P-<1>"
         row.description == "Liability"
         row.providerName == "SHARED Insurance"
         row.fromDay == "2026-01-01"
         row.thruDay == "2026-12-31"
-        thru == "2027-01-01T05:59:59.999Z"
         refused ==
             [
                 "NUMBER_REQUIRED",
@@ -107,6 +104,81 @@ feature("a paper that is renewed stays as it was, once; the new one taken back, 
         again == "OLD"
     }
 })
+
+feature("a paper renews one of its own kind alone, and neither of the two becomes another kind", {
+    when() {
+        const assetId = car("Kinds")
+        const registration = {registrationTypeEnumId: "ArtRegistration", registrationNumber: "R-1", thruDay: day(9)}
+        const old = must(paper(assetId, registration)).assetRegSeqId
+        const other = paper(assetId, {renewsAssetRegSeqId: old}).error
+        const told = soon("SAM", {assetId}).length
+        const renewal = must(paper(assetId, {...registration, thruDay: day(300), renewsAssetRegSeqId: old})).assetRegSeqId
+        const changed = [old, renewal].map(seqId => change(assetId, seqId, {registrationTypeEnumId: "ArtInsurance"}).error)
+        const same = change(assetId, renewal, {registrationTypeEnumId: "ArtRegistration", description: "Same"}).error
+        return {other, told, changed, same}
+    },
+    then({other, told, changed, same}) {
+        other == "KIND_MISMATCH"
+        told == 1
+        changed == ["KIND_MISMATCH", "KIND_MISMATCH"]
+        same == undefined
+    }
+})
+
+feature(
+    "the days of a paper are those on it, wherever the household lives, and a moment that a record has is read as the day there",
+    {
+        when() {
+            const assetId = car("Moved")
+            const {assetRegSeqId} = must(paper(assetId, {fromDay: "2026-07-01", thruDay: "2027-06-30"}))
+            const ending = must(paper(assetId, {description: "Ending", thruDay: day(30)})).assetRegSeqId
+            const moment = system(() =>
+                call("create#" + PAPER, {
+                    ...{assetId, registrationTypeEnumId: "ArtOther"},
+                    thruDate: ec.l10n.parseTimestamp(day(3) + " 23:30", "yyyy-MM-dd HH:mm", null, "America/Chicago")
+                })
+            ).assetRegSeqId
+            const live = settingValue =>
+                system(() =>
+                    call("store#mantle.party.PartySetting", {
+                        ...{partyId: HOME, partySettingTypeId: "OrganizationTimeZone", settingValue}
+                    })
+                )
+            const days = () => {
+                const row = one(assetId, assetRegSeqId)
+                return [row.fromDay, row.thruDay, one(assetId, ending).thruDay, row.revision].join()
+            }
+            const here = days()
+            const there = ["Europe/Berlin", "America/Los_Angeles", "Pacific/Auckland"].map(zone => {
+                live(zone)
+                return days()
+            })
+            live("America/Chicago")
+            const found = soon("SAM", {assetId})
+                .map(row => [row.assetRegSeqId, row.thruDay].join())
+                .filter(text => text !== [ending, day(30)].join())
+            // it gets a day of its own once somebody changes it
+            must(change(assetId, moment, {thruDay: day(4)}))
+            const [row] = rows(PAPER, {assetId, assetRegSeqId: moment})
+            return {
+                here,
+                there,
+                found,
+                expected: [moment, day(3)].join(),
+                moment: row.thruDate,
+                after: one(assetId, moment).thruDay,
+                on: day(4)
+            }
+        },
+        then({here, there, found, expected, moment, after, on}) {
+            here.startsWith("2026-07-01,2027-06-30,") == true
+            there == [here, here, here]
+            found == [expected]
+            moment == null
+            after == on
+        }
+    }
+)
 
 feature("a paper is corrected and ended as it was read, and nobody hears of one that was ended", {
     when() {

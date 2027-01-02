@@ -207,6 +207,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="registrationNumber" type="text-medium"/>
         <field name="licenseNumber" type="text-medium"/>
         <!-- of a household's papers (BelongingPapers.js); a business's registration has none of these -->
+        <field name="fromDay" type="date"><description>The first day, as it is on the paper: a day, which no time zone moves, in place of fromDate</description></field>
+        <field name="thruDay" type="date"><description>The last day, in place of thruDate</description></field>
         <field name="registrationTypeEnumId" type="id"><description>What paper it is; none for a registration of a business</description></field>
         <field name="providerPartyId" type="id"><description>With whom it is, such as the insurer</description></field>
         <field name="description" type="text-medium"><description>What it is called, such as Parking permit</description></field>

@@ -741,6 +741,9 @@ function storeRegistration(p) {
     const values = {}
     for (const name of REGISTRATION_FIELDS)
         if (lib.given(p, name)) values[name] = blank(p[name]) ? null : p[name]
+    // a household writes days (BelongingPapers.js), which a moment takes the place of
+    if (existing?.fromDay && "fromDate" in values) values.fromDay = null
+    if (existing?.thruDay && "thruDate" in values) values.thruDay = null
     const merged = Object.assign({}, existing ? lib.map(existing) : {}, values)
     if (values.registrationTypeEnumId) enumOf(values.registrationTypeEnumId, "AssetRegistrationType", "kind of paper")
     const needsNumber = blank(merged.registrationTypeEnumId) || merged.registrationTypeEnumId === "ArtRegistration"

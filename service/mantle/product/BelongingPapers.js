@@ -1,7 +1,8 @@
 // The papers of a household's things: a registration, an inspection, an insurance or another (BelongingServices.xml; mr-home
 // plan/design-home-auto.md §7.1, §7.4, HA-PAPERS). Each is a row of AssetRegistration with a kind, which a business's has not
-// (MaintenanceResourceServices.store#MaintenanceRegistration writes those). Its days are days of the household: fromDate is the
-// beginning of its first, thruDate the end of its last.
+// (MaintenanceResourceServices.store#MaintenanceRegistration writes those). Its days are days as they are on the paper, whatever time it is where
+// they live and wherever they move: fromDay and thruDay, as a chore has its own. fromDate and thruDate, the moments of a business's, are empty;
+// a row that has those alone is read by the day that they are in where the household lives.
 //
 // One that is renewed stays as it was, and the new one names it (renewsAssetRegSeqId). Who is told that one ends: the person who drives the
 // vehicle, where they see such things, else everybody who may change them; nobody for one that was renewed or ended.
@@ -44,6 +45,12 @@ const textOf = (value, most = 255) => {
 const firstMoment = (day, here) => (day ? zones.dayStart(day, belongings.zoneOf(here)) : null)
 const lastMoment = (day, here) => (day ? new Date(ms(firstMoment(lib.addDays(day, 1), here)) - 1) : null)
 const dayOf = (value, words) => writes.dayOf(value, words)
+// The first and the last day of a paper, {fromDay, thruDay}
+const dayAt = (day, moment, zone) => lib.calendarDateText(day) || (moment == null ? null : zones.dayIn(moment, zone))
+const daysOf = (row, zone) => ({
+    fromDay: dayAt(row.fromDay, row.fromDate, zone),
+    thruDay: dayAt(row.thruDay, row.thruDate, zone)
+})
 const kindOf = value => {
     const enumId = textOrNull(value)
     if (!enumId) refuse("KIND_REQUIRED", "Say what paper it is")
@@ -60,8 +67,10 @@ function fieldsOf(p, row, here) {
     if (!row || given(p, "registrationTypeEnumId")) fields.registrationTypeEnumId = kindOf(p.registrationTypeEnumId)
     take("registrationNumber", "registrationNumber", value => textOf(value))
     take("description", "description", value => textOf(value))
-    take("fromDay", "fromDate", value => firstMoment(dayOf(value, "Give the first day of the paper as a date"), here))
-    take("thruDay", "thruDate", value => lastMoment(dayOf(value, "Give the last day of the paper as a date"), here))
+    take("fromDay", "fromDay", value => dayOf(value, "Give the first day of the paper as a date"))
+    take("thruDay", "thruDay", value => dayOf(value, "Give the last day of the paper as a date"))
+    if ("fromDay" in fields) fields.fromDate = null
+    if ("thruDay" in fields) fields.thruDate = null
     take("providerPartyId", "providerPartyId", value => {
         const partyId = textOrNull(value)
         // one that it has already stays, though the household shares them no more
@@ -75,8 +84,8 @@ function fieldsOf(p, row, here) {
     const all = {...(row ? row.getMap() : {}), ...fields}
     if (kindOfRow(all) === REGISTRATION && !all.registrationNumber && !all.licenseNumber)
         refuse("NUMBER_REQUIRED", "Give the number of the registration")
-    if (all.fromDate != null && all.thruDate != null && ms(all.thruDate) < ms(all.fromDate))
-        refuse("DATES_INVALID", "It cannot end before it starts")
+    const {fromDay, thruDay} = daysOf(all, belongings.zoneOf(here))
+    if (fromDay && thruDay && thruDay < fromDay) refuse("DATES_INVALID", "It cannot end before it starts")
     return fields
 }
 // A paper of a thing (its row, locked), for a change of it, as the user read it
@@ -90,11 +99,13 @@ const nameOf = row => row.description || enumText(kindOfRow(row))
 const answer = (key, more = {}) => ({...keyOf(key), revision: belongings.revisionOf(one(PAPER, keyOf(key))), ...more})
 const renewalOf = (assetId, assetRegSeqId) =>
     Array.from(find(PAPER, {assetId, renewsAssetRegSeqId: assetRegSeqId}).useCache(false).limit(1).list())[0] || null
-// The paper that a new one goes on from: one of the same thing, that none goes on from yet
-function renewed(value, assetId) {
+const sameKind = (row, kind) =>
+    kindOfRow(row) === kind || refuse("KIND_MISMATCH", "A paper renews one of its own kind alone. This is another kind")
+// The paper that a new one goes on from: one of the same thing and of the same kind, that none goes on from yet
+function renewed(value, assetId, kind) {
     const assetRegSeqId = textOrNull(value)
     if (!assetRegSeqId) return null
-    if (!one(PAPER, {assetId, assetRegSeqId})) belongings.missing()
+    sameKind(one(PAPER, {assetId, assetRegSeqId}) || belongings.missing(), kind)
     if (renewalOf(assetId, assetRegSeqId)) refuse("ALREADY_RENEWED", "Somebody has renewed this already. Look at it again")
     return assetRegSeqId
 }
@@ -109,7 +120,10 @@ function store(p) {
     const {assetId} = thing
     const row = isNew ? null : paperToChange(p, thing)
     const fields = fieldsOf(p, row, here)
-    if (isNew) fields.renewsAssetRegSeqId = renewed(p.renewsAssetRegSeqId, assetId)
+    if (isNew) fields.renewsAssetRegSeqId = renewed(p.renewsAssetRegSeqId, assetId, kindOfRow(fields))
+    // one that renews another or is renewed stays what it is
+    else if (row.renewsAssetRegSeqId || renewalOf(assetId, row.assetRegSeqId))
+        sameKind(row, kindOfRow({...row.getMap(), ...fields}))
     // one that gets another last day is not over after all
     if (row?.isEnded === "Y" && given(p, "thruDay")) fields.isEnded = null
     const assetRegSeqId = row
@@ -130,8 +144,10 @@ function store(p) {
         })
         uncheckedCall("create#" + FILE, {...paper, recordContentId})
     }
+    noteBeside(paper)
     return answer(paper, {isNew, alreadyApplied: false})
 }
+const noteBeside = ({assetId, assetRegSeqId}) => meters.noteBeside(assetId, {assetRegSeqId})
 // Takes files of a paper away (ids), which came with it: those of the thing that are there still and that nothing protects
 function removeFiles(paper, recordContentIds) {
     for (const recordContentId of recordContentIds) {
@@ -146,11 +162,12 @@ function end(p) {
     const here = hold(p.organizationPartyId)
     const row = paperToChange(p, meters.thingToChange(p.assetId, here))
     const day = dayOf(p.endedDay, "Give the day as a date") || belongings.today(here)
-    const thruDate = lastMoment(day, here)
-    if (row.fromDate != null && ms(thruDate) < ms(row.fromDate)) refuse("DATES_INVALID", "It cannot end before it starts")
+    const {fromDay, thruDay} = daysOf(row, belongings.zoneOf(here))
+    if (fromDay && day < fromDay) refuse("DATES_INVALID", "It cannot end before it starts")
     // one that was over before stays so
-    const isOver = row.thruDate != null && ms(row.thruDate) <= ms(thruDate)
-    uncheckedCall("update#" + PAPER, {...keyOf(row), isEnded: "Y", ...(isOver ? {} : {thruDate})})
+    const isOver = !!thruDay && thruDay <= day
+    uncheckedCall("update#" + PAPER, {...keyOf(row), isEnded: "Y", ...(isOver ? {} : {thruDay: day, thruDate: null})})
+    noteBeside(row)
     return answer(row)
 }
 // delete#AssetPaper: one that was written down by mistake, with its files. What it went on from is as it was before
@@ -161,6 +178,7 @@ function remove(p) {
         refuse("PAPER_IN_USE", "Another one renews this, so it stays. Take that one away first")
     removeFiles(keyOf(row), filesOf(row))
     uncheckedCall("delete#" + PAPER, keyOf(row))
+    noteBeside(row)
     return keyOf(row)
 }
 
@@ -192,9 +210,25 @@ function findPapers(p) {
     if (asked) {
         const days = Number(asked)
         if (!Number.isInteger(days) || days < 0 || days > MOST_DAYS) refuse("VALUE_INVALID", "Give the days as a whole number")
+        const [first, last] = [lib.addDays(today, -days), lib.addDays(today, days)]
+        const all = (...parts) => is().makeCondition(parts, "and")
         query
-            .condition("thruDate", "greater-equals", firstMoment(lib.addDays(today, -days), here))
-            .condition("thruDate", "less-equals", lastMoment(lib.addDays(today, days), here))
+            .condition(
+                is().makeCondition(
+                    [
+                        all(
+                            is().makeCondition("thruDay", "greater-equals", first),
+                            is().makeCondition("thruDay", "less-equals", last)
+                        ),
+                        all(
+                            is().makeCondition("thruDay", "is-null", null),
+                            is().makeCondition("thruDate", "greater-equals", firstMoment(first, here)),
+                            is().makeCondition("thruDate", "less-equals", lastMoment(last, here))
+                        )
+                    ],
+                    "or"
+                )
+            )
             .condition(is().makeCondition("isEnded", "not-equals", "Y", true))
             .condition(
                 is().makeConditionExists(
@@ -203,7 +237,7 @@ function findPapers(p) {
                     is().makeCondition("statusId", "not-in", belongings.LEFT, true)
                 )
             )
-            .orderBy("thruDate,assetId,assetRegSeqId")
+            .orderBy("assetId,assetRegSeqId")
     } else query.orderBy("-assetRegSeqId")
     const found = Array.from(query.list())
     const assetIds = unique(found.map(row => row.assetId))
@@ -224,7 +258,8 @@ function findPapers(p) {
         hearerPartyIds: hearers.get(row.assetId),
         isForMe: hearers.get(row.assetId).includes(me)
     }))
-    if (!asked) paperList.sort((a, b) => order(b.thruDay).localeCompare(order(a.thruDay)))
+    const byDay = (a, b) => order(a.thruDay).localeCompare(order(b.thruDay))
+    paperList.sort(asked ? byDay : (a, b) => byDay(b, a))
     return {paperList, mayEdit: belongings.mayEdit(here)}
 }
 // one with no last day goes on
@@ -242,7 +277,7 @@ function dressed(rows, here, today) {
         "recordContentId"
     )
     return rows.map(row => {
-        const thruDay = row.thruDate == null ? null : zones.dayIn(row.thruDate, zone)
+        const {fromDay, thruDay} = daysOf(row, zone)
         return {
             ...lib.pick(row, ["assetId", "assetRegSeqId", "renewsAssetRegSeqId"]),
             registrationTypeEnumId: kindOfRow(row),
@@ -253,8 +288,7 @@ function dressed(rows, here, today) {
             // one that the household shares no more is not named
             providerPartyId: shared.has(row.providerPartyId) ? row.providerPartyId : null,
             providerName: shared.has(row.providerPartyId) ? names[row.providerPartyId] : null,
-            fromDay: row.fromDate == null ? null : zones.dayIn(row.fromDate, zone),
-            thruDay,
+            ...{fromDay, thruDay},
             daysLeft: thruDay ? Math.round((Date.parse(thruDay) - Date.parse(today)) / 86400000) : null,
             isOver: !!thruDay && thruDay < today,
             isEnded: row.isEnded === "Y",
