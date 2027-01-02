@@ -25,6 +25,7 @@ const MODEL = "mantle.product.maintenance.ProductMeter"
 const TYPE = "mantle.product.maintenance.ProductMeterType"
 const ENTRY = "mantle.product.maintenance.AssetEnergyEntry"
 const LAST = "mantle.product.maintenance.AssetMeterLastDate"
+const AUDIT = "moqui.entity.EntityAuditLog"
 const RESET = "AmrReset"
 const [ODOMETER, HOURS] = ["PdMtrOdometer", "PdMtrMotorTime"]
 // The units that a thing's own meter reads in, each with its type
@@ -360,8 +361,24 @@ const readingAnswer = (assetMeterId, here, more = {}) => {
         ...more
     }
 }
-// What a form says of a reading beside its number and its day
-const saidOf = ({reason, isBeforeReset}) => ({reason, isBeforeReset})
+// What the log keeps of a change that says no reason
+const [CORRECTED, WITH_FUEL] = ["Corrected", "Changed with its fuel"]
+// Why a reading (its row) started the meter anew, by the log; null for one that did not
+function resetReasonOf(reading) {
+    if (reading?.readingReasonEnumId !== RESET) return null
+    const [said] = Array.from(
+        find(AUDIT, {changedEntityName: METER, pkPrimaryValue: reading.assetMeterId})
+            .condition("changeReason", "is-not-null", null)
+            .condition("changeReason", "not-in", [CORRECTED, WITH_FUEL])
+            .orderBy("-changedDate,-auditHistorySeqId")
+            .limit(1)
+            .list()
+    )
+    return said?.changeReason || "The meter is new or was set back"
+}
+// What a form says of a reading beside its number and its day. old: the one that it takes the place of, on another day: where that started the
+// meter anew this one does too, with no reason said again
+const saidOf = ({reason, isBeforeReset}, old = null) => ({reason: textOrNull(reason) || resetReasonOf(old), isBeforeReset})
 // record#AssetReading
 function record(p) {
     const here = hold(p.organizationPartyId)
@@ -384,14 +401,15 @@ function record(p) {
     const was = zones.dayIn(reading.readingDate, belongings.zoneOf(here))
     const day = text(p.readingDay) ? dayOf(p.readingDay, here) : was
     if (day === was) {
-        correct(row, meter, reading, value, {reason: p.reason, why: "Corrected"}, here)
+        correct(row, meter, reading, value, {reason: p.reason, why: CORRECTED}, here)
         noteBeside(row.assetId, {assetMeterId: reading.assetMeterId})
         return readingAnswer(reading.assetMeterId, here, {isNew: false, alreadyApplied: false})
     }
     // the day of a reading is never changed: it is another one
     requireFree(reading)
+    const said = saidOf(p, reading)
     uncheckedCall("delete#" + METER, {assetMeterId: reading.assetMeterId})
-    const {assetMeterId} = write(row, meter, {value, day, ...saidOf(p)}, here)
+    const {assetMeterId} = write(row, meter, {value, day, ...said}, here)
     noteBeside(row.assetId, {assetMeterId})
     return readingAnswer(assetMeterId, here, {isNew: false, alreadyApplied: false})
 }
@@ -456,6 +474,7 @@ const reasonText = enumId => (enumId && enumId !== "AmrReading" ? enumText(enumI
     METER,
     SETTING,
     ENTRY,
+    WITH_FUEL,
     ODOMETER,
     VEHICLES,
     isVehicle,

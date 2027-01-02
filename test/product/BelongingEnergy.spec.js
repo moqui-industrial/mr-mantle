@@ -242,9 +242,13 @@ feature("a new odometer, hours or no meter at all: nothing is said that would be
         const guessed = usedIn(used)
         must(change(used, swap, {reason: "A used one"}))
         const anew = usedIn(used)
+        // on another day and back, with no reason said again
+        must(change(used, swap, {entryDay: day(-21)}))
+        const moved = usedIn(used)
+        must(change(used, swap, {entryDay: day(-20)}))
         must(fill(used, {entryDay: day(-20), quantity: 1, isFull: "N", meterValue: 50100, isBeforeReset: "Y"}))
         return {
-            ...{guessed, anew, used: usedIn(used), all: readings(used)},
+            ...{guessed, anew, moved, used: usedIn(used), all: readings(used)},
             plain,
             odometer: usedIn(assetId),
             boat: usedIn(boat),
@@ -253,9 +257,10 @@ feature("a new odometer, hours or no meter at all: nothing is said that would be
             passed: usedIn(passed)
         }
     },
-    then({guessed, anew, used, all, plain, odometer, boat, noMeter, mower, passed}) {
+    then({guessed, anew, moved, used, all, plain, odometer, boat, noMeter, mower, passed}) {
         guessed == "40,1000,-"
         anew == "40,-,-"
+        moved == anew
         used == "40,-,-,-"
         all == [50000, 50100, 80000, 80400]
         plain == "READING_LOWER"

@@ -235,9 +235,19 @@ feature(
                 })
             )
             const [lateRow] = rows(METER, {assetMeterId: late.assetMeterId})
-            return {refused, right, first, why, again, isReset, late: lateRow.readingReasonEnumId, all: readings(assetId)}
+            // on another day it is a new meter still, for the reason that was said, though its number was put right since
+            const ofHigher = {assetMeterId: higher, expectedRevision: revisionOf(higher)}
+            const put = must(reading(assetId, 80001, -10, ofHigher))
+            const moved = must(reading(assetId, 80001, -11, {assetMeterId: higher, expectedRevision: put.revision})).assetMeterId
+            const movedWhy = rows("moqui.entity.EntityAuditLog", {changedEntityName: METER, pkPrimaryValue: moved})
+                .map(each => each.changeReason)
+                .filter(Boolean)
+            return {
+                ...{refused, right, first, why, again, isReset, late: lateRow.readingReasonEnumId, all: readings(assetId)},
+                moved: [rows(METER, {assetMeterId: moved})[0].readingReasonEnumId, ...new Set(movedWhy)]
+            }
         },
-        then({refused, right, first, why, again, isReset, late, all}) {
+        then({refused, right, first, why, again, isReset, late, moved, all}) {
             refused == "READING_LOWER"
             right == undefined
             first == [310, "AmrReset"]
@@ -245,7 +255,8 @@ feature(
             again == true
             isReset == "AmrReset"
             late == "AmrReset"
-            all == [50000, 310, 80000, 80400]
+            moved == ["AmrReset", "A used one"]
+            all == [50000, 310, 80001, 80400]
         }
     }
 )

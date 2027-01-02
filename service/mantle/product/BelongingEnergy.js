@@ -138,7 +138,7 @@ function change(p, here) {
     const write = more => uncheckedCall("update#" + ENTRY, {assetEnergyEntryId, ...more})
     if (old && value != null && day === was) {
         if (value.compare(old.meterValue) !== 0 || textOrNull(p.reason)) {
-            const words = {reason: p.reason, why: "Changed with its fuel"}
+            const words = {reason: p.reason, why: meters.WITH_FUEL}
             meters.correct(thing, meters.meterOfReading(thing, old), old, value, words, here)
         }
         write(fields)
@@ -146,9 +146,10 @@ function change(p, here) {
     else {
         // the day of a reading is never changed: the old one goes, and there is another where a number is said
         const meter = value == null ? null : old ? meters.meterOfReading(thing, old) : meterFor(thing)
+        const said = meters.saidOf(p, day === was ? null : old)
         write({...fields, assetMeterId: null})
         if (old) uncheckedCall("delete#" + METER, {assetMeterId: old.assetMeterId})
-        const reading = meter && meters.write(thing, meter, {value, day, ...meters.saidOf(p)}, here)
+        const reading = meter && meters.write(thing, meter, {value, day, ...said}, here)
         write({
             assetMeterId: reading?.assetMeterId || null,
             entryDate: reading
