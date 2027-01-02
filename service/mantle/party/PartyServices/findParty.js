@@ -80,6 +80,24 @@ if (emailAddress) addContactCriteria([textIn("emailAddress", emailAddress)], "em
 
 if (assetSerialNumber) ef = ef.condition(textIn("assetSerialNumber", assetSerialNumber))
 
+// The telecom numbers that hold more of the digits than their last four: the last seven in the contact number (or all, of fewer),
+// or as many as are in a shorter one, with the digits before them in its area code or, where it has none, its country code.
+// Digits may have separators between them, and a country code before them that the number does not have.
+const moreDigitsIn = (digits) => {
+    const spaced = (text) => "%" + text.split("").join("%") + "%"
+    const most = Math.min(digits.length, 7)
+    const branches = [cf.makeCondition("contactNumber", "like", spaced(digits.slice(-most)))]
+    for (let count = 4; count < most; count++) {
+        const before = digits.slice(0, -count)
+        const ends = Array.from(before, (digit, index) => before.slice(index))
+        const codeIn = (field) => cf.makeCondition([cf.makeCondition(field, "in", ends), cf.makeCondition(field, "like", spaced(before))], "or")
+        const noArea = cf.makeCondition([cf.makeCondition("areaCode", "equals", null), cf.makeCondition("areaCode", "equals", "")], "or")
+        branches.push(cf.makeCondition([cf.makeCondition("contactNumber", "like", spaced(digits.slice(-count))),
+            cf.makeCondition([codeIn("areaCode"), cf.makeCondition([noArea, codeIn("countryCode")], "and")], "or")], "and"))
+    }
+    return cf.makeCondition(branches, "or")
+}
+
 const userId = ec.user.userId || null
 
 // one text against the names, emails, phones and organizations, as one or-condition so the count stays exact
@@ -132,10 +150,19 @@ if (anyText) {
         // four digits may have a separator between them ("555-12" against 555-1234), fewer are taken as they are
         const pattern = "%" + (tail.length === 4 ? tail.split("").join("%") : tail) + "%"
         const phoneRows = []
-        const numbers = Array.from(ec.entity.find("mantle.party.contact.PartyContactMechTelecomNumber")
-                .condition(cf.makeCondition("contactNumber", "like", pattern)).condition(cf.makeConditionDate("fromDate", "thruDate", null))
+        const numbersLike = condition => Array.from(ec.entity.find("mantle.party.contact.PartyContactMechTelecomNumber")
+                .condition(condition).condition(cf.makeConditionDate("fromDate", "thruDate", null))
                 .selectField("partyId,contactMechPurposeId,countryCode,areaCode,contactNumber").limit(maxIds).list())
-        if (numbers.length >= maxIds) ec.logger.warn(`find#Party anyField ${anyText}: only the first ${maxIds} numbers like it are read, the result may be short`)
+        let numbers = numbersLike(cf.makeCondition("contactNumber", "like", pattern))
+        // more of them than are read, and more digits given: those with more of the digits too, so that a whole number is found
+        // however many end as it does
+        let short = numbers.length >= maxIds
+        if (short && digits.length > 4) {
+            const closer = numbersLike(moreDigitsIn(digits))
+            short = closer.length >= maxIds
+            numbers = closer.concat(numbers)
+        }
+        if (short) ec.logger.warn(`find#Party anyField ${anyText}: only the first ${maxIds} numbers like it are read, the result may be short`)
         for (const tn of numbers) {
             const local = `${tn.areaCode || ""}${tn.contactNumber || ""}`.replace(/\D/g, "")
             const full = `${tn.countryCode || ""}`.replace(/\D/g, "") + local
