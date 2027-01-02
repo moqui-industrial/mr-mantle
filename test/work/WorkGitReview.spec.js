@@ -196,7 +196,7 @@ feature("a line comment is anchored and filed on the merge request, replied to a
     when() {
         // with the form's operationKey, the same comment sent again is answered by the first, not posted twice; the key with
         // another comment is refused
-        const asked = { mergeRequestId, body: "Check the passkey first", path: "src/login.js", newLine: 2, lineText: "    return passkey",
+        const asked = { mergeRequestId, body: "Check the passkey first", path: "src/login.js", newLine: 2,
             operationKey: "gitr-comment-1" }
         const made = call("mantle.work.GitServices.create#ReviewComment", asked)
         threadId = made.communicationEventId

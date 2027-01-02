@@ -371,6 +371,11 @@ feature("the estimate sent for approval is emailed to the client approver with t
 
 feature("review threads: a client who views a shared repository reads no review comment and makes, anchors or resolves none (P10b)", {
     when() {
+        // a topic branch of CL_REPO that adds the file the comment is on
+        const commit = (message, fileMap, branch) =>
+            call("org.moqui.git.GitServices.commit#GitFiles", { repositoryId: "CL_REPO", message, fileMap, ...branch })
+        commit("Start", { "README.md": "Client access\n" }, {})
+        commit("Add a", { "a.txt": "a\n" }, { branch: "main", newBranch: "topic" })
         // a merge request of CL_REPO (CLP1 shares its repositories since the repositories feature) with John's line comment
         call("create#moqui.resource.GitMergeRequest", { mergeRequestId: "CL_MR", repositoryId: "CL_REPO", mergeRequestNum: 1, title: "Client access MR",
             sourceRef: "topic", targetRef: "main", statusId: "GmrOpen", authorUserId: "EX_JOHN_DOE", createdDate: ec.user.nowTimestamp,

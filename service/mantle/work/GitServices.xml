@@ -1137,7 +1137,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="path"/>
             <parameter name="oldLine" type="Integer"/>
             <parameter name="newLine" type="Integer"/>
-            <parameter name="lineText"/>
+            <parameter name="lineText"><description>Taken but not used: the anchor keeps the line's text as the diff has it
+                </description></parameter>
             <parameter name="parentCommEventId"/>
             <parameter name="operationKey"><description>The form's key, 1 to 57 letters, numbers, underscores or hyphens: the same
                 comment sent again is answered by the first (for a merge request with a conversation its post, post#ReviewComment;
@@ -1163,7 +1164,7 @@ along with this software (see the LICENSE.md file). If not, see
             // a merge request of a repository Smithy keeps has a conversation (mr-pass design-smithy §9.1): the comment is a post of
             // it, through the post gate, with its anchor, so Projects' Code and Smithy show the same threads
             const posted = ec.service.sync().name('mantle.smithy.SmithyReviewServices.post#ReviewComment').parameters({mergeRequestId, body: text,
-                path: path || null, oldLine: oldLine ?? null, newLine: newLine ?? null, lineText: lineText || null,
+                path: path || null, oldLine: oldLine ?? null, newLine: newLine ?? null,
                 parentCommEventId: parentCommEventId || null, operationKey: operationKey || null}).disableAuthz().call()
             if (ec.message.hasError()) return
             if (posted?.handled) {
@@ -1183,7 +1184,7 @@ along with this software (see the LICENSE.md file). If not, see
             const keyed = ec.resource.script('component://mr-mantle/service/mantle/ledger/KeyedCreates.js')
             const claimed = operationKey ? keyed.claim({receiptKind: 'git', operationType: 'reviewComment', callerKey: operationKey,
                 scopeKey: mergeRequestId, requestHash: ec.resource.digestText(JSON.stringify([text, path || null, oldLine ?? null,
-                    newLine ?? null, lineText || null, parentCommEventId || null]), 'sha256')}) : null
+                    newLine ?? null, parentCommEventId || null]), 'sha256')}) : null
             if (claimed?.earlier) { communicationEventId = claimed.earlier.resultRecordId; return }
             let parent = null
             if (parentCommEventId) {
@@ -1207,7 +1208,7 @@ along with this software (see the LICENSE.md file). If not, see
                         recordEntityName: 'moqui.resource.GitMergeRequest', recordId: mergeRequestId, linkedByUserId: ec.user.userId, linkedDate: ec.user.nowTimestamp}).call()
                 } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
                 if (path) ec.service.sync().name('mantle.work.GitServices.store#ReviewAnchor').parameters({communicationEventId, mergeRequestId, path,
-                    oldLine: oldLine ?? null, newLine: newLine ?? null, lineText: lineText || null}).call()
+                    oldLine: oldLine ?? null, newLine: newLine ?? null}).call()
                 if (ec.message.hasError()) return
             }
             keyed.complete(claimed, 'mantle.party.communication.CommunicationEvent', communicationEventId, {communicationEventId})
@@ -1221,7 +1222,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="ReviewAnchor">
         <description>Put a merge request's comment on a line of its diff (CommunicationEventGitAnchor), at the source's current
             head unless commitId is given; for a user who may view the repository. The comment must be filed on the merge
-            request.</description>
+            request. A line that the diff does not have is refused, and the anchor keeps the line's text as the diff has it.</description>
         <in-parameters>
             <parameter name="communicationEventId" required="true"/>
             <parameter name="mergeRequestId" required="true"/>
@@ -1229,7 +1230,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="oldLine" type="Integer"/>
             <parameter name="newLine" type="Integer"/>
             <parameter name="commitId"/>
-            <parameter name="lineText"/>
         </in-parameters>
         <actions><script><![CDATA[
             const mr = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().one()
@@ -1240,8 +1240,14 @@ along with this software (see the LICENSE.md file). If not, see
             const filed = ec.entity.find('mantle.party.communication.CommunicationEventRecord').condition({communicationEventId,
                 recordEntityName: 'moqui.resource.GitMergeRequest', recordId: mergeRequestId}).disableAuthz().count()
             if (!filed) { ec.message.addError(ec.resource.expand('Comment ${communicationEventId} is not filed on the merge request', '', {communicationEventId})); return }
+            // the line is one of the diff's, and its text the diff's own (only that file's diff is read)
+            const reviewLines = ec.resource.script('component://mr-mantle/service/mantle/work/ReviewLines.js')
+            const diff = ec.service.sync().name('org.moqui.git.GitReviewServices.get#MergeRequestDiff').parameters({mergeRequestId, ...reviewLines.ask(String(path))}).call()
+            if (ec.message.hasError()) return
+            const lineText = reviewLines.textOf(diff?.fileList, String(path), oldLine, newLine)
+            if (lineText == null) { ec.message.addError(ec.l10n.localize("That line is not in the merge request's diff")); return }
             const fields = {communicationEventId, mergeRequestId, repositoryId: mr.repositoryId, commitId: commitId || mr.headCommitId || null,
-                path: String(path), oldLine: oldLine ?? null, newLine: newLine ?? null, lineText: lineText ? String(lineText).substring(0, 255) : null, outdated: 'N'}
+                path: String(path), oldLine: oldLine ?? null, newLine: newLine ?? null, lineText: lineText.substring(0, 255) || null, outdated: 'N'}
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 const row = ec.entity.find('mantle.party.communication.CommunicationEventGitAnchor').condition('communicationEventId', communicationEventId).one()
@@ -1449,7 +1455,7 @@ along with this software (see the LICENSE.md file). If not, see
                         ': comment on its current changes'); return }
                 const out = call('create#ReviewComment', {mergeRequestId, body, path: threadId ? null : (path || null),
                     oldLine: threadId ? null : (oldLine ?? null), newLine: threadId ? null : (newLine ?? null),
-                    lineText: threadId ? null : (lineText || null), parentCommEventId: threadId || null})
+                    parentCommEventId: threadId || null})
                 if (!out) return
                 // a reply belongs to the thread it answers (its root, also when given a reply); a new comment is its own thread
                 threadId = threadId ? threadRoot(threadId) : (out.communicationEventId || null)
