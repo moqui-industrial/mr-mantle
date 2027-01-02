@@ -59,7 +59,8 @@ token is never logged.
   payer's card entry, by which the job `finish_CardEntries` finds one whose answer was lost); PayTrace keeps one card per vault
   customer, so its `customer_id` is the method's `gatewayCimId` and the label its `gatewayCustomerId`. Deleting the method
   (`delete#PaymentMethod`), ending it by its date with no open payment, or removing its rows (`expunge#PaymentMethod`) deletes the
-  vault customer (`service/mantle/account/GatewayCards.js`).
+  vault customer (`service/mantle/account/GatewayCards.js`), once no other method of the card, as an edit makes one, is in use or has
+  an open payment.
 - **Transaction status** (`GET /v3/card/transaction/{id}`): `A` with action exactly `auth_only` authorized; another `A`,
   or `L`, captured and waiting for settlement (Delivered); `S` settled (Confirmed); `V` or `R` voided; `D` or `F`
   declined. PayTrace's status after a capture is not documented, so a payment Mantle captured (Delivered, or with an

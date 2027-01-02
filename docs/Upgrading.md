@@ -674,7 +674,7 @@ parties) or a holder of `PURCHASE_ORDER_EDIT` everywhere (the owner's decision o
 `end#RequestPartyPeriod` (`requests/{requestId}/parties/{requestPartyId}`) do too, in place of the project team's or
 `PROJECT_MANAGE`'s right. The assignee may change until the request is closed, another party until it is approved. A request of
 another type is as before. A page of a component offers the assignee by `PurchaseRequests.js` `mayAssign`, and asks `requirePeople`
-before it ends one itself.
+(now `RequestPartyPeriods.js` `requireChange`, for every type) before it ends one itself.
 
 ## An order's issued files are kept, and more changes are audited (December 2026)
 
@@ -2295,3 +2295,20 @@ Nothing is to be loaded. What may be refused or answered otherwise now:
   that they block. What is stored stays until its next change.
 - `send#ContactListEmail` leaves out who withdrew marketing email for the list's organization or for every one, whatever consent the
   person gave another organization since.
+
+## Requests, transfers, calendars and checks (January 2027)
+
+Nothing is to be loaded. What may be refused now that was not:
+
+- The parties of a request are changed in Marble (Edit Request, Assignments, a party's Requests) by who may change them by REST: in
+  its project one who may work there, with no project `ADMIN` or a holder of `PROJECT_MANAGE` in its organization, a support case by
+  its own rule, and an organization's purchase request as before. Give `PROJECT_MANAGE` to those who hand out requests of no project
+  in Marble. A page of your own that adds a party asks `RequestPartyPeriods.js` `requireChange(requestId, roleTypeId, newPartyId)`.
+- A shipment of the transfer type is between facilities of one owner, also when it is made or changed by hand, packed or shipped
+  (`OWNER_MISMATCH`). One that is open between two of your organizations is cancelled and made as a sale. What has shipped is received.
+- `create#ShipmentLoadsForOrders` with no operation key needs `SHIPMENT_LOAD_EDIT` and a facility of the user's organizations.
+- `TaskServices.get#FullCalendarData` answers a range of at most 400 days, as the calendar of events does.
+- An optional step of a checklist is skipped once the steps that it waits for are done. An operation key that is used again with another
+  time, reason or file of a check, or with other people for the roles of a work order, is refused (`OPERATION_KEY_CONFLICT`).
+- A technician who reads a procedure only for the work given to them reads its published instructions, not a draft.
+- A team member's own calendar is given to their participation when it has working hours or the user may see it. The one it has stays.
