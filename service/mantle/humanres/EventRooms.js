@@ -29,12 +29,23 @@ const statuses = {
 }
 const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
+// Whether an event of these employers may take a room (the facility row), as an asset is held (ResourcePolicy.js
+// assetReachRefusal): a room of one of them or of an organization the user works for (FacilityScope.js facilityOrganization), a
+// shared one, and one of no organization.
+function servesEmployers(room, employerIds) {
+    const owner = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js").facilityOrganization(room)
+    if (!owner || owner === "_NA_" || employerIds.includes(owner)) return true
+    const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+    return Array.from(access.organizations().userOrgIds || []).includes(owner)
+}
 // A bookable meeting room (a Facility of type FcTpRoom, bookable, not closed), {facilityId, roomName}; ROOM_UNAVAILABLE otherwise.
-function roomOf(facilityId) {
+// A module that books one for an event names the event's employer: a room of another organization is ROOM_UNAVAILABLE.
+function roomOf(facilityId, employerId) {
     const id = text(facilityId)
     const room = id ? one(ROOM, {facilityId: id}) : null
     const closed = room?.closedDate != null && (ms(room.closedDate) ?? Infinity) <= ms(ec.user.nowTimestamp)
-    if (!room || room.facilityTypeEnumId !== "FcTpRoom" || room.bookable !== "Y" || closed)
+    const usable = room && room.facilityTypeEnumId === "FcTpRoom" && room.bookable === "Y" && !closed
+    if (!usable || (employerId && !servesEmployers(room, [employerId])))
         denied("ROOM_UNAVAILABLE", "Room " + id + " is not a bookable meeting room")
     return {facilityId: id, roomName: room.facilityName || id}
 }
@@ -108,4 +119,4 @@ function roomsOf(workEffortIds) {
     return found
 }
 
-;({roomOf, place, roomsOf})
+;({roomOf, servesEmployers, place, roomsOf})

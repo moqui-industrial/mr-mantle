@@ -1072,7 +1072,7 @@ function scheduleInterview(p) {
     const candidateEmail = applicantEmails([application.applyingPartyId])[application.applyingPartyId] || ""
     if (inviteCandidate && !candidateEmail) denied("CANDIDATE_NO_EMAIL", "The applicant has no email address to invite")
     const title = "Interview: " + (opening?.title || "application " + application.employmentApplicationId)
-    const room = text(p.facilityId) ? rooms().roomOf(p.facilityId) : null
+    const room = text(p.facilityId) ? rooms().roomOf(p.facilityId, application.organizationPartyId) : null
     let location = room ? room.roomName : text(p.location) || null
     let callLinkId = null
     let callPath = null
@@ -1226,14 +1226,14 @@ function interviewToChange(p) {
     if (!interview || !event || !editsFor(userScope, application))
         unavailable("Interview", p.workEffortId)
     if (event.statusId === "WeCancelled") denied("INTERVIEW_CANCELLED", "This interview was cancelled; schedule another")
-    return {interview, event}
+    return {interview, event, application}
 }
 // change#Interview: a new start (from now on), length (10 minutes to 8 hours), room (facilityId, empty for none; the room kept is
 // checked again at a new time, a new one booked, one no longer chosen cancelled: ROOM_UNAVAILABLE refuses the change), place (not
 // of a video interview, whose place is its call link, kept open until a day after the new end; a room is the place of any other) or
 // note; what is not given stays. The attendees are told once it commits (send#InterviewInvitations).
 function changeInterview(p) {
-    const {interview, event} = interviewToChange(p)
+    const {interview, event, application} = interviewToChange(p)
     const workEffortId = interview.workEffortId
     const oldStartMs = ms(event.estimatedStartDate)
     const oldEndMs = ms(event.estimatedCompletionDate)
@@ -1252,7 +1252,11 @@ function changeInterview(p) {
     const changes = {workEffortId, estimatedStartDate: stamp(startMs), estimatedCompletionDate: stamp(endMs)}
     const currentRoom = rooms().roomsOf([workEffortId])[workEffortId] || null
     const facilityId = p.facilityId != null ? text(p.facilityId) || null : currentRoom?.facilityId || null
-    const room = !facilityId ? null : facilityId === currentRoom?.facilityId ? currentRoom : rooms().roomOf(facilityId)
+    const room = !facilityId
+        ? null
+        : facilityId === currentRoom?.facilityId
+          ? currentRoom
+          : rooms().roomOf(facilityId, application.organizationPartyId)
     if (!interview.callLinkId) {
         if (room) changes.location = room.roomName
         else if (p.location != null) changes.location = text(p.location) || null

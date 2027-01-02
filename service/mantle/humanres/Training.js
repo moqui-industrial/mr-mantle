@@ -700,7 +700,7 @@ function storeTraining(p) {
     const currentRoom = found ? rooms().roomsOf([id])[id] || null : null
     const facilityId = given(p.facilityId) ? text(p.facilityId) || null : currentRoom?.facilityId || null
     // a room kept is not asked again whether it is bookable (a change of the policy since leaves its bookings to its administrator)
-    const room = !facilityId ? null : facilityId === currentRoom?.facilityId ? currentRoom : rooms().roomOf(facilityId)
+    const room = !facilityId ? null : facilityId === currentRoom?.facilityId ? currentRoom : rooms().roomOf(facilityId, organizationPartyId)
     const location = room
         ? room.roomName
         : given(p.location)
