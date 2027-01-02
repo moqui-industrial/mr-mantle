@@ -85,6 +85,8 @@ function requireBilling(p) {
     const byProject = forWorker && !!project && (own || (project.canManage && access.managesMoney()))
     if (!byProject) lib.organization(organizationPartyId, permission)
     if (!invoiceId) return
+    // by the project, a draft is a named worker's: with no worker named there is no telling whose it may be
+    if (byProject && !workerPartyId) denied("BILLING_TARGET_INVALID", "Choose the worker whose draft this is")
     const target = byProject
         ? one(lib.invoiceEntity, {invoiceId})
         : lib.writeInvoice({invoiceId, organizationPartyId, direction: forWorker ? "payable" : "receivable"}).record
