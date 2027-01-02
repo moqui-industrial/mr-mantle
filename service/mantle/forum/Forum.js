@@ -551,11 +551,20 @@ methods.joinSite = (p) => {
     const ua = ec.user.userAccount
     if (!verifiedAddress(ua.userId))
         fail('Unauthorized', 'Verify your email before joining')
-    const old = member(p.siteId)
-    if (active(old) && old.statusId === 'PspActive')
-        return { state: 'active', revision: Number(old.revision) }
     // Staff suspensions and removals stand until staff change them.
-    if (heldOut(old)) fail('Unauthorized', 'Joining is not permitted')
+    const standing = () => {
+        const m = member(p.siteId)
+        if (heldOut(m)) fail('Unauthorized', 'Joining is not permitted')
+        return m
+    }
+    const joined = (m) => active(m) && m.statusId === 'PspActive'
+    let old = standing()
+    // one who is to join: the membership again once the site is locked, as staff change it under that lock
+    if (!joined(old)) {
+        one(S + 'PublicSite', { siteId: p.siteId }, true)
+        old = standing()
+    }
+    if (joined(old)) return { state: 'active', revision: Number(old.revision) }
     const fields = {
         siteId: p.siteId,
         partyId,
@@ -2706,6 +2715,10 @@ methods.inspectInvitation = (p) => {
 methods.redeemInvitation = (p) => {
     site(p.siteId)
     ensureParty()
+    // a good invitation locks the site, then itself, the order of revokeInvitation; the membership is read under the site's
+    // lock, as staff change it there
+    invitation(p)
+    one(S + 'PublicSite', { siteId: p.siteId }, true)
     const partyId = requireUser(),
         v = invitation(p, true),
         ua = ec.user.userAccount
@@ -2745,11 +2758,14 @@ methods.redeemInvitation = (p) => {
 }
 methods.revokeInvitation = (p) => {
     site(p.siteId, true)
-    const v = one(S + 'PublicSiteInvitation', {
-        publicSiteInvitationId: p.invitationId,
-        siteId: p.siteId,
-    })
+    const v = one(
+        S + 'PublicSiteInvitation',
+        { publicSiteInvitationId: p.invitationId, siteId: p.siteId },
+        true,
+    )
     if (!v) missing()
+    if (v.redeemedDate)
+        fail('Conflict', 'This invitation was accepted already: end the membership instead')
     update(v, { revokedDate: now() })
     return { revoked: true }
 }
