@@ -778,6 +778,26 @@ feature("an order is placed with the promotions in date then: one that ended sin
     }
 })
 
+feature("a part whose promotions staff turned off is placed with the discount it has", {
+    when() {
+        const {storePromotionId, productId} = flatPromotion("Kept by staff")
+        const orderId = cart(customer("Kept discount"), ids.store, productId)
+        const {orderPartSeqId} = list("mantle.order.OrderPart", {orderId})[0]
+        system(() => {
+            call("update#mantle.order.OrderPart", {orderId, orderPartSeqId, disablePromotions: "Y"})
+            call("update#" + S + "ProductStorePromotion", {
+                storePromotionId,
+                thruDate: new Date(Number(ec.user.nowTimestamp) - 1000)
+            })
+        })
+        return {placed: place(orderId), status: statusOf(orderId), items: promoItems(orderId, storePromotionId).length}
+    },
+    then({placed, status, items}) {
+        placed.error == ""
+        status == "OrderPlaced" && items == 1
+    }
+})
+
 feature("a code is limited to customers, shared or of the user's organizations", {
     when() {
         const {storePromotionId} = flatPromotion("For some customers", {requireCode: "Y"})

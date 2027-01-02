@@ -1086,7 +1086,7 @@ function outOfDate(order, items) {
 // rows whose limits they use (with lock false, as a cart's preview does, nothing is locked and nothing consumed). An order of
 // no store, with no promotion items or whose promotions and codes set no limit, is within its limits and locks nothing.
 // Each limit passed is answered with what it allows, what is used and what the order asks. A promotion or code that is not in
-// date, limited or not, is answered too (ended: true).
+// date, limited or not, is answered too (ended: true), but of a part with disablePromotions, whose lines are kept as they are.
 function checkOrderPromotionLimits(p) {
     const none = {withinLimits: true, exceeded: [], locked: []}
     const order = p.orderId ? one("mantle.order.OrderHeader", {orderId: p.orderId}) : null
@@ -1103,7 +1103,12 @@ function checkOrderPromotionLimits(p) {
     ).filter(item => placingIds.has(item.orderPartSeqId) || placedIds.has(item.orderPartSeqId))
     const placingItems = items.filter(item => placingIds.has(item.orderPartSeqId))
     if (!placingItems.length) return none
-    const exceeded = outOfDate(order, placingItems)
+    // a part whose promotions staff turned off keeps the discounts it has, on purpose, also past their dates
+    const keptIds = new Set(placing.filter(part => part.disablePromotions === "Y").map(part => part.orderPartSeqId))
+    const exceeded = outOfDate(
+        order,
+        placingItems.filter(item => !keptIds.has(item.orderPartSeqId))
+    )
     const ended = {withinLimits: exceeded.length === 0, exceeded, locked: []}
     const asked = placingItems.filter(item => num(item.promoTimesUsed) > 0)
     if (!asked.length) return ended

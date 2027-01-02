@@ -2274,7 +2274,8 @@ Nothing is to be loaded. What may be refused now that was not:
   invoicing on. Look whether a group of your own that changes the schedule of recurring sales has them. The status operations of an
   order (`apply#OrderBatchItem`, Marble's Hold, Close and Complete) leave the base of a recurring order to its Schedule, Pause and End.
 - A store order priced with a promotion or code that has ended since is not placed until it is repriced. A checkout that was submitted,
-  a registration whose payment was begun and a quote that was issued before the end keep it.
+  a registration whose payment was begun and a quote that was issued before the end keep it, and so does a part whose promotions staff
+  turned off (`disablePromotions`), which keeps the discounts it has.
 - A message of store orders holds at most 2 MiB, and an order in one at most 200 lines, as an import file does. An X12 receipt holds at
   most 2,000 transaction sets. Ask a partner who sends more to send it in parts.
 - An award whose budget could not be checked is stopped. Before, it went on as if the budget were decided at the order's approval.
