@@ -1,5 +1,5 @@
 // What the people of a household are told of its repairs and care (mr-home plan/design-home-auto.md §1.3, §8.1): a problem that somebody
-// reported, work that somebody gave them, and planned care that is due. Each has a topic of its own (data/10-seed/HouseholdRepairs.xml) and
+// reported, work that somebody gave them, took over or finished, and planned care that is due. Each has a topic of its own (data/10-seed/HouseholdRepairs.xml) and
 // none of a business's (RequestTriage, MaintenanceWork, MaintenanceDue): who is in both reads and turns off each where it belongs. The link
 // of each topic is the application's (NotificationTopicLink), by recordEntityName and recordId. Who did it is not told of it. What a title
 // names is in the message and never in the title's own text, as it is what people wrote. A notice that fails is logged, and what it tells
@@ -96,6 +96,23 @@ function passedOn(work, targetName, partyIds, newPartyId) {
         )
     ]
 }
+// A repair or care that somebody else finished, however it went, to who has it
+function finished(work, targetName, partyIds) {
+    const accounts = Array.from(rowsIn("moqui.security.UserAccount", "partyId", partyIds)).filter(row => !closed(row))
+    return send(
+        "HouseholdRepairGiven",
+        accounts,
+        WORK,
+        work.workEffortId,
+        {
+            organizationPartyId: work.organizationPartyId,
+            personName: nameOf(me()),
+            workName: work.workEffortName || targetName,
+            targetName
+        },
+        "${personName} finished this for you: ${workName} (${targetName})"
+    )
+}
 // Planned care that is due, to who plans the household's repairs
 function due(organizationPartyId, workEffortId, targetName) {
     const workName = one(WORK, {workEffortId})?.workEffortName || targetName
@@ -109,4 +126,4 @@ function due(organizationPartyId, workEffortId, targetName) {
     )
 }
 
-;({reported, given, passedOn, due})
+;({reported, given, passedOn, finished, due})
