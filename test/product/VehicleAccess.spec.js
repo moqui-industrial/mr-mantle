@@ -12,7 +12,8 @@ const theirs = {}
 const stamp = (entity, key) => revision(rows(entity, key)[0])
 const entryStamp = ({assetEnergyEntryId, assetMeterOfFuelId}) =>
     [stamp(ENTRY, {assetEnergyEntryId}), stamp(METER, {assetMeterId: assetMeterOfFuelId})].join("-")
-const RECORDS = [METER, SETTING, PAPER, ENTRY]
+const FILE = "mantle.product.maintenance.AssetRegistrationContent"
+const RECORDS = [METER, SETTING, PAPER, ENTRY, FILE]
 const counts = () => RECORDS.flatMap(entity => [own, theirs].map(({assetId}) => rows(entity, {assetId}).length)).join()
 // What each service is asked of a car, by ids that are right
 const reads = ({assetId}) => [
@@ -69,6 +70,7 @@ spec({
                 registrationTypeEnumId: "ArtRegistration",
                 registrationNumber: "HVQ-NUMBER",
                 thruDay: day(5),
+                paperFile: uploadedFile("paper.txt", "HVQ", "text/plain"),
                 providerPartyId
             }).assetRegSeqId
         }
@@ -290,8 +292,8 @@ feature(
             }
         },
         then({home, bob, ned, admin, byNumber}) {
-            home == "x-- x-- x-- x-- x-- x--"
-            bob == "--- --- --x --- --- ---"
+            home == "x-- x-- x-- x-- x-- x-- x--"
+            bob == "--- --- --x --- --- --- ---"
             ned == bob
             admin == bob
             byNumber == "Truck"

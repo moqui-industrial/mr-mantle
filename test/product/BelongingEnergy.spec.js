@@ -234,9 +234,30 @@ feature("a new odometer, hours or no meter at all: nothing is said that would be
         must(fill(passed, {entryDay: day(-30), quantity: 10, meterValue: 100}))
         must(reading(passed, 0, -20, {reason: "New"}))
         must(fill(passed, {entryDay: day(-10), quantity: 10, meterValue: 400}))
-        return {plain, odometer: usedIn(assetId), boat: usedIn(boat), noMeter, mower: usedIn(mower), passed: usedIn(passed)}
+        // one that says more than the old one, and the reason said as the fill is put right
+        const used = car("A used one")
+        must(fill(used, {entryDay: day(-30), quantity: 30, meterValue: 50000}))
+        const swap = must(fill(used, {entryDay: day(-20), quantity: 30, meterValue: 80000})).assetEnergyEntryId
+        must(fill(used, {entryDay: day(-10), quantity: 10, meterValue: 80400}))
+        const guessed = usedIn(used)
+        must(change(used, swap, {reason: "A used one"}))
+        const anew = usedIn(used)
+        must(fill(used, {entryDay: day(-20), quantity: 1, isFull: "N", meterValue: 50100, isBeforeReset: "Y"}))
+        return {
+            ...{guessed, anew, used: usedIn(used), all: readings(used)},
+            plain,
+            odometer: usedIn(assetId),
+            boat: usedIn(boat),
+            noMeter,
+            mower: usedIn(mower),
+            passed: usedIn(passed)
+        }
     },
-    then({plain, odometer, boat, noMeter, mower, passed}) {
+    then({guessed, anew, used, all, plain, odometer, boat, noMeter, mower, passed}) {
+        guessed == "40,1000,-"
+        anew == "40,-,-"
+        used == "40,-,-,-"
+        all == [50000, 50100, 80000, 80400]
         plain == "READING_LOWER"
         odometer == "30,-,-"
         boat == "-,-"

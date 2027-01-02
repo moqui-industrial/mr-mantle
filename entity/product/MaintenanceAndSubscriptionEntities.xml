@@ -135,6 +135,16 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <view-entity entity-name="AssetMeterLastDate" package="mantle.product.maintenance" cache="never">
+        <description>When each meter of each thing was read last, for the last readings of a page of things by one find
+            (BelongingMeters.js lastsOf).</description>
+        <member-entity entity-alias="AMTR" entity-name="mantle.product.maintenance.AssetMeter"/>
+        <alias entity-alias="AMTR" name="assetId"/>
+        <alias entity-alias="AMTR" name="productMeterId"/>
+        <alias entity-alias="AMTR" name="productMeterTypeId"/>
+        <alias entity-alias="AMTR" name="lastReadingDate" field="readingDate" function="max"/>
+    </view-entity>
+
     <entity entity-name="AssetMeterSetting" package="mantle.product.maintenance" cache="never">
         <description>A meter of a thing that has no catalog product, such as the odometer of a family's car: what a product's
             meter (ProductMeter) says of each of its kind, said of this thing alone. Its readings are the AssetMeter rows of

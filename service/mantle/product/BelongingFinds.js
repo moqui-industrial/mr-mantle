@@ -144,6 +144,7 @@ function dressed(rows, here, all = belongings.places(here)) {
     )
     const codeOf = (assetId, name) => codes.get(assetId + "|" + CODES[name]) || null
     const metersOf = meters.metersOf(rows)
+    const lastIn = meters.lastsOf(ids)
     const zone = belongings.zoneOf(here)
     const seesValue = belongings.seesValue(here)
     const kinds = new Map(unique(rows.map(row => row.classEnumId)).map(id => [id, enumText(id)]))
@@ -175,7 +176,7 @@ function dressed(rows, here, all = belongings.places(here)) {
             vin: codeOf(row.assetId, "vin"),
             operatorPartyId: drivers.get(row.assetId) || null,
             operatorName: drivers.has(row.assetId) ? names[drivers.get(row.assetId)] || ec.l10n.localize("Somebody") : null,
-            meterList: meters.dressedMeters(row.assetId, metersOf.get(row.assetId), zone),
+            meterList: meters.dressedMeters(row.assetId, metersOf.get(row.assetId), zone, lastIn),
             acquiredDay: zones.dayIn(row.acquiredDate, zone) || null,
             warrantyThruDate: dayText(row.warrantyThruDate),
             isWarrantyForLife: row.warrantyForLife === "Y",

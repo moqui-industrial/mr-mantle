@@ -118,6 +118,7 @@ feature("who leaves the household drives its vehicles no more", {
     when() {
         const assetId = car("Left behind", {operatorPartyId: id("LEE"), whosePartyId: id("LEE")})
         const before = driverOf(assetId)
+        const read = revision(thing(assetId))
         const left = fixture.as("LEE", HOME, () => {
             try {
                 ec.service
@@ -136,9 +137,11 @@ feature("who leaves the household drives its vehicles no more", {
             .filter(row => !row.thruDate)
             .map(row => row.roleTypeId)
             .join()
-        return {before, left, after: driverOf(assetId), open}
+        const stale = doing("BOB", "store#Belonging", {assetId, expectedRevision: read, operatorPartyId: id("LEE")}).error
+        return {before, left, after: driverOf(assetId), open, stale}
     },
-    then({before, left, after, open}) {
+    then({before, left, after, open, stale}) {
+        stale == "REVISION_CHANGED"
         left == ""
         before == "LEE Household mode"
         after == null
@@ -190,13 +193,50 @@ feature(
             const [plain, read] = [car("Mistake", {licensePlate: "X", operatorPartyId: id("SAM")}), car("Was fueled")]
             must(fill(read, {quantity: "5"}))
             const out = [plain, read].map(assetId => doing("BOB", "delete#Belonging", {assetId}).error)
+            // what somebody else did with what is beside it, though there is nothing of it any more
+            const key = {registrationTypeEnumId: "ArtInsurance"}
+            const byCarol = {
+                meter: assetId => must(doing("CAROL", "store#AssetMeterSetting", {assetId, meterUomId: "TF_hr"})),
+                reading(assetId, mine) {
+                    const {assetMeterId, revision: expectedRevision} = mine.reading
+                    must(doing("CAROL", "delete#AssetReading", {assetId, assetMeterId, expectedRevision}))
+                },
+                fuel(assetId, mine) {
+                    const {assetEnergyEntryId, revision: expectedRevision} = mine.fuel
+                    must(doing("CAROL", "delete#AssetEnergyEntry", {assetEnergyEntryId, expectedRevision}))
+                },
+                paper(assetId, mine) {
+                    const {assetRegSeqId, revision: expectedRevision} = mine.paper
+                    must(doing("CAROL", "delete#AssetPaper", {assetId, assetRegSeqId, expectedRevision}))
+                }
+            }
+            const makes = {
+                meter: () => null,
+                reading: assetId => must(reading(assetId, 10)),
+                fuel: assetId => must(fill(assetId, {quantity: "5"})),
+                paper: assetId => must(paper(assetId, key))
+            }
+            const others = Object.keys(makes).map(name => {
+                const assetId = car("Carol's " + name, {operationKey: "HVB-" + name})
+                byCarol[name](assetId, {[name]: makes[name](assetId)})
+                const again = doing("BOB", "store#Belonging", {assetName: "Again", operationKey: "HVB-" + name})
+                return [name, again.isChangedByOthers, doing("BOB", "delete#Belonging", {assetId}).error].join(" ")
+            })
             return {
+                others,
                 out,
                 left: [plain, read].map(assetId => rows(ASSET, {assetId}).length),
                 meters: rows(fixture.SETTING, {assetId: plain}).length
             }
         },
-        then({out, left, meters}) {
+        then({others, out, left, meters}) {
+            others ==
+                [
+                    "meter true BELONGING_IN_USE",
+                    "reading true BELONGING_IN_USE",
+                    "fuel true BELONGING_IN_USE",
+                    "paper true BELONGING_IN_USE"
+                ]
             out == [undefined, "BELONGING_IN_USE"]
             left == [0, 1]
             meters == 0

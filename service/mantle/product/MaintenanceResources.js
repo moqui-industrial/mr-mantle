@@ -636,7 +636,8 @@ function recordMeter(p) {
         if (matches.length !== 1) denied("RECORD_UNAVAILABLE", "That reading is not available")
         const old = matches[0]
         // a meter of the thing's own keeps what it was set back at, and a reading that is put right fits those around it
-        const isReset = meter.isOwn && old.readingReasonEnumId === "AmrReset"
+        // (isSetBack: and one that is put right with a reason was set back there, BelongingMeters.js)
+        const isReset = (meter.isOwn && old.readingReasonEnumId === "AmrReset") || p.isSetBack === true
         if (meter.isOwn && meter.isCumulative) requireBetween(asset, meter, value, old.readingDate, isReset)
         call("update#" + METER, {
             assetMeterId: old.assetMeterId,

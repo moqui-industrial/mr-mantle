@@ -194,7 +194,7 @@ function noteBoxed(rows, {containerId, facilityId}) {
 }
 // Writes the log of first values that it has no rows of, {field: value}, as one change. change: the row of one that they are a
 // part of
-function note(changedEntityName, pkPrimaryValue, values, {change = null, changeOperation = "update"} = {}) {
+function note(changedEntityName, pkPrimaryValue, values, {change = null, changeOperation = "update", changeReason = null} = {}) {
     // the rows of one change have one moment
     const changedDate = change?.changedDate || ec.user.nowTimestamp
     let changeId = change?.changeId
@@ -204,7 +204,7 @@ function note(changedEntityName, pkPrimaryValue, values, {change = null, changeO
         uncheckedCall("create#" + AUDIT, {
             ...{auditHistorySeqId, changeId, changeOperation, changedEntityName, changedFieldName, pkPrimaryValue},
             newValueText: String(value ?? ""),
-            changedDate,
+            ...{changedDate, changeReason},
             changedByUserId: ec.user.userId,
             changedInVisitId: ec.user.visitId || null
         })
@@ -668,6 +668,7 @@ const notePoint = (assetId, geoPointId) => note(ASSET, assetId, {geoPointId})
     restore,
     remove,
     storeBox,
+    note,
     notePoint,
     endPoints,
     nextNumber,

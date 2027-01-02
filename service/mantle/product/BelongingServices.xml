@@ -77,7 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ===== vehicles and other things with a meter (BelongingMeters.js, BelongingEnergy.js, BelongingPapers.js) ===== -->
     <service verb="store" noun="AssetMeterSetting">
         <description>A meter that a thing has by itself, as no catalog product says it: a second one beside that of store#Belonging (meterUomId), one that does not only count up, or none any more (isRemoved).
-            Once it was read its unit stays and it is not taken away (METER_IN_USE).</description>
+            Once it was read its unit stays and it is not taken away (METER_IN_USE). A change of one that is there names the revision that was read; the same said once more changes nothing.</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
             <parameter name="organizationPartyId"/>
@@ -85,7 +85,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="meterUomId"><description>LEN_mi or LEN_km for an odometer, TF_hr for the hours of an engine</description></parameter>
             <parameter name="isCumulative"><description>N for one that may go down; Y for a new one when empty</description></parameter>
             <parameter name="isRemoved"/>
-            <parameter name="expectedRevision"/>
+            <parameter name="expectedRevision"><description>For one that is there, that of meterList: REVISION_CHANGED when somebody has changed it since</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="assetId"/>
@@ -96,7 +96,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="record" noun="AssetReading">
         <description>What the meter of a thing reads on a day, over MaintenanceResourceServices.record#MaintenanceMeter, or a reading put right (assetMeterId). One of an earlier day is held against those around it
-            and not only the last: less than the one before it is READING_LOWER unless reason says why, as of a new odometer, and more than the one after it is READING_HIGHER. The same number of the same day is one
+            and not only the last: less than the one before it is READING_LOWER unless reason says why, as of a new odometer, and more than the one after it is READING_HIGHER. On a day on which
+            the meter was set back, one that could be from before that and from after it is READING_UNCLEAR unless isBeforeReset says which. The same number of the same day is one
             reading. One that was written down with fuel is changed there (READING_IN_USE).</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
@@ -106,7 +107,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productMeterTypeId"><description>Which of its meters; the first when empty (METER_UNAVAILABLE where it has none)</description></parameter>
             <parameter name="meterValue"/>
             <parameter name="readingDay"><description>yyyy-MM-dd; today when empty, and no later day (DATE_FUTURE)</description></parameter>
-            <parameter name="reason" allow-html="any"><description>Why it reads less than before</description></parameter>
+            <parameter name="reason" allow-html="any"><description>Why it does not go on from what it read before, as of a new one or one that was set back: what is said here starts it anew, whether it is less or more than before, also of a
+                reading that is put right</description></parameter>
+            <parameter name="isBeforeReset"><description>On a day on which it was set back: Y for what it read before that, N for after it</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="assetMeterId"/>
@@ -171,7 +174,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="chargeBefore"><description>Of a battery, in percent, as the next</description></parameter>
             <parameter name="chargeAfter"/>
             <parameter name="meterValue"><description>What the thing's first meter reads; empty takes the reading away</description></parameter>
-            <parameter name="reason" allow-html="any"><description>Why it reads less than before</description></parameter>
+            <parameter name="reason" allow-html="any"><description>Why it does not go on from what it read before, as of a new one or one that was set back: what is said here starts it anew, whether it is less or more than before, also of a
+                reading that is put right</description></parameter>
+            <parameter name="isBeforeReset"><description>On a day on which it was set back: Y for what it read before that, N for after it</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="assetEnergyEntryId"/>

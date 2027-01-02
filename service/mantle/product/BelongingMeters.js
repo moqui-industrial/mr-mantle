@@ -4,7 +4,7 @@
 // the unit and the check from there; here is what a household asks of it: a reading has a day, and is told in its words.
 //
 // Of a day the readings are in the order of what they say, as somebody writes them down later: each gets a moment of its day between those
-// it fits between. What is found wrong is changed or taken away by who may change the thing, but not one that belongs to a repair or to fuel,
+// it fits between. On a day on which the meter was set back there are two orders, before that and after it. What is found wrong is changed or taken away by who may change the thing, but not one that belongs to a repair or to fuel,
 // which is changed there.
 //
 // Not inert: whose request it is counts at each call. CC0 plus patent grant.
@@ -17,12 +17,15 @@ const zones = ec.resource.script("component://mr-mantle/service/mantle/party/Tim
 const belongings = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
 const resources = ec.resource.script("component://mr-mantle/service/mantle/product/MaintenanceResources.js")
 const energy = ec.resource.script("component://mr-mantle/service/mantle/product/EnergyUse.js")
+const writes = () => ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js")
 const {L, refuse, hold, home, isGone} = belongings
 const METER = "mantle.product.maintenance.AssetMeter"
 const SETTING = "mantle.product.maintenance.AssetMeterSetting"
 const MODEL = "mantle.product.maintenance.ProductMeter"
 const TYPE = "mantle.product.maintenance.ProductMeterType"
 const ENTRY = "mantle.product.maintenance.AssetEnergyEntry"
+const LAST = "mantle.product.maintenance.AssetMeterLastDate"
+const RESET = "AmrReset"
 const [ODOMETER, HOURS] = ["PdMtrOdometer", "PdMtrMotorTime"]
 // The units that a thing's own meter reads in, each with its type
 const UNITS = {LEN_mi: ODOMETER, LEN_km: ODOMETER, TF_hr: HOURS}
@@ -51,8 +54,8 @@ function firstUnit(classEnumId, here) {
 
 // ===== the meters of things =====
 const byType = (a, b) => (a.productMeterTypeId === ODOMETER ? 0 : 1) - (b.productMeterTypeId === ODOMETER ? 0 : 1)
-// The meters of these things (rows of Asset): a Map of assetId to [{productMeterId, productMeterTypeId, meterText, meterUomId, isCumulative}],
-// an odometer first. Of one with a catalog product that has meters they are the product's
+// The meters of these things (rows of Asset): a Map of assetId to [{productMeterId, productMeterTypeId, meterText, meterUomId, isCumulative, revision}],
+// an odometer first; revision is of its own setting (store#AssetMeterSetting), and null of a product's meter. Of one with a catalog product that has meters they are the product's
 function metersOf(things) {
     const settings = rowsIn(SETTING, "assetId", unique(things.map(row => row.assetId)))
     const models = rowsIn(MODEL, "productId", unique(things.map(row => row.productId).filter(Boolean)))
@@ -63,7 +66,8 @@ function metersOf(things) {
         productMeterTypeId: row.productMeterTypeId,
         meterText: names.get(row.productMeterTypeId)?.description ? L(names.get(row.productMeterTypeId).description) : null,
         meterUomId: row.meterUomId || null,
-        isCumulative: row.isCumulative === "Y"
+        isCumulative: row.isCumulative === "Y",
+        revision: row.productMeterId ? null : belongings.revisionOf(row)
     })
     return new Map(
         things.map(({assetId, productId}) => {
@@ -73,7 +77,8 @@ function metersOf(things) {
         })
     )
 }
-const metersOfThing = row => metersOf([row]).get(row.assetId)
+// None where there is no thing
+const metersOfThing = row => (row ? metersOf([row]).get(row.assetId) : [])
 const readingsOf = (assetId, {productMeterId, productMeterTypeId}) => {
     const query = find(METER, {assetId}).useCache(false)
     return productMeterId
@@ -82,10 +87,27 @@ const readingsOf = (assetId, {productMeterId, productMeterTypeId}) => {
 }
 const lastOf = (assetId, meter) =>
     Array.from(readingsOf(assetId, meter).orderBy("-readingDate,-assetMeterId").limit(1).list())[0] || null
-// Those meters as a page shows them, with the last reading of each
-function dressedMeters(assetId, meters, zone) {
+// The last reading of each meter of these things, read for all of them at once: a function of a thing (its id) and a meter of it
+function lastsOf(assetIds) {
+    const dates = Array.from(rowsIn(LAST, "assetId", assetIds))
+    const moments = unique(dates.map(row => ms(row.lastReadingDate))).map(at => new Date(at))
+    const keyOf = (assetId, {productMeterId, productMeterTypeId}) =>
+        [assetId, productMeterId ? "" : productMeterTypeId, productMeterId || ""].join("|")
+    const rows = new Map()
+    if (moments.length)
+        for (const row of find(METER)
+            .condition("assetId", "in", assetIds)
+            .condition("readingDate", "in", moments)
+            .orderBy("readingDate,assetMeterId")
+            .useCache(false)
+            .list())
+            rows.set(keyOf(row.assetId, row), row)
+    return (assetId, meter) => rows.get(keyOf(assetId, meter)) || null
+}
+// Those meters as a page shows them, with the last reading of each. lastIn: lastsOf, where there are several things
+function dressedMeters(assetId, meters, zone, lastIn = lastOf) {
     return meters.map(meter => {
-        const last = lastOf(assetId, meter)
+        const last = lastIn(assetId, meter)
         return {...meter, lastValue: last?.meterValue ?? null, lastDay: last ? zones.dayIn(last.readingDate, zone) : null}
     })
 }
@@ -150,22 +172,23 @@ function storeSetting(p) {
     if (hasModelMeter(row)) refuse("METER_UNAVAILABLE", "Its model says which meter it has")
     const key = {assetId, productMeterTypeId}
     const was = one(SETTING, key)
-    if (was && !blank(p.expectedRevision))
-        lib.lockRevision(SETTING, key, p.expectedRevision, L("The meter"), belongings.revisionOf)
-    // a form of the thing that was opened before finds it changed
-    const changed = () => uncheckedCall("update#" + belongings.ASSET, {assetId, besideDate: ec.user.nowTimestamp})
-    if (yes(p.isRemoved)) {
-        if (was) endSetting(was)
-        if (was) changed()
-        return {...key, revision: null}
-    }
-    if (!meterUomId) refuse("UNIT_REQUIRED", "Choose what it counts in")
-    putSetting(assetId, productMeterTypeId, {
+    const isRemoved = yes(p.isRemoved)
+    if (!isRemoved && !meterUomId) refuse("UNIT_REQUIRED", "Choose what it counts in")
+    const values = {
         meterUomId,
         ...(given(p, "isCumulative") && !blank(p.isCumulative) ? {isCumulative: yes(p.isCumulative) ? "Y" : "N"} : {})
-    })
-    changed()
-    return {...key, revision: belongings.revisionOf(one(SETTING, key))}
+    }
+    const answer = () => ({...key, revision: belongings.revisionOf(one(SETTING, key))})
+    if (isRemoved && !was) return {...key, revision: null}
+    // the same said twice, as by a second press, changes nothing; any other change is of the meter as it was read
+    if (was && !isRemoved && Object.keys(values).every(name => was[name] === values[name])) return answer()
+    if (was) lib.lockRevision(SETTING, key, p.expectedRevision, L("The meter"), belongings.revisionOf)
+    if (isRemoved) endSetting(was)
+    else putSetting(assetId, productMeterTypeId, values)
+    // a form of the thing that was opened before finds it changed, and who added the thing does not take it back under somebody else's meter
+    uncheckedCall("update#" + belongings.ASSET, {assetId, besideDate: ec.user.nowTimestamp})
+    noteBeside(assetId, isRemoved ? {meterUomId: null} : values)
+    return isRemoved ? {...key, revision: null} : answer()
 }
 
 // ===== readings =====
@@ -188,21 +211,61 @@ function dayOf(value, here) {
     if (day > today) refuse("DATE_FUTURE", "Give today or an earlier day")
     return day
 }
-// A moment of a day for one more among those that the day has (taken: [{at, value}]): after those that say as much or less, and before the
-// first that says more; with no value, after all. Today's last is now
-function momentIn(day, here, taken, value = null) {
-    const zone = belongings.zoneOf(here)
+// The moments (taken: [{at, value, isReset}]) that are on a day, in order
+function onDay(day, here, taken) {
+    const [start, end] = boundsOf(day, here)
+    return taken.filter(({at}) => at >= start && at < end).sort((a, b) => a.at - b.at)
+}
+const boundsOf = (day, here) => [day, lib.addDays(day, 1)].map(each => ms(zones.dayStart(each, belongings.zoneOf(here))))
+// A moment for one more on a day, after so many of those that it has (there, in order). Today's last is now
+function momentAfter(day, here, there, after) {
     const now = ms(ec.user.nowTimestamp)
-    const [start, end] = [day, lib.addDays(day, 1)].map(each => ms(zones.dayStart(each, zone)))
-    const there = taken.filter(({at}) => at >= start && at < end).sort((a, b) => a.at - b.at)
-    const next = value == null ? -1 : there.findIndex(each => each.value != null && value.compare(each.value) < 0)
-    const after = next < 0 ? there.length : next
+    const [start, end] = boundsOf(day, here)
     if (after === there.length && day === belongings.today(here)) return new Date(Math.max(now, (there[after - 1]?.at ?? 0) + 1))
     const [low, high] = [there[after - 1]?.at ?? start, there[after]?.at ?? Math.min(end, now)]
     return new Date(Math.floor((low + high) / 2))
 }
+// A moment of a day for one more among those that are taken: after those that say as much or less, and before the first that says more; with
+// no value, after all
+function momentIn(day, here, taken, value = null) {
+    const there = onDay(day, here, taken)
+    const next = value == null ? -1 : there.findIndex(each => each.value != null && value.compare(each.value) < 0)
+    return momentAfter(day, here, there, next < 0 ? there.length : next)
+}
 const momentsOf = (assetId, meter) =>
-    Array.from(readingsOf(assetId, meter).list(), row => ({at: ms(row.readingDate), value: row.meterValue}))
+    Array.from(readingsOf(assetId, meter).list(), row => ({
+        ...{at: ms(row.readingDate), value: row.meterValue},
+        isReset: row.readingReasonEnumId === RESET
+    }))
+// On a day on which a counting meter was set back, where one more is right: before that, as the last that the old one read, or after it. The one
+// place that it fits, or null where that day has no such reading or it fits nowhere. Where it fits both, isBefore (Y or N) says which, or it is asked
+function momentBesideReset(day, here, taken, value, isBefore) {
+    const there = onDay(day, here, taken)
+    const resets = there.flatMap((each, at) => (each.isReset ? [at] : []))
+    if (!resets.length) return null
+    const [start, end] = boundsOf(day, here)
+    const inOrder = Array.from(taken).sort((a, b) => a.at - b.at)
+    const [before, after] = [inOrder.filter(({at}) => at < start).pop(), inOrder.find(({at}) => at >= end)]
+    const isLeast = each => each?.value == null || value.compare(each.value) >= 0
+    const isMost = each => each?.value == null || each.isReset || value.compare(each.value) <= 0
+    // each part of the day, from one setting back to the next
+    const places = [0, ...resets].flatMap((from, part) => {
+        const to = resets[part] ?? there.length
+        const more = there.slice(from, to).findIndex(each => !isLeast(each))
+        const place = more < 0 ? to : from + more
+        // less than all that the old one ever said is the new one's, whatever there was before
+        const isAbove = place > from || (part === 0 && (before ? isLeast(before) : to === 0))
+        const isBelow = place < to || part < resets.length || isMost(after)
+        return isAbove && isBelow ? [place] : []
+    })
+    if (!places.length) return null
+    if (places.length > 1 && blank(isBefore))
+        refuse(
+            "READING_UNCLEAR",
+            "The meter was new or was set back on that day. Say whether it read this before that or after it"
+        )
+    return momentAfter(day, here, there, yes(isBefore) ? places[0] : places[places.length - 1])
+}
 // What a counting meter cannot have read then, in words: less than before, with no reason why, or more than it did after. lowerWords: what
 // another form says of the first
 const LOWER = "On ${day} it read ${value} already. If this is right, say why it is less now"
@@ -213,7 +276,7 @@ function requireFits(assetId, meter, value, at, here, isReset, lowerWords = LOWE
         value: valueText(row.meterValue),
         day: ec.l10n.format(row.readingDate, ec.l10n.localize("MMM d, yyyy"), null, belongings.zoneOf(here))
     })
-    if (after?.meterValue != null && after.readingReasonEnumId !== "AmrReset" && value.compare(after.meterValue) > 0)
+    if (after?.meterValue != null && after.readingReasonEnumId !== RESET && value.compare(after.meterValue) > 0)
         refuse(
             "READING_HIGHER",
             "On ${day} it read ${value}, which is less than that. Look at the day and the number",
@@ -223,33 +286,55 @@ function requireFits(assetId, meter, value, at, here, isReset, lowerWords = LOWE
     if (isLower && !isReset) refuse("READING_LOWER", lowerWords, told(before))
     return isLower
 }
-// Writes one reading of a thing (its row) on a day: {assetMeterId, readingDate}. reason: why a counting meter says less than before;
-// workEffortId: the work that it was read in
-function write(row, meter, {value, day, reason = null, workEffortId = null, lowerWords}, here) {
-    const {assetId} = row
+function reasonOf(reason) {
     const words = textOrNull(reason)
-    if (words && words.length > 255) refuse("TEXT_TOO_LONG", "That text is too long")
+    return words && words.length > 255 ? refuse("TEXT_TOO_LONG", "That text is too long") : words
+}
+const typed = ({productMeterId, productMeterTypeId}) => (productMeterId ? {productMeterId} : {productMeterTypeId})
+// Writes one reading of a thing (its row) on a day: {assetMeterId, readingDate}. reason: why a counting meter does not go on from what it
+// said, which is that it is another one or was set back, whether it says less now or more. ifLower: that reason where it says less alone.
+// isBeforeReset: momentBesideReset; workEffortId: the work that it was read in
+function write(row, meter, {value, day, reason, ifLower, isBeforeReset, workEffortId = null, lowerWords}, here) {
+    const {assetId} = row
     const taken = momentsOf(assetId, meter)
-    const fits = momentIn(day, here, taken, words ? null : value)
-    // less today than there ever was is a slip, or the meter was set back, and no first reading that was forgotten
-    const isLeast = day === belongings.today(here) && taken.length > 0 && !taken.some(({at}) => at < ms(fits))
-    const readingDate = isLeast ? momentIn(day, here, taken) : fits
-    const isLower = requireFits(assetId, meter, value, readingDate, here, !!words, lowerWords)
+    const plain = () => {
+        const beside = meter.isCumulative ? momentBesideReset(day, here, taken, value, isBeforeReset) : null
+        if (beside) return beside
+        const fits = momentIn(day, here, taken, value)
+        // less today than there ever was is a slip, or the meter was set back, and no first reading that was forgotten
+        const isLeast = day === belongings.today(here) && taken.length > 0 && !taken.some(({at}) => at < ms(fits))
+        return isLeast ? momentIn(day, here, taken) : fits
+    }
+    let words = reasonOf(reason)
+    let readingDate = words ? momentIn(day, here, taken) : plain()
+    if (!words && ifLower && requireFits(assetId, meter, value, readingDate, here, true)) {
+        words = ifLower
+        readingDate = momentIn(day, here, taken)
+    }
+    const isReset = meter.isCumulative && !!words
+    requireFits(assetId, meter, value, readingDate, here, isReset, lowerWords)
     return resources.execute("recordMeter", {
-        ...{assetId, meterValue: value, readingDate, workEffortId},
-        ...(meter.productMeterId ? {productMeterId: meter.productMeterId} : {productMeterTypeId: meter.productMeterTypeId}),
-        ...(isLower ? {readingReasonEnumId: "AmrReset", changeReason: words} : {})
+        ...{assetId, meterValue: value, readingDate, workEffortId, ...typed(meter)},
+        ...(words ? {changeReason: words} : {}),
+        ...(isReset ? {readingReasonEnumId: RESET} : {})
     })
 }
-// Puts the number of a reading right. why: what the log keeps
-function correct(row, meter, reading, value, why, here) {
-    requireFits(row.assetId, meter, value, reading.readingDate, here, reading.readingReasonEnumId === "AmrReset")
+// Puts the number of a reading right. reason: as of a new one; why: what the log keeps where there is none
+function correct(row, meter, reading, value, {reason, why}, here) {
+    const {assetMeterId} = reading
+    const words = reasonOf(reason)
+    const isSetBack = meter.isCumulative && !!words
+    requireFits(row.assetId, meter, value, reading.readingDate, here, isSetBack || reading.readingReasonEnumId === RESET)
     resources.execute("recordMeter", {
-        ...{assetId: row.assetId, assetMeterId: reading.assetMeterId, meterValue: value},
-        ...(meter.productMeterId ? {productMeterId: meter.productMeterId} : {productMeterTypeId: meter.productMeterTypeId}),
-        ...{readingReasonEnumId: "AmrCorrection", changeReason: why}
+        ...{assetId: row.assetId, assetMeterId, meterValue: value, ...typed(meter)},
+        ...{readingReasonEnumId: "AmrCorrection", changeReason: words || why, isSetBack}
     })
+    // the log has the reason with a number that changed
+    if (isSetBack && reading.meterValue != null && value.compare(reading.meterValue) === 0)
+        writes().note(METER, assetMeterId, {readingReasonEnumId: RESET}, {changeReason: words})
 }
+// Somebody did something about a thing that is a record beside it: its log says so, by which who added it does not take it back under that
+const noteBeside = (assetId, values) => writes().note(belongings.ASSET, assetId, values)
 const ofEntries = assetMeterIds => new Set(Array.from(rowsIn(ENTRY, "assetMeterId", assetMeterIds), row => row.assetMeterId))
 // A reading of a thing of the household, for a change of it, as the user read it
 function readingToChange(p, row) {
@@ -275,6 +360,8 @@ const readingAnswer = (assetMeterId, here, more = {}) => {
         ...more
     }
 }
+// What a form says of a reading beside its number and its day
+const saidOf = ({reason, isBeforeReset}) => ({reason, isBeforeReset})
 // record#AssetReading
 function record(p) {
     const here = hold(p.organizationPartyId)
@@ -283,10 +370,12 @@ function record(p) {
     if (!text(p.assetMeterId)) {
         const meter = meterOf(row, p.productMeterTypeId)
         const day = dayOf(p.readingDay, here)
-        const [same] = meter.isCumulative ? sameOf(row.assetId, meter, value, day, here) : []
+        const isSame = each => !textOrNull(p.reason) || each.readingReasonEnumId === RESET
+        const [same] = meter.isCumulative ? sameOf(row.assetId, meter, value, day, here).filter(isSame) : []
         // the same said twice is one reading
         if (same) return readingAnswer(same.assetMeterId, here, {isNew: true, alreadyApplied: true})
-        const {assetMeterId} = write(row, meter, {value, day, reason: p.reason}, here)
+        const {assetMeterId} = write(row, meter, {value, day, ...saidOf(p)}, here)
+        noteBeside(row.assetId, {assetMeterId})
         return readingAnswer(assetMeterId, here, {isNew: true, alreadyApplied: false})
     }
     const reading = readingToChange(p, row)
@@ -295,13 +384,15 @@ function record(p) {
     const was = zones.dayIn(reading.readingDate, belongings.zoneOf(here))
     const day = text(p.readingDay) ? dayOf(p.readingDay, here) : was
     if (day === was) {
-        correct(row, meter, reading, value, textOrNull(p.reason) || "Corrected", here)
+        correct(row, meter, reading, value, {reason: p.reason, why: "Corrected"}, here)
+        noteBeside(row.assetId, {assetMeterId: reading.assetMeterId})
         return readingAnswer(reading.assetMeterId, here, {isNew: false, alreadyApplied: false})
     }
     // the day of a reading is never changed: it is another one
     requireFree(reading)
     uncheckedCall("delete#" + METER, {assetMeterId: reading.assetMeterId})
-    const {assetMeterId} = write(row, meter, {value, day, reason: p.reason}, here)
+    const {assetMeterId} = write(row, meter, {value, day, ...saidOf(p)}, here)
+    noteBeside(row.assetId, {assetMeterId})
     return readingAnswer(assetMeterId, here, {isNew: false, alreadyApplied: false})
 }
 function sameOf(assetId, meter, value, day, here) {
@@ -327,6 +418,7 @@ function remove(p) {
     const reading = readingToChange(p, thingToChange(p.assetId, here))
     requireFree(reading)
     uncheckedCall("delete#" + METER, {assetMeterId: reading.assetMeterId})
+    noteBeside(reading.assetId, {assetMeterId: reading.assetMeterId})
     return {assetMeterId: reading.assetMeterId}
 }
 // find#AssetReadings
@@ -373,6 +465,7 @@ const reasonText = enumId => (enumId && enumId !== "AmrReading" ? enumText(enumI
     metersOfThing,
     dressedMeters,
     lastOf,
+    lastsOf,
     meterOfReading,
     settingsOf,
     setMeter,
@@ -385,6 +478,8 @@ const reasonText = enumId => (enumId && enumId !== "AmrReading" ? enumText(enumI
     momentsOf,
     write,
     correct,
+    saidOf,
+    noteBeside,
     record,
     remove,
     findReadings,

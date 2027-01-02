@@ -114,12 +114,13 @@ function store(p) {
     const fields = fieldsOf(p, null, here)
     const day = meters.dayOf(p.entryDay, here)
     const value = blank(p.meterValue) ? null : meters.readingValue(p.meterValue)
-    const reading = value && meters.write(thing, meterFor(thing), {value, day, reason: p.reason}, here)
+    const reading = value && meters.write(thing, meterFor(thing), {value, day, ...meters.saidOf(p)}, here)
     const created = uncheckedCall("create#" + ENTRY, {
         ...{assetId, operationKey, ...fields},
         assetMeterId: reading?.assetMeterId || null,
         entryDate: reading ? one(METER, {assetMeterId: reading.assetMeterId}).readingDate : momentOf(assetId, day, here)
     })
+    meters.noteBeside(assetId, {assetEnergyEntryId: created.assetEnergyEntryId})
     return answer(created.assetEnergyEntryId, here, {isNew: true, alreadyApplied: false})
 }
 function change(p, here) {
@@ -136,8 +137,10 @@ function change(p, here) {
         : (old?.meterValue ?? null)
     const write = more => uncheckedCall("update#" + ENTRY, {assetEnergyEntryId, ...more})
     if (old && value != null && day === was) {
-        if (value.compare(old.meterValue) !== 0)
-            meters.correct(thing, meters.meterOfReading(thing, old), old, value, "Changed with its fuel", here)
+        if (value.compare(old.meterValue) !== 0 || textOrNull(p.reason)) {
+            const words = {reason: p.reason, why: "Changed with its fuel"}
+            meters.correct(thing, meters.meterOfReading(thing, old), old, value, words, here)
+        }
         write(fields)
     } else if (!old && value == null && day === was) write(fields)
     else {
@@ -145,7 +148,7 @@ function change(p, here) {
         const meter = value == null ? null : old ? meters.meterOfReading(thing, old) : meterFor(thing)
         write({...fields, assetMeterId: null})
         if (old) uncheckedCall("delete#" + METER, {assetMeterId: old.assetMeterId})
-        const reading = meter && meters.write(thing, meter, {value, day, reason: p.reason}, here)
+        const reading = meter && meters.write(thing, meter, {value, day, ...meters.saidOf(p)}, here)
         write({
             assetMeterId: reading?.assetMeterId || null,
             entryDate: reading
@@ -155,6 +158,7 @@ function change(p, here) {
                   : momentOf(assetId, day, here)
         })
     }
+    meters.noteBeside(assetId, {assetEnergyEntryId})
     return answer(assetEnergyEntryId, here, {isNew: false, alreadyApplied: false})
 }
 // delete#AssetEnergyEntry: with its reading
@@ -163,6 +167,7 @@ function remove(p) {
     const {row} = entryToChange(p, here)
     uncheckedCall("delete#" + ENTRY, {assetEnergyEntryId: row.assetEnergyEntryId})
     if (row.assetMeterId) uncheckedCall("delete#" + METER, {assetMeterId: row.assetMeterId})
+    meters.noteBeside(row.assetId, {assetEnergyEntryId: row.assetEnergyEntryId})
     return {assetEnergyEntryId: row.assetEnergyEntryId}
 }
 

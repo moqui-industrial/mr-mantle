@@ -68,16 +68,47 @@ feature("the unit can be changed until the meter was read, and somebody who read
         record({assetId, meterValue: 100})
         const read = ["LEN_km", "TF_hr", ""].map(meterUomId => store(assetId, {meterUomId}).error)
         const same = store(assetId, {meterUomId: "LEN_mi", comments: "As it was"}).error
-        const second = doing("BOB", "store#AssetMeterSetting", {assetId, meterUomId: "TF_hr"}).error
+        const setting = more => doing("BOB", "store#AssetMeterSetting", {assetId, ...more})
+        const second = setting({meterUomId: "TF_hr"}).error
+        // said twice it is there once; a change of what is there is of what was read
+        const twice = setting({meterUomId: "TF_hr"}).error
+        const unread = [
+            {isCumulative: "N", meterUomId: "LEN_mi"},
+            {meterUomId: "TF_hr", isRemoved: "Y"}
+        ].map(more => setting(more).error)
+        const stillCounts = unitOf(assetId)
+        const list = get("SAM", assetId).meterList
+        const [odometer, hours2] = list.map(row => row.revision)
+        const gauge = [
+            setting({meterUomId: "LEN_mi", isCumulative: "N", expectedRevision: odometer}).error,
+            unitOf(assetId).split(",")[0],
+            setting({meterUomId: "LEN_mi", isCumulative: "Y", expectedRevision: odometer}).error
+        ]
         const both = get("SAM", assetId).meterList.map(row => [row.meterUomId, String(row.lastValue), row.lastDay].join(" "))
         const taken = doing("BOB", "store#AssetMeterSetting", {
             assetId,
             productMeterTypeId: "PdMtrMotorTime",
-            isRemoved: "Y"
+            isRemoved: "Y",
+            expectedRevision: hours2
         }).error
-        return {stale, miles, hours, read, same, second, both, taken, end: unitOf(assetId), today: day(0)}
+        return {
+            stale,
+            miles,
+            hours,
+            read,
+            same,
+            second,
+            twice,
+            unread,
+            stillCounts,
+            gauge,
+            both,
+            taken,
+            end: unitOf(assetId),
+            today: day(0)
+        }
     },
-    then({stale, miles, hours, read, same, second, both, taken, end, today}) {
+    then({stale, miles, hours, read, same, second, twice, unread, stillCounts, gauge, both, taken, end, today}) {
         stale == "REVISION_CHANGED"
         miles == "PdMtrOdometer LEN_mi Y"
         hours == [undefined, "PdMtrMotorTime TF_hr Y"]
@@ -85,8 +116,12 @@ feature("the unit can be changed until the meter was read, and somebody who read
         same == undefined
         second == undefined
         both == ["LEN_mi 100 " + today, "TF_hr null "]
+        twice == undefined
+        unread == ["REVISION_CHANGED", "REVISION_CHANGED"]
+        stillCounts == "PdMtrOdometer LEN_mi Y,PdMtrMotorTime TF_hr Y"
+        gauge == [undefined, "PdMtrOdometer LEN_mi N", "REVISION_CHANGED"]
         taken == undefined
-        end == miles
+        end == "PdMtrOdometer LEN_mi N"
     }
 })
 
@@ -159,6 +194,97 @@ feature("less than before needs a reason, which is kept, and from there it count
         why == "A <b>new</b> odometer"
         readingReasonEnumId == "AmrReset"
         all == [90000, 90100, 7, 300]
+    }
+})
+
+feature(
+    "a reason starts the meter anew, also of a reading that is put right and of a new meter that says more than the old one",
+    {
+        when() {
+            const assetId = car("Anew")
+            must(reading(assetId, 50000, -30))
+            // written down before its odometer only counted up
+            const {assetMeterId} = system(() =>
+                make(METER, {
+                    ...{assetId, productMeterTypeId: "PdMtrOdometer", meterValue: 300},
+                    readingDate: new Date(Date.now() - 20 * 86400000)
+                })
+            )
+            const row = () => rows(METER, {assetMeterId})[0]
+            const change = more =>
+                reading(assetId, 310, -20, {assetMeterId, expectedRevision: revisionOf(assetMeterId), ...more}).error
+            const refused = change({})
+            const right = change({reason: "New odometer"})
+            const first = [Number(String(row().meterValue)), row().readingReasonEnumId]
+            const logged = () =>
+                rows("moqui.entity.EntityAuditLog", {changedEntityName: METER, pkPrimaryValue: assetMeterId})
+                    .map(each => each.changeReason)
+                    .filter(Boolean)
+                    .join()
+            const why = logged()
+            const higher = must(reading(assetId, 80000, -10, {reason: "A used one"})).assetMeterId
+            const again = must(reading(assetId, 80000, -10, {reason: "A used one"})).alreadyApplied
+            const isReset = rows(METER, {assetMeterId: higher})[0].readingReasonEnumId
+            // the same number, and the reason that was forgotten
+            const late = must(reading(assetId, 80400, -5))
+            must(
+                reading(assetId, 80400, -5, {
+                    assetMeterId: late.assetMeterId,
+                    expectedRevision: late.revision,
+                    reason: "Forgotten"
+                })
+            )
+            const [lateRow] = rows(METER, {assetMeterId: late.assetMeterId})
+            return {refused, right, first, why, again, isReset, late: lateRow.readingReasonEnumId, all: readings(assetId)}
+        },
+        then({refused, right, first, why, again, isReset, late, all}) {
+            refused == "READING_LOWER"
+            right == undefined
+            first == [310, "AmrReset"]
+            why == "New odometer"
+            again == true
+            isReset == "AmrReset"
+            late == "AmrReset"
+            all == [50000, 310, 80000, 80400]
+        }
+    }
+)
+
+feature("on the day of a new meter, what the old one read last goes before it where it fits there alone, else it is asked", {
+    when() {
+        const swapped = (name, days, more = {}) => {
+            const assetId = car(name)
+            must(reading(assetId, 90000, -20))
+            must(reading(assetId, 5, days, {reason: "New"}))
+            return assetId
+        }
+        const [early, today] = [-5, 0].map(days => {
+            const assetId = swapped("Swapped " + days, days)
+            const asked = reading(assetId, 90200, days).error
+            const before = reading(assetId, 90200, days, {isBeforeReset: "Y"}).error
+            // what the new one counts is less than all that the old one said
+            const after = reading(assetId, 40, days).error
+            return [asked, before, after, readings(assetId).join()]
+        })
+        const next = reading(rows(ASSET, {assetName: "Swapped -5", ownerPartyId: HOME})[0].assetId, 300, 0).error
+        // with a later reading of the new one there is one place for it
+        const alone = swapped("Alone", -5)
+        must(reading(alone, 300, -1))
+        const fits = reading(alone, 90200, -5).error
+        const both = swapped("After", -5)
+        const said = reading(both, 90200, -5, {isBeforeReset: "N"}).error
+        const none = reading(alone, 400, -5).error
+        return {early, today, next, fits, alone: readings(alone), said, both: readings(both), none}
+    },
+    then({early, today, next, fits, alone, said, both, none}) {
+        early == ["READING_UNCLEAR", undefined, undefined, "90000,90200,5,40"]
+        today == early
+        next == undefined
+        fits == undefined
+        alone == [90000, 90200, 5, 300]
+        said == undefined
+        both == [90000, 5, 90200]
+        none == "READING_LOWER"
     }
 })
 
