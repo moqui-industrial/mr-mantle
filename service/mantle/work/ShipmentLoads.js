@@ -4,7 +4,7 @@
 // edits PicklistDetail makes (its header, its shipments and their staging bins, its people and equipment). Every service
 // here checks SHIPMENT_LOAD_EDIT and the facility's organization (FacilityScope.js), and re-checks each order part or
 // shipment a screen posts back under its lock: its facility, status, hold and reservations, never a list computed earlier.
-// Mantle's own create#ShipmentLoadsForOrders without an operation key is unchanged.
+// create#ShipmentLoadsForOrders without an operation key creates as it did, after requirePersonLoad.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
@@ -32,8 +32,9 @@ function loadFacility(userScope, facilityId, unavailable = "Facility " + (facili
     return {facilityId, organizationPartyId}
 }
 
-// create#ShipmentLoadShip's check for a person's call (Find Picklist's New, REST): SHIPMENT_LOAD_EDIT, a load in planning in a
-// facility of the user's organizations, owned by one of them, with their unshipped shipments and their equipment only.
+// create#ShipmentLoadShip's check for a person's call (Find Picklist's New, REST), and create#ShipmentLoadsForOrders' with no
+// key: SHIPMENT_LOAD_EDIT, a load in planning in a facility of the user's organizations, owned by one of them, with their
+// unshipped shipments and their equipment only.
 function requirePersonLoad(p) {
     if (!lib.personCall()) return
     posting.requirePermission(PERMISSION)

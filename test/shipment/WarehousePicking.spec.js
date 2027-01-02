@@ -205,6 +205,11 @@ feature("a wave from three ready orders previews the held one as excluded and cr
         const preview = run("wpk_supervisor", W + "preview#ShipmentLoadsForOrders", wave)
         const pickerPreview = run("wpk_picker", W + "preview#ShipmentLoadsForOrders", wave)
         const outsiderPreview = run("wpk_outsider", W + "preview#ShipmentLoadsForOrders", wave)
+        // with no operation key the permission and the facility are asked too
+        const search = {facilityId: facility, workEffortName: "No key", ordersPerPicklist: 1, inputFieldsMap: {orderId: "_NA_"}}
+        const noKey = ["wpk_supervisor", "wpk_picker", "wpk_outsider"].map(
+            user => run(user, W + "create#ShipmentLoadsForOrders", search).error
+        )
         const operationKey = key()
         // as a page asks for it, in the background; the service then answers what that did
         ec.artifactExecution.disableAuthz()
@@ -232,9 +237,9 @@ feature("a wave from three ready orders previews the held one as excluded and cr
         state.loads = Array.from(created.workEffortIdList || [])
         const firstGroup = (created.groupResults || [])[0] || {}
         state.shipment1 = (firstGroup.added || [])[0]?.shipmentIds?.[0]
-        return {preview, pickerPreview, outsiderPreview, asked, backgroundRun, created, retry}
+        return {noKey, preview, pickerPreview, outsiderPreview, asked, backgroundRun, created, retry}
     },
-    then({preview, pickerPreview, outsiderPreview, asked, backgroundRun, created, retry}) {
+    then({noKey, preview, pickerPreview, outsiderPreview, asked, backgroundRun, created, retry}) {
         preview.error === ""
         preview.groups.length === 2
         preview.excludedRows.length === 1
@@ -243,6 +248,7 @@ feature("a wave from three ready orders previews the held one as excluded and cr
         preview.partRows.every(row => n(row.reservedAtPick) >= n(row.quantity))
         pickerPreview.error.includes("PERMISSION_DENIED")
         outsiderPreview.error.includes("RECORD_UNAVAILABLE")
+        noKey[0] === "" && noKey[1].includes("PERMISSION_DENIED") && noKey[2].includes("RECORD_UNAVAILABLE")
         created.error === ""
         asked.error === "" && !backgroundRun.failed && !backgroundRun.hasProblems
         backgroundRun.resultMessage.split("\n").length === 2 &&

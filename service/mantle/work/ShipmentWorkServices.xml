@@ -257,7 +257,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="operationKey"><description>Given, the guarded create: SHIPMENT_LOAD_EDIT and the facility's
                 organization checked, a retry answering the first result, each group its own operation and transaction
                 (create#ShipmentLoadGroup) whose order parts are checked again under their locks, a failed group named and
-                the others created. Without it the service creates as it always has.</description></parameter>
+                the others created. Without it the service creates as it always has, for a person with SHIPMENT_LOAD_EDIT at a
+                facility of their organizations.</description></parameter>
             <parameter name="orderParts" type="List"><description>The order parts to consider (maps of orderId and
                 orderPartSeqId, or "orderId:orderPartSeqId"), instead of the search of inputFieldsMap.</description></parameter>
             <parameter name="groups"><description>The groups of a preview to create (a List, or its JSON text): groupKey,
@@ -321,6 +322,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="excludedParts" from="result.excludedParts"/>
                 <return/>
             </if>
+            <!-- with no key: what a person's new picklist asks (create#ShipmentLoadShip, which beneath this service asks nothing) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js').requirePersonLoad({facilityId})</script>
             <set field="excludeOnPicklist" from="excludeOnPicklist || inputFieldsMap.excludeOnPicklist || 'true'"/>
             <set field="excludeNotPickLoc" from="excludeNotPickLoc || inputFieldsMap.excludeNotPickLoc || 'true'"/>
             <set field="onlyPartlyShipped" from="onlyPartlyShipped || inputFieldsMap.onlyPartlyShipped || 'false'"/>
