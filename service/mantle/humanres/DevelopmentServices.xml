@@ -178,13 +178,17 @@ along with this software (see the LICENSE.md file). If not, see
             otherwise).</description>
         <in-parameters>
             <parameter name="contentTypeEnumId"/><parameter name="description"/>
-            <parameter name="contentDate" type="Timestamp"/><parameter name="userId"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"><description>Who added it, of a service's or a load's own; of a person's call, always the
+                user</description></parameter>
             <parameter name="partyQualificationId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="partyQualificationContentId"/></out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/Development.js').execute('contentAccess', context)</script>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="userId" from="ec.user.userId"/></if>
             <script>
                 partyQualificationContentId = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
                     .create('mantle.humanres.ability.PartyQualification', partyQualificationId, {
