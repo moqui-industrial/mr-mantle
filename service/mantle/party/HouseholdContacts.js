@@ -47,6 +47,17 @@ const kindOf = partyId => {
     const party = partyId ? one("mantle.party.Party", {partyId}) : null
     return (party && kindsOf([party]).get(partyId)) || null
 }
+// Which of these parties the household shares now, a Set: not one that was deleted, nor somebody's own or a person of the household. Of a record that all
+// the household reads, as who is called about a place, nobody else is named
+function sharedOf(partyIds) {
+    const ids = unique(Array.from(partyIds).filter(Boolean))
+    const parties = ids.length
+        ? Array.from(find("mantle.party.Party").condition("partyId", "in", ids).disableAuthz().list()).filter(row => row.disabled !== "Y")
+        : []
+    const kinds = kindsOf(parties)
+    return new Set(parties.map(row => row.partyId).filter(partyId => kinds.get(partyId) === "household"))
+}
+const isShared = partyId => sharedOf([partyId]).has(partyId)
 // Whether the person may change it: their own contacts, and with the right those of the household. A member's page is theirs, on About you
 const mayChange = kind => kind === "mine" || (kind === "household" && mayEdit())
 // Whether what is written about a party, sent to it and kept with it (its notes, messages, history and files) is on its pages: of one's own contact, of one
@@ -147,6 +158,8 @@ function share(partyId) {
     mayEdit,
     kindsOf,
     kindOf,
+    sharedOf,
+    isShared,
     mayChange,
     keepsRecords,
     staysInBook,
