@@ -3253,7 +3253,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contentTypeEnumId"/>
             <parameter name="description"/>
             <parameter name="contentDate" type="Timestamp"/>
-            <parameter name="userId"/>
+            <parameter name="userId"><description>Who added it, of a service's or a load's own; of a person's call, always the
+                caller</description></parameter>
             <parameter name="paymentId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
@@ -3267,7 +3268,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contentTypeEnumId"/>
             <parameter name="description"/>
             <parameter name="contentDate" type="Timestamp"/>
-            <parameter name="userId"/>
+            <parameter name="userId"><description>Who added it, of a service's or a load's own; a person's call leaves it as it
+                is</description></parameter>
             <parameter name="paymentId"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
