@@ -459,9 +459,11 @@ feature("a guest's place with a last day ends by itself after it, with all of th
         )
         const late = ends()
         login("john.doe")
-        const notices = rows("moqui.security.user.NotificationMessage", {topic: "HouseholdAccessChanged"}).filter(row =>
-            String(row.titleText).startsWith("Your time as a guest")
-        )
+        // Gus's own: other specs of the run have guests whose time is over too
+        const notices = rows("moqui.security.user.NotificationMessageByUser", {
+            topic: "HouseholdAccessChanged",
+            userId: id("GUS")
+        }).filter(row => String(row.titleText).startsWith("Your time as a guest"))
         return {
             refused,
             room,
