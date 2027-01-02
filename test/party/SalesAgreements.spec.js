@@ -127,6 +127,11 @@ feature(
                 agreementRevision: 1,
                 description: "x"
             }).refused
+            const unit = as(t.keeper, G + "store#SalesAgreement", {
+                agreementId: t.agreement,
+                agreementRevision: agreementRevision(t.agreement),
+                currencyUomId: "WT_lb"
+            }).refused
             const readerEdit = as(t.reader, G + "store#SalesAgreement", {
                 agreementId: t.agreement,
                 agreementRevision: agreementRevision(t.agreement),
@@ -166,6 +171,7 @@ feature(
                 term,
                 stale,
                 readerEdit,
+                unit,
                 draftQuote,
                 noSigner,
                 outsider,
@@ -182,6 +188,7 @@ feature(
             r.term.refused == ""
             r.stale.includes("REVISION_CHANGED")
             r.readerEdit.includes("PERMISSION_DENIED")
+            r.unit.includes("CURRENCY_INVALID")
             num(lineOf(r.draftQuote, f.product).unitAmount) == 100
             r.noSigner.includes("PARTIES_REQUIRED")
             r.outsider.includes("PARTY_INVALID")

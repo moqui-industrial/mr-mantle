@@ -588,6 +588,9 @@ function termTypeOptions() {
 }
 
 // ===== create#SalesAgreement =====
+function requireCurrency(uomId) {
+    if (one("moqui.basic.Uom", {uomId})?.uomTypeEnumId !== "UT_CURRENCY_MEASURE") denied("CURRENCY_INVALID", "Choose a currency")
+}
 function createAgreement(p) {
     const userScope = salesAccess.scope()
     salesAccess.requireCapability(userScope, "agreementEdit")
@@ -614,7 +617,7 @@ function createAgreement(p) {
     const description = text(p.description) || template?.description
     if (!description) denied("NAME_REQUIRED", "Name the agreement")
     const currencyUomId = text(p.currencyUomId) || template?.currencyUomId || organizationCurrency(organizationPartyId)
-    if (!one("moqui.basic.Uom", {uomId: currencyUomId})) denied("CURRENCY_INVALID", "Choose a currency")
+    requireCurrency(currencyUomId)
     const fromDate = dateOf(p.fromDate, "From date")
     const thruDate = dateOf(p.thruDate, "Through date")
     if (fromDate != null && thruDate != null && thruDate <= fromDate) denied("DATE_INVALID", "The agreement ends after it starts")
@@ -723,7 +726,7 @@ function storeAgreement(p) {
     }
     if (given(p, "currencyUomId") && !blank(p.currencyUomId) && String(p.currencyUomId) !== agreement.currencyUomId) {
         if (!draft) denied("CURRENCY_LOCKED", "An active agreement's currency stays")
-        if (!one("moqui.basic.Uom", {uomId: String(p.currencyUomId)})) denied("CURRENCY_INVALID", "Choose a currency")
+        requireCurrency(String(p.currencyUomId))
         changes.currencyUomId = String(p.currencyUomId)
     }
     const from = given(p, "fromDate") ? dateOf(p.fromDate, "From date") : ms(agreement.fromDate)
