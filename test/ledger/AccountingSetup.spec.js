@@ -551,6 +551,33 @@ feature("turning self approval on takes ACCOUNTING_SELF_APPROVAL; keeping it on 
     }
 })
 
+// the same in a write of the row: a holder turns it on, and finance administration changes the row with it on and turns it off
+feature("a holder of ACCOUNTING_SELF_APPROVAL turns self approval on in the preference's row, and finance administration turns it off", {
+    when() {
+        const entity = "mantle.ledger.config.PartyAcctgPreference"
+        login("john.doe")
+        const permitted = helper().user({org}, "SELFROW", ["ACCOUNTING_ADMIN", "ACCOUNTING_SELF_APPROVAL"])
+        const stored = () => one(entity, {organizationPartyId: org})
+        const row = values => {
+            svc("update#" + entity, {organizationPartyId: org, ...values})
+            return stored().allowAccountingSelfApproval
+        }
+        const {invoiceApprovalRequired} = stored()
+        login(permitted)
+        const turnedOn = row({allowAccountingSelfApproval: "Y"})
+        login(users.admin)
+        const kept = row({invoiceApprovalRequired: "Y"})
+        const turnedOff = row({allowAccountingSelfApproval: "N", invoiceApprovalRequired})
+        login("john.doe")
+        return {turnedOn, kept, turnedOff}
+    },
+    then({turnedOn, kept, turnedOff}) {
+        turnedOn == "Y"
+        kept == "Y"
+        turnedOff == "N"
+    }
+})
+
 // the amount above which a payment needs a second person: finance administration sets a first one and lowers it, and saves other
 // settings with it as it is; a holder of ACCOUNTING_SELF_APPROVAL also raises and removes it, on the page's service and on the row
 feature("a payment approval amount is set and lowered by finance administration, raised and removed with ACCOUNTING_SELF_APPROVAL", {
