@@ -556,6 +556,30 @@ feature("unsubscribe from all marketing email by token: that organization's list
     },
 })
 
+feature("a list link's undo gives the address's marketing consent back when the link withdrew it, and leaves a withdrawal made since", {
+    when() {
+        const state = () => [statusOf("promo", "Cora"), consentRows("Cora", { contactListId: null, purposeEnumId: "PcpMarketingEmail" })[0].statusId]
+        const again = (minutes) => anonymously(minutes, () => call(APPLY, { token: token.news, listChoices: [{ contactListId: list.promo, subscribed: true }] }))
+        const all = (minutes) => anonymously(minutes, () => call(APPLY, { token: token.news, unsubscribeAll: true }))
+        again(16.1)
+        const own = state()
+        all(16.2)
+        at(16.3)
+        call(`${CONSENT}.store#PartyConsent`, { partyId: party.Cora, contactMechId: email.Cora, purposeEnumId: "PcpMarketingEmail",
+            statusId: "PconWithdrawn", sourceEnumId: "PcsStaff" })
+        again(16.4)
+        const since = state()
+        // as the features after this one find it
+        all(16.5)
+        return { own, since, last: state() }
+    },
+    then({ own, since, last }) {
+        own == ["CLPT_ACCEPTED", "PconGranted"]
+        since == ["CLPT_ACCEPTED", "PconWithdrawn"]
+        last == ["CLPT_UNSUBSCRIBED", "PconWithdrawn"]
+    },
+})
+
 feature("find#Consents: one row per party with its addresses, lists and purposes; each filter; paging; the CSV export", {
     when() {
         at(17)
