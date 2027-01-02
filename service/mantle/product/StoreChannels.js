@@ -49,8 +49,10 @@ const limits = {
     // orders in one receipt or import file, lines in one order
     orders: 500,
     lines: 200,
-    // an import file's size
+    // the size of an import file and of a message of orders
     bytes: 2 * 1024 * 1024,
+    // what is kept of the text of a message or an order past its limits
+    keptText: 4000,
     // the rows of a detail's lists
     detail: 50,
     // an error's first line as shown
@@ -810,6 +812,8 @@ function retryStoreMessage(p) {
 // The canonical channel order (mapping version 1): only the fields the mapping reads, normalized, so its hash is the same for
 // the same order however it was spelled or ordered (an order with no currency is in the store's). Anything else a channel
 // sends is not kept in it.
+const linesOf = raw => (Array.isArray(raw?.items) ? raw.items : Array.isArray(raw?.lines) ? raw.lines : [])
+const lineCount = raw => linesOf(raw).length
 function canonicalOrder(raw, index, storeCurrencyUomId) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw))
         denied("ORDER_UNREADABLE", "Order " + (index + 1) + " is not an object")
@@ -824,7 +828,7 @@ function canonicalOrder(raw, index, storeCurrencyUomId) {
                 limits.externalId +
                 " characters or holds control characters"
         )
-    const items = Array.isArray(raw.items) ? raw.items : Array.isArray(raw.lines) ? raw.lines : []
+    const items = linesOf(raw)
     const placed = text(raw.placedDate)
     const placedMs = placed ? ms(placed) : null
     const order = {
@@ -993,13 +997,21 @@ function intakeOrder(b, raw, index, parentMessageId, storeCurrencyUomId) {
         : null
     if (kept) return kept.statusId === "SmsgReceived" ? kept.systemMessageId : null
     let order
+    const overLines = lineCount(raw) > limits.lines
     try {
+        if (overLines) denied("TOO_MANY_LINES", "Order " + (index + 1) + " has more than " + limits.lines + " lines")
         order = canonicalOrder(raw, index, storeCurrencyUomId)
     } catch (error) {
-        // an order that cannot be read is kept as it came, failed, so the receipt says what was refused
+        // an order that cannot be read is kept as it came, failed, so the receipt says what was refused; the start of one with
+        // too many lines
+        const rawText = JSON.stringify(raw ?? null)
         const created = call(
             "create#" + MESSAGE,
-            Object.assign({}, base, {statusId: "SmsgError", messageText: JSON.stringify(raw ?? null), failCount: 1})
+            Object.assign({}, base, {
+                statusId: "SmsgError",
+                messageText: overLines ? shortened(rawText) : rawText,
+                failCount: 1
+            })
         )
         call("create#" + ERROR, {
             systemMessageId: created.systemMessageId,
@@ -1079,13 +1091,17 @@ function receiveChannelOrders(p) {
     // the API's intake only from an authenticated remote: an operator who later set no authentication stops it
     else if (!remote.messageAuthEnumId || remote.messageAuthEnumId === "SmatNone")
         denied("BINDING_UNAUTHENTICATED", "The integration's endpoint has no authentication; its intake is stopped")
+    const messageText = String(p.messageText ?? "")
     let data = null
-    let unreadable = null
-    try {
-        data = JSON.parse(String(p.messageText ?? ""))
-    } catch (error) {
-        unreadable = "MESSAGE_UNREADABLE: the message is not JSON (" + safeError(error.message) + ")"
-    }
+    // an import's batch was held to the size as a file
+    const large = !parentId && tooLarge(messageText)
+    let unreadable = large ? "MESSAGE_TOO_LARGE: a message holds at most 2 MiB" : null
+    if (!unreadable)
+        try {
+            data = JSON.parse(messageText)
+        } catch (error) {
+            unreadable = "MESSAGE_UNREADABLE: the message is not JSON (" + safeError(error.message) + ")"
+        }
     const orders = data == null ? [] : Array.isArray(data) ? data : Array.isArray(data.orders) ? data.orders : [data]
     if (!unreadable && !orders.length) unreadable = "ORDERS_REQUIRED: the message holds no order"
     if (!unreadable && orders.length > limits.orders)
@@ -1101,9 +1117,9 @@ function receiveChannelOrders(p) {
             initDate: ec.user.nowTimestamp,
             processedDate: unreadable ? null : ec.user.nowTimestamp,
             failCount: unreadable ? 1 : 0,
-            messageText: String(p.messageText ?? ""),
+            messageText: large ? shortened(messageText) : messageText,
             docType: RECEIPT_KIND,
-            contentHash: hash(String(p.messageText ?? ""))
+            contentHash: hash(messageText)
         })
         parentId = receipt.systemMessageId
         if (unreadable)
@@ -1258,6 +1274,9 @@ function parseCsv(textValue) {
         return order
     })
 }
+// Whether a file's or a message's text is over the size limit, in bytes (F169): a character is one to four in UTF-8.
+const tooLarge = value => value.length > limits.bytes || utf8Length(value) > limits.bytes
+const shortened = value => (value.length > limits.keptText ? value.slice(0, limits.keptText) + "…" : value)
 // The length of a text in UTF-8 bytes.
 function utf8Length(value) {
     let bytes = 0
@@ -1288,9 +1307,7 @@ function importFileText(p) {
         return {textValue: file.getString("UTF-8"), fileName: String(file.getName() || "")}
     }
     const textValue = String(p.importText ?? "")
-    // bytes, as the upload's limit counts them (F169): a character is one to four bytes in UTF-8
-    if (textValue.length > limits.bytes || utf8Length(textValue) > limits.bytes)
-        denied("IMPORT_TOO_LARGE", "An import file holds at most 2 MiB")
+    if (tooLarge(textValue)) denied("IMPORT_TOO_LARGE", "An import file holds at most 2 MiB")
     return {textValue, fileName: String(p.fileName || "")}
 }
 function batchIn(s, systemMessageId) {
