@@ -1188,7 +1188,8 @@ along with this software (see the LICENSE.md file). If not, see
             time, employment, relationships of other parties to it, parties merged into it: every foreign key to Party in the
             data model, and the messages sent to it) is disabled instead (Party.disabled Y, as a merge leaves a party), its
             current book memberships end and it leaves its book groups, so its history stays whole. referencedByList names
-            what kept it.
+            what kept it. Either way the contact's access to the portal pages of the customers and suppliers they are a contact
+            of ends, as end#RelatedContact ends it.
         </description>
         <in-parameters><parameter name="partyId" required="true"/></in-parameters>
         <out-parameters>
@@ -1227,7 +1228,17 @@ along with this software (see the LICENSE.md file). If not, see
             const removal = ec.resource.script('component://mr-mantle/service/mantle/party/PartyRemoval.js')
             referencedByList = removal.references(partyId)
 
+            // the access of the contact's account to a customer's or supplier's portal pages is found by the contact's addresses
+            // and relationships, so it ends before either goes
             const now = ec.user.nowTimestamp
+            const contactOf = Array.from(ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', partyId)
+                    .condition('relationshipTypeEnumId', 'in', ['PrtContact', 'PrtEmployee', 'PrtRepresentative']).disableAuthz().list())
+            for (const outsidePartyId of new Set(contactOf.map((row) => row.toPartyId))) {
+                ec.service.sync().name('mantle.party.ExternalAccessServices.end#RelatedContact')
+                        .parameters({partyId, outsidePartyId, thruDate: now, leaving: true}).disableAuthz().call()
+                if (ec.message.hasError()) return
+            }
+
             if (referencedByList.length) {
                 // disabled, as a merge leaves a party: out of its books and groups, those not open to the user too, the rest of its
                 // history whole

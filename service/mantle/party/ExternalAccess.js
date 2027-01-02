@@ -363,7 +363,7 @@ function renewable(capabilityId, owners) {
 }
 // A new token for what a renewable capability allows, as a capability of its own with the same record, scopes, revision, issuer
 // and end: a stored message sent again (MessageLinks.js), whose own token is not kept. The token, or null. The caller has checked
-// who may send the message; the new link stays its first issuer's.
+// who may send the message; the new link stays its first issuer's, and ends with the one it was renewed from (revoke).
 function renew(capabilityId, owners) {
     const row = renewable(capabilityId, owners)
     if (!row) return null
@@ -380,7 +380,8 @@ function renew(capabilityId, owners) {
         recordRevision: row.recordRevision ?? null,
         fromDate: ec.user.nowTimestamp,
         thruDate: row.thruDate,
-        createdByUserId: row.createdByUserId || null
+        createdByUserId: row.createdByUserId || null,
+        renewedFromCapabilityId: row.externalAccessCapabilityId
     })
     return token
 }
@@ -607,8 +608,13 @@ function revoke(p) {
     const row = find(C, {externalAccessCapabilityId: p.capabilityId}).forUpdate(true).one()
     if (!row) denied("CAPABILITY_UNAVAILABLE", "This link is not available")
     requireCapabilityIssuer(row)
-    if (!row.revokedDate)
-        call("update#" + C, {externalAccessCapabilityId: row.externalAccessCapabilityId, revokedDate: ec.user.nowTimestamp, revokedByUserId: ec.user.userId})
+    // and the links that a message sent again had made from it, and from those
+    const ending = [row]
+    for (const link of ending) {
+        if (!link.revokedDate)
+            call("update#" + C, {externalAccessCapabilityId: link.externalAccessCapabilityId, revokedDate: ec.user.nowTimestamp, revokedByUserId: ec.user.userId})
+        ending.push(...rows(C, {renewedFromCapabilityId: link.externalAccessCapabilityId}))
+    }
     return {capabilityId: row.externalAccessCapabilityId, revoked: true}
 }
 // End a record's links in effect for a scope made by one kind of issuer (the organization, or a contact; null for both); the
@@ -737,6 +743,18 @@ const appKinds = {
     // SALES_CUSTOMER_INVITE, the customer a person or an organization, as Support's
     sales: {permissions: ["SALES_CUSTOMER_INVITE"], persons: true}
 }
+// Whether a party has the role an app's contacts are of: a Support or Sales invitation is for a customer of the organization
+// (Customer Service P15)
+const roleFits = (app, partyId) =>
+    !["support", "sales"].includes(app) || !!one("mantle.party.PartyRole", {partyId, roleTypeId: "Customer"})
+// Why an invitation's access is not given any more when it is redeemed, by what invite() checks of the party and the app; null
+// when it is. Who invited is not asked again: an invitation outlasts the inviter's own work.
+function outdated(scope) {
+    if (internal(scope.partyId)) return "the party is an internal organization"
+    if (!roleFits(scope.app, scope.partyId)) return "the party is no customer"
+    const apps = ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
+    return apps.sitesFor(scope.app, scope.organizationPartyId).length ? null : "the organization has no published site with the app"
+}
 function invite(p) {
     const app = appKinds[p.app]
     if (!app) denied("APP_INVALID", "Choose the app to invite the contact to")
@@ -746,14 +764,14 @@ function invite(p) {
         denied("PARTY_INVALID", "Choose an outside organization")
     if (!party.partyTypeEnumId || !["PtyOrganization", "PtyPerson"].includes(party.partyTypeEnumId))
         denied("PARTY_INVALID", "Choose an outside organization or person")
-    // a Support invitation is for a customer of the organization (Customer Service P15)
-    if (["support", "sales"].includes(p.app) && !one("mantle.party.PartyRole", {partyId: p.partyId, roleTypeId: "Customer"}))
-        denied("PARTY_INVALID", "Choose a customer")
+    if (!roleFits(p.app, p.partyId)) denied("PARTY_INVALID", "Choose a customer")
     const apps = ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
     const siteId = apps.sitesFor(p.app, p.organizationPartyId)[0]
     if (!siteId) denied("SITE_UNAVAILABLE", "The organization has no published site with this app")
     const email = String(p.emailAddress || "").trim().toLowerCase()
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) denied("EMAIL_INVALID", "Enter the contact's email address")
+    // the earlier invitations of the address to the same access end: the new one says what it gives
+    openInvitations(email, {outsidePartyId: p.partyId, organizationPartyId: p.organizationPartyId, app: p.app}).forEach(revokeInvitation)
     const token = ec.user.randomString(32) + ec.user.randomString(32)
     const invitationId = ec.user.randomString(32)
     const expiresAt = new Date(Date.now() + 14 * 86400000)
@@ -783,10 +801,16 @@ function invite(p) {
         invitationUrl: apps.pageUrl(siteId, "account", "/Invitation?token=" + encodeURIComponent(token))
     }
 }
-// On redeem: the account's party gets a contact grant for each app, organization and outside party the invitation names.
+// On redeem: the account's party gets a contact grant for each app, organization and outside party the invitation names, but for
+// one that does not fit any more, which is logged.
 function bindContact(partyId, scopes) {
     for (const scope of Array.isArray(scopes) ? scopes : []) {
         if (!scope?.partyId || !scope.organizationPartyId || !appKinds[scope.app]) continue
+        const reason = outdated(scope)
+        if (reason) {
+            ec.logger.warn(`Invitation redeemed by party ${partyId}: no access to ${scope.app} of ${scope.organizationPartyId} for ${scope.partyId}, ${reason}`)
+            continue
+        }
         const key = {partyId, outsidePartyId: scope.partyId, organizationPartyId: scope.organizationPartyId, app: scope.app}
         const administrator = scope.administrator === "Y" ? "Y" : null
         const current = rows(G, key).find(row => lib.entityLib.active(row))
@@ -819,15 +843,16 @@ function grantOf(contactPartyId) {
     const emails = emailsOf([contactPartyId])
     return row => row.partyId === contactPartyId || accountsOf(row.partyId).some(account => emails.has(addressText(account.emailAddress)))
 }
-// The email addresses of parties, past ones too unless current.
-function emailsOf(partyIds, current = false) {
-    if (!partyIds.length) return new Set()
+// The email addresses of parties, past ones too unless current; addressRows each with its party.
+const emailsOf = (partyIds, current = false) => new Set(addressRows(partyIds, current).map(({email}) => email))
+function addressRows(partyIds, current = false) {
+    if (!partyIds.length) return []
     const query = ec.entity
         .find("mantle.party.contact.PartyContactMechInfo")
         .condition("partyId", "in", partyIds)
         .condition("contactMechTypeEnumId", "CmtEmailAddress")
     if (current) query.conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-    return new Set(Array.from(query.disableAuthz().list(), row => addressText(row.infoString)).filter(Boolean))
+    return Array.from(query.disableAuthz().list(), row => ({partyId: row.partyId, email: addressText(row.infoString)})).filter(({email}) => email)
 }
 // The people who reach the records of an outside party (outsidePartyId) by a grant in effect, or with contactPartyId that one
 // contact of it, on the apps and in the organizations the caller may invite to; the others are left out.
@@ -859,8 +884,8 @@ function contacts(p) {
         }))
 }
 // A grant ends at a time, and with it the links the contact made to records of that party on the app; the party's other
-// contacts and the organization's own links stay. An invitation not used yet, of the same party and app to the contact's
-// address, is revoked, or it would give the grant again.
+// contacts and the organization's own links stay. An invitation not used yet, of the same party and app to an address of the
+// account or of the contact it is, is revoked, or it would give the grant again.
 function endGrant(row, thruDate = ec.user.nowTimestamp) {
     const until = lib.ms(thruDate)
     if (!row.thruDate || lib.ms(row.thruDate) > until)
@@ -878,8 +903,25 @@ function endGrant(row, thruDate = ec.user.nowTimestamp) {
                     externalAccessCapabilityId: link.externalAccessCapabilityId,
                     ...(until > lib.ms(ec.user.nowTimestamp) ? {thruDate} : {revokedDate: ec.user.nowTimestamp, revokedByUserId: ec.user.userId})
                 })
-    for (const email of new Set(accounts.map(account => addressText(account.emailAddress)).filter(Boolean)))
-        openInvitations(email, row).forEach(revokeInvitation)
+    const own = accounts.map(account => addressText(account.emailAddress)).filter(Boolean)
+    for (const email of new Set([...own, ...otherAddresses(row, own)])) openInvitations(email, row).forEach(revokeInvitation)
+}
+// The other addresses of the contact of the outside party whose grant it is (grantOf's rule), but for those another contact has
+// too; none when its account's address (own) is of several contacts, as a shared mailbox's grant is nobody's in particular.
+function otherAddresses(row, own) {
+    const contactIds = [
+        ...new Set(
+            rows("mantle.party.PartyRelationship", {toPartyId: row.outsidePartyId})
+                .filter(related => contactTypes.includes(related.relationshipTypeEnumId) && lib.entityLib.active(related))
+                .map(related => related.fromPartyId)
+        )
+    ]
+    const emails = addressRows(contactIds)
+    const named = contactIds.includes(row.partyId) ? [row.partyId] : emails.filter(({email}) => own.includes(email)).map(({partyId}) => partyId)
+    const [contactPartyId, ...others] = new Set(named)
+    if (!contactPartyId || others.length) return []
+    const shared = emailsOf(contactIds.filter(partyId => partyId !== contactPartyId), true)
+    return emails.filter(({partyId, email}) => partyId === contactPartyId && !shared.has(email)).map(({email}) => email)
 }
 // The invitations to an address that are not used yet and give a grant as invited reads it
 const openInvitations = (email, row) =>
@@ -940,7 +982,8 @@ const contactTypes = ["PrtContact", "PrtEmployee", "PrtRepresentative"]
 // A person's relationship to an outside party ended (or gets its end): the grants of that person there end with it, unless
 // another of these relationships to the party goes on. A person's own party, and one with no such relationship, are untouched, as
 // is a grant matched by an email address that another contact who stays has too (a shared mailbox): it is ended by who may invite.
-// An invitation to the person's address there, not used yet, goes with it, for one who has no grant as well.
+// An invitation to the person's address there, not used yet, goes with it, for one who has no grant as well. With leaving the
+// person goes whatever relationship is still on record (a contact deleted).
 function endRelated(p) {
     if (!p.partyId || !p.outsidePartyId || !p.thruDate) return
     const until = lib.ms(p.thruDate)
@@ -954,6 +997,7 @@ function endRelated(p) {
     const staying = rows("mantle.party.PartyRelationship", {toPartyId: p.outsidePartyId})
         .filter(row => contactTypes.includes(row.relationshipTypeEnumId) && (!row.thruDate || lib.ms(row.thruDate) > until))
         .map(row => row.fromPartyId)
+        .filter(partyId => !p.leaving || partyId !== p.partyId)
     if (staying.includes(p.partyId)) return
     const shared = emailsOf([...new Set(staying)], true)
     for (const {email, invitations} of waiting) if (!shared.has(email)) invitations.forEach(revokeInvitation)

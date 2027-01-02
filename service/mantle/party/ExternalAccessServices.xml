@@ -101,7 +101,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="revoke" noun="AccessCapability" allow-remote="false">
-        <description>End a capability now, with the permission that issues it in its record's organization.</description>
+        <description>End a capability now, with the permission that issues it in its record's organization, and those made from
+            it when a stored message was sent again.</description>
         <in-parameters><parameter name="capabilityId" required="true"/></in-parameters>
         <out-parameters><parameter name="revoked" type="Boolean"/></out-parameters>
         <actions>
@@ -149,7 +150,9 @@ along with this software (see the LICENSE.md file). If not, see
             makes the account's party a contact (PrtContact) of the party; it gives no user group.
             For support (Customer Service P15) SUPPORT_CONTACT_INVITE, and for sales (Sales P13, PASS Sales) SALES_CUSTOMER_INVITE,
             the party a customer of the organization, a person (a consumer) or an organization; administrator Y makes the contact a customer administrator, who sees the
-            customer's cases, not only their own.</description>
+            customer's cases, not only their own. An earlier invitation of the address to the same app, organization and party
+            that is not used yet ends. Redeeming one gives no access to a party or an app that would not be offered any more:
+            an internal organization, no Customer for support and sales, no published site with the app.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="app" required="true"/>
@@ -196,8 +199,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="end" noun="Contact" allow-remote="false">
         <description>Does not delete: end a contact's access to an outside party's records on an app's public pages now
             (find#Contacts), with the permission of invite#Contact in the organization. The links the contact made to
-            those records end with it, and an invitation to the same party and app that the contact has not used is
-            revoked; the party's other contacts, the organization's own links and the account itself stay. Inviting the
+            those records end with it, and an invitation to the same party and app that the contact has not used, to any
+            address of theirs, is revoked; the party's other contacts, the organization's own links and the account itself stay. Inviting the
             contact again gives access again.</description>
         <in-parameters>
             <parameter name="externalAccessContactId" required="true"/>
@@ -209,8 +212,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="end" noun="RelatedContact" allow-remote="false">
-        <description>A person's contact relationship to a customer or supplier ended, or was given an end (the entity ECA
-            ContactEndsAccess): their access to its records on the public pages ends at the same time, as end#Contact ends it,
+        <description>A person's contact relationship to a customer or supplier ended, was given an end or was deleted (the entity
+            ECAs ContactEndsAccess and DeletedContactEndsAccess): their access to its records on the public pages ends at the
+            same time, as end#Contact ends it,
             unless another contact, employee or representative relationship of theirs to it goes on, and an invitation of theirs
             to it that is not used yet is revoked, whether or not they have access. Access of an account whose
             email address another of its contacts has too (a shared mailbox) stays, for end#Contact. A relationship set back in
@@ -219,10 +223,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="partyId" required="true"/>
             <parameter name="outsidePartyId" required="true"/>
             <parameter name="thruDate" type="Timestamp" required="true"/>
+            <parameter name="leaving" type="Boolean" default="false"><description>The person goes whatever relationship to it is still
+                on record: a contact being deleted (ContactBookServices delete#Contact)</description></parameter>
         </in-parameters>
         <actions>
             <set field="access" from="ec.resource.script('component://mr-mantle/service/mantle/party/ExternalAccess.js')"/>
-            <script>access.endRelated({partyId:partyId, outsidePartyId:outsidePartyId, thruDate:thruDate})</script>
+            <script>access.endRelated({partyId:partyId, outsidePartyId:outsidePartyId, thruDate:thruDate, leaving:leaving})</script>
         </actions>
     </service>
     <service verb="end" noun="SiteMember" allow-remote="false">
