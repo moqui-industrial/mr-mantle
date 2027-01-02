@@ -109,6 +109,9 @@ function ratingOf(fields) {
     return null
 }
 const formFields = (formId, asOfDate = null, drafts = false) => forms.formAt(formId, asOfDate, drafts)
+// The checkbox by which a customer agrees to be contacted about the answer: a copied form keeps its name, and no other
+// checkbox stands for it.
+const consentField = "contactOk"
 // The default form: a required rating 1 to 5 (or 1 to 3), an optional reason and comment, and the customer's consent to be
 // contacted about the answer.
 function seedFields(scale) {
@@ -149,7 +152,7 @@ function seedFields(scale) {
             isRequired: "N"
         },
         {
-            newFieldName: "contactOk",
+            newFieldName: consentField,
             title: "You may contact me about my answer",
             fieldTypeEnumId: "DBFFT_check",
             isRequired: "N",
@@ -948,6 +951,7 @@ const operations = {
 const pageOperations = new Set(["getInvitation", "submitCaseFeedback"])
 ;({
     PURPOSE,
+    consentField,
     ratingOf,
     formFields,
     problemsOf,
