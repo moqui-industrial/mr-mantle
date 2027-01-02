@@ -16,6 +16,7 @@ const zones = ec.resource.script("component://mr-mantle/service/mantle/party/Tim
 const belongings = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
 const {nextNumber, OWNER, BARCODE, TAKEN_BACK} = ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js")
 const {ASSET, BOX, FACILITY, LEFT, home, isGone} = belongings
+const takenAs = (...ids) => ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdRepairs.js").takenAs(...ids)
 const ASSIGNMENT = "mantle.product.asset.AssetPartyAssignment"
 const IDENTIFICATION = "mantle.product.asset.AssetIdentification"
 const AUDIT = "moqui.entity.EntityAuditLog"
@@ -210,16 +211,9 @@ function getPhoto(p) {
     const rows = photoRows(entity, recordId)
     const row = text(p.recordContentId) ? rows.find(({recordContentId}) => recordContentId === text(p.recordContentId)) : rows[0]
     if (!row) return {photoLocation: null}
-    const size = Math.min(2048, Math.max(64, Number(p.size) || 256))
-    const key = ec.resource.digestText([row.recordContentId, row.contentLocation, size].join("\n"), "sha256").slice(0, 40)
-    const photoLocation = `runtime://tmp/preview/${key}.png`
-    if (ec.resource.getLocationReference(photoLocation).getExists()) return {photoLocation}
-    // one that no picture is made of is not read again at each view
-    const refused = ec.resource.getLocationReference(`runtime://tmp/preview/${key}.none`)
-    if (refused.getExists()) return {photoLocation: null}
-    if (ec.resource.makeThumbnail(row.contentLocation, photoLocation, size)) return {photoLocation}
-    refused.putText("none")
-    return {photoLocation: null}
+    return {
+        photoLocation: ec.resource.script("component://mr-mantle/service/mantle/record/RecordPicture.js").pictureOf(row, p.size)
+    }
 }
 // What goes on about a thing, for who no longer has it: each kind for who sees it. {kind: chore, plan, repair or report,
 // recordId, name}. Nothing ends by itself
@@ -257,7 +251,7 @@ const OPEN = [
             )
     },
     {
-        // a problem that nobody has taken yet: one that was is the repair's
+        // a problem that nobody has taken yet: one that was is a repair, which is named above
         permission: "MAINTENANCE_VIEW",
         read: (assetId, organizationPartyId) =>
             listed(
@@ -271,7 +265,7 @@ const OPEN = [
                         )
                     ),
                 ["report", "requestId", "requestName"]
-            )
+            ).filter(row => !takenAs(row.recordId, organizationPartyId))
     }
 ]
 const listed = (query, [kind, key, name]) =>

@@ -9,9 +9,9 @@
             description="Somebody of your household reported a problem" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${personName} reported a problem with ${targetName}: ${problemName}"/>
-    <!-- to who was given it: personName, workName, targetName -->
+    <!-- to who was given it: personName, workName, targetName; and to who had it, when somebody else has it: without these names, and without a record, for who does not see it any more -->
     <moqui.security.user.NotificationTopic topic="HouseholdRepairGiven" inboxEnumId="NinNotifications"
-            description="Somebody of your household gave you a repair or care to do" typeString="info" showAlert="Y" persistOnSend="Y"
+            description="Somebody of your household gave you a repair or care to do, or has one of yours now" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${personName} gave you this to do: ${workName} (${targetName})"/>
     <!-- to who plans repairs, as the work of a plan is made: workName, targetName -->
@@ -19,4 +19,6 @@
             description="Planned care of something in your household is due" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="It is time for this: ${workName} (${targetName})"/>
+    <!-- who comes from outside to do a repair: named on it (WorkEffortParty), with no right by it (work/HouseholdRepairs.js) -->
+    <mantle.party.RoleType roleTypeId="Contractor" description="Contractor"/>
 </entity-facade-xml>

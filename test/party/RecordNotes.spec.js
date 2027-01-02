@@ -155,6 +155,22 @@ feature("a user mentioned who may open the record is told of it, with its text a
     },
 })
 
+feature("a notice has the note as text, read once, and its mail writes that as text again", {
+    when() {
+        const body = '<p>Use &lt;b&gt; &amp; "bold",&nbsp;it&#39;s &amp;amp; here</p><p>&lt;img src=x&gt;</p>'
+        const {summary} = call("mantle.party.CommunicationServices.make#RecordNotificationMessage",
+            {recordEntityName: "mantle.request.Request", recordId: "RN-R1", body}).message
+        const mail = mode => ec.screen.makeTest().rootScreen("component://framework/screen/NotificationEmail.xml").renderMode(mode)
+            .render("", {title: summary, topic: "ChatterMention", sentDate: ec.user.nowTimestamp}).output
+        return {summary, html: mail("html"), text: mail("text")}
+    },
+    then({summary, html, text}) {
+        summary == 'Use <b> & "bold", it\'s &amp; here <img src=x>'
+        html.includes("Use &lt;b&gt; &amp; &quot;bold&quot;, it&#39;s &amp;amp; here &lt;img src=x&gt;") == true
+        text.includes(summary) == true
+    }
+})
+
 feature("another user may change neither the note nor it as a request comment, and it stays as it was", {
     when() {
         at(6)

@@ -25,6 +25,7 @@ const {ASSET, BOX, home} = belongings
 const AUDIT = "moqui.entity.EntityAuditLog"
 const TIMES = "mantle.work.chore.ChoreOccurrenceDetail"
 const METER = "mantle.product.maintenance.AssetMeter"
+const REPAIRS = "mantle.work.maintenance.MaintenanceWorkOrderDetail"
 const MOST = 100
 const is = () => ec.entity.conditionFactory
 const either = (...parts) => is().makeCondition(parts, "or")
@@ -220,6 +221,45 @@ const chores = {
         }))
     }
 }
+// The repairs and the care that were done of it, or there, with how that went and who did it, for who sees all repairs: who reported one reads how it
+// stands on its page
+const repairs = {
+    key: "repair",
+    of: "both",
+    permission: "MAINTENANCE_VIEW",
+    source: ({assetId, facilityIds, here}) => ({
+        find: () =>
+            find(REPAIRS, {organizationPartyId: here})
+                .condition(assetId ? "assetId" : "facilityId", assetId ? "equals" : "in", assetId || facilityIds)
+                .condition("statusId", "in", ["WeComplete", "WeClosed"])
+                .condition("actualCompletionDate", "is-not-null", null),
+        date: "actualCompletionDate",
+        id: "workEffortId"
+    }),
+    dress(rows, {all, facilityIds}) {
+        const {assigneesOf, CONTRACTOR} = ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdRepairs.js")
+        const ids = rows.map(row => row.workEffortId)
+        const people = [...assigneesOf(ids), ...assigneesOf(ids, CONTRACTOR)]
+        const names = lib.partyNames(people.map(row => row.partyId))
+        const things = facilityIds
+            ? belongings.byKey(rowsIn(ASSET, "assetId", unique(rows.map(row => row.assetId).filter(Boolean))), "assetId")
+            : new Map()
+        return rows.map(row => ({
+            kind: row.maintenanceKindEnumId === "MkCorrective" ? "repair" : "care",
+            workEffortId: row.workEffortId,
+            repairName: row.workEffortName || "",
+            outcomeEnumId: row.outcomeEnumId || null,
+            doneByName:
+                people
+                    .filter(each => each.workEffortId === row.workEffortId)
+                    .map(each => names[each.partyId] || ec.l10n.localize("Somebody"))
+                    .join(", ") || null,
+            ...(facilityIds
+                ? {placeName: belongings.placeName(all.get(row.facilityId)), ofName: things.get(row.assetId)?.assetName || null}
+                : {})
+        }))
+    }
+}
 // What came to a place, or to one inside it, and what left it: things, which are told of when they moved by themselves, and
 // boxes, which are told of once with all that is in them. The log is read by the household's own things and boxes (ids), and so
 // not by what moved anywhere
@@ -298,7 +338,7 @@ const endedThere = {
         })
     }
 }
-const PARTS = [movedThing, ended, price, readings, chores, passingThings, passingBoxes, endedThere]
+const PARTS = [movedThing, ended, price, readings, chores, repairs, passingThings, passingBoxes, endedThere]
 
 // ===== the one list =====
 // The entries of a part in order, read as they are asked for: peek() the next one or null, {at, id, row}; take() goes on. after:

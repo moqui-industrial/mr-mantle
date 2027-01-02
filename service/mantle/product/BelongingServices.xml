@@ -301,7 +301,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="historyList" type="List"><description>{entryId, day (yyyy-MM-dd), kind, and by the kind: added; moved (from and to, each {facilityId, placeName, containerId, boxName} where it is known; isPlaceChanged, and isWithBox
                 where its box was moved); retired (endReasonEnumId, endReasonText, endedToName, and endedDay, the day that it left); restored; price (fromAmount and fromUomId, toAmount and toUomId; the first has no from); reading (assetMeterId, meterText, meterValue, meterUomId, reasonText); chore (choreId, workEffortId, choreName,
-                doneByName). At a place, added and moved name the thing (assetId, assetName) or the box (containerId, boxName), retired and restored the thing and its placeName, and chore has placeName. A page passes over a kind that it
+                doneByName); repair, and care for what was done and not broken (workEffortId, repairName, outcomeEnumId, doneByName; at a place ofName, the thing, and placeName). At a place, added and moved name the thing (assetId, assetName) or the box (containerId, boxName), retired and restored the thing and its placeName, and chore has placeName. A page passes over a kind that it
                 does not know, as later ones are added}</description></parameter>
             <parameter name="nextCursor"><description>Empty at the end</description></parameter>
         </out-parameters>

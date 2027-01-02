@@ -389,6 +389,19 @@ function guard(row, original) {
     )
         denied("NOTE_ORDER_FIXED", "The order sets its notes' books")
 }
+// A note or a message as one line of text, for a notice: without its tags, and with what it writes as &lt; or &amp; read, once. Who shows it encodes it
+const CHARACTERS = {lt: "<", gt: ">", amp: "&", quot: '"', apos: "'", nbsp: " "}
+function lineOf(body) {
+    return StringUtilities.stripTags(String(body || ""), " ")
+        .replace(/&(?:(lt|gt|amp|quot|apos|nbsp)|#(\d{1,7})|#x([\da-f]{1,6}));/gi, (written, name, number, hex) => {
+            if (name) return CHARACTERS[name.toLowerCase()]
+            const code = number ? Number(number) : parseInt(hex, 16)
+            return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : written
+        })
+        .replace(/\s+/g, " ")
+        .trim()
+}
+
 ;({
     EVENT,
     JOINS,
@@ -416,5 +429,6 @@ function guard(row, original) {
     householdScope,
     writerReadable,
     writerReader,
-    guard
+    guard,
+    lineOf
 })

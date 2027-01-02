@@ -5046,8 +5046,8 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
     <service verb="make" noun="RecordNotificationMessage">
-        <description>The message of a mention or follower notification: the record, its name in words with its id, or a task's own name, the
-            author's name, the subject, and a summary (the subject, or the start of the body as text).</description>
+        <description>The message of a mention or follower notification: the record, its name in words with its id, or the own name of a task and of what
+            is a household's (a repair, a thing, a place or a box: no id says anything there), the author's name, the subject, and a summary (the subject, or the start of the body as text).</description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
             <parameter name="recordId" required="true"/>
@@ -5062,9 +5062,10 @@ along with this software (see the LICENSE.md file). If not, see
             try { recordTypeName = ec.entity.makeValue(recordEntityName).getEntityNamePretty() } catch (err) { /* the short name */ }
             // a task by what it is called: send#RecordNotices names the record only to who may open it
             const task = recordEntityName === 'mantle.work.effort.WorkEffort' ? ec.entity.find(recordEntityName).condition('workEffortId', recordId).disableAuthz().one() : null
-            const taskName = task?.workEffortTypeEnumId === 'WetTask' ? task.workEffortName : null
+            const taskName = task?.workEffortTypeEnumId === 'WetTask' ? task.workEffortName
+                    : ec.resource.script('component://mr-mantle/service/mantle/record/HouseholdNames.js').nameOf(recordEntityName, recordId)
             const author = authorUserId ? ec.entity.find('moqui.security.UserAccount').condition('userId', authorUserId).disableAuthz().one() : null
-            const text = body ? StringUtilities.stripTags(String(body), ' ').replace(/\s+/g, ' ').trim() : ''
+            const text = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').lineOf(body)
             message = {recordEntityName: recordEntityName, recordId: recordId, recordName: taskName || `${recordTypeName} ${recordId}`,
                 communicationEventId: communicationEventId ?? null, authorUserId: authorUserId ?? null,
                 authorName: author ? (author.userFullName || author.username) : 'Someone', subject: subject ?? null,
