@@ -1247,3 +1247,44 @@ feature("a promotion that ends is taken off at the submit and named; a checkout 
         accepted.result.checkout.state == "paymentPending"
     }
 })
+
+feature("a guest who signs in after starting to check out goes on with a checkout of the account", {
+    when() {
+        const {token, view} = readyCart(ids.mug, 1, {physical: true})
+        const guest = checkoutRow(token)
+        const userId = prefix + "_SIGNIN"
+        system(() => {
+            make("mantle.party.Party", {partyId: userId, partyTypeEnumId: "PtyPerson"})
+            make("mantle.party.Person", {partyId: userId, firstName: "Sam", lastName: "Signin"})
+            make("mantle.party.PartyRole", {partyId: userId, roleTypeId: "Customer"})
+            make("moqui.security.UserAccount", {
+                userId,
+                username: userId,
+                partyId: userId,
+                emailAddress: "sam@shco.example.test",
+                currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+                passwordHashType: "SHA"
+            })
+        })
+        const signedIn = (service, input) => {
+            login(userId)
+            return ec.service
+                .sync()
+                .name(service)
+                .parameters({input: Object.assign({siteId: ids.site}, input)})
+                .call().result
+        }
+        const attached = signedIn(CART + "attach#Cart", {token})
+        const begun = signedIn(CHECKOUT + "begin#Checkout", {token: attached.token})
+        const rows = list("mantle.order.StoreCheckout", {orderId: guest.orderId})
+        return {view, attached, begun, rows, guestId: guest.storeCheckoutId}
+    },
+    then({view, attached, begun, rows, guestId}) {
+        view.checkout.state == "ready"
+        attached.attached == true && attached.cart.items.length == 1
+        begun.checkout.state == "editing"
+        rows.length == 2
+        rows.find(row => row.storeCheckoutId == guestId).statusId == "ScoExpired"
+        rows.find(row => row.storeCheckoutId != guestId).accountCheckout == "Y"
+    }
+})
