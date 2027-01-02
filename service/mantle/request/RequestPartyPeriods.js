@@ -55,6 +55,7 @@ function lock(requestId) {
 }
 // The ID must identify the role on the same request and party the caller was allowed to edit.
 function selected({requestPartyId, requestId, partyId, roleTypeId, endNow, thruDate, clearThruDate, receiveNotifications}) {
+    requireChange(requestId, roleTypeId)
     lock(requestId)
     const row = ec.entity
         .find(PARTY)
@@ -73,7 +74,7 @@ function selected({requestPartyId, requestId, partyId, roleTypeId, endNow, thruD
     return changes
 }
 
-// The REST item and list (find#RequestParties, update# and end#RequestPartyPeriod) check the caller themselves.
+// The REST item and list (find#RequestParties, update# and end#RequestPartyPeriod) check themselves that the caller sees the request.
 function visible(requestId) {
     if (!ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js").recordSeen("MantleRequest", requestId))
         denied("RECORD_UNAVAILABLE", "Choose an available request")
@@ -82,8 +83,13 @@ function visible(requestId) {
 // (PurchaseRequests.js requirePeople: its requester or a buyer). Another one is changed as Projects' triage changes it: in its
 // project by one who may work there (get#ProjectAccess), and with no project by ADMIN or a holder of PROJECT_MANAGE in its
 // organization, the rule of a task of no project (WorkAccess.js), or by any of them while it has none yet (intake). With
-// authorization off the caller decided.
-function requireChange(requestId, roleTypeId) {
+// authorization off the caller decided. newPartyId: the one party the role is to have (replace#RequestParty), no change where it has
+// it already. Each service here asks this, and a page does before it adds a party.
+function requireChange(requestId, roleTypeId, newPartyId = null) {
+    if (newPartyId) {
+        const holders = Array.from(find(PARTY, {requestId, roleTypeId}).list()).filter(row => active(row))
+        if (holders.length && holders.every(row => row.partyId === newPartyId)) return
+    }
     const {isCase} = ec.resource
         .script("component://mr-mantle/service/mantle/request/SupportCases.js")
         .execute("checkChange", {requestId})
@@ -91,7 +97,9 @@ function requireChange(requestId, roleTypeId) {
     const purchase = ec.resource.script("component://mr-mantle/service/mantle/request/PurchaseRequests.js")
     if (purchase.governs(requestId)) return purchase.requirePeople({requestId, roleTypeId})
     if (ec.artifactExecution.authzDisabled()) return
-    const {rootWorkEffortId, organizationPartyId} = find(REQUEST, {requestId}).one()
+    const request = find(REQUEST, {requestId}).one()
+    if (!request) denied("RECORD_UNAVAILABLE", "Choose an available request")
+    const {rootWorkEffortId, organizationPartyId} = request
     const work = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js")
     const allowed = rootWorkEffortId
         ? ec.service
@@ -173,4 +181,4 @@ function replace({requestId, roleTypeId, newPartyId}) {
     return added?.requestPartyId
 }
 
-;({guard, checkMerge, transfer, selected, replace, list, change, end})
+;({guard, checkMerge, transfer, requireChange, selected, replace, list, change, end})
