@@ -237,7 +237,7 @@ function findEquipment(p) {
                 containsText(field, p.text)
             )
             const registered = Array.from(
-                find(REGISTRATION)
+                registrationsHere()
                     .condition(anyOf([containsText("registrationNumber", p.text), containsText("licenseNumber", p.text)]))
                     .selectField("assetId")
                     .limit(100)
@@ -276,6 +276,13 @@ function findEquipment(p) {
         equipmentListPageRangeLow: paged.pageRangeLow,
         equipmentListPageRangeHigh: paged.pageRangeHigh
     }
+}
+// The registrations of the request's side: a household's papers are not among those that a business looks through, nor the other way round
+function registrationsHere() {
+    const query = find(REGISTRATION)
+    if (!households.ids().length) return query
+    const owned = households.conditionOf(households.limit("ownerPartyId"))
+    return query.condition(factory().makeConditionExists(ASSET, {assetId: "assetId"}, owned))
 }
 // Rows of equipment for a list, their names read in one query each.
 function equipmentRows(userScope, assets, facilities) {
