@@ -184,6 +184,8 @@ function remove(p) {
 
 // ===== papers as they are read =====
 const MOST_DAYS = 400
+// How long one that is over is told of, whatever was asked of the days before
+const DAYS_AFTER = 30
 // Who is told that a paper of these things ends: a Map of assetId to the people (parties)
 function hearersOf(assetIds, here) {
     const access = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
@@ -198,8 +200,8 @@ function hearersOf(assetIds, here) {
         })
     )
 }
-// find#AssetPapers: of one thing all, the one that lasts longest first; or of all things of the household those whose last day is within so
-// many days, before today or after it, that were neither renewed nor ended
+// find#AssetPapers: of one thing all, the one that lasts longest first; or of all things of the household those that end within so many
+// days or ended in the last DAYS_AFTER, and were neither renewed nor ended
 function findPapers(p) {
     const here = home(p.organizationPartyId)
     const [assetId, asked] = [text(p.assetId), text(p.endsWithinDays)]
@@ -210,7 +212,7 @@ function findPapers(p) {
     if (asked) {
         const days = Number(asked)
         if (!Number.isInteger(days) || days < 0 || days > MOST_DAYS) refuse("VALUE_INVALID", "Give the days as a whole number")
-        const [first, last] = [lib.addDays(today, -days), lib.addDays(today, days)]
+        const [first, last] = [lib.addDays(today, -DAYS_AFTER), lib.addDays(today, days)]
         const all = (...parts) => is().makeCondition(parts, "and")
         query
             .condition(

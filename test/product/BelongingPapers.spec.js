@@ -251,6 +251,14 @@ feature("what ends within so many days, or ended lately, is told to who drives i
         must(paper(sams, {thruDay: day(31)}))
         must(paper(sams, {}))
         must(paper(nobodys, {thruDay: day(-3)}))
+        // over for longer than thirty days, which the days before do not change
+        must(paper(nobodys, {thruDay: day(-31)}))
+        const overs = [0, 400].map(endsWithinDays =>
+            soon("BOB", {assetId: nobodys, endsWithinDays})
+                .filter(row => row.isOver)
+                .map(row => row.daysLeft)
+                .join()
+        )
         const sold = car("Sold")
         must(paper(sold, {thruDay: day(3)}))
         must(doing("BOB", "retire#Belonging", {assetId: sold, endReasonEnumId: "AerSold"}))
@@ -266,9 +274,10 @@ feature("what ends within so many days, or ended lately, is told to who drives i
         const wrong = [{endsWithinDays: "x"}, {endsWithinDays: 401}, {}].map(
             parameters => doing("BOB", "find#AssetPapers", parameters).error
         )
-        return {all, hears, sam: mine("SAM"), bob: mine("BOB"), wrong, editors: [id("BOB"), id("CAROL"), id("PAT")].join()}
+        return {overs, all, hears, sam: mine("SAM"), bob: mine("BOB"), wrong, editors: [id("BOB"), id("CAROL"), id("PAT")].join()}
     },
-    then({all, hears, sam, bob, wrong, editors}) {
+    then({overs, all, hears, sam, bob, wrong, editors}) {
+        overs == ["-3", "-3"]
         all.slice(0, 1) == ["Nobody's -3 true"]
         all.slice(1).sort() == ["Lee's 30 false", "Nobody's 30 false", "Sam's 30 false"]
         hears == {"Nobody's": editors, "Sam's": id("SAM"), "Lee's": editors}

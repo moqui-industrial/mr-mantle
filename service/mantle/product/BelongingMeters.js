@@ -395,8 +395,7 @@ function record(p) {
     if (!text(p.assetMeterId)) {
         const meter = meterOf(row, p.productMeterTypeId)
         const day = dayOf(p.readingDay, here)
-        const isSame = each => !textOrNull(p.reason) || each.readingReasonEnumId === RESET
-        const [same] = meter.isCumulative ? sameOf(row.assetId, meter, value, day, here).filter(isSame) : []
+        const same = saidBefore(row, meter, value, day, p.reason, here)
         // the same said twice is one reading
         if (same) return readingAnswer(same.assetMeterId, here, {isNew: true, alreadyApplied: true})
         const {assetMeterId} = write(row, meter, {value, day, ...saidOf(p)}, here)
@@ -439,13 +438,20 @@ function checkReading(p) {
         if (old && day === was) {
             const isReset = old.readingReasonEnumId === RESET || (meter.isCumulative && !!textOrNull(p.reason))
             requireFits(row.assetId, meter, value, old.readingDate, here, isReset)
-        } else placeOf(row, meter, {value, day, ...saidOf(p, old), exceptId}, here)
+        } else if (old || yes(p.isWithFuel) || !saidBefore(row, meter, value, day, p.reason, here))
+            placeOf(row, meter, {value, day, ...saidOf(p, old), exceptId}, here)
         return {asks: null, message: null}
     } catch (error) {
         const code = lib.reasonCode(error)
         if (!code) throw error
         return {asks: ASKS[code] || null, message: String(error.message).replace(/^(?:Error: )*[A-Z_]+: /, "")}
     }
+}
+// The reading of a counting meter that one without an id says again, or null: on its day it says the same, and where a reason is said it started the meter anew
+function saidBefore(row, meter, value, day, reason, here) {
+    if (!meter.isCumulative) return null
+    const isSame = each => !textOrNull(reason) || each.readingReasonEnumId === RESET
+    return sameOf(row.assetId, meter, value, day, here).filter(isSame)[0] || null
 }
 function sameOf(assetId, meter, value, day, here) {
     const zone = belongings.zoneOf(here)

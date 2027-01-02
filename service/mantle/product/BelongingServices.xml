@@ -131,6 +131,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="readingDay"/>
             <parameter name="reason" allow-html="any"/>
             <parameter name="isBeforeReset"/>
+            <parameter name="isWithFuel"><description>Y: for store#AssetEnergyEntry, which writes a reading of its own where record#AssetReading takes the same said twice for one</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="asks"><description>What is needed beside it: reason (READING_LOWER) or isBeforeReset (READING_UNCLEAR)</description></parameter>
@@ -304,12 +305,12 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingPapers.js').remove(context))</script></actions>
     </service>
     <service verb="find" noun="AssetPapers" read-only="true">
-        <description>The papers of a thing, the one that lasts longest first (assetId); or those of all things of the household that end soon or ended lately (endsWithinDays), the first to end first, without what was renewed or
+        <description>The papers of a thing, the one that lasts longest first (assetId); or those of all things of the household that end soon or ended in the last 30 days (endsWithinDays), the first to end first, without what was renewed or
             ended and what is no longer the household's.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="assetId"/>
-            <parameter name="endsWithinDays"><description>Those whose last day is at most so many days from today or before it, 0 to 400; also of one thing</description></parameter>
+            <parameter name="endsWithinDays"><description>Those whose last day is at most so many days from today, 0 to 400, and always those that are over for 30 days at most; also of one thing</description></parameter>
             <parameter name="isForMe"><description>Y: those alone that the user is to hear of</description></parameter>
         </in-parameters>
         <out-parameters>

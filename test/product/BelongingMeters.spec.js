@@ -330,12 +330,19 @@ feature("whether a reading would be taken is asked before it is sent, as the rec
         ]
         must(reading(assetId, 5, 0, {reason: "New"}))
         const unclear = [check(90700, 0), check(90700, 0, {isBeforeReset: "Y"})]
-        return {before, own, unclear, left: readings(assetId)}
+        const left = readings(assetId)
+        // the same said twice is one reading, and beside fuel it is one more
+        must(reading(assetId, 90700, 0, {isBeforeReset: "Y"}))
+        const same = [check(90700, 0), check(90700, 0, {isWithFuel: "Y"})]
+        const again = reading(assetId, 90700, 0)
+        return {before, own, unclear, same, again: again.alreadyApplied, left}
     },
-    then({before, own, unclear, left}) {
+    then({before, own, unclear, same, again, left}) {
         before == [",", "reason,told", ",", ",told", ",told", ",told"]
         own == [",", ",", "reason,told"]
         unclear == ["isBeforeReset,told", ","]
+        same == [",", "isBeforeReset,told"]
+        again == true
         left == [90000, 90500, 5]
     }
 })
