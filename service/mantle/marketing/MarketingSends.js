@@ -656,6 +656,7 @@ function duplicateSend(p) {
     const userScope = editScope()
     const source = sendOf(userScope, p.campaignSendId)
     const campaign = campaignFor(userScope, source.marketingCampaignId)
+    const audience = audienceFor(userScope, audienceOf(source), source.organizationPartyId)
     const sendName = blank(p.sendName) ? ("Copy of " + label(source)).slice(0, nameLimit) : nameOf(p.sendName)
     const made = call("create#" + SEND, {
         marketingCampaignId: campaign.marketingCampaignId,
@@ -678,6 +679,7 @@ function duplicateSend(p) {
         createdDate: ec.user.nowTimestamp,
         duplicatedFromSendId: source.campaignSendId
     })
+    storeAudience(made.campaignSendId, audience)
     approvals.contribute("send", made.campaignSendId, true)
     const files = writeFiles(
         made.campaignSendId,

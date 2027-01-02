@@ -64,7 +64,7 @@ feature("an organization's newsletter, a list that requires unsubscribe confirma
     when() {
         at(1)
         orgId = call("mantle.party.PartyServices.create#Organization", { organizationName: "Sendspec Co" }).partyId
-        for (const first of ["Ann", "Ben", "Cal", "Dee", "Eve", "Fay", "Gus"]) {
+        for (const first of ["Ann", "Ben", "Cal", "Dee", "Eve", "Fay", "Gus", "Hal"]) {
             party[first] = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Sendspec" }).partyId
             if (first === "Eve") continue
             email[first] = call("mantle.party.ContactServices.create#EmailAddress", { partyId: party[first],
@@ -110,13 +110,19 @@ feature("an organization's newsletter, a list that requires unsubscribe confirma
         join(newsId, "Gus", "CLPT_ACCEPTED")
         join(updatesId, "Ann", "CLPT_ACCEPTED")
         // Ben withdrew marketing email on his address: allowSolicitation N, so the send leaves him out
+        // Hal withdrew it from the list's organization alone, and grants it to another one since
+        join(newsId, "Hal", "CLPT_ACCEPTED")
+        const otherId = call("mantle.party.PartyServices.create#Organization", { organizationName: "Sendspec Other" }).partyId
+        const hal = { partyId: party.Hal, purposeEnumId: "PcpMarketingEmail", sourceEnumId: "PcsForm" }
+        call("create#mantle.party.PartyConsent", { ...hal, organizationPartyId: orgId, statusId: "PconWithdrawn", consentDate: effectiveTime })
+        call("create#mantle.party.PartyConsent", { ...hal, organizationPartyId: otherId, statusId: "PconGranted", consentDate: ec.user.nowTimestamp })
         call(`${CONSENT}.store#PartyConsent`, { partyId: party.Ben, contactMechId: email.Ben, purposeEnumId: "PcpMarketingEmail",
             statusId: "PconWithdrawn", sourceEnumId: "PcsForm" })
         return {overlap}
     },
     then({overlap}) {
         overlap.includes("DATED_OVERLAP")
-        Object.keys(party).length == 7
+        Object.keys(party).length == 8
         statusOf(newsId, "Fay") == "CLPT_IN_USE"
     },
 })
@@ -141,6 +147,8 @@ feature("send#ContactListEmail: each subscribed member once, the others left out
         sendOut.skippedList.find((row) => row.partyId === party.Ben).reason == "does not allow solicitation"
         sendOut.skippedList.find((row) => row.partyId === party.Eve).reason == "no email address"
         sendOut.skippedList.find((row) => row.partyId === party.Gus).reason == "address already sent to"
+        // the consent of the list's organization decides, not the newest of any
+        sendOut.skippedList.find((row) => row.partyId === party.Hal).reason == "marketing email withdrawn"
         sendOut.skippedList.every((row) => row.partyId !== party.Cal && row.partyId !== party.Dee)
         messages.length == 2
         sentTo("ann.sendspec@example.com").length == 1
