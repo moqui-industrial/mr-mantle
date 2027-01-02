@@ -426,6 +426,6 @@ function filesOf(recordEntityName, recordId) {
 
 ;({
     ...{REQUEST, WORK, ORDER, DETAIL, LINK, PARTY, ASSET, FACILITY, TYPE, CONTRACTOR, ASSIGNEE, DONE, ENDED, DROPPED, URGENCY},
-    ...{home, rightsIn, read, sees, recordOf, aboutOf, revisionOf, stateOfRepair, urgencyOf, assigneesOf, reportsOf},
+    ...{home, rightsIn, read, sees, recordOf, aboutOf, revisionOf, stateOfRepair, urgencyOf, assigneesOf, reportsOf, takenAs},
     ...{hold, lock, list, brokenSince, filesOf}
 })

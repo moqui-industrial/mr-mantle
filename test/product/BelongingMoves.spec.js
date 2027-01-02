@@ -251,6 +251,22 @@ feature(
                     ...{maintenanceScheduleId: id("PLAN"), scheduleName: "Yearly check", organizationPartyId: HOME},
                     ...{assetId: drill, statusId: "MschActive"}
                 })
+                // one that nobody has taken, and one that is a repair now, which is named once
+                for (const [key, requestName] of Object.entries({NEW: "It hums", TAKEN: "It is slow"})) {
+                    make("mantle.request.Request", {
+                        ...{requestId: id(key), requestName, requestTypeEnumId: "RqtMaintenance", organizationPartyId: HOME},
+                        statusId: "ReqReviewed"
+                    })
+                    make("mantle.request.RequestRecord", {requestId: id(key), recordEntityName: ASSET, recordId: drill})
+                }
+                ec.resource.script("component://mr-mantle/service/mantle/work/RepairTasks.js").own(() => {
+                    make("mantle.work.effort.WorkEffort", {
+                        ...{workEffortId: id("WORK"), workEffortTypeEnumId: "WetTask", purposeEnumId: "WepMaintenance"},
+                        ...{workEffortName: "It is slow", statusId: "WeApproved", ownerPartyId: HOME}
+                    })
+                    make("mantle.work.maintenance.MaintenanceWorkOrder", {workEffortId: id("WORK"), assetId: drill, revision: 1})
+                })
+                make("mantle.request.RequestWorkEffort", {requestId: id("TAKEN"), workEffortId: id("WORK")})
                 fixture.allow("BOB", HOME, "MAINTENANCE_VIEW")
             })
             const give = (more, name = "PAT") =>
@@ -297,7 +313,7 @@ feature(
             refused.join() ===
                 "PERMISSION_DENIED,REASON_REQUIRED,CHOICE_UNAVAILABLE,DATE_FUTURE,DATE_BEFORE_ACQUIRED,This changed meanwhile. Look at it again"
             // Pat sees neither chores nor repairs
-            beforehand.join("|") === "chore Oil the drill,plan Yearly check|"
+            beforehand.join("|") === "chore Oil the drill,plan Yearly check,repair It is slow,report It hums|"
             done.isChanged === true
             done.openList.length === 0
             again === "It is no longer the household's already"
@@ -311,7 +327,7 @@ feature(
             empty
             edit === "NOT_OURS"
             move === "NOT_OURS"
-            still == ["ChoreActive", "chore Oil the drill,plan Yearly check"]
+            still == ["ChoreActive", "chore Oil the drill,plan Yearly check,repair It is slow,report It hums"]
         }
     }
 )

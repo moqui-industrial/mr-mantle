@@ -16,6 +16,7 @@ const zones = ec.resource.script("component://mr-mantle/service/mantle/party/Tim
 const belongings = ec.resource.script("component://mr-mantle/service/mantle/product/BelongingAccess.js")
 const {nextNumber, OWNER, BARCODE, TAKEN_BACK} = ec.resource.script("component://mr-mantle/service/mantle/product/Belongings.js")
 const {ASSET, BOX, FACILITY, LEFT, home, isGone} = belongings
+const takenAs = (...ids) => ec.resource.script("component://mr-mantle/service/mantle/work/HouseholdRepairs.js").takenAs(...ids)
 const ASSIGNMENT = "mantle.product.asset.AssetPartyAssignment"
 const IDENTIFICATION = "mantle.product.asset.AssetIdentification"
 const AUDIT = "moqui.entity.EntityAuditLog"
@@ -250,7 +251,7 @@ const OPEN = [
             )
     },
     {
-        // a problem that nobody has taken yet: one that was is the repair's
+        // a problem that nobody has taken yet: one that was is a repair, which is named above
         permission: "MAINTENANCE_VIEW",
         read: (assetId, organizationPartyId) =>
             listed(
@@ -264,7 +265,7 @@ const OPEN = [
                         )
                     ),
                 ["report", "requestId", "requestName"]
-            )
+            ).filter(row => !takenAs(row.recordId, organizationPartyId))
     }
 ]
 const listed = (query, [kind, key, name]) =>
