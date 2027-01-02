@@ -104,6 +104,12 @@ function recordActivity(p) {
     const disputing = ["CaoDisputed", "CaoDisputeResolved"].includes(p.outcomeEnumId)
     if (disputing && !invoices.length) denied("INVOICES_REQUIRED", "Choose the invoices of the dispute")
     const me = userPartyId()
+    // the next action goes to the user or to somebody they reach, as a quick task does: not to another organization's people
+    if (p.nextActionDate && p.assignToPartyId && p.assignToPartyId !== me) {
+        const {visibleParties} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js")
+        if (!visibleParties([p.assignToPartyId]).includes(String(p.assignToPartyId)))
+            denied("ASSIGNEE_UNAVAILABLE", "Choose somebody of your organization for the next action")
+    }
     const note = String(p.note || "").trim()
     const {forOrganization} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js")
     const task = fields =>
