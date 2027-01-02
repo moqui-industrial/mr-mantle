@@ -292,6 +292,10 @@ function item(p) {
     // a sales quote not yet placed is the quote verbs' (SalesQuoteGuard.js): no batch operation acts on it
     if (ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuoteGuard.js").unplacedQuote(order))
         denied("QUOTE_VERB_REQUIRED", "it is a quote: propose, send, accept or withdraw it as a quote")
+    // the base of a recurring order is kept by its own verbs (SalesRecurrence.js), at its revision and with a reason; a hold of one
+    // may be released
+    if (order.orderPurposeEnumId === "OrpRecurringTemplate" && text(p.operation) !== "release")
+        denied("RECURRING_BASE", "it is the base of a recurring order: use its Schedule, Pause or End")
     const statusId = part ? part.statusId : order.statusId
     if (!operation.from.includes(statusId)) denied("STATUS_INVALID", "it is " + statusText(statusId))
     const targets = part ? [part] : parts

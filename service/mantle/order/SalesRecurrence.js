@@ -608,6 +608,17 @@ function storeSalesRecurrence(p) {
     return {baseOrderId: base.orderId, recurRevision: String(revision), nextText: row.nextText, created}
 }
 
+// A person's update#OrderRecur of a sale asks what its schedule asks here: who keeps recurring orders, and the finance right to turn
+// automatic invoicing on.
+function requirePersonRecur(orderId, recurAutoInvoice) {
+    if (!lib.personCall()) return
+    const isSale = part => salesAccess.isInternal(part.vendorPartyId) && !salesAccess.isInternal(part.customerPartyId)
+    if (!rows(PART, {orderId}).some(isSale)) return
+    salesAccess.requireCapability(salesAccess.scope(), "recurrenceManage")
+    if (flag(recurAutoInvoice) && one(RECURRENCE, {orderId})?.recurAutoInvoice !== "Y" && !lib.access.has(financePermission))
+        denied("PERMISSION_DENIED", "Billing each order as it is made needs the finance right (" + financePermission + ")")
+}
+
 // ===== change#SalesRecurrence =====
 // Pause (the occurrences in the pause are skipped), resume, end (now or at a later date) or retry (the due occurrence ordered now,
 // through the worker's unit: one order for an occurrence, so a retry after the job or a double submit answers the same order; keyed
@@ -962,6 +973,7 @@ const services = {
     agreementRefusal,
     orderForOccurrence,
     runOccurrence,
+    requirePersonRecur,
     // Sales.js: RecurrenceSettings' order choice
     recurrenceSourceOptions
 })

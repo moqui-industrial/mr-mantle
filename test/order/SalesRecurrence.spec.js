@@ -698,3 +698,57 @@ feature("a base repeats the source's charge and discount lines; each order is ta
         untaxedCount == 0
     }
 })
+
+feature("a sale's own schedule asks who keeps recurring orders, and the finance right for automatic invoices", {
+    when() {
+        const kinds = {
+            editor: [],
+            scheduler: ["SALES_RECURRENCE_MANAGE"],
+            biller: ["SALES_RECURRENCE_MANAGE", "RECEIVABLE_EDIT"]
+        }
+        system(() => {
+            for (const [kind, permissions] of Object.entries(kinds))
+                users[kind] = fx.addUser(f, kind, [f.orgA], ["SALES_VIEW", "SALES_ORDER_EDIT", ...permissions])
+        })
+        const orderId = approvedOrder(f.orgA, f.accounts.a)
+        const schedule = (kind, recurAutoInvoice) => {
+            // the service asks its own permissions, whatever the caller's grant is
+            const recur = {orderId, recurCronExpression: "0 0 6 1 * ?", recurAutoInvoice}
+            login(users[kind])
+            ec.message.pushErrors()
+            try {
+                ec.service
+                    .sync()
+                    .name("mantle.order.OrderServices.update#OrderRecur")
+                    .parameters(recur)
+                    .disableAuthz()
+                    .requireNewTransaction(true)
+                    .call()
+                return ec.message.hasError() ? code(ec.message.getErrorsString()) : ""
+            } catch (error) {
+                return code(error.message)
+            } finally {
+                ec.message.clearErrors()
+                ec.message.popErrors()
+                login("john.doe")
+            }
+        }
+        const out = {
+            editor: schedule("editor", "N"),
+            scheduler: schedule("scheduler", "N"),
+            invoicing: schedule("scheduler", "Y"),
+            biller: schedule("biller", "Y")
+        }
+        out.stored = recurrence(orderId)
+        // no later run orders it
+        system(() => call("delete#mantle.order.OrderRecurrence", {orderId}))
+        return out
+    },
+    then({editor, scheduler, invoicing, biller, stored}) {
+        editor == "PERMISSION_DENIED"
+        scheduler == ""
+        invoicing == "PERMISSION_DENIED"
+        biller == ""
+        stored.recurAutoInvoice == "Y"
+    }
+})

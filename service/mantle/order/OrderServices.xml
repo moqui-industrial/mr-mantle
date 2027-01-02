@@ -3502,6 +3502,9 @@ General Order Placement and eCommerce Usage
     </service>
 
     <service verb="update" noun="OrderRecur">
+        <description>Set how often an order recurs and whether each is invoiced as it is made. Refuses an order that is billed or
+            shipped. A person's call needs the edit permission of the order's direction; for a sale also SALES_RECURRENCE_MANAGE, and
+            RECEIVABLE_EDIT to turn automatic invoicing on.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="recurCronExpression" required="true"/>
@@ -3510,7 +3513,10 @@ General Order Placement and eCommerce Usage
         </in-parameters>
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
+            <script>
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/SalesRecurrence.js').requirePersonRecur(orderId, recurAutoInvoice)
+            </script>
             <!-- make sure order has no associated shipments or invoices -->
             <entity-find-count entity-name="mantle.order.OrderItemBilling" count-field="itemBillingCount" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find-count>
