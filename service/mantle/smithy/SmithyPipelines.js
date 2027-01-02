@@ -1051,16 +1051,15 @@ kit => {
         return {ownerId: groupKey(r.group.smithyGroupId), r}
     }
     const ownerEnvironments = ownerId => Array.from(engineMove("find#CiEnvironments", {ownerId}).environmentList || [])
-    /* An environment as Smithy answers it: the vault of its token to a Maintainer (maintains) only. */
+    /* An environment as Smithy answers it: its target's addresses and the vault of its token to a Maintainer (maintains) only. */
     function environmentView(env, maintains) {
         const groups = approverGroupsOf(env.environmentId)
         return {
             environmentId: env.environmentId,
             name: env.name,
-            // a target's addresses are the engine's to give: a Maintainer's, as is the vault of its token
-            targetUrl: env.targetUrl || null,
+            targetUrl: maintains ? env.targetUrl || null : null,
             vaultId: maintains ? env.vaultId || null : null,
-            cloneUrl: env.cloneUrl || null,
+            cloneUrl: maintains ? env.cloneUrl || null : null,
             requiredPipeline: env.requiredPipeline || null,
             approvalRequired: flag(env.approvalRequired),
             // who waits for an approval: every deployment, or (the engine's rule) one of a branch no rule protects,
