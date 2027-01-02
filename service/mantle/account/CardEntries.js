@@ -30,6 +30,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const {blank, rowsIn, textOrNull: text, unique, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const G = ec.resource.script("component://mr-mantle/service/mantle/ext/account/gateway/GatewayLib.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+const gatewayCards = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewayCards.js")
 const testGateways = () => ec.resource.script("component://mr-mantle/service/mantle/account/TestGateways.js")
 const {find, one, rows, call, denied, ms, active} = lib
 const L = value => ec.l10n.localize(value)
@@ -507,7 +508,7 @@ function doneWith(entry, paymentMethodIds) {
 const methodsOf = ({paymentGatewayConfigId, gatewayCustomerId}) =>
     gatewayCustomerId ? rows(METHOD, {paymentGatewayConfigId, gatewayCustomerId}) : []
 // The cards of a one-order entry removed here and at the gateway once they are done with. A payment method keeps the gateway's
-// reference until the gateway confirmed that the card is gone (GatewayCards.js, after delete#PaymentMethod), and is asked again until
+// reference until the gateway confirmed that the card is gone (GatewayCards.js), and is asked again until
 // then; then the entry's own record there goes, with any card in it that nobody saw. True once all is gone.
 function removeDone(paymentCardEntryId) {
     const entry = locked(paymentCardEntryId)
@@ -522,13 +523,12 @@ function removeDone(paymentCardEntryId) {
         )
     )
         return false
-    for (const {paymentMethodId, thruDate} of kept.filter(row => row.gatewayCimId)) {
-        const ending = {paymentMethodId, thruDate: thruDate || ec.user.nowTimestamp}
-        // delete#PaymentMethod waits for every payment that is not done, which one of such an order may never be: the method is ended
-        // before it, and the gateway's rule after it removes the card of an ended method
-        call("update#" + METHOD, ending)
-        call("mantle.account.PaymentMethodServices.delete#PaymentMethod", ending)
-    }
+    // delete#PaymentMethod leaves the card for every payment that is not done, which one of such an order may never be: each
+    // method is ended here, and its card removed whatever payments name it
+    const going = kept.filter(row => row.gatewayCimId)
+    for (const {paymentMethodId, thruDate} of going)
+        call("update#" + METHOD, {paymentMethodId, thruDate: thruDate || ec.user.nowTimestamp})
+    for (const {paymentMethodId} of going) gatewayCards().remove(paymentMethodId)
     if (methodsOf(entry).some(row => row.gatewayCimId) || !removeRecord(configOf(paymentGatewayConfigId), entry)) {
         if (past(entry.finishedDate, COMPLETED))
             ec.logger.error(

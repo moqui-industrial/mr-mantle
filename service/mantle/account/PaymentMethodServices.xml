@@ -413,7 +413,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="update#mantle.account.method.PaymentMethod" in-map="context"/>
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="methodAfter" disable-authz="true"/>
             <set field="endDateChanged" from="String(methodBefore?.thruDate ?? '') !== String(methodAfter?.thruDate ?? '')"/>
-            <if condition="endDateChanged"><script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewayCards.js').removeEnded(paymentMethodId)</script></if>
+            <if condition="endDateChanged"><script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewayCards.js').removeAfterCommit(paymentMethodId)</script></if>
         </actions>
     </service>
     <service verb="delete" noun="PaymentMethod">
@@ -441,14 +441,21 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="update#mantle.account.method.PaymentMethod" in-map="context"/>
         </actions>
     </service>
+    <service verb="remove" noun="EndedGatewayCard" authenticate="anonymous-all" allow-remote="false">
+        <description>Internal (after a save of a method's end date, or a completed payment of a method that ended, commits): the card of a
+            payment method removed at its payment gateway, when the method has ended, no other method of the card is in use and no payment
+            of them is open (GatewayCards.js)</description>
+        <in-parameters><parameter name="paymentMethodId" required="true"/></in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewayCards.js').removeEnded(paymentMethodId)</script></actions>
+    </service>
     <service verb="checkDelete" noun="PaymentPaymentMethods">
         <description>Check PaymentMethod records associated with Payment, if thruDateSetAuto is Y then call delete#PaymentMethod to expire.
-            The card of one that ended by its date is removed at its payment gateway now (GatewayCards.js)</description>
+            The card of one that ended by its date is removed at its payment gateway once this is committed (GatewayCards.js)</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <if condition="['PmntProposed', 'PmntPromised', 'PmntAuthorized', 'PmntDeclined'].includes(payment?.statusId)"><return/></if>
-            <if condition="payment?.paymentMethodId"><script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewayCards.js').removeEnded(payment.paymentMethodId)</script></if>
+            <if condition="payment?.paymentMethodId"><script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewayCards.js').removeAfterCommit(payment.paymentMethodId)</script></if>
             <!-- a method already marked for deletion, by either side's own people -->
             <if condition="payment?.paymentMethodId">
                 <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true">
@@ -820,7 +827,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="update#mantle.account.method.PaymentMethod" in-map="context"/>
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="methodAfter" disable-authz="true"/>
             <set field="endDateChanged" from="String(methodBefore?.thruDate ?? '') !== String(methodAfter?.thruDate ?? '')"/>
-            <if condition="endDateChanged"><script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewayCards.js').removeEnded(paymentMethodId)</script></if>
+            <if condition="endDateChanged"><script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewayCards.js').removeAfterCommit(paymentMethodId)</script></if>
             <service-call name="update#mantle.account.method.BankAccount" in-map="context"/>
         </actions>
     </service>

@@ -556,6 +556,47 @@ feature("a saved card's profile goes at the provider when its method is ended by
     }
 })
 
+feature("a saved card that an edit gave a new method stays for an open payment of the old one, and goes after it", {
+    when() {
+        const {paymentMethodId: before} = call("create#mantle.account.method.PaymentMethod", {
+            paymentMethodTypeEnumId: "PmtCreditCard",
+            ownerPartyId: customerId,
+            description: "Visa 4242",
+            paymentGatewayConfigId: "ANET_SPEC",
+            gatewayCustomerId: "70020",
+            gatewayCimId: "80021",
+            fromDate: "2000-01-01T00:00:00Z"
+        })
+        call("create#mantle.account.method.CreditCard", {
+            paymentMethodId: before,
+            cardNumber: "XXXX4242",
+            creditCardTypeEnumId: "CctVisa"
+        })
+        const cardOf = paymentMethodId =>
+            ec.entity.find("mantle.account.method.PaymentMethod").condition("paymentMethodId", paymentMethodId).one().gatewayCimId
+        const S = "mantle.account.PaymentMethodServices."
+        const paymentId = cardPayment(28, "ANET_SPEC", {paymentMethodId: before})
+        const {paymentMethodId: after} = call(S + "update#CreditCard", {paymentMethodId: before, firstNameOnAccount: "Cara"})
+        answer("deleteCustomerPaymentProfileRequest", {messages: ok}, 2)
+        call(S + "update#PaymentMethodMutable", {paymentMethodId: after, thruDate: ec.user.nowTimestamp})
+        const waiting = {asked: sent().length, card: cardOf(before)}
+        const {lastUpdatedStamp} = ec.entity.find("mantle.account.payment.Payment").condition("paymentId", paymentId).one()
+        call("update#mantle.account.payment.Payment", {paymentId, statusId: "PmntCancelled", lastUpdatedStamp})
+        return {
+            isNew: after !== before,
+            waiting,
+            asked: sent().map(request => requestOf(request).customerPaymentProfileId),
+            card: cardOf(before)
+        }
+    },
+    then({isNew, waiting, asked, card}) {
+        isNew
+        waiting.asked == 0 && waiting.card == "80021"
+        asked == ["80021"]
+        card == null
+    }
+})
+
 feature("a clerk under a filtered grant removes a customer's saved card, and its profile goes at the provider", {
     when() {
         const since = "2000-01-01T00:00:00Z"
