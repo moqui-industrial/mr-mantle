@@ -817,10 +817,11 @@ function findInvitations(p) {
 }
 
 // ===== resend#Invitation, revoke#Invitation, reveal#InvitationLink =====
-// A new token for a pending or expired invitation, at its revision: the earlier token no longer matches.
+// A new token for a pending or expired invitation, at its revision: the earlier token no longer matches. It and a revocation
+// lock the invitation, as its person may accept it meanwhile.
 function resendInvitation(p) {
     requirePermission(MANAGE)
-    const row = scopedInvitation(p.invitationId)
+    const row = locked(scopedInvitation(p.invitationId))
     if (text(p.expectedRevision) !== stamp(row))
         return refused("REVISION_CHANGED", "The invitation changed since you read it; reload it", {revision: stamp(row)})
     const state = stateOf(row)
@@ -841,6 +842,8 @@ function resendInvitation(p) {
     if (blocked) return blocked
     const proposal = callService("org.moqui.admin.AccessServices.check#GrantProposal", {bundleGroupIdList: ids})
     if (!proposal.allowed) return refused(proposal.reasonCode, proposal.reason)
+    // a new link, with its sender as the inviter, gives the access as an invitation does (inviteUser)
+    UserSecurityChecks.assertRecentAuth()
     const sent = issue(row, p)
     ec.logger.info("Invitation " + row.userInvitationId + " resent by " + ec.user.username)
     return Object.assign(
@@ -856,7 +859,7 @@ function resendInvitation(p) {
 }
 function revokeInvitation(p) {
     requirePermission(MANAGE)
-    const row = scopedInvitation(p.invitationId)
+    const row = locked(scopedInvitation(p.invitationId))
     if (text(p.expectedRevision) !== stamp(row))
         return refused("REVISION_CHANGED", "The invitation changed since you read it; reload it", {revision: stamp(row)})
     const state = stateOf(row)
@@ -908,6 +911,7 @@ function endInvitationsOf(p) {
     )
     for (const row of Array.from(open.list()))
         ending("Invitation " + row.userInvitationId + " was", () => {
+            if (locked(row)?.statusId !== "UinvPending") return
             update(INVITATION, {
                 userInvitationId: row.userInvitationId,
                 statusId: "UinvRevoked",
@@ -939,6 +943,7 @@ function revealInvitationLink(p) {
         nowMs() - (ms(row.sentDate) ?? 0) > REVEAL_WINDOW
     )
         return refused("LINK_SHOWN", "The link is shown only once, when the invitation is sent: resend it for a new link")
+    UserSecurityChecks.assertRecentAuth()
     const token = newToken()
     update(INVITATION, {
         userInvitationId: row.userInvitationId,

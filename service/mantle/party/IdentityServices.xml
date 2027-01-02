@@ -301,7 +301,7 @@ along with this software (see the LICENSE.md file). If not, see
             an organization the caller does not administer, or who has an account and works for no internal organization (a site
             identity), or whom no organization the caller administers knows (as store#OrganizationMembership asks it), needs
             ADMIN_IDENTITY_GLOBAL (IDENTITY_GLOBAL); an address of another person's account is refused
-            (ADDRESS_IN_USE). Needs ADMIN_IDENTITY_MANAGE.</description>
+            (ADDRESS_IN_USE). Needs ADMIN_IDENTITY_MANAGE and a recent sign-in.</description>
         <in-parameters>
             <parameter name="emailAddress" required="true"><text-email/></parameter>
             <parameter name="partyId"/>
@@ -355,7 +355,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A new token for a pending or expired invitation at its revision (expectedRevision), with a new expiry: the
             earlier token no longer matches. Mailed, or linkPending as invite#User. The proposal and invite#User's
             ADMIN_IDENTITY_GLOBAL rule are checked again as the caller.
-            Needs ADMIN_IDENTITY_MANAGE.</description>
+            Needs ADMIN_IDENTITY_MANAGE and a recent sign-in.</description>
         <in-parameters>
             <parameter name="invitationId" required="true"/>
             <parameter name="expectedRevision" required="true"/>
@@ -413,7 +413,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The acceptance link of an invitation the instance could not mail (no mail server), once, to whoever sent or
             resent it, within fifteen minutes: a new token is made now and only its hash kept; linkShownDate, audited, records
             the showing (never the token). Refused (LINK_SHOWN) after that: a resend makes a new link. Needs
-            ADMIN_IDENTITY_MANAGE.</description>
+            ADMIN_IDENTITY_MANAGE and a recent sign-in.</description>
         <in-parameters>
             <parameter name="invitationId" required="true"/>
             <parameter name="baseUrl"/>
