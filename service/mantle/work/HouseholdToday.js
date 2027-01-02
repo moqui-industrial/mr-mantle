@@ -35,6 +35,8 @@ const GROUPS = [
     ["earlier", "From earlier"],
     ["today", "Today"],
     ["later", "Later today"],
+    // what an app's source has of theirs that is for no day, or waits for something
+    ["open", "Also yours"],
     ["anyone", "Anyone can do these"]
 ]
 const WORK_FIELDS =
@@ -403,14 +405,17 @@ const ACTION_FIELDS = {
     personList: list => listOf(list).flatMap(person => (person?.partyId ? [{partyId: person.partyId, name: person.name}] : [])),
     anyoneText: value => value || null,
     isButton: Boolean,
-    mayWait: Boolean
+    mayWait: Boolean,
+    revision: value => (value == null || value === "" ? null : String(value)),
+    url: value => value || null
 }
 const actionOf = given => ({
     key: given.key,
     label: given.label,
     ...Object.fromEntries(Object.entries(ACTION_FIELDS).map(([name, read]) => [name, read(given[name])]))
 })
-const timeOf = item => toMillis(item.dueDate) ?? toMillis(item.startDate) ?? Infinity
+// what cannot wait is the first of its group
+const timeOf = item => (item.isNow ? -Infinity : (toMillis(item.dueDate) ?? toMillis(item.startDate) ?? Infinity))
 // What a source answered, for merged(): {appKey, entries: [{item, at}]}. It is read by itself, so that an item that is none fails its own source alone
 const fromSource = (items, source) => ({
     appKey: source.appKey,

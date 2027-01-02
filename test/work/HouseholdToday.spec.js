@@ -432,7 +432,7 @@ feature("an item of a business's day has the fields it had, and one of a home's 
             "allDay,assignees,canUpdate,dueDate,endDate,hasCallLink,kind,priority,record,source,startDate,statusId,title,workEffortId"
         business.groupList == null
         home.sourceGroups.length == 0
-        home.groupList.map(group => group.label).join() == "From earlier,Today,Later today,Anyone can do these"
+        home.groupList.map(group => group.label).join() == "From earlier,Today,Later today,Also yours,Anyone can do these"
         of("LATE").itemKey == WORK + ":" + id("LATE")
         of("LATE").appKey == "Commons"
         // only what is past its due date is late
@@ -654,7 +654,7 @@ feature("a source is given the household, its version of a thing takes the place
         actions(chore) == "a,b,c"
         // what the contract names, and nothing else that a source says of an action or of a person
         Object.keys(chore.actions[0]).sort().join() ==
-            "anyoneText,isButton,isTextOptional,key,label,mayWait,needsPerson,needsText,personList,textLabel"
+            "anyoneText,isButton,isTextOptional,key,label,mayWait,needsPerson,needsText,personList,revision,textLabel,url"
         chore.actions.map(action => action.needsPerson).join() == "true,false,false"
         JSON.stringify(chore.actions[0].personList) == '[{"partyId":"ONE","name":"One"}]'
         // the app's own version, not another source's word of it
