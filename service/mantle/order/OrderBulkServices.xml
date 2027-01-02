@@ -70,7 +70,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <parameter name="itemDescription"/>
                 <parameter name="comments"/>
             </parameter></parameter>
-            <parameter name="removeMissingItems" type="Boolean" default="true"/>
+            <parameter name="removeMissingItems" type="Boolean" default="true"><description>Of an order updated: take off
+                its items that the message does not name</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orderId"/>
@@ -250,10 +251,12 @@ along with this software (see the LICENSE.md file). If not, see
                     </iterate>
 
                     <!-- remove missing order items -->
-                    <set field="itemMissingList" from="orderItemList.filter((it) =&gt; !itemSeqIdSeenList.includes(it.orderItemSeqId))"/>
-                    <iterate list="itemMissingList" entry="itemMissing">
-                        <service-call name="mantle.order.OrderServices.delete#OrderItem" in-map="itemMissing"/>
-                    </iterate>
+                    <if condition="removeMissingItems">
+                        <set field="itemMissingList" from="orderItemList.filter((it) =&gt; !itemSeqIdSeenList.includes(it.orderItemSeqId))"/>
+                        <iterate list="itemMissingList" entry="itemMissing">
+                            <service-call name="mantle.order.OrderServices.delete#OrderItem" in-map="itemMissing"/>
+                        </iterate>
+                    </if>
                 </else>
             </if>
 
