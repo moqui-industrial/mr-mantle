@@ -697,6 +697,13 @@ function storeMaster(p) {
             return {[spec.id]: id}
         }
         const data = Object.assign(fields(p, spec.fields), {[spec.first[1]]: p[spec.first[1]]})
+        // an identification for one store: a store of an organization whose catalog the user edits
+        const {productStoreId} = data
+        if (!blank(productStoreId) && productStoreId !== old?.productStoreId) {
+            const store = one(P + "store.ProductStore", {productStoreId})
+            if (!store) throw refused("CATALOG_RECORD_UNAVAILABLE: Store " + productStoreId + " is not available")
+            ownerAllowed(store.organizationPartyId, s)
+        }
         if (old) {
             call("update#" + spec.entity, Object.assign({[spec.id]: id}, data))
             return {[spec.id]: id}
