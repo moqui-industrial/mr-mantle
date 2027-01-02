@@ -1380,7 +1380,8 @@ kit => {
             const name = text(p.name).trim() || r.repo.name
             // the fork's name passes the gate as a name does, with the day's limit of forks at the account's trust level
             // (limitReached), which the site's staff do not have
-            const gated = forum.gateRefuse(
+            const written = name + "\n" + slug
+            const gated = forum.gateRefuseChanged(
                 forum.gate({
                     siteId: p.siteId,
                     actorPartyId: partyId,
@@ -1389,8 +1390,9 @@ kit => {
                     confirmed: true,
                     create: true,
                     canModerate: access.staff,
-                    body: name + "\n" + slug
-                })
+                    body: written
+                }),
+                written
             )
             // no wider than its parent, its namespace's ceiling, or what was asked: the narrowest of the three
             const asked = p.visibility ? core.visibilityRank(kit.visibilityId(p.visibility, null)) : 1
