@@ -466,8 +466,8 @@ feature("no REST answer has a card's number or security code, an account's code 
     }
 })
 
-// The badge answers a Person and the production run a view of one, both whole.
-feature("an answer with a person's whole record says only whether the maiden name is set", {
+// The badge answers a Person whole; the production run a view of one, which has no maiden name.
+feature("an answer with a person's whole record says only whether the maiden name is set, and one of a view nothing of it", {
     when() {
         const maiden = "Maidenhead-7732"
         call("update#mantle.party.Person", {partyId: PARTY, mothersMaidenName: maiden})
@@ -487,7 +487,25 @@ feature("an answer with a person's whole record says only whether the maiden nam
     },
     then({maiden, answers}) {
         answers.map(({status}) => status) == [200, 200]
-        answers.every(({output}) => output.includes('"lastName" : "Stricted"') && output.includes('"mothersMaidenNameIsSet" : true'))
+        answers.every(({output}) => output.includes('"lastName" : "Stricted"'))
+        answers.map(({output}) => output.includes('"mothersMaidenNameIsSet" : true')) == [true, false]
         !answers.some(({output}) => output.includes(maiden))
+    }
+})
+
+// A person's maiden name is read from the person's own record: no view that a list or a search reads selects it
+feature("no view of the model has the maiden name of a person", {
+    when() {
+        const views = Array.from(ec.entity.getAllEntityNames()).filter(name => ec.entity.getEntityDefinition(name).isViewEntity)
+        return {
+            views: views.length,
+            have: views.filter(name =>
+                Array.from(ec.entity.getEntityDefinition(name).allFieldNames).some(field => /mothersMaidenName$/i.test(field))
+            )
+        }
+    },
+    then({views, have}) {
+        views > 100
+        have.join() == ""
     }
 })

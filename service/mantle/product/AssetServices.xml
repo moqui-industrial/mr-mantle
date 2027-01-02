@@ -1021,9 +1021,15 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- <log level="warn" message="explicitAssetIdList ${explicitAssetIdList}"/><log level="warn" message="sortedExplicitAssetList ${sortedExplicitAssetList}"/> -->
                 <!-- an asset a person names is stock the order may take, as the search below finds it (StockScope.js); Mantle's
                     own callers name one they have chosen (a pick put back, a purchase peg, a quality hold) -->
+                <set field="shippingFacilityIds" from="personNamed ? ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js')
+                        .shippingFacilityIds(orderPart, productStore) : []"/>
                 <iterate list="sortedExplicitAssetList" entry="checkAsset">
                     <if condition="toDecimal(checkQuantityRemaining).compare(0) &lt;= 0"><break/></if>
 
+                    <if condition="shippingFacilityIds.length &amp;&amp; checkAsset.facilityId &amp;&amp; !shippingFacilityIds.includes(checkAsset.facilityId)">
+                        <message type="danger">Not reserving specified asset ${checkAsset.assetId}, it is not in a facility the order ships from</message>
+                        <continue/>
+                    </if>
                     <if condition="personNamed &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').orderMayTake(checkAsset, organizationPartyId)">
                         <message type="danger">Not reserving specified asset ${checkAsset.assetId}, it is stock of another organization that is not shared in its facility</message>
                         <continue/>
@@ -2586,7 +2592,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="statusId" value="AstAvailable"/>
                 <order-by field-name="receivedDate"/>
             </entity-find>
-            <set field="assetList" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').issuable(assetList)"/>
+            <set field="assetList" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').issuable(assetList, workEffortId)"/>
             <set field="assetIdList" from="[]"/>
             <set field="remainingQuantity" from="quantity"/>
             <iterate list="assetList" entry="asset">

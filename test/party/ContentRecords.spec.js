@@ -34,16 +34,21 @@ feature("a payment's content records", {
         const location = call("mantle.account.PaymentServices.get#PaymentContentLocation", { paymentId, contentTypeEnumIdList: [type] })
         const fileId = call("mantle.account.PaymentServices.create#PaymentContent", { paymentId, contentTypeEnumId: type, contentFile: uploadedFile("pay.txt", "proof") }).paymentContentId
         call("mantle.account.PaymentServices.update#PaymentContent", { paymentContentId: fileId, contentFile: uploadedFile("pay2.txt", "proof 2") })
-        return { content, location, contentId }
+        // who adds a file is its author, and stays so when another changes it
+        ec.entity.find("mantle.record.RecordContent").condition("recordContentId", fileId).updateAll({userId: "EX_JOHN_DOE"})
+        call("mantle.account.PaymentServices.update#PaymentContent", {paymentContentId: fileId, userId: ec.user.userId})
+        const author = ec.entity.find("mantle.record.RecordContent").condition("recordContentId", fileId).one().userId
+        return {content, location, contentId, author}
     },
-    then({ content, location, contentId }) {
+    then({content, location, contentId, author}) {
+        content.userId == ec.user.userId
+        author == "EX_JOHN_DOE"
         contentId != null
         content.description == "receipt edited"
         content.recordEntityName == "mantle.account.payment.Payment"
         content.recordId == paymentId
         // the entity's defaults: the effective time and the signed-in user
         String(content.contentDate) == String(effectiveTime)
-        content.userId != null
         location.paymentContent.paymentContentId == contentId
     },
 })
@@ -57,9 +62,15 @@ feature("an agreement's content records", {
         call("mantle.party.AgreementServices.update#AgreementContent", { agreementContentId: contentId, description: "terms edited" })
         const fileId = call("mantle.party.AgreementServices.create#AgreementContent", { agreementId, contentTypeEnumId: type, contentFile: uploadedFile("agr.txt", "signed") }).agreementContentId
         call("mantle.party.AgreementServices.update#AgreementContent", { agreementContentId: fileId, contentFile: uploadedFile("agr2.txt", "signed 2") })
-        return { content: ec.entity.find("mantle.record.RecordContent").condition("recordContentId",contentId).one() }
+        // who adds a document is its author, and stays so when another changes it
+        ec.entity.find("mantle.record.RecordContent").condition("recordContentId", contentId).updateAll({userId: "EX_JOHN_DOE"})
+        call("mantle.party.AgreementServices.update#AgreementContent", {agreementContentId: contentId, userId: ec.user.userId})
+        const rowOf = id => ec.entity.find("mantle.record.RecordContent").condition("recordContentId", id).one()
+        return {content: rowOf(contentId), file: rowOf(fileId)}
     },
-    then({ content }) {
+    then({content, file}) {
+        file.userId == ec.user.userId
+        content.userId == "EX_JOHN_DOE"
         content.description == "terms edited"
         content.recordEntityName == "mantle.party.agreement.Agreement"
         content.recordId == agreementId

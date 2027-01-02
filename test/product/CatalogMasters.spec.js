@@ -125,6 +125,26 @@ feature("a category's rollup and feature group and a group's feature link on the
             identTypeEnumId: "PcitUrlSlug",
             idValue: "spec-child"
         })
+        // for one store: one of the user's organization
+        const storeOf = (productStoreId, organizationPartyId) => {
+            settle().call("create#mantle.product.store.ProductStore", {
+                productStoreId,
+                organizationPartyId,
+                storeName: productStoreId
+            })
+            return {
+                kind: "categoryIdent",
+                productCategoryId: child,
+                identTypeEnumId: "PcitUrlSlug",
+                idValue: "spec-store",
+                productStoreId
+            }
+        }
+        login("john.doe")
+        const [ownStore, theirStore] = [storeOf("SPEC_CMS_S", f.org), storeOf("SPEC_CMS_SB", other.org)]
+        login(editor)
+        const storeIdent = settle().call(S, ownStore)
+        const theirs = settle().rejected(S, theirStore)
         login(otherEditor)
         const otherGroup = settle().call(S, {kind: "featureGroup", description: "Their sizes", ownerPartyId: other.org})
         const otherLink = settle().rejected(S, {
@@ -157,10 +177,24 @@ feature("a category's rollup and feature group and a group's feature link on the
             rollups: rows("mantle.product.category.ProductCategoryRollup", {productCategoryId: child}),
             groupFeatures: rows("mantle.product.feature.ProductFeatureGroupAppl", {productFeatureGroupId}),
             categoryGroups: rows("mantle.product.feature.ProductCategoryFeatGrpAppl", {productCategoryId: child}),
+            theirs,
+            storeIdent: one("mantle.product.category.ProductCategoryIdent", storeIdent),
             ident: one("mantle.product.category.ProductCategoryIdent", {productCategoryIdentId: ident.productCategoryIdentId})
         }
     },
-    then({effectiveDelete, cycle, underShared, otherLink, theirGroup, rollups, groupFeatures, categoryGroups, ident}) {
+    then({
+        effectiveDelete,
+        cycle,
+        underShared,
+        otherLink,
+        theirGroup,
+        rollups,
+        groupFeatures,
+        categoryGroups,
+        theirs,
+        storeIdent,
+        ident
+    }) {
         effectiveDelete.includes("EDGE_EFFECTIVE")
         cycle.includes("CATEGORY_CYCLE")
         underShared.includes("PRODUCT_CATALOG_ADMIN")
@@ -169,6 +203,7 @@ feature("a category's rollup and feature group and a group's feature link on the
         rollups.length == 1
         groupFeatures.length == 1 && categoryGroups.length == 1
         ident.idValue == "spec-child"
+        storeIdent.productStoreId == "SPEC_CMS_S" && theirs.includes("ORGANIZATION_DENIED")
     }
 })
 

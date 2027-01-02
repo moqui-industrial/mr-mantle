@@ -2379,6 +2379,14 @@ function gateRefuse(result) {
         fail(result.refusal.kind, result.refusal.message)
     return result
 }
+/* As gateRefuse, for names and descriptions whose caller stores them as they were typed (written: the text given to the
+   gate): one that a rule censors is refused like one that a rule blocks. */
+function gateRefuseChanged(result, written) {
+    gateRefuse(result)
+    if (written && result.body !== written)
+        fail('Unprocessable', "The site's rules do not allow that text")
+    return result
+}
 /* The types a post's file may have, all inert (no script or style a page could load), and the name it is kept by: an
    upload's (stageAttachment) and an imported one's (ForumImport) alike, so no file is served as anything else. */
 const ATTACHMENT_TYPES = [
@@ -2568,4 +2576,5 @@ function privateTopic(t) {
     gate,
     gateCommit,
     gateRefuse,
+    gateRefuseChanged,
 })

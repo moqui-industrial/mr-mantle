@@ -325,13 +325,18 @@ feature("an invitation to a list subscribes when it is redeemed, and nobody with
             before,
             wrong: lib.op("MLS_MEMBER", SITE, "redeemInvitation", {token: "mls-known-token"}),
             redeemed: lib.op("MLS_OTHER", SITE, "redeemInvitation", {token: "mls-known-token"}),
+            // the membership it gave is what staff end now
+            late: lib.op("MLS_OWNER", SITE, "revokeInvitation", {
+                invitationId: list("mantle.public.PublicSiteInvitation", {tokenHash: ec.user.singleUseCodeHash("mls-known-token")})[0].publicSiteInvitationId
+            }),
             after: subscribed(),
             member: list("mantle.marketing.contact.ContactListParty", {contactListId: ids.list})
                 .filter(row => row.roleTypeId !== "ListOwner")
                 .map(row => row.partyId + " " + row.statusId)
         }
     },
-    then({invited, again, notOwner, notList, limited, before, wrong, redeemed, after, member}) {
+    then({invited, again, notOwner, notList, limited, before, wrong, redeemed, late, after, member}) {
+        late.kind == "Conflict"
         limited.invited + limited.unsent == 20
         limited.limitedCount == 2
         // two addresses invited (mail is not sent here: the site's template is not there), one not an address

@@ -47,6 +47,7 @@ kit => {
     const archived = () => fail("Conflict", "repositoryArchived: This repository is archived")
     const codeOf = problem => (/^([A-Za-z]+): /.exec(text(problem)) || [])[1] || ""
     const headRef = number => "refs/merge-requests/" + Number(number) + "/head"
+    const reviewLines = ec.resource.script("component://mr-mantle/service/mantle/work/ReviewLines.js")
     const agreement = () => kit.agreement
     const surface = () => kit.surface
     function fresh(current, expected) {
@@ -1076,8 +1077,9 @@ kit => {
     }
     /* A line comment (§9.1): a reply to a thread (threadId, the thread's first post), or a new thread on a line of the
        merge request's diff, as a post with its anchor. c: threadId, or path with oldLine or newLine (and commitId, the
-       head the line was read at); body, sourceFormat; lineText when the caller has read the line (Projects). */
-    function lineComment(siteId, held, c, operationId) {
+       head the line was read at); body, sourceFormat. The line is one of the diff's and its text is read there, never
+       taken from the caller. diffs: the files' diffs read so far, when one call writes several comments. */
+    function lineComment(siteId, held, c, operationId, diffs = new Map()) {
         const {mr, row} = held
         if (c.threadId) {
             const anchor = typeof c.threadId === "string" ? one(ANCHOR, {communicationEventId: c.threadId}) : null
@@ -1092,16 +1094,10 @@ kit => {
         const oldLine = line("oldLine")
         const newLine = line("newLine")
         if (!path || (oldLine == null && newLine == null)) invalid("A line comment names a path and an old or a new line")
-        let lineText = c.lineText ? text(c.lineText) : null
-        if (lineText == null) {
-            // the line is one of the diff's (only that file's diff is read)
-            const file = Array.from(diffOf(mr, true, path).fileList || []).find(entry => entry.path === path)
-            const found = Array.from(file?.hunks || [])
-                .flatMap(hunk => Array.from(hunk.lines || []))
-                .find(entry => (newLine != null ? Number(entry.newNo) === newLine : Number(entry.oldNo) === oldLine))
-            if (!found) invalid("That line is not in the merge request's diff")
-            lineText = text(found.text)
-        }
+        // only that file's diff is read
+        if (!diffs.has(path)) diffs.set(path, diffOf(mr, true, path, null, reviewLines.ask(path)).fileList)
+        const lineText = reviewLines.textOf(diffs.get(path), path, oldLine, newLine)
+        if (lineText == null) invalid("That line is not in the merge request's diff")
         const made = post(siteId, row, c.body, c.sourceFormat, operationId, null)
         create(ANCHOR, {
             communicationEventId: made.postId,
@@ -1141,7 +1137,8 @@ kit => {
         return receipt(p, "submitReview", () => {
             const moved = () => fail("Conflict", "The source has new commits since you read it; reload and look at them")
             if (p.decision === "approve" && p.expectedHeadCommitId !== mr.headCommitId) moved()
-            comments.forEach((comment, index) => lineComment(p.siteId, held, comment || {}, p.operationId + "-" + index))
+            const diffs = new Map()
+            comments.forEach((comment, index) => lineComment(p.siteId, held, comment || {}, p.operationId + "-" + index, diffs))
             const made = summary.trim() ? post(p.siteId, row, summary, p.sourceFormat, p.operationId, null) : null
             const {out, problem} = hosted(REVIEW + "submit#MergeRequestReview", {
                 mergeRequestId: mr.mergeRequestId,
@@ -1231,7 +1228,6 @@ kit => {
                     path: c.path,
                     oldLine: c.oldLine,
                     newLine: c.newLine,
-                    lineText: c.lineText || "",
                     body: c.body,
                     sourceFormat: "markdown"
                 },
@@ -1384,7 +1380,8 @@ kit => {
             const name = text(p.name).trim() || r.repo.name
             // the fork's name passes the gate as a name does, with the day's limit of forks at the account's trust level
             // (limitReached), which the site's staff do not have
-            const gated = forum.gateRefuse(
+            const written = name + "\n" + slug
+            const gated = forum.gateRefuseChanged(
                 forum.gate({
                     siteId: p.siteId,
                     actorPartyId: partyId,
@@ -1393,8 +1390,9 @@ kit => {
                     confirmed: true,
                     create: true,
                     canModerate: access.staff,
-                    body: name + "\n" + slug
-                })
+                    body: written
+                }),
+                written
             )
             // no wider than its parent, its namespace's ceiling, or what was asked: the narrowest of the three
             const asked = p.visibility ? core.visibilityRank(kit.visibilityId(p.visibility, null)) : 1

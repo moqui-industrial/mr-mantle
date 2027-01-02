@@ -5,7 +5,8 @@
 // where a parent has one. A save publishes a successor from now under the organization lock (PolicyPeriods.js), keeping each
 // setting it is not given; nothing changed writes nothing. SetupServices.store#Preferences checks finance administration and the
 // values; the one right asked here is that of who raises or removes the amount above which a payment needs a second person
-// (requireApprovalAmount, for whichever service writes it, and guardPolicy, for a write of the row itself).
+// (requireApprovalAmount, for whichever service writes it, and guardPolicy, for a write of the row itself). guardSelfApproval asks
+// the same right of who turns self approval on in a write of the PartyAcctgPreference row itself.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const periods = ec.resource.script("component://mr-mantle/service/mantle/PolicyPeriods.js")
 const {find, map, ms, keepUnsent, denied} = lib
@@ -192,6 +193,24 @@ function guardPolicy(row, original) {
     const {paymentApprovalAmount} = accounting(row.organizationPartyId, new Date(start(row)))
     if (raises(paymentApprovalAmount, row.paymentApprovalAmount)) refuseRaise()
 }
+// A write of a PartyAcctgPreference row that no Mantle service makes: self approval is turned on by a holder of
+// ACCOUNTING_SELF_APPROVAL, as SetupServices.store#Preferences asks. An organization without a row of its own has its parent's, so
+// a first row may say what it had, and the end of a row may not turn on what the row had off. row is null for a delete.
+function guardSelfApproval(row, original) {
+    if (mayRaise() || lib.mantleInStack()) return
+    const on = value => value?.allowAccountingSelfApproval === "Y"
+    const {organizationPartyId} = row || original
+    const inherited = () => {
+        const PREFERENCE = "mantle.ledger.config.PartyAcctgPreference"
+        for (const id of rollupChain(organizationPartyId).slice(1)) {
+            const parent = find(PREFERENCE, {organizationPartyId: id}).one()
+            if (parent) return on(parent)
+        }
+        return false
+    }
+    if ((row ? on(row) : inherited()) && !(original ? on(original) : inherited()))
+        denied("SELF_APPROVAL_PERMISSION", "ACCOUNTING_SELF_APPROVAL is required to turn self approval on")
+}
 // Publish a successor of a kind from now for the organization's own rows with the settings given (only the kind's fields are read;
 // undefined is not given, an empty value clears one), the reason on the new row. Answers the new row's id, or null when nothing
 // changed. An organization's first own preference takes the switches it inherited (SetupServices.store#Preferences passes them).
@@ -304,6 +323,7 @@ function storeSwitches(organizationPartyId, settings, changeReason) {
     revision,
     requireApprovalAmount,
     guardPolicy,
+    guardSelfApproval,
     raises,
     laterRaises,
     keepLaterAmounts,

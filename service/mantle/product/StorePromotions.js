@@ -886,20 +886,28 @@ function generatePromoCodes(p) {
 }
 
 // store#PromoCodeParty: a customer the code is limited to, or their removal; a party that does not exist, is disabled or is
-// another user's private contact is refused.
+// another user's private contact is refused, and one added that is no customer (the Customer role, not an internal
+// organization) shared or of an organization of the user's.
 function storePromoCodeParty(p) {
     const s = scope("edit")
     const {code} = codeOf(s, p.promoCodeId)
     const party = p.partyId ? one("mantle.party.Party", {partyId: p.partyId}) : null
+    const unavailable = () => denied("PARTY_UNAVAILABLE", "Customer " + (p.partyId || "") + " is not available")
     if (!party || party.disabled === "Y" || (party.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId))
-        denied("PARTY_UNAVAILABLE", "Customer " + (p.partyId || "") + " is not available")
+        unavailable()
     const key = {promoCodeId: code.promoCodeId, partyId: party.partyId}
     const row = one(CODE_PARTY, key)
     if (isTrue(p.remove)) {
         if (row) call("delete#" + CODE_PARTY, key)
         return {promoCodeId: code.promoCodeId, partyId: party.partyId, removed: true}
     }
-    if (!row) call("create#" + CODE_PARTY, key)
+    if (!row) {
+        const hasRole = roleTypeId => !!one("mantle.party.PartyRole", {partyId: party.partyId, roleTypeId})
+        const owner = party.ownerPartyId || "_NA_"
+        const covered = owner === "_NA_" || s.systemAdmin || Array.from(s.organizationPartyIds || []).includes(owner)
+        if (!covered || !hasRole("Customer") || hasRole("OrgInternal")) unavailable()
+        call("create#" + CODE_PARTY, key)
+    }
     return {promoCodeId: code.promoCodeId, partyId: party.partyId, removed: false, requireParty: code.requireParty === "Y"}
 }
 
@@ -1031,11 +1039,54 @@ function findPromotionOptions(p) {
 }
 
 // ===== limits at placement =====
+// The time an order's promotions must be in date at: its placed date, as its pricing reads them, and for one not placed when
+// what it comes to was settled with the customer (a checkout submitted, a registration's payment begun, a quote issued), so a
+// promotion that ends between that and the placement is kept; else now.
+function pricedAt(order) {
+    if (order.placedDate) return ms(order.placedDate)
+    const latest = (entity, fields, dateField, keep) =>
+        rows(entity, fields)
+            .filter(row => row[dateField] && keep(row))
+            .reduce((found, row) => Math.max(found, ms(row[dateField])), 0)
+    const {orderId} = order
+    return (
+        latest("mantle.order.StoreCheckout", {orderId}, "frozenDate", row =>
+            ["ScoPaymentPending", "ScoPlacementPending"].includes(row.statusId)
+        ) ||
+        latest(
+            "mantle.account.payment.PortalPaymentAttempt",
+            {orderId, purposeEnumId: "PapEventRegistration"},
+            "createdDate",
+            row => row.phase !== "failed"
+        ) ||
+        latest("mantle.sales.quote.SalesQuoteIssue", {orderId}, "issuedDate", row => !row.endedDate) ||
+        nowMs()
+    )
+}
+// The promotions and codes of some promotion items that are not in date for their order, as rows of a limit passed.
+function outOfDate(order, items) {
+    const at = pricedAt(order)
+    const inDate = row => (row.fromDate == null || ms(row.fromDate) <= at) && (row.thruDate == null || ms(row.thruDate) > at)
+    const found = []
+    for (const [kind, entity, field] of [
+        ["promotion", PROMOTION, "storePromotionId"],
+        ["code", CODE, "promoCodeId"]
+    ])
+        for (const id of unique(items.map(item => item[field])).sort()) {
+            const row = find(entity, {[field]: id})
+                .useCache(false)
+                .one()
+            if (row && !inDate(row))
+                found.push({kind, id, label: row.itemDescription || row.promoCode || id, limitField: "thruDate", ended: true})
+        }
+    return found
+}
 // check#OrderPromotionLimits: whether the order's promotion uses (in the parts being placed: those not yet placed, or the
 // one asked for) stay within every limit of their promotions and codes, counted over the placed orders under a lock of the
 // rows whose limits they use (with lock false, as a cart's preview does, nothing is locked and nothing consumed). An order of
 // no store, with no promotion items or whose promotions and codes set no limit, is within its limits and locks nothing.
-// Each limit passed is answered with what it allows, what is used and what the order asks.
+// Each limit passed is answered with what it allows, what is used and what the order asks. A promotion or code that is not in
+// date, limited or not, is answered too (ended: true), but of a part with disablePromotions, whose lines are kept as they are.
 function checkOrderPromotionLimits(p) {
     const none = {withinLimits: true, exceeded: [], locked: []}
     const order = p.orderId ? one("mantle.order.OrderHeader", {orderId: p.orderId}) : null
@@ -1050,8 +1101,17 @@ function checkOrderPromotionLimits(p) {
     const items = Array.from(
         find("mantle.order.OrderItem", {orderId: order.orderId}).condition("storePromotionId", "is-not-null", null).list()
     ).filter(item => placingIds.has(item.orderPartSeqId) || placedIds.has(item.orderPartSeqId))
-    const asked = items.filter(item => placingIds.has(item.orderPartSeqId) && num(item.promoTimesUsed) > 0)
-    if (!asked.length) return none
+    const placingItems = items.filter(item => placingIds.has(item.orderPartSeqId))
+    if (!placingItems.length) return none
+    // a part whose promotions staff turned off keeps the discounts it has, on purpose, also past their dates
+    const keptIds = new Set(placing.filter(part => part.disablePromotions === "Y").map(part => part.orderPartSeqId))
+    const exceeded = outOfDate(
+        order,
+        placingItems.filter(item => !keptIds.has(item.orderPartSeqId))
+    )
+    const ended = {withinLimits: exceeded.length === 0, exceeded, locked: []}
+    const asked = placingItems.filter(item => num(item.promoTimesUsed) > 0)
+    if (!asked.length) return ended
     const customerPartyId = (parts.find(part => part.customerPartyId) || {}).customerPartyId || null
     // a Shop guest's cart (access rows, none with a verified customer) gets a new guest party on each checkout, so its
     // per-customer uses are counted by its checkout's contact email, lower case and trimmed: the placed orders whose
@@ -1075,13 +1135,12 @@ function checkOrderPromotionLimits(p) {
         hasLimit(find(PROMOTION, {storePromotionId: id}).useCache(false).one(), promotionLimits)
     )
     const limitedCodes = codeIds.filter(id => hasLimit(one(CODE, {promoCodeId: id}), codeLimits))
-    if (!limitedPromotions.length && !limitedCodes.length) return none
+    if (!limitedPromotions.length && !limitedCodes.length) return ended
     // promotions, then codes, each in id order: the one lock order of every placement
     const promotions = Object.fromEntries(limitedPromotions.map(id => [id, read(PROMOTION, "storePromotionId", id)]))
     const codes = Object.fromEntries(limitedCodes.map(id => [id, read(CODE, "promoCodeId", id)]))
 
     const sum = list => list.reduce((total, item) => total + num(item.promoTimesUsed), 0)
-    const exceeded = []
     const checkLimits = (kind, id, row, limits, field) => {
         const mine = asked.filter(item => item[field] === id)
         const ownPlaced = sum(items.filter(item => item[field] === id && placedIds.has(item.orderPartSeqId)))

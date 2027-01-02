@@ -794,6 +794,27 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
     }
 })
 
+feature("a loss of more than the line may still take waits for a supervisor, whatever its reason", {
+    when() {
+        const {workEffortId} = runningRun(10)
+        const lose = quantity =>
+            loss("ppq_operator", workEffortId, {lossTypeEnumId: "PltProcessLoss", quantity, reasonCode: "PPQ_SPILL"})
+        const within = lose(4)
+        const beyond = lose(8)
+        const approved = run("ppq_super", P + "approve#ProductionException", {
+            operationKey: key(),
+            productionLossId: beyond.result?.productionLossId
+        })
+        return {within, beyond, approved, read: quantities("ppq_reader", workEffortId)}
+    },
+    then({within, beyond, approved, read}) {
+        within.result.resultCode == "RECORDED"
+        beyond.result.resultCode == "APPROVAL_REQUESTED"
+        approved.result.resultCode == "APPROVED"
+        outputRow(read).processLoss == "12"
+    }
+})
+
 // with the policy's allowSelfApproval Y a supervisor's own loss above the threshold is approved as it is recorded
 // (plans/archive/Data-Model-Review.md, fault S3)
 feature("with allowSelfApproval Y a supervisor's own loss above the threshold is approved as it is recorded", {

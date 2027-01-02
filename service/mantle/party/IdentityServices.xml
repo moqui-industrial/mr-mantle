@@ -301,7 +301,7 @@ along with this software (see the LICENSE.md file). If not, see
             an organization the caller does not administer, or who has an account and works for no internal organization (a site
             identity), or whom no organization the caller administers knows (as store#OrganizationMembership asks it), needs
             ADMIN_IDENTITY_GLOBAL (IDENTITY_GLOBAL); an address of another person's account is refused
-            (ADDRESS_IN_USE). Needs ADMIN_IDENTITY_MANAGE.</description>
+            (ADDRESS_IN_USE). Needs ADMIN_IDENTITY_MANAGE and a recent sign-in.</description>
         <in-parameters>
             <parameter name="emailAddress" required="true"><text-email/></parameter>
             <parameter name="partyId"/>
@@ -355,7 +355,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A new token for a pending or expired invitation at its revision (expectedRevision), with a new expiry: the
             earlier token no longer matches. Mailed, or linkPending as invite#User. The proposal and invite#User's
             ADMIN_IDENTITY_GLOBAL rule are checked again as the caller.
-            Needs ADMIN_IDENTITY_MANAGE.</description>
+            Needs ADMIN_IDENTITY_MANAGE and a recent sign-in.</description>
         <in-parameters>
             <parameter name="invitationId" required="true"/>
             <parameter name="expectedRevision" required="true"/>
@@ -413,7 +413,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The acceptance link of an invitation the instance could not mail (no mail server), once, to whoever sent or
             resent it, within fifteen minutes: a new token is made now and only its hash kept; linkShownDate, audited, records
             the showing (never the token). Refused (LINK_SHOWN) after that: a resend makes a new link. Needs
-            ADMIN_IDENTITY_MANAGE.</description>
+            ADMIN_IDENTITY_MANAGE and a recent sign-in.</description>
         <in-parameters>
             <parameter name="invitationId" required="true"/>
             <parameter name="baseUrl"/>
@@ -568,6 +568,8 @@ along with this software (see the LICENSE.md file). If not, see
             resourceName}): a pause runs now, or for a later date on it (People's daily job, as the operator who asked); a
             transfer waits for a new owner; a service that does not carry the owned-resource contract
             (org.moqui.admin.IdentityServices define#OwnedResourcePause or define#OwnedResourceTransfer) is a failed step.
+            A disable with an unansweredList, the participants whose things could not be looked up for the caller, records them as
+            a failed lookup step, which People's daily job and retry#LifecycleStep look up again.
             expectedRevision, when given, is the account's revision (get#Account); a retry with the same operationKey answers the
             first operation (retried). Refused as preview#Lifecycle says, or REVISION_CHANGED. Needs
             ADMIN_IDENTITY_MANAGE.</description>
@@ -581,6 +583,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="operationKey"/>
             <parameter name="sourceReference"/>
             <parameter name="participantSteps" type="List"/>
+            <parameter name="unansweredList" type="List"><description>Each {participantKey, title}, as the
+                mantle@leaver-resources-service answers them</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="applied" type="Boolean"/>

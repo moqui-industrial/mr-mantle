@@ -80,11 +80,10 @@ function revisionOf(forecast, details = null) {
     )
     return String(Math.max(...stamps))
 }
-function requireRevision(forecast, expected) {
-    const current = revisionOf(forecast)
-    if (blank(expected) || String(expected) !== current)
-        denied("REVISION_CHANGED", "Forecast " + forecast.salesForecastId + " changed; its revision is now " + current)
-}
+// The forecast locked at the revision the caller read, once their right to it is checked: a second save at once waits, then is refused.
+const lockForecast = (salesForecastId, expected) =>
+    lib.lockRevision(FORECAST, {salesForecastId}, expected, "Forecast " + salesForecastId, revisionOf) ||
+    denied("RECORD_UNAVAILABLE", "Forecast " + salesForecastId + " is not available")
 // A calendar day's text after another (yyyy-MM-dd).
 function nextDayText(dayText) {
     const [year, month, day] = dayText.split("-").map(Number)
@@ -753,8 +752,7 @@ function storeForecast(p) {
     if (text(p.salesForecastId)) {
         const found = salesAccess.requireForecast(userScope, text(p.salesForecastId))
         if (!found.canSubmit) denied("PERMISSION_DENIED", "This forecast's judgement is not yours to enter")
-        forecast = found.forecast
-        requireRevision(forecast, p.expectedRevision)
+        forecast = lockForecast(found.forecast.salesForecastId, p.expectedRevision)
         key = {currencyUomId: forecast.currencyUomId}
     } else {
         key = keyOf(userScope, p)
@@ -819,8 +817,7 @@ function storeForecastDetail(p) {
     salesAccess.requireCapability(userScope, "forecastEdit")
     const found = salesAccess.requireForecast(userScope, text(p.salesForecastId))
     if (!found.canSubmit) denied("PERMISSION_DENIED", "This forecast's judgement is not yours to enter")
-    const forecast = found.forecast
-    requireRevision(forecast, p.expectedRevision)
+    const forecast = lockForecast(found.forecast.salesForecastId, p.expectedRevision)
     const details = rows(DETAIL, {salesForecastId: forecast.salesForecastId})
     const seqId = text(p.salesForecastDetailSeqId)
     const existing = seqId ? details.find(row => row.salesForecastDetailSeqId === seqId) : null
@@ -897,8 +894,7 @@ function storeTarget(p) {
     if (text(p.salesForecastId)) {
         const found = salesAccess.requireForecast(userScope, text(p.salesForecastId))
         if (!found.canManage) denied("PERMISSION_DENIED", "This target is not yours to set")
-        forecast = found.forecast
-        requireRevision(forecast, p.expectedRevision)
+        forecast = lockForecast(found.forecast.salesForecastId, p.expectedRevision)
         key = {
             organizationPartyId: forecast.organizationPartyId,
             timePeriodId: forecast.timePeriodId,
@@ -1050,19 +1046,20 @@ function getTargetAttainment(p) {
     const basisFilter = text(p.basisEnumId)
     if (basisFilter && !Object.values(bases).includes(basisFilter))
         denied("BASIS_INVALID", "Choose what the targets are measured on")
-    let candidates = Array.from(
-        find(FORECAST)
-            .condition("organizationPartyId", organizationPartyId)
-            .condition("timePeriodId", period.timePeriodId)
-            .condition("currencyUomId", currencyUomId)
-            .condition("quotaAmount", "is-not-null", null)
-            .list()
-    )
+    let query = find(FORECAST)
+        .condition("organizationPartyId", organizationPartyId)
+        .condition("timePeriodId", period.timePeriodId)
+        .condition("currencyUomId", currencyUomId)
+        .condition("quotaAmount", "is-not-null", null)
     if (text(p.salesForecastId)) {
         const top = salesAccess.requireForecast(userScope, text(p.salesForecastId)).forecast
-        const below = new Set([top.salesForecastId].concat(descendantsOf(top.salesForecastId).map(row => row.salesForecastId)))
-        candidates = candidates.filter(row => below.has(row.salesForecastId))
+        query = query.condition(
+            "salesForecastId",
+            "in",
+            [top.salesForecastId].concat(descendantsOf(top.salesForecastId).map(row => row.salesForecastId))
+        )
     }
+    const candidates = limitedList(query, "targets")
     const at = asOfOf(p)
     const names = lib.partyNames(candidates.map(row => row.internalPartyId))
     const unassigned = {}

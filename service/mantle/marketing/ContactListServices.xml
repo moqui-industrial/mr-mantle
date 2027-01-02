@@ -695,7 +695,8 @@ along with this software (see the LICENSE.md file). If not, see
             archived): the members with a current CLPT_ACCEPTED or CLPT_IN_USE row (only those of partyIdList when given),
             each once, at the row's preferredContactMechId when it is one of the party's current email addresses, else the
             party's primary email. Consent gates it: a member is skipped (skippedList, with the reason) when the address
-            does not allow solicitation (allowSolicitation N), its marketing email consent or the party's is withdrawn, it
+            does not allow solicitation (allowSolicitation N), marketing email is withdrawn for it or for the party, in
+            general or for the list's organization (as a Marketing send decides, MarketingEligibility.js purposeState), it
             has no email address, the address was already sent to, or the party is disabled or merged.
 
             The message is the template's (emailTemplateId, else outgoingEmailTemplateId on the current list policy):
@@ -772,6 +773,8 @@ along with this software (see the LICENSE.md file). If not, see
                 organizationName = owner == null ? null : (owner.organizationName || ec.resource.expand('PartyFullNameTemplate', '', owner).trim() || null)
             }
 
+            // the consent rule of Marketing's sends: the general consent and that of the list's organization
+            const {purposeState} = ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingEligibility.js')
             // the subscribed members, each party once
             const only = partyIdList ? new Set(Array.from(partyIdList).map((id) => String(id))) : null
             const memberRows = Array.from(ec.entity.find(CLP).condition('contactListId', contactListId).condition(currentDate)
@@ -798,9 +801,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const consents = Array.from(ec.entity.find('mantle.party.PartyConsent').condition('partyId', partyId)
                         .condition('purposeEnumId', 'PcpMarketingEmail').condition('contactListId', null).list())
                 consents.sort(newestFirst)
-                const forAddress = consents.find((consent) => consent.contactMechId === address.contactMechId)
-                const forParty = consents.find((consent) => !consent.contactMechId)
-                if (forAddress?.statusId === 'PconWithdrawn' || (!forAddress && forParty?.statusId === 'PconWithdrawn')) {
+                if (purposeState(consents, 'PcpMarketingEmail', address.contactMechId, list.ownerPartyId).withdrawn) {
                     skip(partyId, address.contactMechId, 'marketing email withdrawn'); continue }
                 const key = String(address.infoString).trim().toLowerCase()
                 if (addresses.has(key)) { skip(partyId, address.contactMechId, 'address already sent to'); continue }

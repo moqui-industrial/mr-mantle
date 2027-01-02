@@ -110,7 +110,8 @@ feature("AR records a call with its outcome and a next action on the customer; a
             outcomeEnumId: "CaoReached",
             note: "Will pay next week",
             nextActionDate: new Date(Number(ec.user.nowTimestamp) + 2 * 86400000),
-            nextActionName: "Call again"
+            nextActionName: "Call again",
+            assignToPartyId: f.users.read
         })
         const history = collections("get#CustomerCollections", {organizationPartyId: f.org, customerPartyId: f.customer})
         login(f.users.read)
@@ -142,7 +143,7 @@ feature("AR records a call with its outcome and a next action on the customer; a
         next.statusId != "WeComplete"
         next.workEffortName == "Call again"
         link != null
-        assigned.some(row => row.partyId == f.users.ar)
+        assigned.some(row => row.partyId == f.users.read)
         history.activities.length == 2
         history.nextActions.length == 1
         history.activities.some(row => row.outcomeText == "Reached the customer" && row.description == "Will pay next week")

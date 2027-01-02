@@ -889,7 +889,7 @@ feature("our order that ships from a sister company's stock has its pick sheet, 
 feature("our shipment to a sister company's warehouse shows that warehouse's address", {
     when() {
         const {shipmentId} = call(SHIPMENTS + "create#Shipment", {
-            shipmentTypeEnumId: "ShpTpTransfer",
+            shipmentTypeEnumId: "ShpTpSales",
             statusId: "ShipInput",
             fromPartyId: org,
             toPartyId: sister,

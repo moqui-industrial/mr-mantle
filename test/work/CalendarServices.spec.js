@@ -658,6 +658,7 @@ feature("reminders: stored per party, sent once each, a snoozed one held back an
 // SEC-BOS-109: every recurring event is expanded over the range, so a range is at most 400 days
 feature("get#FullCalendarData answers a year and refuses a range of more than 400 days; a booking over a longer event is checked", {
     when() {
+        const TASKS = "mantle.work.TaskServices.get#FullCalendarData"
         // an event of 500 days books Room B: book#Resource reads its own span with no limit
         const long = event("Long works", {estimatedStartDate: at(60 * 24), estimatedCompletionDate: at(560 * 24), assignToPartyId: party.Ada})
         return {
@@ -665,14 +666,18 @@ feature("get#FullCalendarData answers a year and refuses a range of more than 40
             wide: errorOf(`${EV}.get#FullCalendarData`, {start: "2027-01-01", end: "2029-01-01", partyId: party.Ada}),
             internal: errorOf(`${EV}.get#FullCalendarData`, {start: "2027-01-01", end: "2029-01-01", partyId: party.Ada, maxRangeDays: 0}),
             negative: errorOf(`${EV}.get#FullCalendarData`, {start: "2027-01-01", end: "2029-01-01", partyId: party.Ada, maxRangeDays: -1}),
+            // the calendar of tasks is held to the same range
+            tasks: errorOf(TASKS, {start: "2027-01-01", end: "2027-12-31", partyId: party.Ada}),
+            wideTasks: errorOf(TASKS, {start: "2027-01-01", end: "2029-01-01", partyId: party.Ada}),
             longBooking: errorOf(`${EV}.book#Resource`, {workEffortId: long, facilityId: "CS_ROOM_B"})
         }
     },
-    then({year, wide, internal, negative, longBooking}) {
+    then({year, wide, internal, negative, tasks, wideTasks, longBooking}) {
         negative.includes("at most 400 days")
         year.length > 0
         wide.includes("at most 400 days")
         internal == null
+        tasks == null && wideTasks.includes("at most 400 days")
         longBooking == null || !longBooking.includes("at most")
     }
 })

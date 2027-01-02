@@ -61,7 +61,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="RQP" filter-through="RQP">
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="RQP"/>
-        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
     </view-entity>
 
     <view-entity entity-name="RequestAndPartyDetail" package="mantle.request">
@@ -80,9 +80,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="RQP"/>
         <alias-all entity-alias="REQ"/>
-        <alias-all entity-alias="PTY"/>
+        <alias-all entity-alias="PTY"><exclude field="privateOwnerUserId"/></alias-all>
+        <!-- for the filter of private contacts, only compared -->
+        <alias entity-alias="PTY" name="privateOwnerUserId" default-select="false"/>
         <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
-        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="username" entity-alias="USRACT"/>
         <!-- Request visibility fields, excluded from default selects. -->

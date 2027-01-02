@@ -805,6 +805,8 @@ function startLifecycle(p) {
             Object.assign(fields, outcome, {completedDate: outcome.statusId === "UlstDone" ? ec.user.nowTimestamp : null})
         )
     }
+    // the owners of a disable's things that did not answer the operator: the daily job, or a retry, asks the next who may (readLeaverResources)
+    if (kind === "disable") settleLookup(operationId, ++seq, null, Array.from(p.unansweredList || []), 1)
     const statusId = recordWrite(() => {
         if (kind === "restore" && !closedAt(one(ACCOUNT, {userId: account.userId}), null)) keepForReopened(record)
         return refreshStatus(operationId)
@@ -2750,7 +2752,9 @@ const reopened = {statusId: "UlstSkipped", reasonCode: "RESTORED", reason: "The 
 function keepForReopened(operation) {
     let count = 0
     for (const {userLifecycleOperationId} of rows(OPERATION, {userId: operation.userId, kindEnumId: "UlkDisable"})) {
-        const waiting = rows(STEP, {userLifecycleOperationId, stepKind: "transfer"}).filter(isOpen)
+        const waiting = rows(STEP, {userLifecycleOperationId}).filter(
+            step => ["transfer", "lookup"].includes(step.stepKind) && isOpen(step)
+        )
         for (const step of waiting) keepOnStep(step, reopened)
         if (waiting.length) refreshStatus(userLifecycleOperationId)
         count += waiting.length
@@ -2759,7 +2763,7 @@ function keepForReopened(operation) {
 }
 // The steps of a disable brought up to what the user has now, from its date on: what is not theirs to hand on any more is done with,
 // and one asked for ahead gets on its date what they got since. The operator reviewed what one done at once hands on, so nothing is
-// added to it.
+// added to it, but when not all of it could be looked up then.
 function bringDisableUpTo(operation) {
     const {userLifecycleOperationId, userId, effectiveDate, requestedDate, resourcesReadDate} = operation
     const date = ms(effectiveDate) ?? 0
@@ -2772,9 +2776,14 @@ function bringDisableUpTo(operation) {
         keepOnOperation(userLifecycleOperationId, {resourcesReadDate: ec.user.nowTimestamp})
         return 0
     }
-    const looksForMore = date > ms(requestedDate) && (ms(resourcesReadDate) ?? 0) < date
+    const looksForMore =
+        (date > ms(requestedDate) && (ms(resourcesReadDate) ?? 0) < date) ||
+        rows(STEP, {userLifecycleOperationId, stepKind: "lookup"}).some(isOpen)
     const has = new Set(rows(STEP, {userLifecycleOperationId, stepKind: "transfer"}).map(resourceKey))
-    const {participantSteps, answered} = askOwners(operation)
+    const asked = askOwners(operation)
+    const {participantSteps, answered} = asked
+    // null leaves the step of what could not be looked up as it is: nobody was asked, or not for more
+    const unanswered = looksForMore && asked !== notAsked ? asked.unanswered : null
     const worksOn = worksOnWithAnother(operation)
     const wanted = new Map()
     const kept = new Map()
@@ -2785,7 +2794,7 @@ function bringDisableUpTo(operation) {
         if (worksOn && given.ofPerson) kept.set(key, "They have another account: it stays with them")
         else if (looksForMore || has.has(key)) wanted.set(key, fields)
     }
-    const found = {works: [], back: false, wanted, kept, pauses: [], unanswered: [], answered, thirdIds: []}
+    const found = {works: [], back: false, wanted, kept, pauses: [], unanswered, answered, thirdIds: []}
     return bringUpTo(operation, found)
 }
 // read#LeaverResources: the operation's steps brought up to what the person owns now. With an organization, the hand-over of its own
@@ -2933,8 +2942,8 @@ function bringUpTo(operation, found, atRecording = false) {
     const lookup = steps.find(step => step.stepKind === "lookup")
     // the tries before the date do not count on it
     const failing = lookup?.statusId === "UlstFailed" && (!dateCome || ms(lookup.lastAttemptDate) >= date)
-    const tries = unanswered.length ? (failing ? Number(lookup.attemptCount || 0) : 0) + 1 : 0
-    settleLookup(operationId, seq + 1, lookup, unanswered, tries)
+    const tries = unanswered?.length ? (failing ? Number(lookup.attemptCount || 0) : 0) + 1 : 0
+    if (unanswered) settleLookup(operationId, seq + 1, lookup, unanswered, tries)
     // a third organization's operators are told once the person has left, by an operation of their own, looked up after this one. While
     // it owns something of the leaver no day of the look is kept here, so that the daily job has it asked again: a look that fails, or
     // that a stop of the server loses, tells nobody

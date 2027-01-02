@@ -31,6 +31,9 @@ const {statusText} = ec.resource.script("component://framework/service/org/moqui
 const SYSTEM_MESSAGE = "org.moqui.impl.SystemMessageServices."
 // X12 4010 functional identifier (GS01) of each transaction set (ST01) taken or sent.
 const FUNCTIONAL_ID = {850: "PO", 855: "PR", 856: "SH", 810: "IN", 997: "FA"}
+// The transaction sets taken of one receipt, whose every set is a document of its own: the interchange that passes them is
+// quarantined, and so is each after it.
+const RECEIPT_SETS = 2000
 
 // ---- receive and consume ----
 
@@ -418,11 +421,13 @@ function storeReceipt(p) {
                 errorText: "Segments outside an interchange: " + parsed.stray.map(segment => segment.id).join(", ")
             })
         )
+    let setCount = 0
     parsed.interchanges.forEach((ic, index) => {
         const receiptSeq = index + 1
+        setCount += ic.groups.reduce((sum, group) => sum + group.transactions.length, 0)
         const before = existing.filter(row => Number(row.receiptSeq) === receiptSeq && row.statusId !== "EdinSuperseded")
         if (before.length && before.every(row => row.statusId !== "EdinQuarantined")) return
-        const outcome = storeInterchange(c, ic, receiptSeq, parsed, scope)
+        const outcome = storeInterchange(c, ic, receiptSeq, parsed, scope, setCount)
         if (outcome === "EdinQuarantined") {
             quarantined++
             return
@@ -434,8 +439,9 @@ function storeReceipt(p) {
     return {quarantined, resumed: existing.length > 0}
 }
 // One interchange of a receipt: quarantined, a duplicate, or accepted with its groups and documents. On a retry a
-// quarantine that still holds updates the earlier row instead of adding one.
-function storeInterchange(c, ic, receiptSeq, parsed, scope) {
+// quarantine that still holds updates the earlier row instead of adding one. setCount: the receipt's transaction sets up to
+// this interchange's last.
+function storeInterchange(c, ic, receiptSeq, parsed, scope, setCount) {
     const isa = ic.isa
     const header = Object.assign({}, scope, {
         receiptSeq,
@@ -449,6 +455,11 @@ function storeInterchange(c, ic, receiptSeq, parsed, scope) {
         interchangeText: ic.text
     })
     const problems = envelopeProblems(ic, c, parsed.separators)
+    if (setCount > RECEIPT_SETS)
+        problems.unshift([
+            "TOO_MANY_SETS",
+            "A receipt holds at most " + RECEIPT_SETS + " transaction sets; send the rest in another"
+        ])
     if (problems.length) {
         const quarantine = {
             statusId: "EdinQuarantined",

@@ -137,7 +137,8 @@ spec({
         state.otherSupervisor = user("OTHER", ["MAINTENANCE_VIEW", "MAINTENANCE_SUPERVISE"], orgB)
         state.settings = user("SETTINGS", ["MAINTENANCE_VIEW", "MAINTENANCE_SETTINGS_EDIT"], orgA)
         // the procedure: a Prepare group of two check-offs; the oil change waiting for it, with a file required; a pressure reading
-        // 7–9 bar with a comment, which a supervisor may waive; a pass or fail inspection that may not be waived; an optional clean
+        // 7–9 bar with a comment, which a supervisor may waive; a pass or fail inspection that may not be waived; an optional
+        // clean after the reading
         const root = (state.procedure = as(state.author, W + "store#WorkProcess", {
             workEffortName: "Checklist compressor service",
             organizationPartyId: orgA,
@@ -153,7 +154,7 @@ spec({
             evidenceRequired: "Y",
             dependsOnIds: [prepare]
         })
-        step(root, {
+        const pressure = step(root, {
             workEffortName: "Pressure",
             sequenceNum: 30,
             responseKindEnumId: "WsrReading",
@@ -163,9 +164,15 @@ spec({
             maximumValue: 9,
             commentRequired: "Y",
             waiverAllowed: "Y"
-        })
+        }).workEffortId
         step(root, {workEffortName: "Inspect", sequenceNum: 40, responseKindEnumId: "WsrPassFail"})
-        step(root, {workEffortName: "Clean", sequenceNum: 50, responseKindEnumId: "WsrCheckOff", isRequired: "N"})
+        step(root, {
+            workEffortName: "Clean",
+            sequenceNum: 50,
+            responseKindEnumId: "WsrCheckOff",
+            isRequired: "N",
+            dependsOnIds: [pressure]
+        })
         as(state.author, W + "request#WorkProcessApproval", {workEffortId: root})
         as(state.approver, W + "approve#WorkProcess", {workEffortId: root})
         const wo = (state.wo = startedWork("Checklist service, May"))
@@ -218,6 +225,11 @@ feature(
             const withFile = record(state.tech, state.Oil, {evidenceContentIds: [state.photo], operationKey: prefix + "-oil"})
             const retry = record(state.tech, state.Oil, {evidenceContentIds: [state.photo], operationKey: prefix + "-oil"})
             const changed = record(state.tech, state.Oil, {comments: "Other", operationKey: prefix + "-oil"})
+            const otherTime = record(state.tech, state.Oil, {
+                evidenceContentIds: [state.photo],
+                observedDate: new Date(Date.now() - 3600000),
+                operationKey: prefix + "-oil"
+            })
             const wrongUnit = record(state.tech, state.Pressure, {measurementValue: 800, measurementUomId: "PRES_kPa", comments: "Gauge in kPa"})
             const high = record(state.tech, state.Pressure, {measurementValue: 11, measurementUomId: "PRES_bar", comments: "Relief valve sticks"})
             const noComment = record(state.tech, state.Pressure, {measurementValue: 8, measurementUomId: "PRES_bar"})
@@ -231,13 +243,41 @@ feature(
                 dispositionEnumId: "MdispAvailable"
             })
             const detail = as(state.tech, W + "get#ProcessExecution", {workEffortId: state.wo})
-            return {noFile, withFile, retry, changed, wrongUnit, high, noComment, noOutcome, failed, passed, complete, detail}
+            return {
+                noFile,
+                withFile,
+                retry,
+                changed,
+                otherTime,
+                wrongUnit,
+                high,
+                noComment,
+                noOutcome,
+                failed,
+                passed,
+                complete,
+                detail
+            }
         },
-        then({noFile, withFile, retry, changed, wrongUnit, high, noComment, noOutcome, failed, passed, complete, detail}) {
+        then({
+            noFile,
+            withFile,
+            retry,
+            changed,
+            otherTime,
+            wrongUnit,
+            high,
+            noComment,
+            noOutcome,
+            failed,
+            passed,
+            complete,
+            detail
+        }) {
             noFile.accepted == false && noFile.findingList.some(text => text.includes("Evidence"))
             withFile.accepted == true && statusOf(state.Oil) == "WeComplete"
             retry.repeated == true && retry.workEffortCheckId == withFile.workEffortCheckId
-            changed == "OPERATION_KEY_CONFLICT"
+            changed == "OPERATION_KEY_CONFLICT" && otherTime == "OPERATION_KEY_CONFLICT"
             wrongUnit.accepted == false && wrongUnit.findingList.some(text => text.includes("reads in bar"))
             high.accepted == false && high.findingList.some(text => text.includes("outside"))
             noComment.accepted == false && noComment.findingList.some(text => text.includes("comment"))
@@ -262,6 +302,7 @@ feature(
     {
         when() {
             const skipRequired = record(state.tech, state.Pressure, {action: "skip", comments: "No"})
+            const skipEarly = record(state.tech, state.Clean, {action: "skip", comments: "Clean last month"})
             const byTech = as(state.tech, W + "waive#ProcessStep", {workEffortId: state.Pressure, reason: "No"})
             const forbidden = as(state.supervisor, W + "waive#ProcessStep", {workEffortId: state.Clean, reason: "No"})
             const noReason = as(state.supervisor, W + "waive#ProcessStep", {workEffortId: state.Pressure})
@@ -276,9 +317,9 @@ feature(
             })
             const skipNoReason = record(state.tech, state.Clean, {action: "skip"})
             const skipped = record(state.tech, state.Clean, {action: "skip", comments: "Clean last month"})
-            return {byTech, forbidden, noReason, waived, policy, changeFile, skipRequired, skipNoReason, skipped}
+            return {byTech, forbidden, noReason, waived, policy, changeFile, skipRequired, skipEarly, skipNoReason, skipped}
         },
-        then({byTech, forbidden, noReason, waived, policy, changeFile, skipRequired, skipNoReason, skipped}) {
+        then({byTech, forbidden, noReason, waived, policy, changeFile, skipRequired, skipEarly, skipNoReason, skipped}) {
             byTech == "PERMISSION_DENIED"
             forbidden == "WAIVER_NOT_ALLOWED"
             noReason == "REASON_REQUIRED"
@@ -290,6 +331,7 @@ feature(
             policy.protectedContentIds.includes(state.photo)
             changeFile == "EVIDENCE_PROTECTED"
             skipRequired == "SKIP_NOT_ALLOWED"
+            skipEarly == "DEPENDENCY_OPEN"
             skipNoReason == "REASON_REQUIRED"
             skipped.statusId == "WeCancelled"
         }

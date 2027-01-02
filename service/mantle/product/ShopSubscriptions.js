@@ -955,17 +955,22 @@ function storedCredential(contract) {
     return credential
 }
 // Whether an occurrence's payment was never sent to its gateway and is not to be now: its contract was cancelled since (a refund
-// of its latest term), or the organization takes no new payments through the gateway.
+// of its latest term), its card is no longer the contract's or its consent ended, or the organization takes no new payments
+// through the gateway.
 function stoppedUnsent(contract, occurrence) {
     const payment = one(P, {paymentId: occurrence.paymentId})
     return (
         !attempts().latestAuthorization(payment.paymentId) &&
         !gatewaySends().unrecorded(payment.paymentId) &&
-        (isStopped(contract) || !takesPayments(occurrence.organizationPartyId, payment.paymentGatewayConfigId))
+        (isStopped(contract) ||
+            !consentHolds(contract) ||
+            payment.paymentMethodId !== contract.paymentMethodId ||
+            !takesPayments(occurrence.organizationPartyId, payment.paymentGatewayConfigId))
     )
 }
 // withdraw: a renewal payment that was not sent (stoppedUnsent) is cancelled. The occurrence of a cancelled contract is closed;
-// else no attempt of the customer's card is counted, and the occurrence waits for the customer.
+// else no attempt of the customer's card is counted, and the occurrence waits for the customer, or for the job's next run when
+// the contract has another card that may be charged.
 function withdrawStep(p) {
     const {contract, occurrence} = lockedOccurrence(p.occurrenceId)
     if (!occurrence?.paymentId || occurrence.statusId !== "SrsCharging") return {}
@@ -974,13 +979,21 @@ function withdrawStep(p) {
     if (payment.statusId === "PmntPromised") call("update#" + P, {paymentId: payment.paymentId, statusId: "PmntCancelled"})
     attempts().record(payment.paymentId, "failed", "cancelled")
     if (closedIfStopped(contract, occurrence)) return {}
-    return waitForCustomer(contract, occurrence, gatewayStopped, {
-        attemptCount: Math.max(0, Number(occurrence.attemptCount || 0) - 1)
+    const attemptCount = Math.max(0, Number(occurrence.attemptCount || 0) - 1)
+    const refusal = chargeRefusal(contract)
+    if (refusal) return waitForCustomer(contract, occurrence, refusal, {attemptCount})
+    call("update#" + OCC, {
+        storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId,
+        statusId: "SrsRetry",
+        nextRetryDate: ec.user.nowTimestamp,
+        attemptCount
     })
+    return {}
 }
 // authorize: the attempt's payment authorized once, with its operation key (a retry answers the first gateway response)
 // and the stored credential; the transaction holds the payment only. {stopped} for a payment not sent yet whose contract was
-// cancelled, or whose gateway the organization has disabled or ended, since: nothing is sent, and withdrawStep takes it back.
+// cancelled, whose card or consent the customer has changed or ended, or whose gateway the organization has disabled or ended,
+// since: nothing is sent, and withdrawStep takes it back.
 function authorizeStep(p) {
     const occurrence = one(OCC, {storeRenewalOccurrenceId: p.occurrenceId})
     if (!occurrence?.paymentId || occurrence.statusId !== "SrsCharging") return {}

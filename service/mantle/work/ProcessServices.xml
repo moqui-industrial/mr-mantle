@@ -168,7 +168,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A maintenance procedure as its reader sees it (WORK_PROCESS_VIEW in its organization; a technician assigned to
             work made of it reads it read only): the header (name, organization, state, estimate, applicability, effective dates,
             approval and last author), the steps in order with their depth, group flag, response policy, dependencies, requirements
-            and instruction summary, the requirements, the current instructions (an author's draft, else the published one), the
+            and instruction summary, the requirements, the current instructions (an author's draft, else the published one;
+            to that technician the published one alone), the
             approval history (its approvals of kind WakProcedure, the one approval model), the findings that block publication, and what the caller may do (edit, request
             approval, approve or why not, retire, use for new work).</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
@@ -481,7 +482,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A step of a work order in progress (STATUS_INVALID otherwise), by its assigned technician (MAINTENANCE_EXECUTE,
             assigned to the step or its root; NOT_ASSIGNED) or a supervisor; a leaf (GROUP_NO_RESPONSE), its dependencies and its
             groups' done (DEPENDENCY_OPEN). action start: the step in progress. action skip: an optional step (SKIP_NOT_ALLOWED)
-            cancelled with the reason (comments; REASON_REQUIRED). action respond (design §4.3): outcome (pass or fail) for a pass
+            cancelled, once its dependencies are done too, with the reason (comments; REASON_REQUIRED). action respond (design §4.3): outcome (pass or fail) for a pass
             or fail step (OUTCOME_REQUIRED), measurementValue (VALUE_REQUIRED) and measurementUomId for a reading, observedDate (now
             when empty; DATE_FUTURE), comments, evidence (evidenceContentIds, files of the work order; contentFile, files uploaded
             with it, stored on the root named for the step; voiceFile, a voice note), supersededCheckId and correctionReason for

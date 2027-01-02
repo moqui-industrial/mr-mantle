@@ -409,6 +409,28 @@ feature("an owner that could not be asked is one failed step, which an operator 
     }
 })
 
+feature("a disable keeps the owners that did not answer the operator as one failed step, and the daily job lists what they have once they do", {
+    when() {
+        const who = leaver("Unlisted", nowMs() + 5 * day, "Y")
+        calendar(who, "Found later")
+        const {error, operationId} = disable(who, null, [], [{participantKey: "spec.calendars", title: "Calendars"}])
+        const lookup = () => stepsOf(operationId).find(step => step.stepKind === "lookup")
+        const out = {error, recorded: things(operationId), status: statusOf(operationId), reason: lookup().reason}
+        withOwners("find#Unanswered", () => runDueJob([who]))
+        out.again = things(operationId) + "|" + lookup().attemptCount
+        runDueJob([who])
+        out.nextDay = things(operationId)
+        return out
+    },
+    then(out) {
+        out.error === ""
+        out.recorded === "lookup:Failed" && out.status === "Attention"
+        out.reason === "Could not be looked up: Calendars"
+        out.again === "lookup:Failed|2"
+        out.nextDay.includes("Found later:Waiting") && out.nextDay.includes("lookup:Done")
+    }
+})
+
 feature(
     "the operators are told of what a later lookup finds, and of a lookup that fails once the date has come and at its last try",
     {

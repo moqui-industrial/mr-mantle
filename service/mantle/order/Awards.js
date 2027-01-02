@@ -729,7 +729,8 @@ const quoteRevisionsOf = p =>
     )
 // The budget decision of an award group's lines that no purchase request reserved, at the PO stage (check#Budget, nothing
 // written): NONE when no line is under an approved budget, WITHHELD for a user who may not read budgets (the purchase order's
-// approval decides it, P4), else OK, WARN or STOP with the rows.
+// approval decides it, P4) and for one the check refuses by permission or organization, else OK, WARN or STOP with the rows. A
+// check that fails otherwise is a STOP: the award waits until the budget can be checked.
 function budgetOf(organizationPartyId, supplierPartyId, lines) {
     const byAccount = {}
     for (const line of lines.filter(row => !row.requirementId && row.amount.compare(0) > 0)) {
@@ -765,7 +766,13 @@ function budgetOf(organizationPartyId, supplierPartyId, lines) {
             .join("; ")
         return {result: checked.blocked ? "STOP" : checked.warned ? "WARN" : "OK", message}
     } catch (error) {
-        return {result: "WITHHELD", message: String(error.message || error).replace(/^(Error: )+/, "")}
+        const message = String(error.message || error).replace(/^(Error: )+/, "")
+        const refused =
+            ec.message.errorClass(error) === "unauthorized" ||
+            ["PERMISSION_DENIED", "ORGANIZATION_DENIED", "ORGANIZATION_REQUIRED"].includes(lib.reasonCode({message}))
+        if (refused) return {result: "WITHHELD", message}
+        ec.logger.error("Award budget of " + organizationPartyId + " not checked: " + message)
+        return {result: "STOP", message: "The budget could not be checked; try again, or ask Accounting"}
     }
 }
 // The award planned: each allocation read against its quote, line and demand item, grouped per quote (one supplier each),

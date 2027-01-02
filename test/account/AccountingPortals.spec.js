@@ -321,13 +321,22 @@ feature("send#Invoice carries the pay link of the organization's Billing site; t
         }
         const retried = returned(true)
         const foreign = returned(false)
+        const retriedOpens = opened(tokenOf(retried.last))
+        const openedFirst = opened(tokenOf(message))
+        const openedAgain = opened(tokenOf(again))
+        // the link of the first message ended: the one that sending it again made ends with it
+        login(f.users.ar)
+        access("revoke#AccessCapability", {capabilityId: links[0].externalAccessCapabilityId})
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const afterRevoke = [opened(tokenOf(message)), opened(tokenOf(again))]
         return {
-            typed, retried, foreign, retriedOpens: opened(tokenOf(retried.last)),
+            afterRevoke, typed, retried, foreign, retriedOpens,
             sent, message, links, stored, again, storedAgain: storedMessage(), invoiceId: draft.invoiceId,
-            token: tokenOf(message), newToken: tokenOf(again), opens: opened(tokenOf(message)), opensAgain: opened(tokenOf(again))
+            token: tokenOf(message), newToken: tokenOf(again), opens: openedFirst, opensAgain: openedAgain
         }
     },
-    then({typed, retried, foreign, retriedOpens, sent, message, links, stored, again, storedAgain, invoiceId, token, newToken, opens, opensAgain}) {
+    then({afterRevoke, typed, retried, foreign, retriedOpens, sent, message, links, stored, again, storedAgain, invoiceId, token, newToken, opens, opensAgain}) {
         message.body.includes(typed) && stored.body.includes(typed) && again.body.includes(typed)
         links.every(link => link.createdByUserId == links[0].createdByUserId)
         retried.row.retryEligible == true && retried.row.abandonEligible == true && retried.stale.reasonCode == "STALE_REVISION"
@@ -343,6 +352,7 @@ feature("send#Invoice carries the pay link of the organization's Billing site; t
         opens == invoiceId
         stored.statusId == "ES_SENT" && stored.body.includes("/billing/InvoicePay?token=LINK-NOT-KEPT")
         !stored.body.includes(token) && !String(stored.bodyText).includes(token)
+        afterRevoke.every(shown => shown == null)
         again.toList.join() == message.toList.join() && newToken != token
         opensAgain == invoiceId
         !storedAgain.body.includes(newToken) && storedAgain.body.includes("InvoicePay?token=LINK-NOT-KEPT")
@@ -747,6 +757,68 @@ feature("an inviter lists a customer's contacts and ends one's access with the l
         whileContact == true
         afterRelationship.join() == stayer
         still == true
+    }
+})
+
+feature("inviting a contact again ends their earlier invitation, and deleting the contact ends the access it gave", {
+    when() {
+        const c = settlement().call
+        const id = "ACCT_PORTAL_GOER",
+            emailAddress = "goer@leaving.example"
+        const invite = emailAddress => {
+            login(f.users.ar)
+            return access("invite#Contact", {organizationPartyId: f.org, app: "billing", partyId: f.customer, emailAddress})
+        }
+        const [first, second] = [invite(emailAddress), invite(emailAddress)]
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        for (const partyId of [id, id + "_CRM"]) c("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
+        c("create#mantle.party.Person", {partyId: id, firstName: "Goer", lastName: "Contact"})
+        c("create#moqui.security.UserAccount", {userId: id, username: id.toLowerCase(), partyId: id, emailAddress,
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394", passwordHashType: "SHA"})
+        c("create#moqui.security.public.VerifiedAddress", {userId: id, emailAddress, verifiedDate: ec.user.nowTimestamp})
+        // the customer's contact, with the account's address and another
+        for (const infoString of [emailAddress, "goer@home.example"]) {
+            const {contactMechId} = c("create#mantle.party.contact.ContactMech", {contactMechTypeEnumId: "CmtEmailAddress", infoString})
+            c("create#mantle.party.contact.PartyContactMech", {partyId: id + "_CRM", contactMechId, contactMechPurposeId: "EmailPrimary", fromDate: 0})
+        }
+        c("create#mantle.party.PartyRelationship", {fromPartyId: id + "_CRM", toPartyId: f.customer, relationshipTypeEnumId: "PrtContact", fromDate: 0})
+        const redeem = token => {
+            login(id.toLowerCase())
+            try {
+                return ec.service.sync().throwOnError(true).name("mantle.public.SiteServices.redeem#Invitation")
+                    .parameters({input: {siteId: site, token}}).call().result.state
+            } catch (error) {
+                ec.message.clearErrors()
+                return error.moquiErrorKind
+            }
+        }
+        const redeemed = [redeem(first.token), redeem(second.token)]
+        const held = () => {
+            login(f.users.ar)
+            return access("find#Contacts", {outsidePartyId: f.customer}).contactList.filter(row => row.partyId == id)
+        }
+        const open = invitationId => !one("mantle.public.PublicSiteInvitation", {publicSiteInvitationId: invitationId}).revokedDate
+        // ending the access ends an invitation to the contact's other address too
+        const elsewhere = invite("goer@home.example")
+        const before = held()
+        login(f.users.ar)
+        access("end#Contact", {externalAccessContactId: before[0].externalAccessContactId, outsidePartyId: f.customer})
+        const ended = [held().length, open(elsewhere.invitationId)]
+        const third = invite(emailAddress)
+        const back = [redeem(third.token), held().length]
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const deleted = c("mantle.party.ContactBookServices.delete#Contact", {partyId: id + "_CRM"})
+        return {redeemed, before: before.length, ended, back, gone: deleted.removed || deleted.disabled, after: held().length}
+    },
+    then({redeemed, before, ended, back, gone, after}) {
+        redeemed == ["NotFound", "active"]
+        before == 1
+        ended == [0, false]
+        back == ["active", 1]
+        gone == true
+        after == 0
     }
 })
 

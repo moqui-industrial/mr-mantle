@@ -446,6 +446,47 @@ feature("a withdrawal at a shared address by a source's person who is not on the
     }
 })
 
+feature("a duplicate is a draft of its own with the audience of the original: its lists, segments and exclusions", {
+    when() {
+        const changed = as(users.author, D + "store#Send", {
+            campaignSendId: ids.send,
+            expectedRevision: revisionOf(ids.send),
+            excludeListIds: [excluded]
+        })
+        const copy = as(users.author, D + "duplicate#Send", {campaignSendId: ids.send})
+        const audience = campaignSendId =>
+            system(() =>
+                Array.from(
+                    ec.entity
+                        .find("mantle.marketing.campaign.CampaignSendAudience")
+                        .condition({campaignSendId, thruDate: null})
+                        .orderBy("sequenceNum")
+                        .list()
+                ).map(entry => [entry.contactListId || "", entry.marketSegmentId || "", entry.isExcluded])
+            )
+        const out = {
+            changed,
+            copy,
+            original: audience(ids.send),
+            copied: audience(copy.campaignSendId),
+            state: sendRow(copy.campaignSendId).statusId
+        }
+        // the send as it was, for the features below
+        as(users.author, D + "store#Send", {
+            campaignSendId: ids.send,
+            expectedRevision: revisionOf(ids.send),
+            excludeListIds: []
+        })
+        return out
+    },
+    then({changed, copy, original, copied, state}) {
+        changed.refusal == "" && copy.refusal == ""
+        state == "CsDraft"
+        copied == original
+        copied.some(entry => entry[0] == excluded && entry[2] == "Y")
+    }
+})
+
 feature("a change of the content, sender, audience or schedule ends the approval and returns the send to draft", {
     when() {
         const outcomes = {}

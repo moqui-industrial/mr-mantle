@@ -174,9 +174,13 @@ feature("one who sees a request may not change it without the right to: its proj
         ])
         // a member of the project has no say over a request outside it
         refused.push(as("RPA_MEMBER", R + "end#RequestPartyPeriod", key("RPA_PLAIN")).error)
+        // the service of the older pages asks the same
+        const named = {...key("RPA_PLAIN"), partyId: "RPA_WHO", roleTypeId: "Reporter", receiveNotifications: "N"}
+        refused.push(as("RPA_VIEWER", R + "update#RequestParty", named).error)
         const kept = ["RPA_PLAIN", "RPA_PLANNED"].map(id => row(REQUEST_PARTY, "requestPartyId", ids[id]).thruDate ?? null)
         const member =
             as("RPA_MEMBER", R + "update#RequestPartyPeriod", {...key("RPA_PLANNED"), receiveNotifications: "Y"}).error ?? null
+        const older = as("RPA_MANAGER", R + "update#RequestParty", named).error ?? null
         const manager = as("RPA_MANAGER", R + "end#RequestPartyPeriod", key("RPA_PLAIN")).error ?? null
         return {
             seen,
@@ -184,6 +188,7 @@ feature("one who sees a request may not change it without the right to: its proj
             kept,
             member,
             manager,
+            older,
             notified: row(REQUEST_PARTY, "requestPartyId", ids.RPA_PLANNED).receiveNotifications,
             ended: row(REQUEST_PARTY, "requestPartyId", ids.RPA_PLAIN).thruDate
         }
@@ -194,6 +199,7 @@ feature("one who sees a request may not change it without the right to: its proj
         r.kept == [null, null]
         r.member === null && r.notified === "Y"
         r.manager === null && r.ended != null
+        r.older === null
     }
 })
 

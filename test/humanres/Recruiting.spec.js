@@ -332,7 +332,10 @@ feature(
                                 Array.from(service("find#Party", {lastName, pageNoLimit: true}).partyIdList || []).concat(
                                     Array.from(service("search#Person", {term: lastName}).outList || []).map(row => row.value)
                                 )
+                            // a page's count is of who is found, on whatever page
+                            const counted = parameters => Number(service("find#Party", {lastName: "Candidate", ...parameters}).partyIdListCount)
                             return {
+                                counts: [counted({pageSize: 1}), counted({pageSize: 1, pageIndex: 1}), counted({pageNoLimit: true})],
                                 applicant: found("Candidate").filter(partyId => partyId == first.applicantPartyId).length,
                                 colleague: found(COLLEAGUE).filter(partyId => partyId == state.ben.partyId).length
                             }
@@ -343,6 +346,8 @@ feature(
         },
         then(r) {
             r.closed == [true, false]
+            Object.values(r.directory).every(({counts}) => new Set(counts).size == 1)
+            r.directory.recruiter.counts[0] > r.directory.ana.counts[0]
             r.first.error == ""
             r.first.duplicateOfApplicationId == null
             r.again.applicantPartyId == r.first.applicantPartyId

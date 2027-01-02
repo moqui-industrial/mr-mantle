@@ -154,6 +154,17 @@ function checkRevision(cart, expected, required) {
     if (text(expected) !== String(revisionOf(cart.order)))
         refuse("Conflict", "STALE_REVISION", "Your cart changed in another window. Review it and try again")
 }
+// A guest's checkout of a cart that is still being edited, ended as the cart goes to an account: the next step begins one for the
+// account, with its addresses. False when it was submitted meanwhile. Its row is locked before the order, as the submit does.
+function endGuestCheckout(cart) {
+    for (const {storeCheckoutId} of rows("mantle.order.StoreCheckout", {storeCartAccessId: cart.row.storeCartAccessId})) {
+        const checkout = find("mantle.order.StoreCheckout", {storeCheckoutId}).forUpdate(true).one()
+        if (submittedCheckoutStatuses.includes(checkout?.statusId)) return false
+        if (["ScoEditing", "ScoReady", "ScoReviewRequired"].includes(checkout?.statusId))
+            lib.call("update#mantle.order.StoreCheckout", {storeCheckoutId, statusId: "ScoExpired"})
+    }
+    return true
+}
 // A shopper action: the cart's activity, and its expiry moved on.
 function touch(cart) {
     lib.call("update#" + A, {
@@ -406,7 +417,13 @@ function view(shop, cart) {
             orderId: cart.row.orderId,
             lock: false
         })
-        if (!limited.withinLimits)
+        const passed = Array.from(limited.exceeded || [])
+        if (passed.some(limit => limit.ended))
+            notices.push({
+                code: "promotionEnded",
+                text: "A promotion in your cart has ended and will not apply at checkout."
+            })
+        if (passed.some(limit => !limit.ended))
             notices.push({
                 code: "promotionLimit",
                 text: "A promotion in your cart has reached its limit and will not apply at checkout."
@@ -671,7 +688,7 @@ function attachCart(p) {
         target = own
         merged = true
     } else if (session && !session.row.customerPartyId) {
-        if (pendingCheckout(session)) return waiting()
+        if (pendingCheckout(session) || !endGuestCheckout(session)) return waiting()
         lib.call("update#mantle.order.OrderPart", {
             orderId: session.part.orderId,
             orderPartSeqId: session.part.orderPartSeqId,

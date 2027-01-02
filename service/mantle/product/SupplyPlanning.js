@@ -110,6 +110,14 @@ const workCalendar = () => ec.resource.script("component://mr-mantle/service/man
 const routes = () => ec.resource.script("component://mr-mantle/service/mantle/product/SupplyPlanningRoutes.js")
 
 // ===== scope =====
+// Whose plans the user reaches: every organization's for an administrator of Manufacturing or of Purchasing, the two areas whose
+// permissions a plan asks (readPermissions); anyone else those they work for.
+function planScope() {
+    const making = facilityScope.scope("MANUFACTURING")
+    return making.allOrganizations ? making : facilityScope.scope("PURCHASING")
+}
+// A conversion is its own area's: a production run Manufacturing's, a purchase made from a plan Purchasing's
+const convertScope = methodEnumId => facilityScope.scope(methodEnumId === "PsmMake" ? "MANUFACTURING" : "PURCHASING")
 function requireAny(permissions) {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "A signed-in user is required")
     if (!permissions.some(access.has)) denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
@@ -197,7 +205,7 @@ function runNow(schedules, facilityIds) {
 // A plan schedule of one of the user's organizations.
 function requireSchedule(planScheduleId) {
     const row = one(SCHEDULE, {planScheduleId})
-    if (!row || !facilityScope.owns(facilityScope.scope(), row.organizationPartyId))
+    if (!row || !facilityScope.owns(planScope(), row.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Plan schedule " + planScheduleId + " is not available")
     return row
 }
@@ -206,7 +214,7 @@ function requireSchedule(planScheduleId) {
 // organization's), else those of the schedule given or of the organization's only one, else its top warehouses and plants.
 // With mayBeEmpty a schedule with nothing left to plan has an empty set; otherwise an empty set is refused.
 function scopeOf(p, mayBeEmpty = false) {
-    const userScope = facilityScope.scope()
+    const userScope = planScope()
     const given = str(p.planScheduleId) ? requireSchedule(str(p.planScheduleId)) : null
     const facilityIds = listOf(p.facilityIds)
         .concat(listOf(p.facilityId))
@@ -1415,11 +1423,10 @@ function snoozeOf(productId, facilityId) {
     return {thruText: dateText(policy.snoozeThruDate), reason: policy.snoozeReason || ""}
 }
 // A suggestion for a screen: names, texts, its covered quantity and links, and whether the user may convert it now.
-function suggestionRow(row, run, stale, names) {
+function suggestionRow(row, run, stale, names, converts) {
     const covered = row.requirementId ? coveredOf(row.requirementId) : zero()
     const remaining = dec(row.quantity).subtract(covered)
     const product = names.product(row.productId)
-    const permission = convertPermissions[row.methodEnumId]
     const links = row.requirementId ? rows(SUPPLY, {requirementId: row.requirementId}) : []
     const demand = links.find(supply => supply.supplyTypeEnumId === demandSupplyType) || null
     const supplies = row.requirementId
@@ -1507,8 +1514,7 @@ function suggestionRow(row, run, stale, names) {
         supplies,
         canConvert:
             !stale &&
-            !!permission &&
-            access.has(permission) &&
+            !!converts[row.methodEnumId] &&
             !row.exceptionCode &&
             row.statusId !== "PssSuperseded" &&
             remaining.compare(0) > 0
@@ -1539,7 +1545,7 @@ function nameCache() {
 function runOf(p) {
     if (!blank(p.planningRunId)) {
         const run = one(RUN, {planningRunId: p.planningRunId})
-        const userScope = facilityScope.scope()
+        const userScope = planScope()
         if (!run || !facilityScope.owns(userScope, run.organizationPartyId))
             denied("RECORD_UNAVAILABLE", "Supply plan " + p.planningRunId + " is not available")
         return run
@@ -1619,6 +1625,13 @@ function getPlan(p) {
     const schedule = str(p.planScheduleId)
         ? schedules.find(each => each.row.planScheduleId === str(p.planScheduleId))
         : scheduleFor(schedules, facilityIds)
+    // what the user may convert for the organization, by method
+    const converts = Object.fromEntries(
+        Object.entries(convertPermissions).map(([method, permission]) => [
+            method,
+            access.has(permission) && facilityScope.owns(convertScope(method), organizationPartyId)
+        ])
+    )
     const answer = {
         organizationPartyId,
         organizationName: names.party(organizationPartyId),
@@ -1632,9 +1645,9 @@ function getPlan(p) {
         schedules: schedules.map(each => scheduleRow(organizationPartyId, each, names)),
         canRun: access.has("SUPPLY_PLAN_RUN"),
         canSchedule: access.has("SUPPLY_PLAN_RUN"),
-        canConvertMake: access.has(convertPermissions.PsmMake),
-        canConvertOutside: access.has(convertPermissions.PsmOutside),
-        canConvertBuy: access.has(convertPermissions.PsmBuy),
+        canConvertMake: converts.PsmMake,
+        canConvertOutside: converts.PsmOutside,
+        canConvertBuy: converts.PsmBuy,
         // the route the buying policy gives a buy conversion: order (a draft purchase order) or request (P14b)
         buyRoute: routes().policyRoute(organizationPartyId)
     }
@@ -1672,7 +1685,7 @@ function getPlan(p) {
     const suggestionRows = Array.from(
         query.orderBy("planningLevel").orderBy("releaseDate").orderBy("productId").limit(1000).list()
     )
-    answer.suggestions = suggestionRows.map(row => suggestionRow(row, run, staleOf(run, row).stale, names))
+    answer.suggestions = suggestionRows.map(row => suggestionRow(row, run, staleOf(run, row).stale, names, converts))
     for (const row of suggestionRows)
         for (const line of lib.json(row.provenanceJson, []).filter(each => each.kind === "held"))
             answer.pendingRelease.push({
@@ -1690,7 +1703,7 @@ function getPlan(p) {
         : suggestionRows.find(row => row.planningSuggestionId === p.planningSuggestionId) ||
           oneWith(SUGGESTION, {planningSuggestionId: p.planningSuggestionId}, {planningRunId: run.planningRunId})
     if (selected) {
-        answer.selected = suggestionRow(selected, run, staleOf(run, selected).stale, names)
+        answer.selected = suggestionRow(selected, run, staleOf(run, selected).stale, names, converts)
         answer.demandSupply = lib.json(selected.provenanceJson, []).map(line => ({
             kindText: kindLabels[line.kind] || line.kind,
             label: line.label,
@@ -1934,8 +1947,7 @@ function reasonIn(message) {
 function convertOne(p) {
     const suggestion = one(SUGGESTION, {planningSuggestionId: p.planningSuggestionId})
     const run = suggestion ? one(RUN, {planningRunId: suggestion.planningRunId}) : null
-    const userScope = facilityScope.scope()
-    if (!suggestion || !run || !facilityScope.owns(userScope, run.organizationPartyId))
+    if (!suggestion || !run || !facilityScope.owns(convertScope(suggestion.methodEnumId), run.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Suggestion " + (p.planningSuggestionId || "") + " is not available")
     const permission = convertPermissions[suggestion.methodEnumId]
     if (!permission)

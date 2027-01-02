@@ -110,7 +110,9 @@ function settled(op) {
 // default. A work order or its record asks its own area, MANUFACTURING or MAINTENANCE (scope(area)). The stock such work takes or
 // gives back (STOCK_ISSUE: an issue, a return of unused material, a receipt of output, and the reads they are made from) is reached
 // by the work's area, or by Warehouse for who holds STOCK_ISSUE (stockScope(area)): each then takes only stock that the work's
-// organization owns. Anyone else reaches the organizations they work for, whichever area is asked.
+// organization owns. An inspection, its disposition and the scrap of what that rejects ask MANUFACTURING (Quality.js scope), and a
+// supply plan Manufacturing's or Purchasing's (SupplyPlanning.js planScope). Anyone else reaches the organizations they work for,
+// whichever area is asked.
 function scope(area = "WAREHOUSE") {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "A signed-in user is required")
     return facilityScope.scope(area)

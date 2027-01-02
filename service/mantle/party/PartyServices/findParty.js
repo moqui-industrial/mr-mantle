@@ -80,6 +80,24 @@ if (emailAddress) addContactCriteria([textIn("emailAddress", emailAddress)], "em
 
 if (assetSerialNumber) ef = ef.condition(textIn("assetSerialNumber", assetSerialNumber))
 
+// The telecom numbers that hold more of the digits than their last four: the last seven in the contact number (or all, of fewer),
+// or as many as are in a shorter one, with the digits before them in its area code or, where it has none, its country code.
+// Digits may have separators between them, and a country code before them that the number does not have.
+const moreDigitsIn = (digits) => {
+    const spaced = (text) => "%" + text.split("").join("%") + "%"
+    const most = Math.min(digits.length, 7)
+    const branches = [cf.makeCondition("contactNumber", "like", spaced(digits.slice(-most)))]
+    for (let count = 4; count < most; count++) {
+        const before = digits.slice(0, -count)
+        const ends = Array.from(before, (digit, index) => before.slice(index))
+        const codeIn = (field) => cf.makeCondition([cf.makeCondition(field, "in", ends), cf.makeCondition(field, "like", spaced(before))], "or")
+        const noArea = cf.makeCondition([cf.makeCondition("areaCode", "equals", null), cf.makeCondition("areaCode", "equals", "")], "or")
+        branches.push(cf.makeCondition([cf.makeCondition("contactNumber", "like", spaced(digits.slice(-count))),
+            cf.makeCondition([codeIn("areaCode"), cf.makeCondition([noArea, codeIn("countryCode")], "and")], "or")], "and"))
+    }
+    return cf.makeCondition(branches, "or")
+}
+
 const userId = ec.user.userId || null
 
 // one text against the names, emails, phones and organizations, as one or-condition so the count stays exact
@@ -132,9 +150,20 @@ if (anyText) {
         // four digits may have a separator between them ("555-12" against 555-1234), fewer are taken as they are
         const pattern = "%" + (tail.length === 4 ? tail.split("").join("%") : tail) + "%"
         const phoneRows = []
-        for (const tn of ec.entity.find("mantle.party.contact.PartyContactMechTelecomNumber")
-                .condition(cf.makeCondition("contactNumber", "like", pattern)).condition(cf.makeConditionDate("fromDate", "thruDate", null))
-                .selectField("partyId,contactMechPurposeId,countryCode,areaCode,contactNumber").list()) {
+        const numbersLike = condition => Array.from(ec.entity.find("mantle.party.contact.PartyContactMechTelecomNumber")
+                .condition(condition).condition(cf.makeConditionDate("fromDate", "thruDate", null))
+                .selectField("partyId,contactMechPurposeId,countryCode,areaCode,contactNumber").limit(maxIds).list())
+        let numbers = numbersLike(cf.makeCondition("contactNumber", "like", pattern))
+        // more of them than are read, and more digits given: those with more of the digits too, so that a whole number is found
+        // however many end as it does
+        let short = numbers.length >= maxIds
+        if (short && digits.length > 4) {
+            const closer = numbersLike(moreDigitsIn(digits))
+            short = closer.length >= maxIds
+            numbers = closer.concat(numbers)
+        }
+        if (short) ec.logger.warn(`find#Party anyField ${anyText}: only the first ${maxIds} numbers like it are read, the result may be short`)
+        for (const tn of numbers) {
             const local = `${tn.areaCode || ""}${tn.contactNumber || ""}`.replace(/\D/g, "")
             const full = `${tn.countryCode || ""}`.replace(/\D/g, "") + local
             // the digits in the number, with or without its country code; or the number with a country code (or an
@@ -196,11 +225,21 @@ const pageIndexInt = Math.trunc(Number(pageIndex))
 const pageSizeInt = Math.trunc(Number(pageSize))
 if (!pageNoLimit) ef = ef.offset(pageIndexInt * pageSizeInt).limit(pageSizeInt)
 
-// a person who is only an applicant is found by who recruits them alone (PartyReach.js), and is not counted for another
-const foundIds = Array.from(ef.list()).map(ev => ev.partyId)
-partyIdList = ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js").withoutApplicants(foundIds)
+// a person who is only an applicant is found by who recruits them alone (PartyReach.js), and is not counted for another, nor is
+// who is here by a household alone for a find that leaves them out
+const partyReach = ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js")
+const shownOf = withoutHousehold ? partyReach.reached : partyReach.withoutApplicants
+const idsOf = find => Array.from(find.list()).map(ev => ev.partyId)
+const foundIds = idsOf(ef)
+partyIdList = shownOf(foundIds)
 
-partyIdListCount = countFind.count() - (foundIds.length - partyIdList.length)
+if (pageNoLimit || (pageIndexInt === 0 && foundIds.length < pageSizeInt)) partyIdListCount = partyIdList.length
+else {
+    // of more than one page: less those left out on any of them
+    const leftOut = partyReach.mayBeLeftOut(!!withoutHousehold)
+    const checkedIds = leftOut ? idsOf(countFind.copy().condition(leftOut)) : []
+    partyIdListCount = countFind.count() - (checkedIds.length - shownOf(checkedIds).length)
+}
 // as the find reports them: page 0 of the default size 20 when there is no limit
 partyIdListPageIndex = pageNoLimit ? 0 : pageIndexInt
 partyIdListPageSize = pageNoLimit ? 20 : pageSizeInt

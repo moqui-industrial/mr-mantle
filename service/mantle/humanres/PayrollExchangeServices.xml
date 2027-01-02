@@ -208,7 +208,7 @@ along with this software (see the LICENSE.md file). If not, see
             rows (selection.batch), for a payroll exporter (PAYROLL_VIEW and PAYROLL_EDIT) of the group's employer: each its worker,
             name, employment, kind, component or input name, day, quantity and unit, amount, currency, rate and source key, the fields
             asked alone. rowCount alone with countOnly or past maxRows. Refused with a reason a person can act on: PERMISSION_DENIED,
-            SCOPE_INVALID, BATCH_INVALID.</description>
+            SCOPE_INVALID, BATCH_INVALID, INPUT_CHANGED (an input of the batch is not as its row was reviewed).</description>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/PayrollExchange.js').execute('exportInputs', context)"/>
             <set field="rowCount" from="out.rowCount"/>

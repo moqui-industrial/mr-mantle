@@ -221,8 +221,8 @@ along with this software (see the LICENSE.md file). If not, see
             durationMinutes (10 to 480, DURATION_INVALID), at a location or, with videoCall, on a call link
             (org.moqui.call.CallServices.create#CallLink, in the event's location); in a meeting room (facilityId: a bookable room,
             booked for it through mantle.work.EventServices.book#Resource as the system, so its policy, clashes and blackouts apply,
-            and named its place unless on a video call; ROOM_UNAVAILABLE refuses the interview when the room is not bookable or not
-            free; People follow-up 3); the panel (panelPartyIds: employees of the
+            and named its place unless on a video call; ROOM_UNAVAILABLE refuses the interview when the room is not bookable, is
+            another organization's or is not free; People follow-up 3); the panel (panelPartyIds: employees of the
             employer with an account, PANEL_REQUIRED, PANEL_INVALID) and with inviteCandidate the applicant (CANDIDATE_NO_EMAIL) as
             attendees; each panel member assigned the scorecard (formId, else the opening's, else the employer's only published
             interview scorecard; SCORECARD_REQUIRED, FORM_UNAVAILABLE) with no link. A received or screening application moves to

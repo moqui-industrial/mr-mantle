@@ -800,7 +800,8 @@ along with this software (see the LICENSE.md file). If not, see
             Internal: subscribes a party to a consent list or unsubscribes it, for subscribe#ContactListParty,
             unsubscribe#ContactListParty and apply#UnsubscribePreferences, which check who may. Subscribing sets the
             party's latest current row to CLPT_ACCEPTED (a new row when it has none) and records a grant for the list
-            unless its last list consent is one, and a grant of the address's marketing purpose when that is withdrawn.
+            unless its last list consent is one, and a grant of the address's marketing purpose when that is withdrawn; with
+            linkUndo, a list link's undo of its own unsubscribe, only when linkConsentId, the link's, is the withdrawal that stands.
             Unsubscribing sets every current row to CLPT_UNSUBSCRIBED, or CLPT_UNSUBS_PENDING with a new optInVerifyCode
             when the list requires confirmation (unsubscribeConfirmationRequired on the current policy) and the change is not
             confirmed (confirmed, or a verifyCode that matches a pending row's), a CLPT_UNSUBSCRIBED row for a party not on
@@ -823,6 +824,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="verifyCode"/>
             <parameter name="baseUrl"><description>The site's root for the verification email's link</description></parameter>
             <parameter name="notify" type="Boolean" default="true"/>
+            <parameter name="linkUndo" type="Boolean" default="false"/>
+            <parameter name="linkConsentId"/>
         </in-parameters>
         <out-parameters>
             <parameter name="statusId"/>
@@ -902,10 +905,11 @@ along with this software (see the LICENSE.md file). If not, see
                     if (ec.message.hasError()) return
                     consentRecorded = true
                 }
-                // a list subscription brings back the address's marketing consent when it was withdrawn
+                // a list subscription brings back the address's marketing consent when it was withdrawn; a link's undo only what
+                // the link withdrew
                 if (contactMechId) {
                     const addressState = consents.find((row) => !row.contactListId && row.contactMechId === contactMechId && row.purposeEnumId === purposeEnumId)
-                    if (addressState?.statusId === 'PconWithdrawn') {
+                    if (addressState?.statusId === 'PconWithdrawn' && (!linkUndo || addressState.partyConsentId === linkConsentId)) {
                         record('PconGranted', `Subscribed to ${listName}`, false)
                         if (ec.message.hasError()) return
                     }
@@ -1292,13 +1296,14 @@ along with this software (see the LICENSE.md file). If not, see
                 for (const mechId of mechIds) {
                     const state = consents.find((row) => (row.contactMechId || null) === mechId)
                     if (state?.statusId === 'PconWithdrawn') continue
-                    ec.service.sync().name('mantle.party.ConsentServices.record#PartyConsent').parameters({partyId: partyId, contactMechId: mechId,
+                    const recorded = ec.service.sync().name('mantle.party.ConsentServices.record#PartyConsent').parameters({partyId: partyId, contactMechId: mechId,
                         purposeEnumId: 'PcpMarketingEmail', statusId: 'PconWithdrawn', sourceEnumId: sourceEnumId,
                         ...(scopeOrganization ? {organizationPartyId: scopeOrganization} : {}),
                         evidenceText: [evidenceText, scopeOrganization ? 'all marketing email of the organization' : 'all marketing email']
                             .filter((part) => part).join('; '), comments: reason}).call()
                     if (ec.message.hasError()) return
                     marketingWithdrawn = true
+                    if (tokenRow != null) tokenRow.set('withdrawnConsentId', recorded.partyConsentId)
                 }
             }
             if (tokenRow != null) {
@@ -1628,7 +1633,8 @@ along with this software (see the LICENSE.md file). If not, see
             (unsubscribe#ContactListParty allMarketing). The token is checked first. reasonText goes on the consent rows of
             the lists unsubscribed (their comments). A list that requires confirmation waits for it (CLPT_UNSUBS_PENDING,
             the verification email with its link under baseUrl). Subscribing again here is the page's undo, only of a list
-            this link unsubscribed less than a day ago; any other subscription is skipped (failedContactListIds,
+            this link unsubscribed less than a day ago, with the address's marketing consent only when this link withdrew it;
+            any other subscription is skipped (failedContactListIds,
             signInRequired): it needs the preference page's sign-in (SEC-PSS-44, ListLinks.js).
         </description>
         <in-parameters>
@@ -1712,7 +1718,8 @@ along with this software (see the LICENSE.md file). If not, see
                     const out = ec.service.sync().name('mantle.party.ConsentServices.set#ContactListPartySubscription').parameters({contactListId: id,
                         partyId: tokenRow.partyId, subscribe: choice.subscribed, contactMechId: tokenRow.contactMechId || null,
                         sourceEnumId: 'PcsEmailLink', evidenceText: evidence, comments: choice.subscribed ? null : (reasonText || null),
-                        baseUrl: baseUrl || null}).requireNewTransaction(true).call()
+                        baseUrl: baseUrl || null, linkUndo: choice.subscribed, linkConsentId: tokenRow.withdrawnConsentId || null})
+                        .requireNewTransaction(true).call()
                     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                     if (out.statusId === 'CLPT_UNSUBS_PENDING') unsubscribePending = true
                     if (out.verifyEmailSent) verifyEmailSent = true

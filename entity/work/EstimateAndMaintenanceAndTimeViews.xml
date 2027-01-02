@@ -145,7 +145,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="TENT"/>
         <alias-all entity-alias="PTY"><exclude field="comments"/></alias-all>
         <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
-        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="teamName" field="organizationName" entity-alias="TORG"/>
         <!-- for the organization filter, only compared -->
@@ -230,7 +230,7 @@ along with this software (see the LICENSE.md file). If not, see
             <exclude field="thruDate"/><exclude field="emplPositionClassId"/><exclude field="workTypeEnumId"/></alias-all>
         <alias-all entity-alias="PTY"><exclude field="comments"/><exclude field="ownerPartyId"/></alias-all>
         <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
-        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="workEffortFacilityId" entity-alias="WEFF" field="facilityId"/>
         <alias name="workEffortEmplPositionClassId" entity-alias="WEP" field="emplPositionClassId"/>
@@ -239,7 +239,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="workEffortPartyThruDate" entity-alias="WEP" field="thruDate"/>
         <alias name="workEffortPartyWorkTypeEnumId" entity-alias="WEP" field="workTypeEnumId"/>
         <alias name="partyStatusId" entity-alias="WEP" field="statusId"/>
-        <!-- the key of PER's encrypted mothersMaidenName, which an alias-all above takes the name of -->
+        <!-- the key of PER, which an alias-all above takes the name of -->
         <alias name="personPartyId" entity-alias="PER" field="partyId"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="PTY" name="ptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
@@ -263,7 +263,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="TENT" prefix="te"/>
         <alias-all entity-alias="PTY"><exclude field="comments"/></alias-all>
         <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
-        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/><exclude field="mothersMaidenName"/></alias-all>
         <alias-all entity-alias="ORG"/>
     </view-entity>
 </entities>

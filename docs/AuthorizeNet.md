@@ -48,8 +48,9 @@ product store takes cards with it through a `ProductStorePaymentGateway`.
   that gateway, made when it has none) and keeps the references on the payment method. A card the profile has already is
   the payment method there is, not a second one. When the answer is lost, or the payment is rolled back after the card was
   stored, the job `finish_CardEntries` finds the card in the profile, also when the customer profile was made by the same request,
-  and keeps it for the payer who agreed to that. Deleting the method (`delete#PaymentMethod`) deletes its profile
-  (`delete#CustomerPaymentProfile`, through `service/AuthorizeNet.secas.xml`).
+  and keeps it for the payer who agreed to that. Deleting the method (`delete#PaymentMethod`), ending it by its date with no open
+  payment, or removing its rows (`expunge#PaymentMethod`) deletes its profile (`delete#CustomerPaymentProfile`, through
+  `service/mantle/account/GatewayCards.js`), once no other method of the card, as an edit makes one, is in use or has an open payment.
 
 ## Webhooks
 

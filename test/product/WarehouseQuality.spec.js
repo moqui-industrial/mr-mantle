@@ -53,7 +53,7 @@ function organization(partyId, roleTypeId) {
     call("create#mantle.party.Organization", {partyId, organizationName: partyId})
     call("create#mantle.party.PartyRole", {partyId, roleTypeId})
 }
-function user(partyId, permissions) {
+function user(partyId, permissions, organizationPartyId = org) {
     call("create#moqui.security.UserGroup", {userGroupId: partyId + "_G"})
     for (const userPermissionId of permissions)
         call("create#moqui.security.UserGroupPermission", {userGroupId: partyId + "_G", userPermissionId, fromDate: since})
@@ -69,7 +69,7 @@ function user(partyId, permissions) {
     call("create#moqui.security.UserGroupMember", {userId: partyId, userGroupId: partyId + "_G", fromDate: since})
     call("create#mantle.party.PartyRelationship", {
         fromPartyId: partyId,
-        toPartyId: org,
+        toPartyId: organizationPartyId,
         relationshipTypeEnumId: "PrtAgent",
         toRoleTypeId: "OrgInternal",
         fromDate: since
@@ -206,6 +206,11 @@ spec({
         user("WHQ_MANAGER", ["QUALITY_VERIFY", "QUALITY_DISPOSE", "QUALITY_TEMPLATE_EDIT"])
         user("WHQ_BOTH", ["QUALITY_INSPECT", "QUALITY_VERIFY"])
         user("WHQ_READER", [])
+        // each works for the other organization; an area's administration reaches every organization
+        for (const area of ["MANUFACTURING", "WAREHOUSE"]) {
+            user("WHQ_" + area, ["QUALITY_DISPOSE"], "WHQ_OTHER")
+            ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea("WHQ_" + area + "_G", area)
+        }
         call("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
         for (const [locationSeqId, locationTypeEnumId] of [
             ["PICK1", "FltPick"],
@@ -492,7 +497,7 @@ feature("an inspector saves readings and submits; an inspector cannot verify, an
     }
 })
 
-feature("a quality manager releases part, reserved to the waiting order, and scraps the rest", {
+feature("a quality manager releases part, reserved to the waiting order, and an administrator of Manufacturing scraps the rest", {
     when() {
         const inspection = rows("mantle.product.quality.QualityInspection", {productId: "WHQ_GAUGE"}).find(
             row => row.statusId == "QiVerified"
@@ -518,19 +523,23 @@ feature("a quality manager releases part, reserved to the waiting order, and scr
             quantity: 6
         })
         const waitingReservations = rows("mantle.product.issuance.AssetReservation", {orderId: waiting})
-        const scrapped = run("whq_manager", Q + "dispose#Inspection", {
-            operationKey: key(),
-            qualityInspectionId: inspection.qualityInspectionId,
-            dispositionEnumId: "QdScrap",
-            quantity: 4,
-            toLocationSeqId: "MORG1",
-            reason: "Diameter over the limit"
-        })
+        // an inspection is the Manufacturing area's to its end, whoever keeps the stock
+        const scrap = username =>
+            run(username, Q + "dispose#Inspection", {
+                operationKey: key(),
+                qualityInspectionId: inspection.qualityInspectionId,
+                dispositionEnumId: "QdScrap",
+                quantity: 4,
+                toLocationSeqId: "MORG1",
+                reason: "Diameter over the limit"
+            })
+        const warehouseScrap = scrap("whq_warehouse")
+        const scrapped = scrap("whq_manufacturing")
         const after = inspectionOf(inspection.qualityInspectionId)
         const status = run("whq_reader", Q + "get#SourceInspectionStatus", {assetReceiptId: inspection.assetReceiptId})
-        return {inspection, over, released, retried, waitingReservations, scrapped, after, status}
+        return {inspection, over, released, retried, waitingReservations, warehouseScrap, scrapped, after, status}
     },
-    then({inspection, over, released, retried, waitingReservations, scrapped, after, status}) {
+    then({inspection, over, released, retried, waitingReservations, warehouseScrap, scrapped, after, status}) {
         over.error.includes("QUANTITY_EXCEEDS_RESULT")
         released.error == ""
         released.result.statusId == "AstAvailable"
@@ -540,6 +549,7 @@ feature("a quality manager releases part, reserved to the waiting order, and scr
         rows("mantle.product.quality.QualityInspectionDisposition", {qualityInspectionId: inspection.qualityInspectionId})
             .length == 2
         waitingReservations.some(row => row.assetId == released.result.resultAssetId && n(row.quantity) == 4)
+        warehouseScrap.error.includes("RECORD_UNAVAILABLE")
         scrapped.error == ""
         scrapped.result.statusId == "AstMorgue"
         scrapped.result.physicalInventoryId != null

@@ -72,7 +72,8 @@ function requireDraft(record, {fromPartyIds, toPartyIds}) {
 }
 // create#ProjectInvoiceItems and create#WorkerInvoiceItems: p.organizationPartyId is the project's vendor, or the worker's payer.
 // A customer's invoice needs RECEIVABLE_EDIT there and a worker's PAYABLE_EDIT; without it one bills their own time on a project
-// (My Account), and one who manages money and the project its workers' time, as create#ProjectInvoice has it.
+// (My Account), and one who manages money and the project its workers' time, as create#ProjectInvoice has it. Who has the
+// permission there bills by it, also on a project that they manage.
 function requireBilling(p) {
     if (!personCall()) return
     const {organizationPartyId, workerPartyId, invoiceId} = p
@@ -82,9 +83,16 @@ function requireBilling(p) {
     if (!organizationPartyId) denied("PROJECT_SCOPE_INVALID", "The project has no organization that bills it")
     if (project) requireVendor(project.projectId, organizationPartyId)
     const own = !!workerPartyId && workerPartyId === ec.user.userAccount?.partyId
-    const byProject = forWorker && !!project && (own || (project.canManage && access.managesMoney()))
+    const billedFor = billingOrganizations([permission])
+    const byProject =
+        forWorker &&
+        !!project &&
+        !(billedFor === null || billedFor.includes(organizationPartyId)) &&
+        (own || (project.canManage && access.managesMoney()))
     if (!byProject) lib.organization(organizationPartyId, permission)
     if (!invoiceId) return
+    // by the project, a draft is a named worker's: with no worker named there is no telling whose it may be
+    if (byProject && !workerPartyId) denied("BILLING_TARGET_INVALID", "Choose the worker whose draft this is")
     const target = byProject
         ? one(lib.invoiceEntity, {invoiceId})
         : lib.writeInvoice({invoiceId, organizationPartyId, direction: forWorker ? "payable" : "receivable"}).record

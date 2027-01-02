@@ -40,7 +40,10 @@ function graphLock() {
     if (!find("moqui.basic.EnumerationType", {enumTypeId: "ProductCategoryType"}).forNoKeyUpdate(true).one())
         throw new Error("CATEGORY_TREE_UNAVAILABLE: Missing ProductCategoryType")
 }
-// No path up from parent reaches child while the edges overlap [from, thru); ignore is the edge being changed.
+// the most parent edges one change reads on its way up the tree
+const edgeLimit = 10000
+// No path up from parent reaches child while the edges overlap [from, thru); ignore is the edge being changed. A category found
+// free of a cycle for a period is not walked again for it.
 function assertAcyclic(child, parent, from, thru, ignore) {
     const parents = new Map()
     for (const row of rows(R)) {
@@ -48,15 +51,22 @@ function assertAcyclic(child, parent, from, thru, ignore) {
         if (!parents.has(row.productCategoryId)) parents.set(row.productCategoryId, [])
         parents.get(row.productCategoryId).push(row)
     }
+    const free = new Set()
+    let edgeCount = 0
     const walk = (id, low, high, path) => {
         if (id === child) throw new Error("CATEGORY_CYCLE: Category cycle: " + path.concat(id).join(" → "))
         if (path.length >= 100 || path.includes(id))
             throw new Error("CATEGORY_CYCLE: Invalid existing category path: " + path.concat(id).join(" → "))
+        const key = JSON.stringify([id, String(low), String(high)])
+        if (free.has(key)) return
         for (const edge of parents.get(id) || []) {
+            if (++edgeCount > edgeLimit)
+                denied("CATEGORY_TREE_LIMIT", "The categories above this one have more than " + edgeLimit + " parent links")
             const a = Math.max(low, ms(edge.fromDate) ?? -Infinity),
                 b = Math.min(high, ms(edge.thruDate) ?? Infinity)
             if (a < b) walk(edge.parentProductCategoryId, a, b, path.concat(id))
         }
+        free.add(key)
     }
     walk(parent, from, thru, [])
 }

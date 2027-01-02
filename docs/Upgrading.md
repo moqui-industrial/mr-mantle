@@ -4,6 +4,32 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Rooms, saved cards and budget expense reports (January 2027)
+
+No data changes. What works differently:
+
+- A training session or an interview books a room of its employer, of an organization that the user works for, a shared one (`_NA_`)
+  or one of no organization. Where several employers share a building, the recruiters and trainers who book its rooms work for its
+  organization too, or the room is a shared one. A room booked already stays.
+- `expunge#PaymentMethod` has the card removed at its payment gateway first, and is refused when payments name the method or when the
+  gateway keeps the card. A component of your own with a gateway that keeps cards has a rule after `delete#PaymentMethod` as before.
+- `run#BudgetExpenseReport` and `run#BudgetExpenseDetailReport` need `ACCOUNTING_VIEW` or `ACCOUNTING_ADMIN`: give it to a group of
+  your own that runs them.
+
+## Stock, production and quality scopes (January 2027)
+
+No data changes. What works differently:
+
+- A supply plan is read and run by an administrator of Manufacturing, or of Purchasing, for every organization, and no longer by one
+  of Warehouse. Each converts the suggestions of their own area: what is made in Manufacturing, the others in Purchasing.
+- The disposition of an inspection, its scrap included, is the Manufacturing area's, as its readings and verification are. An
+  administrator of Warehouse disposes for the organizations that they work for.
+- The place of equipment on the map is kept in the Maintenance area with `MAINTENANCE_RESOURCE_EDIT`; that of a facility stays in the
+  Warehouse area with `FACILITY_EDIT`.
+- A production loss of more than the output line may still take waits for a supervisor (`PRODUCTION_SUPERVISE`), whatever its reason.
+- A person who names an asset for an order line names one in a facility that the order part ships from, or in its store's. Another is
+  skipped and the line is reserved as if none were named.
+
 ## The invoice line of a payroll payee has no identification number (December 2026)
 
 The line that payroll writes on the invoice of a garnishment or other payee (`PayrollServices.process#TimePeriodPay`) names the
@@ -648,7 +674,7 @@ parties) or a holder of `PURCHASE_ORDER_EDIT` everywhere (the owner's decision o
 `end#RequestPartyPeriod` (`requests/{requestId}/parties/{requestPartyId}`) do too, in place of the project team's or
 `PROJECT_MANAGE`'s right. The assignee may change until the request is closed, another party until it is approved. A request of
 another type is as before. A page of a component offers the assignee by `PurchaseRequests.js` `mayAssign`, and asks `requirePeople`
-before it ends one itself.
+(now `RequestPartyPeriods.js` `requireChange`, for every type) before it ends one itself.
 
 ## An order's issued files are kept, and more changes are audited (December 2026)
 
@@ -2239,3 +2265,50 @@ A program of yours that calls these services as a person (`approve#Timesheet`, `
 `staff#Allocation`, `decide#Correction`, `decide#Adjustment`, `change#BudgetState` to approve) reads the record first and sends its
 `recordRevision`: `get#TimesheetAccess` or `find#Timesheets`, `find#Allocations` or `get#TeamPlan`, `find#Attendance` or `get#Day`,
 `find#Adjustments` (its `revision`), `get#BudgetAmounts`.
+
+## Order, promotion and message limits (January 2027)
+
+Nothing is to be loaded. What may be refused now that was not:
+
+- `update#OrderRecur` called by a person for a sale needs `SALES_RECURRENCE_MANAGE`, and `RECEIVABLE_EDIT` to turn automatic
+  invoicing on. Look whether a group of your own that changes the schedule of recurring sales has them. The status operations of an
+  order (`apply#OrderBatchItem`, Marble's Hold, Close and Complete) leave the base of a recurring order to its Schedule, Pause and End.
+- A store order priced with a promotion or code that has ended since is not placed until it is repriced. A checkout that was submitted,
+  a registration whose payment was begun and a quote that was issued before the end keep it, and so does a part whose promotions staff
+  turned off (`disablePromotions`), which keeps the discounts it has.
+- A message of store orders holds at most 2 MiB, and an order in one at most 200 lines, as an import file does. An X12 receipt holds at
+  most 2,000 transaction sets. Ask a partner who sends more to send it in parts.
+- An award whose budget could not be checked is stopped. Before, it went on as if the budget were decided at the order's approval.
+
+## Mail routes, tracking links and names (January 2027)
+
+Nothing is to be loaded. What may be refused or answered otherwise now:
+
+- A mail route of a service queue (Customer Service, Settings, Channel routing) takes a mail account that the queue's organization
+  owns (`EmailAccount.ownerPartyId`), one that the editor owns or is a member of, or one on the organization's routes already, and an
+  identity of such an account. A shared account with no owner organization is offered only to its members: set its organization. The
+  routes in effect go on as they are.
+- A tracking link goes to a host only while that is a host of the organization's sites or on its list of allowed domains. When a host
+  was taken off the list or a site's host was changed, the links to it go to their safe destination, or to the page that says that the
+  link is not available. Set the destination of those that are still in use.
+- A name or a description of a Smithy group, repository or fork with a word that the site's rules censor is refused, as with a word
+  that they block. What is stored stays until its next change.
+- `send#ContactListEmail` leaves out who withdrew marketing email for the list's organization or for every one, whatever consent the
+  person gave another organization since.
+
+## Requests, transfers, calendars and checks (January 2027)
+
+Nothing is to be loaded. What may be refused now that was not:
+
+- The parties of a request are changed in Marble (Edit Request, Assignments, a party's Requests) by who may change them by REST: in
+  its project one who may work there, with no project `ADMIN` or a holder of `PROJECT_MANAGE` in its organization, a support case by
+  its own rule, and an organization's purchase request as before. Give `PROJECT_MANAGE` to those who hand out requests of no project
+  in Marble. A page of your own that adds a party asks `RequestPartyPeriods.js` `requireChange(requestId, roleTypeId, newPartyId)`.
+- A shipment of the transfer type is between facilities of one owner, also when it is made or changed by hand, packed or shipped
+  (`OWNER_MISMATCH`). One that is open between two of your organizations is cancelled and made as a sale. What has shipped is received.
+- `create#ShipmentLoadsForOrders` with no operation key needs `SHIPMENT_LOAD_EDIT` and a facility of the user's organizations.
+- `TaskServices.get#FullCalendarData` answers a range of at most 400 days, as the calendar of events does.
+- An optional step of a checklist is skipped once the steps that it waits for are done. An operation key that is used again with another
+  time, reason or file of a check, or with other people for the roles of a work order, is refused (`OPERATION_KEY_CONFLICT`).
+- A technician who reads a procedure only for the work given to them reads its published instructions, not a draft.
+- A team member's own calendar is given to their participation when it has working hours or the user may see it. The one it has stays.

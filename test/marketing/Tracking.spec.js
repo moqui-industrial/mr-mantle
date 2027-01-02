@@ -447,6 +447,42 @@ feature("a disabled link answers its safe destination whatever the request; an e
     }
 })
 
+feature("a link goes to a host while it is registered for the organization, and to its safe destination after", {
+    when() {
+        const policy = trackingDomains =>
+            system(() =>
+                ec.entity
+                    .find("mantle.marketing.campaign.MarketingPolicy")
+                    .condition("organizationPartyId", orgA)
+                    .updateAll({trackingDomains})
+            )
+        system(() =>
+            make("mantle.marketing.tracking.TrackingCode", {
+                trackingCodeId: prefix + "_PARTNER",
+                marketingCampaignId: ids.campaign,
+                organizationPartyId: orgA,
+                siteId: siteA,
+                publicCode: "MktrPartner1",
+                destinationKindEnumId: "TdkUrl",
+                redirectUrl: "https://shop.partner.example.test/spring",
+                safeUrl: "https://" + hostA + "/marketing",
+                disabled: "N",
+                fromDate: new Date(Date.now() - dayMs)
+            })
+        )
+        const resolved = () => visitor("resolve#TrackingLink", {siteId: siteA, code: "MktrPartner1"})
+        const listed = resolved()
+        policy("other.example.test")
+        const unlisted = resolved()
+        policy("partner.example.test")
+        return {listed, unlisted}
+    },
+    then({listed, unlisted}) {
+        listed.destination.startsWith("https://shop.partner.example.test/spring") && listed.available == true
+        unlisted.destination == "https://" + hostA + "/marketing" && unlisted.available == false
+    }
+})
+
 feature("a send's message: personalized links and a pixel for a recipient who allows tracking, direct links for anyone else", {
     when() {
         const send = row("mantle.marketing.campaign.CampaignSend", {campaignSendId: prefix + "_SEND"})

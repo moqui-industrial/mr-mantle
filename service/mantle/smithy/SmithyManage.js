@@ -59,14 +59,15 @@ kit => {
         return parsed
     }
     /* A name or a description an account writes passes the post gate (§12.2) as a name does: the confirmed address, the
-       sanctions, and the forum's rules, where a rule that would hold a post refuses a name, which is not kept pending. */
+       sanctions, and the forum's rules, where a rule that would hold or censor a post refuses a name, which is not kept
+       pending and is stored as it was typed. */
     function checkText(siteId, partyId, values, scopeContactListId = null, made = null) {
         const written = values
             .filter(value => value != null && value !== "")
             .map(text)
             .join("\n")
         // the caller is a writer (kit.writer): its address is confirmed, or it is an operator's
-        return forum.gateRefuse(
+        return forum.gateRefuseChanged(
             forum.gate({
                 siteId,
                 actorPartyId: partyId,
@@ -78,7 +79,8 @@ kit => {
                 // the site's staff and the scope's Owner (made.exempt) do not have; the caller counts it once it is made
                 ...(made ? {create: true, canModerate: !!made.exempt} : {}),
                 ...(written ? {body: written} : {})
-            })
+            }),
+            written
         )
     }
     /* The site's owners and operators, never a moderator (§11 SiteSettings); a write also needs what every write does. */

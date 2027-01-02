@@ -78,4 +78,18 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
             .guardPolicy(null, originalValue)</script></actions>
     </eeca>
+    <!-- Self approval is turned on by a holder of ACCOUNTING_SELF_APPROVAL, in a write of the preference's row itself too
+        (OrganizationPolicies.js guardSelfApproval; the services that save preferences ask it before) -->
+    <eeca id="SelfApprovalKept" entity="mantle.ledger.config.PartyAcctgPreference" on-create="true" on-update="true"
+            run-before="true" run-on-error="false" get-entire-entity="true" get-original-value="true">
+        <condition><expression>context.allowAccountingSelfApproval === 'Y'</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+            .guardSelfApproval({organizationPartyId, allowAccountingSelfApproval}, originalValue)</script></actions>
+    </eeca>
+    <eeca id="SelfApprovalNotDeleted" entity="mantle.ledger.config.PartyAcctgPreference" on-delete="true"
+            run-before="true" run-on-error="false" get-original-value="true">
+        <condition><expression>originalValue != null</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+            .guardSelfApproval(null, originalValue)</script></actions>
+    </eeca>
 </eecas>

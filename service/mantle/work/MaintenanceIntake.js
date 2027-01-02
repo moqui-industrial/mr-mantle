@@ -539,7 +539,12 @@ function triage(p) {
         return result
     }
     const linked = linkedOrder(requestId)
+    const requireOpenRequest = () => {
+        if (doneStatuses.includes(request.statusId))
+            denied("REQUEST_CLOSED", "Request " + requestId + " is " + statusText(request.statusId))
+    }
     if (decision === "assign") {
+        requireOpenRequest()
         const assigneePartyId = text(p.assigneePartyId)
         if (!assigneePartyId) denied("ASSIGNEE_REQUIRED", "Choose who handles the request")
         maintenanceAccess.requireAssignee(organizationPartyId, assigneePartyId)
@@ -570,8 +575,7 @@ function triage(p) {
     if (decision === "link" && linked && linked.workEffortId === text(p.workEffortId))
         return finish({requestId, decision, statusId: request.statusId, workEffortId: linked.workEffortId, repeated: true})
     if (linked) denied("REQUEST_TRIAGED", "Request " + requestId + " was triaged to work order " + linked.workEffortId)
-    if (doneStatuses.includes(request.statusId))
-        denied("REQUEST_CLOSED", "Request " + requestId + " is " + statusText(request.statusId))
+    requireOpenRequest()
     if (decision === "reject") {
         const reason = text(p.requestResolutionEnumId)
         if (!reason || !rejectReasons.includes(reason)) denied("REASON_REQUIRED", "Give the reason the request is rejected")

@@ -248,8 +248,8 @@ along with this software (see the LICENSE.md file). If not, see
             Chatter) with a CollectionActivity row of the organization. With nextActionDate a next action is scheduled for
             that day, assigned to assignToPartyId (default the user), and reaches their Today. The outcome Disputed marks
             the invoices named as disputed, which leaves them out of dunning; Dispute resolved clears them. Refuses an
-            unknown or private customer, an invoice that is not the organization's to the customer and a dispute without
-            invoices. Needs RECEIVABLE_EDIT in the organization.</description>
+            unknown or private customer, an invoice that is not the organization's to the customer, a dispute without
+            invoices and an assignee the user does not reach (PartyReach.js visibleParties). Needs RECEIVABLE_EDIT in the organization.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="customerPartyId" required="true"/>

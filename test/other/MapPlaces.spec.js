@@ -94,6 +94,11 @@ spec({
             ensureGroup("MPL_SALES_BLIND", ["SALES_ACCOUNT_EDIT"])
             ensureGroup("MPL_FINANCE", ["RECEIVABLE_VIEW"])
             ensureGroup("MPL_SHIPPERS", ["SHIPMENT_SHIP"])
+            // administrators of an area, which reaches every organization, who keep maintenance resources
+            for (const area of ["MAINTENANCE", "WAREHOUSE"]) {
+                ensureGroup("MPL_" + area + "_G", ["MAINTENANCE_RESOURCE_EDIT"])
+                ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea("MPL_" + area + "_G", area)
+            }
             for (const partyId of ["MPL_ORG", "MPL_OTHER"]) {
                 call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
                 call("create#mantle.party.Organization", {partyId, organizationName: partyId})
@@ -110,6 +115,8 @@ spec({
                 ["MPL_AR", "MPL_FINANCE", "MPL_ORG"],
                 ["MPL_SHIPPER", "MPL_SHIPPERS", "MPL_ORG"],
                 ["MPL_OUTSIDER", "MPL_EDITORS", "MPL_OTHER"],
+                ["MPL_MAINTENANCE", "MPL_MAINTENANCE_G", "MPL_OTHER"],
+                ["MPL_WAREHOUSE", "MPL_WAREHOUSE_G", "MPL_OTHER"],
                 // a user of no organization, and an outside user of the organization
                 ["MPL_LONER", "MPL_EDITORS", null],
                 ["MPL_CLIENT", "MPL_EXTERNALS", "MPL_ORG"]
@@ -632,6 +639,26 @@ feature(
         }
     }
 )
+
+feature("equipment of any organization is located by an administrator of Maintenance, and read by one of Warehouse", {
+    when() {
+        const tool = {assetId: "MPL_ASSET"}
+        const seen = as("mpl_warehouse", () => place("get", "AssetPlace", tool))
+        const opened = as("mpl_maintenance", () => place("get", "AssetPlace", tool))
+        const saved = as("mpl_maintenance", () =>
+            save("AssetPlace", tool, opened.recordVersion, {longitude: 10.2, latitude: 10.2})
+        )
+        // the point of the fixture again, for the features after this
+        sys(() => call("update#mantle.product.asset.Asset", {...tool, geoPointId: "MPL_GP_ASSET"}))
+        return {seen, opened, saved}
+    },
+    then({seen, opened, saved}) {
+        seen.label == "MPL_ASSET"
+        !seen.permittedActions.includes("chooseLocation")
+        opened.permittedActions.includes("chooseLocation")
+        saved.applied == true
+    }
+})
 
 feature("an asset's point, an organization's own point and an address's point are saved with their provenance", {
     when() {

@@ -685,6 +685,34 @@ feature(
             const claims = [claim(), claim()]
             if (JSON.stringify(claims) !== "[true,false]")
                 problems.push("claims " + JSON.stringify(claims) + " " + (prepared.error || ""))
+            // a message is held to a file's limits: an order past the lines is refused alone, a text past the size whole, and each
+            // is kept shortened
+            const long = Object.assign(order("E9", ids.product), {
+                items: Array.from({length: 201}, (_, index) => ({lineId: String(index), productId: ids.product, quantity: "1"}))
+            })
+            const keptOf = parentMessageId => list(SM, {parentMessageId})
+            deliver(state.remoteA, [long, order("E10", ids.product)])
+            const mixed = keptOf(messageOf(state.remoteA, "E10")[0].parentMessageId)
+            const errorOf = ({systemMessageId}) =>
+                list("moqui.service.message.SystemMessageError", {systemMessageId})[0]?.errorText || ""
+            const refusedOrder = mixed.find(row => row.statusId === "SmsgError")
+            if (
+                mixed.length !== 2 ||
+                !refusedOrder ||
+                !errorOf(refusedOrder).startsWith("TOO_MANY_LINES") ||
+                refusedOrder.messageText.length > 5000 ||
+                !mixed.some(row => row.messageId === "E10" && row.orderId)
+            )
+                problems.push("an order of 201 lines: " + JSON.stringify(mixed.map(row => [row.statusId, row.orderId])))
+            const big = Object.assign(order("E11", ids.product), {buyerEmail: "é".repeat(1100000)})
+            deliver(state.remoteA, [big])
+            const receipt = list(SM, {
+                systemMessageRemoteId: state.remoteA,
+                docType: "ChannelReceipt",
+                statusId: "SmsgError"
+            }).find(row => errorOf(row).startsWith("MESSAGE_TOO_LARGE"))
+            if (!receipt || receipt.messageText.length > 5000 || keptOf(receipt.systemMessageId).length)
+                problems.push("a 2.2 MB message: " + JSON.stringify(receipt).slice(0, 200))
             // 1.1 million two-byte characters: 2.2 MB, refused though under 2 Mi characters
             const large = run(users.operator, I + "prepare#ChannelImport", {
                 systemMessageRemoteId: state.remoteA,

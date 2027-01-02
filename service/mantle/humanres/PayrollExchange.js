@@ -795,11 +795,7 @@ function reconciled(batch, write) {
         )
         for (const row of list.filter(live)) {
             const input = inputsNow[row.payrollInputId]
-            const same =
-                input &&
-                input.statusId === "PinApproved" &&
-                decimalOf(input.amount).eq(decimalOf(row.amount)) &&
-                decimalOf(input.quantity).eq(decimalOf(row.quantity))
+            const same = input?.statusId === "PinApproved" && asReviewed(input, row)
             update(
                 row,
                 same
@@ -1497,6 +1493,9 @@ function findExportScopes() {
             }))
     }
 }
+// Whether an input has the amount and the quantity that its row of an export batch was reviewed with.
+const asReviewed = (input, row) =>
+    decimalOf(input.amount).eq(decimalOf(row.amount)) && decimalOf(input.quantity).eq(decimalOf(row.quantity))
 // The pay inputs file, written as the framework's delimited writer writes it: a cell a spreadsheet would read as a formula written as
 // text, a plain number (-10.00, 8) as it is, so a processor reads a negative amount as the number.
 function inputsFile(headers, records) {
@@ -1534,10 +1533,24 @@ function exportInputs(p) {
             batch.timePeriodId !== timePeriodId
         )
             return refused("BATCH_INVALID", "That payroll exchange is not an export of this period")
-        const ids = rows(ROW, {payrollExchangeBatchId: batchId})
-            .filter(row => row.outcome === "ready" || row.outcome === "exported")
-            .map(row => row.payrollInputId)
-        found = rowsIn(INPUT, "payrollInputId", ids).sort(
+        const reviewed = rows(ROW, {payrollExchangeBatchId: batchId}).filter(
+            row => row.outcome === "ready" || row.outcome === "exported"
+        )
+        found = rowsIn(
+            INPUT,
+            "payrollInputId",
+            reviewed.map(row => row.payrollInputId)
+        )
+        // the batch is what was reviewed: its inputs as its rows say, approved, or finalized by the pay run since
+        const byId = new Map(found.map(input => [input.payrollInputId, input]))
+        if (
+            reviewed.some(row => {
+                const input = byId.get(row.payrollInputId)
+                return !["PinApproved", "PinFinalized"].includes(input?.statusId) || !asReviewed(input, row)
+            })
+        )
+            return refused("INPUT_CHANGED", ec.l10n.localize("An input of the batch changed since it was reviewed: export the period again"))
+        found.sort(
             (a, b) =>
                 String(a.partyRelationshipId).localeCompare(String(b.partyRelationshipId)) ||
                 String(calendarDateText(a.inputDay)).localeCompare(String(calendarDateText(b.inputDay))) ||

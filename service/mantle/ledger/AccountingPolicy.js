@@ -102,6 +102,11 @@ function access(need = "read") {
         allowedOrganizationPartyIds: activeId ? [activeId] : ids
     }
 }
+// Whether the user reads the accounting of an organization, for a page that names one it was given.
+function reads(organizationPartyId) {
+    const c = capabilities()
+    return c.read && access().organizationPartyIds.includes(organizationPartyId)
+}
 function scope(p = {}, need = "read") {
     const a = access(need)
     if (!Object.prototype.hasOwnProperty.call(a.capabilities, need) || !a.capabilities[need])
@@ -418,6 +423,7 @@ function record(p, need = "read", lock = false) {
     hash,
     capabilities,
     access,
+    reads,
     scope,
     organizationIds,
     organization,

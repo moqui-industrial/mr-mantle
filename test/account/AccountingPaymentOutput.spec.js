@@ -67,6 +67,9 @@ feature("an outgoing check is numbered at delivery and its document needs treasu
             delivery = h.confirm(h.preview(f, unreferenced, "deliver", {referenceNumber: ""})),
             check = h.native("get#PaymentOutput", {organizationPartyId: f.org, paymentId, outputType: "check"}),
             treasuryView = h.detail(f, paymentId)
+        // a check that was sent keeps its one number
+        h.native("assign#BankAccountCheckNumber", {paymentId})
+        const numbers = h.lib.rows("mantle.account.method.BankAccountCheck", {paymentId}).length
         login(f.users.paymentView)
         const readerView = h.detail(f, paymentId),
             refused = h.rejected("get#PaymentOutput", {organizationPartyId: f.org, paymentId, outputType: "check"}),
@@ -78,12 +81,14 @@ feature("an outgoing check is numbered at delivery and its document needs treasu
             readerView,
             refused,
             receipt,
+            numbers,
             number: h.lib.one("mantle.account.method.BankAccountCheck", {paymentMethodId: f.methodId, paymentId: paymentId}),
             payment: h.lib.one("mantle.account.payment.Payment", {paymentId}),
             unreferencedPayment: h.lib.one("mantle.account.payment.Payment", {paymentId: unreferenced})
         }
     },
-    then({check, treasuryView, readerView, refused, receipt, number, payment, unreferencedPayment}) {
+    then({check, treasuryView, readerView, refused, receipt, numbers, number, payment, unreferencedPayment}) {
+        numbers == 1
         payment.paymentRefNum == String(number.checkNumber)
         unreferencedPayment.statusId == "PmntDelivered" && !!unreferencedPayment.paymentRefNum
         check.outputType == "check"

@@ -246,4 +246,15 @@ function takesPart(partyId, partyIds) {
     )
 }
 
-;({visibleParties, reached, withoutHouseholdPeople, sameOrganization, withoutApplicants, takesPart})
+// The condition of a find of parties (by its partyId) that holds for everybody whom withoutApplicants, or with households reached, may
+// leave out of it, so that the count of a find of many pages is checked for them alone; null when nobody is.
+function mayBeLeftOut(households = false) {
+    if (!ec.user.userId) return null
+    const cf = ec.entity.conditionFactory
+    const applicants = cf.makeConditionExists("mantle.humanres.employment.EmploymentApplication", {partyId: "applyingPartyId"})
+    const {mode, ids} = ec.resource.script("component://mr-mantle/service/mantle/party/Households.js")
+    if (!households || mode() || !ids().length) return applicants
+    return cf.makeCondition([applicants, cf.makeConditionExists("mantle.party.HouseholdMember", {partyId: "partyId"})], "or")
+}
+
+;({visibleParties, reached, mayBeLeftOut, withoutHouseholdPeople, sameOrganization, withoutApplicants, takesPart})

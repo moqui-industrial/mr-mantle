@@ -485,3 +485,31 @@ feature("an intercompany edit needs the permission of the organization the calle
         right.error == "" && right.statusId == "OrderCancelled"
     }
 })
+
+feature("the base of a recurring order is kept by its own verbs, and the batch releases a hold of one", {
+    when() {
+        const orderId = prefix + "_BASE"
+        ec.artifactExecution.disableAuthz()
+        order(orderId, "OrderApproved")
+        call("update#mantle.order.OrderHeader", {orderId, orderPurposeEnumId: "OrpRecurringTemplate"})
+        ec.artifactExecution.enableAuthz()
+        const closed = as(holder, "mantle.order.OrderServices.apply#OrderBatch", {
+            operation: "close",
+            orderKeys: [orderId],
+            operationKey: prefix + "-base-close"
+        })
+        const release = as(holder, "mantle.order.OrderServices.apply#OrderBatch", {
+            operation: "release",
+            releaseComment: "spec",
+            orderKeys: [orderId],
+            operationKey: prefix + "-base-release"
+        })
+        return {closed: resultOf(closed, orderId), release: resultOf(release, orderId), status: statusOf(orderId)}
+    },
+    then({closed, release, status}) {
+        closed.reasonCode == "RECURRING_BASE" && closed.message.includes("Schedule, Pause or End")
+        status == "OrderApproved"
+        // it is on no hold
+        release.reasonCode == "STATUS_INVALID"
+    }
+})

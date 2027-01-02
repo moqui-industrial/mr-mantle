@@ -438,12 +438,16 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="unsubscribedListIds" type="text-long"><description>The lists this link unsubscribed the party from, which
             it may subscribe again within a day of unsubscribedDate (comma separated)</description></field>
         <field name="unsubscribedDate" type="date-time"><description>When this link last unsubscribed the party from a list</description></field>
+        <field name="withdrawnConsentId" type="id"><description>The PartyConsent by which this link last withdrew the address from
+            all marketing email: its undo of an unsubscribe gives that back, and no withdrawal of another</description></field>
         <relationship type="one" related="mantle.marketing.contact.ContactList" filter-through="all" short-alias="contactList"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.contact.ContactMech" short-alias="contactMech"/>
         <relationship type="one" related="mantle.party.communication.CommunicationEvent" short-alias="communicationEvent"/>
         <relationship type="one" title="PartyConsentPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
             <key-map field-name="purposeEnumId"/></relationship>
+        <relationship type="one-nofk" title="Withdrawn" related="mantle.party.PartyConsent" short-alias="withdrawnConsent">
+            <key-map field-name="withdrawnConsentId" related="partyConsentId"/></relationship>
         <index name="CNTLSTTKN_HASH" unique="true"><index-field name="tokenHash"/></index>
         <!-- an unsubscribe by a list send's Message-ID finds its token (create#UnsubscribeToken, 12 #47) -->
         <index name="CNTLSTTKN_MESSAGE"><index-field name="messageId"/></index>

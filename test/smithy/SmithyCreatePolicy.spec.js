@@ -174,7 +174,7 @@ feature(
     }
 )
 
-feature("a name the forum's rules block is refused", {
+feature("a name or description the forum's rules block or censor is refused", {
     when() {
         lib.make("mantle.forum.ForumRule", {
             forumRuleId: "SCP_RULE",
@@ -186,12 +186,25 @@ feature("a name the forum's rules block is refused", {
             priority: 1,
             revision: 1
         })
+        lib.make("mantle.forum.ForumRule", {
+            forumRuleId: "SCP_CENSOR",
+            siteId: SITE,
+            ruleTypeEnumId: "FrtWord",
+            pattern: "scpmasked",
+            actionEnumId: "FraCensor",
+            disabled: "N",
+            priority: 2,
+            revision: 1
+        })
         return {
+            censored: request("SCP_OTHER", "scprule3", "scp-rule-3", {description: "All about scpmasked things"}),
             blocked: request("SCP_OTHER", "scprule1", "scp-rule-1", {description: "All about scpforbidden things"}),
             allowed: request("SCP_OTHER", "scprule2", "scp-rule-2", {description: "All about other things"})
         }
     },
-    then({blocked, allowed}) {
+    then({blocked, censored, allowed}) {
+        censored.kind == "Unprocessable"
+        censored.message == blocked.message
         blocked.kind == "Unprocessable"
         blocked.message == "The site's rules do not allow that text"
         allowed.status == "active"

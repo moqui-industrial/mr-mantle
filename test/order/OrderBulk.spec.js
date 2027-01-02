@@ -116,6 +116,49 @@ feature("a revision that names no seller keeps its order's", {
     },
 })
 
+feature("a revision that keeps the items it does not name takes none off", {
+    when() {
+        const customerPartyId = Array.from(
+            ec.entity.find("mantle.party.PartyIdentification").condition("idValue", "BULK-CUST-1").list()
+        )[0].partyId
+        const store = (externalRevision, externalItemSeqId, extra) =>
+            call(
+                "mantle.order.OrderBulkServices.store#Order",
+                purchaseOrder(
+                    Object.assign(
+                        {
+                            header: {
+                                externalId: "EXT-PO-K",
+                                externalRevision,
+                                placedDate: effectiveTime,
+                                vendorPartyId: vendorId,
+                                facilityId,
+                                customerPartyId
+                            },
+                            notes: [],
+                            parties: [],
+                            items: [
+                                {
+                                    productId: "DEMO_1_1",
+                                    itemTypeEnumId: "ItemProduct",
+                                    externalItemSeqId,
+                                    quantity: 1,
+                                    unitAmount: 10
+                                }
+                            ]
+                        },
+                        extra
+                    )
+                )
+            ).orderId
+        store("1", "1")
+        return {kept: items(store("2", "2", {removeMissingItems: false})).map(row => row.externalItemSeqId)}
+    },
+    then({kept}) {
+        kept == ["1", "2"]
+    }
+})
+
 feature("the prices a person stores are entered ones, judged as on the screens; an integration account's are the external order's", {
     when() {
         const customerPartyId = Array.from(ec.entity.find("mantle.party.PartyIdentification").condition("idValue", "BULK-CUST-1").list())[0].partyId

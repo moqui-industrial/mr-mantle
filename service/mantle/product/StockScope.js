@@ -120,22 +120,34 @@ function correctableAsset(userScope, assetId) {
     requireReceiptOwner(userScope.organizationIds, asset.ownerPartyId)
     return asset
 }
+// The scope of stock a person issues to work: the stock scope, and for an administrator of the work's own area (a production run's
+// or maintenance work's, StockPosting.js stockScope) the organization of the work too, whose stock it takes
+const workAreas = {WepProductionRun: "MANUFACTURING", WepMaintenance: "MAINTENANCE"}
+function issueScope(workEffortId) {
+    const own = scope()
+    const work = blank(workEffortId) ? null : one("mantle.work.effort.WorkEffort", {workEffortId})
+    const area = workAreas[work?.purposeEnumId]
+    if (own.organizationIds == null || !area || !work.organizationPartyId) return own
+    const areaScope = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js").stockScope(area)
+    if (!areaScope.allOrganizations || !facilityScope.owns(areaScope, work.organizationPartyId)) return own
+    return Object.assign({}, own, {organizationIds: [...new Set([...own.organizationIds, work.organizationPartyId])]})
+}
 // issue#AssetToWorkEffort's and issue#AnyAssetToWorkEffort's check for a person's call (the run pages, REST): STOCK_ISSUE; the
 // asset one whose books are the user's (correctableAsset), or the facility the stock is taken from one of theirs; and work of
-// their organizations. Mantle's production, maintenance and assembly services beneath check their own.
+// their organizations (issueScope). Mantle's production, maintenance and assembly services beneath check their own.
 function requirePersonIssue(p) {
     if (!lib.personCall()) return
     requirePermission("STOCK_ISSUE")
-    const userScope = scope()
+    const userScope = issueScope(p.workEffortId)
     if (userScope.organizationIds == null) return
     if (!blank(p.assetId)) correctableAsset(userScope, p.assetId)
     if (!blank(p.facilityId) && !facilityAllowed(userScope, one("mantle.facility.Facility", {facilityId: p.facilityId})))
         unavailable("Facility", p.facilityId)
     requireWork(userScope, p.workEffortId)
 }
-// The assets found for a person to issue from, without another internal organization's kept in the same facility
-function issuable(assets) {
-    const userScope = lib.personCall() ? scope() : null
+// The assets found for a person to issue to work from, without another internal organization's kept in the same facility
+function issuable(assets, workEffortId) {
+    const userScope = lib.personCall() ? issueScope(workEffortId) : null
     if (!userScope?.organizationIds) return assets
     const another = partyId =>
         !blank(partyId) &&
@@ -154,6 +166,16 @@ function orderMayTake(asset, organizationPartyId) {
     if (!blank(facilityId) && one("mantle.facility.Facility", {facilityId})?.assetAllowOtherOwner === "Y") return true
     const rollup = {relationshipTypeEnumId: "PrtOrgRollup", fromPartyId: organizationPartyId, toPartyId: ownerPartyId}
     return lib.rows("mantle.party.PartyRelationship", rollup).some(row => lib.active(row))
+}
+// The facilities an order part ships from, as check#AssetReservationValid accepts them: its own, else its store's; empty for none
+function shippingFacilityIds(orderPart, productStore) {
+    if (!blank(orderPart?.facilityId)) return [orderPart.facilityId]
+    if (!productStore) return []
+    const more = lib.rows("mantle.product.store.ProductStoreFacility", {productStoreId: productStore.productStoreId})
+    const ids = Array.from(more)
+        .filter(row => lib.active(row))
+        .map(row => row.facilityId)
+    return [...new Set([productStore.inventoryFacilityId, ...ids])].filter(id => !blank(id))
 }
 // The organization of ours that a shipment's line or a reservation is for: its order's seller (the part's, else the store's), else
 // the shipment's sender; null for none.
@@ -416,6 +438,7 @@ function requirePersonCountDate(physicalInventoryId, date) {
     requirePersonIssue,
     issuable,
     orderMayTake,
+    shippingFacilityIds,
     sellerOf,
     requireTakes,
     requireHandles,

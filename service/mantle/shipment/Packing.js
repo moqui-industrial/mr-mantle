@@ -396,6 +396,8 @@ function unpack(sh, pkg, plan, ordered) {
     return done
 }
 
+// the shipments requireBoxTypeOwned reads at a time
+const shipmentPage = 1000
 // A box type used outside the user's organizations (a facility's box type, or a package of a shipment from a facility of
 // another organization) is shared: only a user with every organization's scope changes it (BOX_TYPE_SHARED, F289).
 function requireBoxTypeOwned(shipmentBoxTypeId) {
@@ -407,17 +409,30 @@ function requireBoxTypeOwned(shipmentBoxTypeId) {
     }
     if (rows("mantle.facility.FacilityBoxType", {shipmentBoxTypeId}).some(row => foreign(row.facilityId)))
         denied("BOX_TYPE_SHARED", "Box type " + shipmentBoxTypeId + " is used by another organization's facility")
-    const shipmentIds = [
-        ...new Set(
-            Array.from(find(PACKAGE, {shipmentBoxTypeId}).selectField("shipmentId").limit(2000).list()).map(row => row.shipmentId)
-        )
-    ]
-    for (const shipmentId of shipmentIds) {
-        const segment = Array.from(
-            find("mantle.shipment.ShipmentRouteSegment", {shipmentId}).orderBy("shipmentRouteSegmentSeqId").limit(1).list()
-        )[0]
-        if (foreign(segment?.originFacilityId))
+    // every shipment with a package of the type, a page at a time, each by where its first route segment starts
+    const answers = new Map()
+    const foreignOnce = facilityId => {
+        if (!answers.has(facilityId)) answers.set(facilityId, foreign(facilityId))
+        return answers.get(facilityId)
+    }
+    for (let last = null; ;) {
+        let query = find(PACKAGE, {shipmentBoxTypeId}).selectField("shipmentId").distinct(true).orderBy("shipmentId")
+        if (last) query = query.condition("shipmentId", "greater", last)
+        const shipmentIds = Array.from(query.limit(shipmentPage).list()).map(row => row.shipmentId)
+        if (!shipmentIds.length) return
+        const origins = new Map()
+        for (const segment of Array.from(
+            find("mantle.shipment.ShipmentRouteSegment")
+                .condition("shipmentId", "in", shipmentIds)
+                .selectField("shipmentId,shipmentRouteSegmentSeqId,originFacilityId")
+                .orderBy("shipmentId,shipmentRouteSegmentSeqId")
+                .list()
+        ))
+            if (!origins.has(segment.shipmentId)) origins.set(segment.shipmentId, segment.originFacilityId || null)
+        if (shipmentIds.some(shipmentId => foreignOnce(origins.get(shipmentId) || null)))
             denied("BOX_TYPE_SHARED", "Box type " + shipmentBoxTypeId + " is on another organization's packages")
+        if (shipmentIds.length < shipmentPage) return
+        last = shipmentIds[shipmentIds.length - 1]
     }
 }
 

@@ -491,7 +491,9 @@ function validate(p) {
     const g = get(p.workEffortId || p.routingWorkEffortId),
         findings = [],
         operations = ops(g.routing.workEffortId).filter(r => r.methodRemoved !== "Y"),
-        ids = new Set(operations.map(r => r.workEffortId))
+        ids = new Set(operations.map(r => r.workEffortId)),
+        // the operations found free of a cycle, which another path to them does not walk again
+        free = new Set()
     if (!operations.length) findings.push({recordId: g.routing.workEffortId, message: "Routing requires at least one operation"})
     for (const o of operations) {
         const name = o.workEffortName || o.workEffortId
@@ -501,9 +503,11 @@ function validate(p) {
                 if (!ids.has(id)) throw new Error("Predecessor " + id + " is not in this routing")
             function walk(id, path) {
                 if (path.includes(id)) throw new Error("Operation dependency cycle")
+                if (free.has(id)) return
                 const r = operations.find(r => r.workEffortId === id)
                 for (const next of methods().idsOf(r?.methodPredecessorIds))
                     walk(next, [...path, id])
+                free.add(id)
             }
             walk(o.workEffortId, [])
         } catch (e) {

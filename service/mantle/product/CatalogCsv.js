@@ -94,17 +94,19 @@ function validateUtf8(bytes) {
     return true
 }
 /* A cell of a CSV a person may open in a spreadsheet, for every export of Mantle and BOSS (ASVS 1.2.10): text the spreadsheet
-   would read as a formula (starting =, +, -, @, a tab, a carriage return or a NUL) behind an apostrophe, but not a plain
+   would read as a formula (starting =, +, -, @, also after white space, or a tab, a carriage return or a NUL: the rule of the
+   framework's DataTransferLib.js delimitedCell) behind an apostrophe, but not a plain
    number (-12.5, -1,234.50, -5%) nor a telephone number, with its extension, which run nothing and which another program
    reads back. Quoted when it holds a comma, a quote or a line break. unguarded, which each importer of CSV reads a cell by,
    takes that apostrophe off again, so an export read back is the text it was: text that itself starts with an apostrophe
    and one of those is written with one more. A file whose bytes a bank or a tax office defines writes its own. */
-const FORMULA = /^'*[=+\-@\t\r\0]/
+const FORMULA = /^'*(?:[\t\r\0]|\s*[=+\-@])/
 const PLAIN =
     /^(?:[+-]?(?:\d+|\d{1,3}(?:[,.' \u00a0\u202f]\d{3})+)(?:[.,]\d+)?\s?%?|\+?[\d ().-]*\d(?:\s?(?:x|ext\.?)\s?\d{1,6})?)$/i
 const guarded = value => {
     const text = String(value ?? "")
-    return FORMULA.test(text) && !(text.length <= 40 && PLAIN.test(text)) ? "'" + text : text
+    const plain = text.length <= 40 && PLAIN.test(/^[\t\r\0]/.test(text) ? text : text.trimStart())
+    return FORMULA.test(text) && !plain ? "'" + text : text
 }
 const unguarded = text => (text[0] === "'" && FORMULA.test(text) ? text.slice(1) : text)
 function cell(value) {

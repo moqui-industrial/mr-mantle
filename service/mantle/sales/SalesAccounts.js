@@ -658,6 +658,8 @@ function setManager(p) {
     const userScope = salesAccess.scope()
     const {account} = accountForWrite(userScope, p.accountPartyId, null)
     if (!account.organizationPartyId) denied("ACCOUNT_SHARED", "A shared account has no account manager")
+    // under the account's lock: of two changes at once the second reads the first's manager, and its revision is then an old one
+    find("mantle.party.Party", {partyId: p.accountPartyId}).forNoKeyUpdate(true).one()
     const current = currentTo(managerRelationship, [p.accountPartyId])[p.accountPartyId] || []
     const caps = userScope.capabilities
     if (!(caps.teamManage || caps.configure) && (current.length || p.managerPartyId !== userScope.partyId))

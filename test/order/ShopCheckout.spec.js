@@ -1202,3 +1202,89 @@ feature("the delivery steps count against the requester; what the checkout alrea
         unlimited.result.options.length == 1
     }
 })
+
+feature("a promotion that ends is taken off at the submit and named; a checkout submitted before keeps it", {
+    when() {
+        const codeId = prefix + "_WEEK"
+        system(() => {
+            make(S + "ProductStorePromotion", {
+                storePromotionId: codeId,
+                productStoreId: ids.store,
+                itemDescription: "This week",
+                serviceRegisterId: "FlatDiscount",
+                requireCode: "Y"
+            })
+            make(S + "ProductStorePromoParameter", {
+                storePromotionId: codeId,
+                parameterName: "discountAmount",
+                parameterValue: "3"
+            })
+            make(S + "ProductStorePromoProduct", {storePromotionId: codeId, productId: ids.book, excludeProduct: "N"})
+            make(S + "ProductStorePromoCode", {
+                promoCodeId: codeId,
+                storePromotionId: codeId,
+                promoCode: codeId,
+                userEntered: "Y",
+                requireParty: "N"
+            })
+        })
+        const before = readyCart(ids.book, 1, {code: codeId})
+        const after = readyCart(ids.book, 1, {code: codeId})
+        const submitted = submit(before.token, before.view.checkout.revision)
+        system(() => call("update#" + S + "ProductStorePromoCode", {promoCodeId: codeId, thruDate: ec.user.nowTimestamp}))
+        const kept = returned(submitted.result.checkout.reference, submitted.result.returnKey)
+        const asked = submit(after.token, after.view.checkout.revision)
+        const reviewed = checkout("get#Checkout", {token: after.token}).result
+        const accepted = submit(after.token, reviewed.checkout.revision)
+        return {before: before.view, kept, asked, reviewed, accepted}
+    },
+    then({before, kept, asked, reviewed, accepted}) {
+        before.checkout.totals.total.amount == "9.00"
+        kept.result.checkout.state == "completed"
+        asked.error.includes("REVIEW_REQUIRED")
+        reviewed.checkout.review.some(change => change.kind == "promotionEnded" && change.text.includes("has ended"))
+        reviewed.checkout.totals.total.amount == "12.00"
+        accepted.result.checkout.state == "paymentPending"
+    }
+})
+
+feature("a guest who signs in after starting to check out goes on with a checkout of the account", {
+    when() {
+        const {token, view} = readyCart(ids.mug, 1, {physical: true})
+        const guest = checkoutRow(token)
+        const userId = prefix + "_SIGNIN"
+        system(() => {
+            make("mantle.party.Party", {partyId: userId, partyTypeEnumId: "PtyPerson"})
+            make("mantle.party.Person", {partyId: userId, firstName: "Sam", lastName: "Signin"})
+            make("mantle.party.PartyRole", {partyId: userId, roleTypeId: "Customer"})
+            make("moqui.security.UserAccount", {
+                userId,
+                username: userId,
+                partyId: userId,
+                emailAddress: "sam@shco.example.test",
+                currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+                passwordHashType: "SHA"
+            })
+        })
+        const signedIn = (service, input) => {
+            login(userId)
+            return ec.service
+                .sync()
+                .name(service)
+                .parameters({input: Object.assign({siteId: ids.site}, input)})
+                .call().result
+        }
+        const attached = signedIn(CART + "attach#Cart", {token})
+        const begun = signedIn(CHECKOUT + "begin#Checkout", {token: attached.token})
+        const rows = list("mantle.order.StoreCheckout", {orderId: guest.orderId})
+        return {view, attached, begun, rows, guestId: guest.storeCheckoutId}
+    },
+    then({view, attached, begun, rows, guestId}) {
+        view.checkout.state == "ready"
+        attached.attached == true && attached.cart.items.length == 1
+        begun.checkout.state == "editing"
+        rows.length == 2
+        rows.find(row => row.storeCheckoutId == guestId).statusId == "ScoExpired"
+        rows.find(row => row.storeCheckoutId != guestId).accountCheckout == "Y"
+    }
+})

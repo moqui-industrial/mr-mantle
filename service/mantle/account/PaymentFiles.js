@@ -1,7 +1,10 @@
 // Parent authority first. RecordContent helpers may read outside a caller's entity filters.
+// A file of a payment method is changed by who may change the method (PaymentMethodAccess.js requireChange). Who adds a file is its
+// author, whoever a person's call names, and stays so when it is changed.
 // hemp: mr-mantle:interface/BankPaymentFiles
 const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
 const {P, paymentScope, treasury, lib} = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentWorkflow.js")
+const {personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const METHOD = "mantle.account.method.PaymentMethod"
 const unavailable = () => lib.denied("RECORD_UNAVAILABLE", "The attachment is unavailable")
 
@@ -14,13 +17,15 @@ function authorize(type, id, write, check) {
     }
     const method = ec.entity.find(METHOD).condition("paymentMethodId", id).forNoKeyUpdate(write).one()
     if (!method || !method.ownerPartyId) unavailable()
-    if (method.ownerPartyId === ec.user.userAccount?.partyId || lib.access.systemAdmin()) return
-    const info = lib.call("mantle.party.CommunicationServices.get#RecordLinkInfo", {
-        recordEntityName: METHOD,
-        recordId: id,
-        checkOnly: true
-    })
-    if (!info.recordVisible || (write && !(lib.has("PAYMENT_EDIT") || lib.has("ACCOUNTING_ADMIN")))) unavailable()
+    if (method.ownerPartyId !== ec.user.userAccount?.partyId && !lib.access.systemAdmin()) {
+        const info = lib.call("mantle.party.CommunicationServices.get#RecordLinkInfo", {
+            recordEntityName: METHOD,
+            recordId: id,
+            checkOnly: true
+        })
+        if (!info.recordVisible || (write && !(lib.has("PAYMENT_EDIT") || lib.has("ACCOUNTING_ADMIN")))) unavailable()
+    }
+    if (write) ec.resource.script("component://mr-mantle/service/mantle/account/PaymentMethodAccess.js").requireChange(id)
 }
 
 function execute(kind, operation, p) {
@@ -74,6 +79,10 @@ function execute(kind, operation, p) {
     const fields = {}
     for (const field of ["contentTypeEnumId", "description", "contentDate", "userId"])
         if (p[field] != null) fields[field] = p[field]
+    if (personCall()) {
+        if (operation === "create") fields.userId = ec.user.userId
+        else delete fields.userId
+    }
     if (Number(p.contentFile?.size) > 0) fields.contentFile = p.contentFile
     if (operation === "create") return {[fileKey]: files.create(type, id, fields)}
     files.update(type, id, fileId, fields)

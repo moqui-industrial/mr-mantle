@@ -7,7 +7,8 @@
 //   registered destination: a landing page of the organization's Marketing mount, or an https URL on a host of a site that serves
 //   the organization or on the privileged external allowlist (MarketingPolicy trackingDomains, MARKETING_CONFIGURE). A Marketing
 //   reader of the organization reads links; MARKETING_CAMPAIGN_EDIT writes them at the revision read. Nothing of a public request
-//   ever names a destination: a disabled or ended link answers its safe destination (checked as a destination) or a neutral page.
+//   ever names a destination: a disabled or ended link answers its safe destination (checked as a destination) or a neutral page,
+//   and so does a link whose host is, when it is followed, no longer one of the organization's.
 // - Capture (record#TrackingEvent): an observation of a link (a click), a send's pixel (an open), a page carrying a code (a visit)
 //   or a known automated fetch (a link scanner, a prefetch; never a conversion). It keeps the link, the site, the kind, the digest
 //   of the visitor's opaque first-party key (only where the organization's policy sets visitor keys, or the visitor is a recipient
@@ -144,6 +145,16 @@ const canonicalHostOf = siteId => {
     const host = siteId ? one(SITE_HOST, {siteId, canonical: "Y"}) : null
     return host && host.hostKindEnumId !== "PshkPreview" ? String(host.hostname) : null
 }
+// Whether a destination's host is one of the organization's now: a live host of its sites, or on its allowlist.
+const hostRegistered = (host, organizationPartyId) =>
+    siteHostsOf(organizationPartyId).includes(host) ||
+    allowedDomainsOf(organizationPartyId).some(domain => host === domain || host.endsWith("." + domain))
+// A stored destination while its host is registered still, else null: a host the organization has given up gets no visitor.
+function registeredUrl(value, organizationPartyId) {
+    const url = text(value)
+    const host = url ? addressOf(url)?.host : null
+    return host && hostRegistered(host, organizationPartyId) ? url : null
+}
 // A destination URL checked: https, a host of the organization's sites or of the allowlist, no credentials, bounded. The URL as
 // stored, or DESTINATION_INVALID / DESTINATION_NOT_REGISTERED.
 function checkedUrl(value, organizationPartyId, label = "The destination") {
@@ -153,10 +164,7 @@ function checkedUrl(value, organizationPartyId, label = "The destination") {
         denied("DESTINATION_INVALID", label + " is not a web address")
     const host = addressOf(url)?.host
     if (!host) denied("DESTINATION_INVALID", label + " must be an https address with no user name")
-    const allowed =
-        siteHostsOf(organizationPartyId).includes(host) ||
-        allowedDomainsOf(organizationPartyId).some(domain => host === domain || host.endsWith("." + domain))
-    if (!allowed)
+    if (!hostRegistered(host, organizationPartyId))
         denied(
             "DESTINATION_NOT_REGISTERED",
             label + "'s host " + host + " is neither a site of the organization nor on its allowed list"
@@ -172,14 +180,15 @@ function landingPageOf(sitePageId, organizationPartyId) {
     return page
 }
 const pageLive = (page, at = nowMs()) => !!page?.versionName && lib.active(page, at)
-// A link's own destination now (no UTM): a published landing page's address or the registered URL; null when it has none.
+// A link's own destination now (no UTM): a published landing page's address or the registered URL while its host is still
+// registered; null when it has none.
 function baseDestination(link) {
     if (link.destinationKindEnumId === "TdkSitePage") {
         const page = link.publicSitePageId ? one(SITE_PAGE, {publicSitePageId: link.publicSitePageId}) : null
         if (!pageLive(page) || !page.routePath) return null
         return publicApps().pageUrl(page.siteId, "marketing", "/pages/" + page.routePath)
     }
-    return text(link.redirectUrl) || null
+    return registeredUrl(link.redirectUrl, organizationOfLink(link))
 }
 // The URL with the link's UTM values added (before any fragment).
 function withUtm(url, link) {
@@ -199,10 +208,10 @@ function withUtm(url, link) {
 }
 const linkCurrent = (link, at = nowMs()) => link.disabled !== "Y" && lib.active(link, at)
 // Where a link sends a visitor now: its destination with the UTM values while it is current and has one, else its safe destination,
-// else null (the neutral page).
+// while its host is registered, else null (the neutral page).
 function destinationOf(link) {
     const live = linkCurrent(link) ? withUtm(baseDestination(link), link) : null
-    return live || text(link.safeUrl) || null
+    return live || registeredUrl(link.safeUrl, organizationOfLink(link))
 }
 const publicUrlOf = link => {
     const host = canonicalHostOf(link.siteId)

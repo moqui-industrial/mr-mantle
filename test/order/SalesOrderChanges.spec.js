@@ -477,6 +477,32 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
         const shipmentRead = run(state.salesChange, "mantle.order.SalesOrderServices.get#SalesShipment", {
             shipmentId: shipment.shipmentId
         })
+        // one that another organization's order is on too: the packages with what the visible order shipped, and their tracking
+        const mixedOrder = salesOrder([["SOC_A", 1, 5]])
+        const mixed = shipmentOf(mixedOrder)
+        const {shipmentId} = mixed
+        call("mantle.shipment.ShipmentServices.pack#ShipmentProduct", {
+            shipmentId,
+            shipmentPackageSeqId: mixed.shipmentPackageSeqId,
+            productId: "SOC_A",
+            quantity: 1
+        })
+        const unseen = salesOrder([["SOC_B", 1, 5]], {vendor: otherOrg})
+        find("mantle.order.OrderPart").condition("orderId", unseen).updateAll({facilityId: facility})
+        call("create#mantle.shipment.ShipmentItem", {shipmentId, productId: "SOC_B", quantity: 1})
+        const source = {
+            shipmentId,
+            productId: "SOC_B",
+            orderId: unseen,
+            orderItemSeqId: "01",
+            quantity: 1,
+            statusId: "SisPending"
+        }
+        ec.entity.makeValue("mantle.shipment.ShipmentItemSource").setAll(source).setSequencedIdPrimary().create()
+        const second = {shipmentId, shipmentPackageSeqId: mixed.shipmentPackageSeqId + "X"}
+        call("create#mantle.shipment.ShipmentPackage", second)
+        call("create#mantle.shipment.ShipmentPackageContent", {...second, productId: "SOC_B", quantity: 1})
+        const mixedRead = run(state.salesChange, "mantle.order.SalesOrderServices.get#SalesShipment", {shipmentId})
         const shipmentOther = run(state.otherChange, "mantle.order.SalesOrderServices.get#SalesShipment", {
             shipmentId: shipment.shipmentId
         })
@@ -484,6 +510,7 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
         const invoiceRead = run(state.salesChange, "mantle.order.SalesOrderServices.check#SalesInvoice", {invoiceId})
         return {
             shipmentRead,
+            mixedRead,
             shipmentOther,
             invoiceRead,
             picked,
@@ -514,6 +541,9 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
         code(r.expired) === "APPROVAL_EXPIRED"
         r.shipmentRead.shipmentFound === true
         r.shipmentRead.itemRows.length === 1
+        r.mixedRead.shipment.otherOrdersHidden === true
+        r.mixedRead.itemRows.length === 1
+        r.mixedRead.packageRows.map(row => row.contentsText) == ["1 × SOC_A · SOC_A"]
         r.shipmentOther.shipmentFound === false
         code(r.invoiceRead) === "RECORD_UNAVAILABLE"
     }

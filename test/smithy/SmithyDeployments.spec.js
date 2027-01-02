@@ -905,6 +905,9 @@ feature("a top-level group's environments are its Owner's, listed by its reposit
         stored.environmentId != null
         groupList.environmentList.map(env => env.name) == ["stage"]
         repositoryList.environmentList.filter(env => env.inherited).map(env => [env.name, env.groupPath]) == [["stage", "sdpgroup"]]
+        // the target's address is the group's Owner's and a Maintainer's, not a Developer's
+        groupList.environmentList[0].targetUrl == "https://stage.example.com"
+        repositoryList.environmentList.find(env => env.inherited).targetUrl == null
         asked.message.includes("no vault holding the target's token")
         byId.message.includes("no vault holding the target's token")
         outside.map(answer => answer.reason) == ["accessDenied", "accessDenied"]

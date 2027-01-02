@@ -374,6 +374,11 @@ feature("a resend invalidates the earlier token; revoked, expired and wrong-addr
     when() {
         invite("resent", {firstName: "Rae", lastName: "Resent", bundleGroupIdList: ["SINV_BUNDLE"]})
         const firstToken = tokens.resent
+        // a new link asks who the sender is, as an invitation does
+        const unsure = as("sinv.operator." + run, () => result(S + "resend#Invitation", {
+            invitationId: invitations.resent,
+            expectedRevision: result(S + "find#Invitations", {text: email("resent")}).invitationList[0].revision
+        }), 10)
         const resent = as("sinv.operator." + run, () => {
             const out = result(S + "resend#Invitation", {
                 invitationId: invitations.resent,
@@ -416,9 +421,10 @@ feature("a resend invalidates the earlier token; revoked, expired and wrong-addr
         }
         const expired = as(null, () => result(S + "get#InvitationSummary", {token: tokens.expired}))
         const listed = as("sinv.operator." + run, () => result(S + "find#Invitations", {state: "expired"}))
-        return {resent, afterResend, wrong, revoked, afterRevoke, expired, listed}
+        return {unsure, resent, afterResend, wrong, revoked, afterRevoke, expired, listed}
     },
-    then({resent, afterResend, wrong, revoked, afterRevoke, expired, listed}) {
+    then({unsure, resent, afterResend, wrong, revoked, afterRevoke, expired, listed}) {
+        unsure.error.includes("Confirm it is you") && !unsure.applied
         resent.applied == true && resent.linkPending == true
         afterResend.first.step == "spent" && afterResend.first.message == "This invitation is no longer valid"
         afterResend.second.step == "invitation"

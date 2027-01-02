@@ -261,8 +261,11 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="get" noun="FullCalendarData">
         <description>Get data to display WorkEffort tasks by due date (estimatedCompletionDate) with the FullCalender JS library (see http://fullcalendar.io/).
-            Of another party's tasks those the user sees (WorkAccess.js seenWork). None that an app works by a service of its own, as a chore (WorkScope.js).</description>
+            Of another party's tasks those the user sees (WorkAccess.js seenWork). None that an app works by a service of its own, as a chore (WorkScope.js). The range
+            is at most maxRangeDays, 400 by default, as the events' is (EventServices).</description>
         <in-parameters>
+            <parameter name="maxRangeDays" type="Integer"><description>The widest range in days, 400 when empty or negative; 0 for none or more
+                than 400 for a service's own use alone: a person's call has at most 400</description></parameter>
             <parameter name="partyId"/>
             <parameter name="partyIdList" type="List"><parameter name="partyId"/></parameter>
             <parameter name="start" required="true"/>
@@ -288,6 +291,16 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- start and end are ISO8601 date strings -->
             <set field="startTs" from="ec.l10n.parseTimestamp(start.toString() + ' 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS')"/>
             <set field="endTs" from="ec.l10n.parseTimestamp(end.toString() + ' 23:59:59.999', 'yyyy-MM-dd HH:mm:ss.SSS')"/>
+            <set field="rangeRefused" from="false"/>
+            <script><![CDATA[
+                const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
+                const {personCall} = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                const given = maxRangeDays == null || maxRangeDays === '' || !(Number(maxRangeDays) >= 0) ? 400 : Number(maxRangeDays)
+                const rangeDays = personCall() && (given === 0 || given > 400) ? 400 : given
+                rangeRefused = rangeDays > 0 && toMillis(endTs) - toMillis(startTs) > rangeDays * 86400000
+                if (rangeRefused) ec.message.addError(ec.resource.expand('A calendar range covers at most ${days} days', '', {days: rangeDays}))
+            ]]></script>
+            <if condition="rangeRefused"><return/></if>
             <!-- <log level="warn" message="=========== Task FullCalendarData start ${start} - ${startTs} end ${end} - ${endTs}"/> -->
 
             <set field="partyIdSet" from="[]"/>

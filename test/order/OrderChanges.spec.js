@@ -887,3 +887,30 @@ feature("an approval is voided by a re-save and refused at apply; the policy's o
         n(r.selfRow.fact.orderRevision) === r.ownOrderRevision
     }
 })
+
+feature("what is on no invoice of a line can be cancelled, and not what a draft invoice bills before it ships", {
+    when() {
+        const orderId = salesOrder([["OCH_A", 3, 5]])
+        const {invoiceId} = call("create#mantle.account.invoice.Invoice", {
+            invoiceTypeEnumId: "InvoiceSales",
+            statusId: "InvoiceInProcess",
+            fromPartyId: org,
+            toPartyId: customer,
+            currencyUomId: "USD"
+        })
+        call("create#mantle.order.OrderItemBilling", {orderId, orderItemSeqId: "01", invoiceId, quantity: 1, amount: 5})
+        const billed = run(state.requester, S + "save#OrderChange", {
+            orderId,
+            orderChangeKindEnumId: "OckCancel",
+            reason: "The customer needs none",
+            lines: [{orderItemSeqId: "01", quantity: 3}]
+        })
+        const applied = applyChange(approvedCancel(orderId, "01", 2))
+        return {billed, applied, item: itemOf(orderId, "01")}
+    },
+    then({billed, applied, item}) {
+        code(billed) === "BILLING_CONFLICT" && billed.error.includes("1 on a draft invoice")
+        applied.error === ""
+        n(item.quantity) === 1
+    }
+})

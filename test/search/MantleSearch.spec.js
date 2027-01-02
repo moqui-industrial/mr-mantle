@@ -542,6 +542,21 @@ feature("a reader of sales prices finds their organization's sale by its total a
     },
 })
 
+feature("an invoice found has its totals for a reader of its side, and none for a reader of the other", {
+    when() {
+        const scopes = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
+        const sales = {field: {name: "fromPartyId", op: "in", values: ["ORG_ZIZI_RETAIL"]}}
+        const {shown} = scopes.amountScope({invoiceTotal: sales, unpaidTotal: sales})
+        const invoice = (fromPartyId, toPartyId) =>
+            shown("MantleInvoice", "SF_INV", {invoiceId: "SF_INV", fromPartyId, toPartyId, invoiceTotal: 20, unpaidTotal: 5})
+        return {sale: invoice("ORG_ZIZI_RETAIL", "SF_CUST_A"), bill: invoice("SF_CUST_A", "ORG_ZIZI_RETAIL")}
+    },
+    then({sale, bill}) {
+        sale.invoiceTotal == 20 && sale.unpaidTotal == 5
+        bill == {invoiceId: "SF_INV", fromPartyId: "SF_CUST_A", toPartyId: "ORG_ZIZI_RETAIL"}
+    },
+})
+
 // the general search keeps each hit by its record's own rule inside the user's organizations, as the universal search does
 // (SearchScope.js hitHidden; SEC-DAT-98): a reported maintenance problem of the user's organization is no hit for a user
 // who is not its reporter, on it or in Maintenance; an administrator finds it

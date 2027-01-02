@@ -82,7 +82,7 @@ function removeCards({paymentGatewayConfigId, entryLabel}) {
     if (entryLabel) find(CARD, {paymentGatewayConfigId, entryLabel}).deleteAll()
     return {removed: !!entryLabel}
 }
-// The card of an ended payment method removed, as each gateway's rule after delete#PaymentMethod does.
+// The card of an ended payment method removed, as each gateway's own service does (GatewayCards.js).
 function remove({paymentMethodId}) {
     const method = one("mantle.account.method.PaymentMethod", {paymentMethodId})
     const testCardId = String(method?.gatewayCimId || "").replace(/^TEST-CARD-/, "")
