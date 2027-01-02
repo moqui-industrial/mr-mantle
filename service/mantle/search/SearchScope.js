@@ -409,12 +409,18 @@ function amountScope(fields = withheldFields()) {
         }
     }
     // A document of the index as the user is shown it: an order without its total and currency when they are not shown to them
-    // (order/OrderAmounts.js), a product without its prices when those are withheld.
+    // (order/OrderAmounts.js), an invoice without its totals when those of its side are withheld, a product without its prices when
+    // those are.
     function shown(type, id, document) {
         const without = dropped => Object.fromEntries(Object.entries(document).filter(([name]) => !dropped.includes(name)))
         if (type === "MantleOrder" && document.grandTotal != null) {
             orders ??= ec.resource.script("component://mr-mantle/service/mantle/order/OrderAmounts.js").reader()
             if (!orders.shown(document.orderId || id)) return without(["grandTotal", "currencyUomId"])
+        }
+        if (type === "MantleInvoice" && Object.hasOwn(fields, "invoiceTotal")) {
+            // the side they are shown of (ofSide), or none
+            const side = fields.invoiceTotal?.field
+            if (!side?.values.includes(document[side.name])) return without(["invoiceTotal", "unpaidTotal"])
         }
         return type === "MantleProduct" && Object.hasOwn(fields, "prices") ? without(["prices"]) : document
     }
