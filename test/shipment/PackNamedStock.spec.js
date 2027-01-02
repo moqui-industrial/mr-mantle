@@ -333,7 +333,7 @@ feature("a component named for a kit on two lines, packed for one kit at a time,
     }
 })
 
-feature("a reservation is moved to our parent company's asset, and an order of a facility that shares stock takes it from one that does not", {
+feature("a reservation is moved to our parent company's asset, and an order takes one of theirs in the facility it ships from, not one elsewhere", {
     when() {
         const own = receive(productId, org, shop, 1),
             parents = receive(productId, parent, shop)
@@ -342,13 +342,19 @@ feature("a reservation is moved to our parent company's asset, and an order of a
         as(ASSETS + "reserve#AssetForOrderItem", {orderId: moved.orderId, orderItemSeqId: "01", assetId: own})
         const before = reserved(moved)
         as(ASSETS + "move#AssetReservation", {assetReservationId: before[0].assetReservationId, assetId: parents, quantity: 1})
-        const elsewhere = order(org, productId, shared, "OrderOpen")
-        as(ASSETS + "reserve#AssetForOrderItem", {orderId: elsewhere.orderId, orderItemSeqId: "01", assetId: parents})
         const ids = list => list.map(row => row.assetId)
-        return {own, parents, before: ids(before), after: ids(reserved(moved)), elsewhere: ids(reserved(elsewhere))}
+        const reservedAs = assetId => {
+            const key = order(org, productId, shared, "OrderOpen")
+            as(ASSETS + "reserve#AssetForOrderItem", {orderId: key.orderId, orderItemSeqId: "01", assetId})
+            return ids(reserved(key))
+        }
+        const there = receive(productId, parent, shared)
+        return {own, parents, there, before: ids(before), after: ids(reserved(moved)),
+            inFacility: reservedAs(there), elsewhere: reservedAs(parents)}
     },
-    then({own, parents, before, after, elsewhere}) {
+    then({own, parents, there, before, after, inFacility, elsewhere}) {
         before == [own] && after == [parents]
-        elsewhere == [parents]
+        inFacility == [there]
+        elsewhere.length == 1 && !elsewhere.includes(parents)
     }
 })

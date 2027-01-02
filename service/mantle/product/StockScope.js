@@ -167,6 +167,16 @@ function orderMayTake(asset, organizationPartyId) {
     const rollup = {relationshipTypeEnumId: "PrtOrgRollup", fromPartyId: organizationPartyId, toPartyId: ownerPartyId}
     return lib.rows("mantle.party.PartyRelationship", rollup).some(row => lib.active(row))
 }
+// The facilities an order part ships from, as check#AssetReservationValid accepts them: its own, else its store's; empty for none
+function shippingFacilityIds(orderPart, productStore) {
+    if (!blank(orderPart?.facilityId)) return [orderPart.facilityId]
+    if (!productStore) return []
+    const more = lib.rows("mantle.product.store.ProductStoreFacility", {productStoreId: productStore.productStoreId})
+    const ids = Array.from(more)
+        .filter(row => lib.active(row))
+        .map(row => row.facilityId)
+    return [...new Set([productStore.inventoryFacilityId, ...ids])].filter(id => !blank(id))
+}
 // The organization of ours that a shipment's line or a reservation is for: its order's seller (the part's, else the store's), else
 // the shipment's sender; null for none.
 function sellerOf({orderId, orderItemSeqId, shipmentId}) {
@@ -428,6 +438,7 @@ function requirePersonCountDate(physicalInventoryId, date) {
     requirePersonIssue,
     issuable,
     orderMayTake,
+    shippingFacilityIds,
     sellerOf,
     requireTakes,
     requireHandles,
