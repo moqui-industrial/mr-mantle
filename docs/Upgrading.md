@@ -4,6 +4,18 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Rooms, saved cards and budget expense reports (January 2027)
+
+No data changes. What works differently:
+
+- A training session or an interview books a room of its employer, of an organization that the user works for, a shared one (`_NA_`)
+  or one of no organization. Where several employers share a building, the recruiters and trainers who book its rooms work for its
+  organization too, or the room is a shared one. A room booked already stays.
+- `expunge#PaymentMethod` has the card removed at its payment gateway first, and is refused when payments name the method or when the
+  gateway keeps the card. A component of your own with a gateway that keeps cards has a rule after `delete#PaymentMethod` as before.
+- `run#BudgetExpenseReport` and `run#BudgetExpenseDetailReport` need `ACCOUNTING_VIEW` or `ACCOUNTING_ADMIN`: give it to a group of
+  your own that runs them.
+
 ## The invoice line of a payroll payee has no identification number (December 2026)
 
 The line that payroll writes on the invoice of a garnishment or other payee (`PayrollServices.process#TimePeriodPay`) names the
