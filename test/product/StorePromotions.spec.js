@@ -747,3 +747,56 @@ feature("an order of no store does not guess between stores' codes of one text (
         applied == 0
     }
 })
+
+feature("an order is placed with the promotions in date then: one that ended since the order was priced comes off by a reprice", {
+    when() {
+        const {storePromotionId, productId} = flatPromotion("In date at the placement")
+        const orderId = cart(customer("In date"), ids.store, productId)
+        const discounted = promoItems(orderId, storePromotionId).length
+        system(() =>
+            call("update#" + S + "ProductStorePromotion", {
+                storePromotionId,
+                thruDate: new Date(Number(ec.user.nowTimestamp) - 1000)
+            })
+        )
+        const refused = place(orderId)
+        const {orderPartSeqId} = list("mantle.order.OrderPart", {orderId})[0]
+        system(() => call("mantle.order.OrderServices.handle#OrderMajorChange", {orderId, orderPartSeqId}))
+        return {
+            discounted,
+            refused,
+            placed: place(orderId),
+            status: statusOf(orderId),
+            items: promoItems(orderId, storePromotionId).length
+        }
+    },
+    then({discounted, refused, placed, status, items}) {
+        discounted == 1
+        code(refused) == "PROMOTION_LIMIT_REACHED" && refused.error.includes("In date at the placement is no longer in effect")
+        placed.error == ""
+        status == "OrderPlaced" && items == 0
+    }
+})
+
+feature("a code is limited to customers, shared or of the user's organizations", {
+    when() {
+        const {storePromotionId} = flatPromotion("For some customers", {requireCode: "Y"})
+        const {promoCodeId} = manage("store#PromoCode", {storePromotionId, promoCode: prefix + "SOME"})
+        const limitTo = partyId => manage("store#PromoCodeParty", {promoCodeId, partyId})
+        const owned = (name, ownerPartyId) => {
+            const partyId = customer(name)
+            system(() => call("update#mantle.party.Party", {partyId, ownerPartyId}))
+            return partyId
+        }
+        return {
+            shared: limitTo(customer("Shared")),
+            own: limitTo(owned("Own", orgA)),
+            other: limitTo(owned("Other", orgB)),
+            internal: limitTo(orgA)
+        }
+    },
+    then({shared, own, other, internal}) {
+        shared.error == "" && own.error == ""
+        code(other) == "PARTY_UNAVAILABLE" && code(internal) == "PARTY_UNAVAILABLE"
+    }
+})

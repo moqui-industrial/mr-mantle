@@ -105,6 +105,7 @@ const changeTexts = {
     tax: change => "The tax changed from " + change.before + " to " + change.after + ".",
     promotionLimit: change => "The promotion " + change.name + " has reached its limit. Remove its code to check out.",
     promotionEmail: change => "This code was already used with this email address (" + change.name + "). Remove it to check out.",
+    promotionEnded: change => "The promotion " + change.name + " has ended, so its discount was taken off.",
     terms: () => "The terms of sale changed. Review them and accept them again."
 }
 
@@ -1190,9 +1191,19 @@ function freeze(p) {
     })
     // promotion limits, counted under a lock (impl-commerce P7)
     const limited = call("mantle.product.StorePromotionServices.check#OrderPromotionLimits", {orderId: order.orderId, lock: true})
-    if (!limited.withinLimits)
+    if (!limited.withinLimits) {
         for (const limit of Array.from(limited.exceeded || []))
-            changes.push({kind: limit.byEmail ? "promotionEmail" : "promotionLimit", name: limit.label || "in your cart"})
+            changes.push({
+                kind: limit.ended ? "promotionEnded" : limit.byEmail ? "promotionEmail" : "promotionLimit",
+                name: limit.label || "in your cart"
+            })
+        // one that ended comes off the order here, as nobody can remove a promotion that has no code
+        if (changes.some(change => change.kind === "promotionEnded"))
+            call("mantle.order.OrderServices.handle#OrderMajorChange", {
+                orderId: order.orderId,
+                orderPartSeqId: part.orderPartSeqId
+            })
+    }
     // delivery: the fresh quote of the chosen method, applied when it differs; gone, the choice is cleared
     if (p.quoteNeeded) {
         const before = shippingTotal(order.orderId)

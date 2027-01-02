@@ -406,7 +406,13 @@ function view(shop, cart) {
             orderId: cart.row.orderId,
             lock: false
         })
-        if (!limited.withinLimits)
+        const passed = Array.from(limited.exceeded || [])
+        if (passed.some(limit => limit.ended))
+            notices.push({
+                code: "promotionEnded",
+                text: "A promotion in your cart has ended and will not apply at checkout."
+            })
+        if (passed.some(limit => !limit.ended))
             notices.push({
                 code: "promotionLimit",
                 text: "A promotion in your cart has reached its limit and will not apply at checkout."

@@ -1202,3 +1202,48 @@ feature("the delivery steps count against the requester; what the checkout alrea
         unlimited.result.options.length == 1
     }
 })
+
+feature("a promotion that ends is taken off at the submit and named; a checkout submitted before keeps it", {
+    when() {
+        const codeId = prefix + "_WEEK"
+        system(() => {
+            make(S + "ProductStorePromotion", {
+                storePromotionId: codeId,
+                productStoreId: ids.store,
+                itemDescription: "This week",
+                serviceRegisterId: "FlatDiscount",
+                requireCode: "Y"
+            })
+            make(S + "ProductStorePromoParameter", {
+                storePromotionId: codeId,
+                parameterName: "discountAmount",
+                parameterValue: "3"
+            })
+            make(S + "ProductStorePromoProduct", {storePromotionId: codeId, productId: ids.book, excludeProduct: "N"})
+            make(S + "ProductStorePromoCode", {
+                promoCodeId: codeId,
+                storePromotionId: codeId,
+                promoCode: codeId,
+                userEntered: "Y",
+                requireParty: "N"
+            })
+        })
+        const before = readyCart(ids.book, 1, {code: codeId})
+        const after = readyCart(ids.book, 1, {code: codeId})
+        const submitted = submit(before.token, before.view.checkout.revision)
+        system(() => call("update#" + S + "ProductStorePromoCode", {promoCodeId: codeId, thruDate: ec.user.nowTimestamp}))
+        const kept = returned(submitted.result.checkout.reference, submitted.result.returnKey)
+        const asked = submit(after.token, after.view.checkout.revision)
+        const reviewed = checkout("get#Checkout", {token: after.token}).result
+        const accepted = submit(after.token, reviewed.checkout.revision)
+        return {before: before.view, kept, asked, reviewed, accepted}
+    },
+    then({before, kept, asked, reviewed, accepted}) {
+        before.checkout.totals.total.amount == "9.00"
+        kept.result.checkout.state == "completed"
+        asked.error.includes("REVIEW_REQUIRED")
+        reviewed.checkout.review.some(change => change.kind == "promotionEnded" && change.text.includes("has ended"))
+        reviewed.checkout.totals.total.amount == "12.00"
+        accepted.result.checkout.state == "paymentPending"
+    }
+})
