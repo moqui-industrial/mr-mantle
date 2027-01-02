@@ -93,7 +93,7 @@ feature("a suppressed destination is refused at the ledger's attempt, however it
                 reasonEnumId: "MsrHardBounce",
                 sourceEnumId: "MssReport",
                 sourceRef: "spec-dsn-1",
-                evidenceText: "550 5.1.1 user unknown"
+                evidenceText: "550 5.1.1 blocked@suppress.example.test: user unknown"
             })
         )
         blockId = added.suppressionId
@@ -206,6 +206,11 @@ feature("an audience editor blocks for an organization of their scope only, and 
         ownBlocks(foundB)[0].organizationText == "Every organization"
         // a configurer without the audience read sees the addresses masked
         Array.from(configurer.suppressionList).every(block => block.destinationText.includes("***@"))
+        // and the evidence with its status, the address in it masked too; an audience reader reads it as it was written
+        Array.from(configurer.suppressionList).some(
+            block => block.evidenceText == "550 5.1.1 b***@suppress.example.test: user unknown"
+        )
+        ownBlocks(foundA).some(block => block.evidenceText == "550 5.1.1 blocked@suppress.example.test: user unknown")
         otherOrg.refusal.includes("ORGANIZATION_DENIED")
     }
 })

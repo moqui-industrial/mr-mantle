@@ -8,8 +8,8 @@
  * - Who reads: a holder of MESSAGE_SUPPRESSION_REVIEW or CONTACT_ADMIN every block; a Marketing audience reader
  *   (MARKETING_AUDIENCE_VIEW) or configurer (MARKETING_CONFIGURE) the blocks of every organization and of the organizations of their
  *   Marketing scope. The address is shown to a reviewer, a contact administrator and an audience reader; anyone else sees it
- *   masked. Another organization's block is left out, so its reasons and sources are not told, and a household's is
- *   left out for every reader.
+ *   masked, in the evidence too. Another organization's block is left out, so its reasons and sources are not told, and a
+ *   household's is left out for every reader.
  * - Who adds: a reviewer or contact administrator any block; a Marketing audience editor (MARKETING_AUDIENCE_EDIT) a block of an
  *   organization of their scope; a run with no user (the bounce intake, P6) any. Evidence is required; an active block of the same
  *   destination, organization and reason is answered, never doubled.
@@ -54,6 +54,27 @@ function mask(destination) {
     if (at < 1) return value ? value[0] + "***" : ""
     return value[0] + "***" + value.slice(at)
 }
+// A row's evidence as a reader who does not see its address gets it: the row's own address (and its name before the @), any other
+// email address and any phone number masked, as a mail server's answer and a person's note often name them. A status code
+// (5.1.1), a date and the id of the row's own delivery stay.
+const addressPattern = /[^\s@<>()[\]"',;:]+@[^\s@<>()[\]"',;:]+/g
+const phonePattern = /\+?\(?\d[\d\s().-]{5,20}\d/g
+// what numbers are kept apart by: a status code, a date
+const keptPattern = /(\b[245]\.\d{1,3}\.\d{1,3}(?!\d)|\b\d{4}-\d{2}-\d{2}\b)/
+function maskEvidence(row, evidence) {
+    const localPart = text(row.destinationKey).split("@")[0].toLowerCase()
+    return text(evidence)
+        .replace(addressPattern, mask)
+        .replace(/[^\s@<>()[\]"',;:]+/g, word => (localPart && word.toLowerCase() === localPart ? mask(word) : word))
+        .replace(phonePattern, number =>
+            number === row.sourceMessageDeliveryId
+                ? number
+                : number
+                      .split(keptPattern)
+                      .map(part => (part.replace(/\D/g, "").length < 7 || keptPattern.test(part) ? part : "***"))
+                      .join("")
+        )
+}
 const isReviewer = () => access.has("MESSAGE_SUPPRESSION_REVIEW")
 const isContactAdmin = () => access.has("CONTACT_ADMIN")
 // What the caller may do: every organization's blocks (all), the organizations of their Marketing scope otherwise, whether they
@@ -94,11 +115,11 @@ function display(row, scope) {
         sourceEnumId: row.sourceEnumId,
         sourceText: enumText(row.sourceEnumId),
         sourceRef: scope.unmasked ? row.sourceRef || null : null,
-        evidenceText: row.evidenceText || "",
+        evidenceText: scope.unmasked ? row.evidenceText || "" : maskEvidence(row, row.evidenceText),
         fromDate: row.fromDate,
         fromText: lib.dateText(row.fromDate),
         thruText: lib.dateText(row.thruDate),
-        endEvidenceText: row.endEvidenceText || "",
+        endEvidenceText: scope.unmasked ? row.endEvidenceText || "" : maskEvidence(row, row.endEvidenceText),
         active: isActive,
         stateText: isActive ? "Active" : "Ended",
         stateColor: isActive ? "negative" : "grey-7",
