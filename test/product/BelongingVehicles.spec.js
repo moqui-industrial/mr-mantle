@@ -35,6 +35,8 @@ feature("a vehicle has its plate, its number and who drives it, and is found by 
         return {
             has: {licensePlate, vin, operatorName, isVehicle},
             lamp: [lamp.isVehicle, lamp.licensePlate, lamp.operatorName, lamp.meterList.length],
+            // each has a page of its kind to open
+            kinds: ["Family car", "Desk lamp"].map(text => doing("SAM", "search#Belongings", {text}).foundList[0].isVehicle),
             // the other household's car has a plate like it; a barcode is asked for whole and in the list alone
             words: ["abc 1234", "abc", "2633A", "ABC 9999", "ABC 1"].map(text => search("SAM", text)),
             listed: [{text: "bc 12"}, {code: "1hgcm82633a004352"}, {text: "ABC 1"}, {isVehicle: "Y"}].map(parameters =>
@@ -42,7 +44,8 @@ feature("a vehicle has its plate, its number and who drives it, and is found by 
             )
         }
     },
-    then({has, lamp, words, listed}) {
+    then({has, lamp, kinds, words, listed}) {
+        kinds == [true, false]
         has == {licensePlate: "ABC 1234", vin: "1HGCM82633A004352", operatorName: "CAROL Household mode", isVehicle: true}
         lamp == [false, null, null, 0]
         words == ["Family car", "Family car", "Family car", "", "Family car"]

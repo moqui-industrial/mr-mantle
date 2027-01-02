@@ -388,7 +388,12 @@ function search(p) {
             .orderBy(["^" + names[0], id].join())
         const had = found.filter(row => row.kind === kind).map(row => row.row[id])
         if (had.length) query.condition(id, "not-in", had)
-        const fields = unique([id, "facilityId", ...names, kind === "thing" ? "containerId" : null]).join()
+        const fields = unique([
+            id,
+            "facilityId",
+            ...names,
+            ...(kind === "thing" ? ["containerId", "classEnumId"] : [null])
+        ]).join()
         const rows = query
             .selectField(fields)
             .limit(most + 1 - found.length)
@@ -428,6 +433,7 @@ function search(p) {
     return {
         foundList: shown.map(({kind, row}) => ({
             ...{kind, recordId: row[SOUGHT[kind].id], name: nameOf[kind](row)},
+            isVehicle: kind === "thing" && meters.isVehicle(row.classEnumId),
             boxName: kind === "thing" && boxes.has(row.containerId) ? belongings.boxLabel(boxes.get(row.containerId)) : null,
             placeName: belongings.placeName(
                 all.get(kind === "place" ? all.get(row.facilityId)?.parentFacilityId : row.facilityId)

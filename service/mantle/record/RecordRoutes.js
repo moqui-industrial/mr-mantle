@@ -36,6 +36,7 @@ const ICONS = {
     "page.chore": "sym_o_cleaning_services",
     "page.place": "sym_o_door_front",
     "page.belonging": "sym_o_package_2",
+    "page.vehicle": "sym_o_directions_car",
     "page.box": "sym_o_inventory_2",
     "page.repair": "sym_o_build",
     "page.event": "sym_o_event",
@@ -120,6 +121,9 @@ const repairs = () => ec.resource.script("component://mr-mantle/service/mantle/w
 const isProblem = row => row?.requestTypeEnumId === "RqtMaintenance" && !!households.isHousehold(row.organizationPartyId)
 const repairPages = ({workEffortId}) => [["page.repair", {workEffortId}]]
 const problemPages = requestId => (isProblem(one(REQUEST, {requestId})) ? [["page.repair", {requestId}]] : [])
+// A vehicle is a thing with a page of its own, and where an application has none that of a thing
+const isVehicle = classEnumId =>
+    ec.resource.script("component://mr-mantle/service/mantle/product/BelongingMeters.js").isVehicle(classEnumId)
 // The pages a record may have, in the order they are tried: [key, parameters]
 const PAGES = {
     [PARTY]: id => (id === access.household() ? [["page.household", {}]] : personPages(id)),
@@ -138,7 +142,10 @@ const PAGES = {
     [REQUEST]: problemPages,
     [CHORE]: choreId => [["page.chore", {choreId}]],
     [PLACE]: facilityId => [["page.place", {facilityId}]],
-    [THING]: assetId => [["page.belonging", {assetId}]],
+    [THING]: assetId => [
+        ...(isVehicle(one(THING, {assetId})?.classEnumId) ? [["page.vehicle", {assetId}]] : []),
+        ["page.belonging", {assetId}]
+    ],
     [BOX]: containerId => [["page.box", {containerId}]],
     [PAGE]: wikiPageId => {
         const own = one(PAGE, {wikiPageId})?.wikiSpaceId === "NOTES_" + ec.user.userId
