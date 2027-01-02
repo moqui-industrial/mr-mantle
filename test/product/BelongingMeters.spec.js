@@ -299,6 +299,47 @@ feature("on the day of a new meter, what the old one read last goes before it wh
     }
 })
 
+feature("whether a reading would be taken is asked before it is sent, as the record of it then answers, and nothing is written", {
+    when() {
+        const assetId = car("Asked first")
+        must(reading(assetId, 90000, -20))
+        const first = must(reading(assetId, 90500, -9)).assetMeterId
+        const check = (meterValue, days, more) => {
+            const {asks, message, error} = doing("BOB", "check#AssetReading", {
+                assetId,
+                meterValue,
+                readingDay: day(days),
+                ...more
+            })
+            return error || [asks || "", message ? "told" : ""].join()
+        }
+        const before = [
+            check(91000, 0),
+            check(80000, 0),
+            check(80000, 0, {reason: "New"}),
+            // above a later one, where no reason helps
+            check(90600, -10),
+            check("many", 0),
+            check(95000, 1)
+        ]
+        // the last one is put right: it is not held against itself
+        const own = [
+            check(90100, -9, {assetMeterId: first}),
+            check(90100, 0, {assetMeterId: first}),
+            check(80000, 0, {assetMeterId: first})
+        ]
+        must(reading(assetId, 5, 0, {reason: "New"}))
+        const unclear = [check(90700, 0), check(90700, 0, {isBeforeReset: "Y"})]
+        return {before, own, unclear, left: readings(assetId)}
+    },
+    then({before, own, unclear, left}) {
+        before == [",", "reason,told", ",", ",told", ",told", ",told"]
+        own == [",", ",", "reason,told"]
+        unclear == ["isBeforeReset,told", ","]
+        left == [90000, 90500, 5]
+    }
+})
+
 feature("a reading is put right or taken back as it was read, not one that somebody changed meanwhile, nor one of a repair", {
     when() {
         const assetId = car("Put right")

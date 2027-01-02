@@ -24,6 +24,9 @@ const reads = ({assetId}) => [
 const changes = ({assetId, assetMeterId, assetEnergyEntryId, assetMeterOfFuelId, assetRegSeqId}) => [
     ["store#AssetMeterSetting", {assetId, meterUomId: "TF_hr"}],
     ["record#AssetReading", {assetId, meterValue: 5000}],
+    // which writes nothing, and is asked by who may write one
+    ["check#AssetReading", {assetId, meterValue: 5000}],
+    ["check#AssetReading", {assetId, assetMeterId, meterValue: 1001}],
     ["record#AssetReading", {assetId, assetMeterId, expectedRevision: stamp(METER, {assetMeterId}), meterValue: 1001}],
     ["delete#AssetReading", {assetId, assetMeterId, expectedRevision: stamp(METER, {assetMeterId})}],
     ["store#AssetEnergyEntry", {assetId, energyTypeEnumId: "AenGasoline", quantity: 5}],
@@ -179,6 +182,8 @@ feature("the ids of another household, of a business and of another thing are as
                 "record#AssetReading",
                 {assetId: own.assetId, assetMeterId: theirs.assetMeterId, expectedRevision: "1", meterValue: 1}
             ],
+            ["check#AssetReading", {assetId: second, assetMeterId: own.assetMeterId, meterValue: 1}],
+            ["check#AssetReading", {assetId: own.assetId, assetMeterId: theirs.assetMeterId, meterValue: 1}],
             ["store#AssetPaper", {assetId: id("TRUCK"), registrationTypeEnumId: "ArtInsurance"}],
             ["find#AssetReadings", {assetId: id("TRUCK")}]
         ]

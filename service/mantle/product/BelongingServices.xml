@@ -120,6 +120,24 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingMeters.js').record(context))</script></actions>
     </service>
+    <service verb="check" noun="AssetReading" read-only="true">
+        <description>Whether record#AssetReading or store#AssetEnergyEntry would take a reading as it is, for a form that asks for a reason only where one is needed. By who may write one; nothing is written.</description>
+        <in-parameters>
+            <parameter name="assetId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="assetMeterId"><description>The reading that is put right, also one of fuel</description></parameter>
+            <parameter name="productMeterTypeId"/>
+            <parameter name="meterValue"/>
+            <parameter name="readingDay"/>
+            <parameter name="reason" allow-html="any"/>
+            <parameter name="isBeforeReset"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="asks"><description>What is needed beside it: reason (READING_LOWER) or isBeforeReset (READING_UNCLEAR)</description></parameter>
+            <parameter name="message"><description>Why it would not be taken, or none</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingMeters.js').checkReading(context))</script></actions>
+    </service>
     <service verb="delete" noun="AssetReading">
         <description>Takes back a reading that was a mistake. One that was written down with fuel goes with it (delete#AssetEnergyEntry), and one of a repair or a service stays (READING_IN_USE).</description>
         <in-parameters>
@@ -520,7 +538,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="limit" type="Integer"><description>At most 50; 10 when not given</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="foundList" type="List"><description>{kind (place, box or thing), recordId, name, boxName (that a thing is in), placeName (where it is; of a place, what it is in)}</description></parameter>
+            <parameter name="foundList" type="List"><description>{kind (place, box or thing), recordId, name, isVehicle, boxName (that a thing is in), placeName (where it is; of a place, what it is in)}</description></parameter>
             <parameter name="hasMore" type="Boolean"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/BelongingFinds.js').search(context))</script></actions>

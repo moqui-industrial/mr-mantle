@@ -673,9 +673,12 @@ const readingsOf = (meter, query) =>
         ? query.condition("productMeterId", meter.productMeterId)
         : query.condition("productMeterId", "is-null", null).condition("productMeterTypeId", meter.productMeterTypeId)
 // The readings of a meter before and after a moment, {before, after}: null where there is none
-function readingsAround(assetId, meter, at) {
-    const next = (operator, orderBy) =>
-        readingsOf(meter, find(METER, {assetId})).condition("readingDate", operator, at).orderBy(orderBy).limit(1).one()
+function readingsAround(assetId, meter, at, exceptId = null) {
+    const next = (operator, orderBy) => {
+        const query = readingsOf(meter, find(METER, {assetId})).condition("readingDate", operator, at)
+        if (exceptId) query.condition("assetMeterId", "not-equals", exceptId)
+        return query.orderBy(orderBy).limit(1).one()
+    }
     return {before: next("less", "-readingDate"), after: next("greater", "readingDate")}
 }
 // A counting meter's reading is not below the one before it, but where it was set back, nor above the one after it

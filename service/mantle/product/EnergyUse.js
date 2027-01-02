@@ -21,6 +21,11 @@ function quantityUnits(energyTypeEnumId, unitSystemEnumId) {
     const {fuelUomId} = unitsOf(unitSystemEnumId)
     return [fuelUomId, ...Object.keys(LITERS).filter(uomId => uomId !== fuelUomId)]
 }
+// An amount in another unit of the same measure, a distance or a fuel; as it is where either unit is none of them
+function convert(value, fromUomId, toUomId) {
+    const measure = [KM, LITERS, KWH].find(each => each[fromUomId] && each[toUomId])
+    return measure && fromUomId !== toUomId ? (value * measure[fromUomId]) / measure[toUomId] : value
+}
 const round = value => Number(value.toFixed(4))
 function said(km, amount, energyTypeEnumId, {distanceUomId, fuelUomId}, isWithOther) {
     const quantityUomId = energyTypeEnumId === ELECTRIC ? "EN_kw_h" : fuelUomId
@@ -71,4 +76,4 @@ function usesOf(entries, {meterUomId, unitSystemEnumId, resets = []}) {
     return {byId, byKind}
 }
 
-;({ELECTRIC, unitsOf, quantityUnits, usesOf})
+;({ELECTRIC, unitsOf, quantityUnits, convert, usesOf})
