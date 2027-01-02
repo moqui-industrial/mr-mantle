@@ -2586,7 +2586,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="statusId" value="AstAvailable"/>
                 <order-by field-name="receivedDate"/>
             </entity-find>
-            <set field="assetList" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').issuable(assetList)"/>
+            <set field="assetList" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').issuable(assetList, workEffortId)"/>
             <set field="assetIdList" from="[]"/>
             <set field="remainingQuantity" from="quantity"/>
             <iterate list="assetList" entry="asset">

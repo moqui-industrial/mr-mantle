@@ -19,8 +19,9 @@
 //   scope, People.js partyAccess, as Employee360's private region). A party's own point (PartyGeoPoint) is an organization's
 //   business place, and a person's private one.
 // - A facility: in the caller's facility scope (FacilityScope.js) to read; FACILITY_EDIT there to write, as store#Facility.
-// - An asset: in the stock scope (StockScope.js: its owner's or its facility's owner's organization) to read;
-//   MAINTENANCE_RESOURCE_EDIT or FACILITY_EDIT there to write.
+// - An asset: in the stock scope (StockScope.js: its owner's or its facility's owner's organization) to read, and with
+//   FACILITY_EDIT there to write; equipment also with MAINTENANCE_RESOURCE_EDIT in the Maintenance area's organizations, which
+//   reads its place too. Stock with either permission in the stock scope.
 // - A household's place or thing (facility/HouseholdResources.js): MAINTENANCE_RESOURCE_VIEW in that household to read, and to write
 //   FACILITY_EDIT for a place and MAINTENANCE_RESOURCE_EDIT for a thing, while it is in use and the household is not closed. One with no
 //   point and no address is where the place it is in is, up to the home. Who chooses its point takes it away again too (removePoint).
@@ -47,6 +48,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const stockScope = ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js")
+const {stockTypes} = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const homeResources = ec.resource.script("component://mr-mantle/service/mantle/facility/HouseholdResources.js")
 // read only when a rule needs them: Sales' account scope and People's
 const salesAccess = () => ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
@@ -129,6 +131,10 @@ function caller() {
     // the facility and stock scope (FacilityScope.js): organizationPartyIds null for every organization
     who.facilityScope = () =>
         facility || (facility = userId && !who.external ? facilityScope.scope() : {organizationPartyIds: []})
+    let maintenance
+    // the scope of the Maintenance area, for equipment
+    who.maintenanceScope = () =>
+        maintenance || (maintenance = userId && !who.external ? facilityScope.scope("MAINTENANCE") : {organizationPartyIds: []})
     // the organizations whose parties the caller reaches: their own (the active one when it is theirs); null for every one
     who.organizations = () => (systemAdmin ? null : Array.from(who.facilityScope().ownPartyIds || []))
     let organizationRoots
@@ -306,12 +312,20 @@ const isClosedHousehold = organizationPartyId => one("mantle.party.HouseholdProf
 function facilityWrite(who, facility) {
     return facilityRead(who, facility) && (homeWrite(FACILITY, facility) ?? access.has("FACILITY_EDIT"))
 }
+const assetWithin = (userScope, asset) => stockScope.assetAllowed({organizationIds: userScope.organizationPartyIds}, asset)
+// Whether the caller keeps the asset as a maintenance resource: equipment of the Maintenance area's organizations, or stock of
+// the stock scope's
+function keepsResource(who, asset) {
+    if (!access.has("MAINTENANCE_RESOURCE_EDIT")) return false
+    const isStock = !asset.assetTypeEnumId || stockTypes.includes(asset.assetTypeEnumId)
+    return assetWithin(isStock ? who.facilityScope() : who.maintenanceScope(), asset)
+}
 function assetRead(who, asset) {
     return (
         !!asset &&
         !!who.userId &&
         !who.external &&
-        stockScope.assetAllowed({organizationIds: who.facilityScope().organizationPartyIds}, asset) &&
+        (assetWithin(who.facilityScope(), asset) || keepsResource(who, asset)) &&
         !homeResources.isForeign(ASSET, asset) &&
         homeResources.sees(ASSET, asset)
     )
@@ -319,7 +333,8 @@ function assetRead(who, asset) {
 function assetWrite(who, asset) {
     return (
         assetRead(who, asset) &&
-        (homeWrite(ASSET, asset) ?? (access.has("MAINTENANCE_RESOURCE_EDIT") || access.has("FACILITY_EDIT")))
+        (homeWrite(ASSET, asset) ??
+            (keepsResource(who, asset) || (access.has("FACILITY_EDIT") && assetWithin(who.facilityScope(), asset))))
     )
 }
 function facilityLabel(facility) {

@@ -194,7 +194,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="AssetPlace">
         <description>An asset's place: its own point, else where its facility is (the facility's point, else its address's postal
             code and country). Read in the stock scope (StockScope.js: its owner's or its facility's owner's organization among
-            the caller's); chooseLocation with MAINTENANCE_RESOURCE_EDIT or FACILITY_EDIT there.</description>
+            the caller's); chooseLocation with FACILITY_EDIT there, or for equipment with MAINTENANCE_RESOURCE_EDIT in the
+            Maintenance area's organizations, which reads it too.</description>
         <implements service="org.moqui.maps.MapServices.get#RecordMapContext"/>
         <actions>
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/other/MapPlaces.js').execute('assetContext', context)"/>

@@ -74,7 +74,8 @@ own grants reach no service. A record that is not there and one the caller may n
   with `PARTY_LOCATION_EDIT`, while it has a location.
 - **Facilities:** read in the user's facility scope (`FacilityScope.js`); located with `FACILITY_EDIT` there.
 - **Assets:** read in the stock scope (`StockScope.js`: its owner's or its facility's owner's organization); located with
-  `MAINTENANCE_RESOURCE_EDIT` or `FACILITY_EDIT` there.
+  `FACILITY_EDIT` there, or with `MAINTENANCE_RESOURCE_EDIT`: for equipment in the Maintenance area's organizations, which
+  reads its place too, and for stock in the stock scope.
 - **Photos:** read by who sees the photo or video in Media and may see its place (`media/MediaMap.js`; a share may hide the place), in the
   household in use, or on a map outside of one in all of the user's. A point of the layer that stands for many has their count, of these
   alone. Never located.

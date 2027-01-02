@@ -366,7 +366,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
             <!-- 2. the inspection, then its asset, locked and scoped; then the operation once more -->
-            <set field="userScope" from="posting.scope()"/>
+            <set field="userScope" from="quality.scope()"/>
             <set field="inspection" from="quality.lockInspection(userScope, qualityInspectionId, facilityIds)"/>
             <set field="asset" from="inspection.assetId ? posting.stock(userScope, inspection.assetId, quantity) : null"/>
             <set field="result" from="posting.settled(begun.op)"/>
@@ -374,7 +374,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- 3-4. the status, the quantity left of its kind, the reason and the destination, before anything posts -->
             <set field="plan" from="quality.dispositionPlan(userScope, inspection, asset, context)"/>
             <!-- 5. the stock postings, the disposition record, the inspection, the matches queued -->
-            <set field="answer" from="quality.disposeStock(inspection, asset, plan, context)"/>
+            <set field="answer" from="quality.disposeStock(userScope, inspection, asset, plan, context)"/>
             <!-- 6. the answer -->
             <set field="result" from="posting.complete(begun.op, inspection.organizationPartyId,
                     'mantle.product.quality.QualityInspection', qualityInspectionId, answer)"/>

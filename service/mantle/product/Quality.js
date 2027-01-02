@@ -91,6 +91,8 @@ function requireAny(permissions) {
     if (!permissions.some(permission => access.has(permission)))
         denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
 }
+// Every step of an inspection, its disposition and the scrap one makes with them, is reached by the Manufacturing area
+// (StockPosting.js scope)
 function scope() {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "A signed-in user is required")
     return facilityScope.scope("MANUFACTURING")
@@ -1204,7 +1206,7 @@ function reservePeg(inspection, assetId, quantity) {
 // with this disposition; the others keep it quarantined, moved within quarantine when given. Then the disposition row, the
 // inspection's held and disposed quantities (Disposed once nothing is left), the bill matches of its receipt queued and
 // the inspector's notice. Answers the result fields.
-function disposeStock(inspection, asset, plan, p) {
+function disposeStock(userScope, inspection, asset, plan, p) {
     const {dispositionEnumId, quantity, held, target} = plan
     let resultAssetId = asset?.assetId || null
     let statusAfter = asset?.statusId || null
@@ -1232,7 +1234,7 @@ function disposeStock(inspection, asset, plan, p) {
     } else if (
         held &&
         dispositionEnumId === "QdScrap" &&
-        (toRun = productionQuality().scrapToRun(scope(), inspection, asset, quantity, p))
+        (toRun = productionQuality().scrapToRun(userScope, inspection, asset, quantity, p))
     ) {
         // output of an open run: P7's loss path issued it back to the run (impl-manufacturing P8); it stays where it was
         resultAssetId = asset.assetId
@@ -1753,6 +1755,7 @@ const operations = {
     itemsAsOf,
     // for a production gate's inspection (ProductionQuality.js)
     createInspection,
+    scope,
     lockInspection,
     dispositionPlan,
     disposeStock,

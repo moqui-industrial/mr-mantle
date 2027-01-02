@@ -990,9 +990,20 @@ feature("an administrator of Manufacturing with no active organization works a r
         const ofOurs = work(ours, state.stockD, receiveAll)
         const ofOthers = work(others, state.stockOut, recordAll)
         const found = findEach("wpd_mfg_admin")
-        return {ours, others, ofOurs, ofOthers, found}
+        // the older issue to a work effort reaches the run's stock as issue#ProductionMaterial does
+        const {ours: another} = draftsOfEach()
+        release(heldAdmin, "wpd_mfg_admin", another)
+        const issued = grants().held(
+            "wpd_mfg_admin",
+            "mantle.product.AssetServices.issue#AssetToWorkEffort",
+            {assetId: state.stockD, workEffortId: another, quantity: 1, noConsumeProduct: "ignore"},
+            ["MANTLE_ACTIVE_ORG"]
+        )
+        return {ours, others, ofOurs, ofOthers, found, issued}
     },
-    then({ours, others, ofOurs, ofOthers, found}) {
+    then({ours, others, ofOurs, ofOthers, found, issued}) {
+        issued.error == ""
+        issued.assetIssuanceId != null
         ofOurs.map(out => out.error) == ["", "", "", "", ""]
         ofOthers.map(out => out.error) == ["", "", "", "", ""]
         asset(ofOurs[2].result.assetIds[0]).ownerPartyId == org

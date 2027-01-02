@@ -1231,14 +1231,19 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="result" from="begun.previous"/>
                 <return/>
             </if>
-            <set field="userScope" from="posting.scope()"/>
+            <!-- free stock is the warehouse's; what an inspection disposes of is reached as the inspection is -->
+            <if condition="qualityInspectionId"><then>
+                <set field="quality" from="ec.resource.script('component://mr-mantle/service/mantle/product/Quality.js')"/>
+                <set field="userScope" from="quality.scope()"/>
+            </then><else>
+                <set field="userScope" from="posting.scope()"/>
+            </else></if>
             <set field="asset" from="posting.stock(userScope, assetId, quantity)"/>
             <set field="home" from="posting.facility(userScope, asset.facilityId)"/>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
             <!-- a quality disposition's scrap: only the result asset of that inspection's scrap disposition (P8) -->
             <if condition="qualityInspectionId">
-                <set field="quality" from="ec.resource.script('component://mr-mantle/service/mantle/product/Quality.js')"/>
                 <if condition="!quality.scrapDisposition(qualityInspectionId, assetId)">
                     <set field="notDisposed" from="'Asset ' + assetId + ' is not a scrap disposition of inspection ' +
                             qualityInspectionId"/>

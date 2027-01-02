@@ -16,6 +16,20 @@ No data changes. What works differently:
 - `run#BudgetExpenseReport` and `run#BudgetExpenseDetailReport` need `ACCOUNTING_VIEW` or `ACCOUNTING_ADMIN`: give it to a group of
   your own that runs them.
 
+## Stock, production and quality scopes (January 2027)
+
+No data changes. What works differently:
+
+- A supply plan is read and run by an administrator of Manufacturing, or of Purchasing, for every organization, and no longer by one
+  of Warehouse. Each converts the suggestions of their own area: what is made in Manufacturing, the others in Purchasing.
+- The disposition of an inspection, its scrap included, is the Manufacturing area's, as its readings and verification are. An
+  administrator of Warehouse disposes for the organizations that they work for.
+- The place of equipment on the map is kept in the Maintenance area with `MAINTENANCE_RESOURCE_EDIT`; that of a facility stays in the
+  Warehouse area with `FACILITY_EDIT`.
+- A production loss of more than the output line may still take waits for a supervisor (`PRODUCTION_SUPERVISE`), whatever its reason.
+- A person who names an asset for an order line names one in a facility that the order part ships from, or in its store's. Another is
+  skipped and the line is reserved as if none were named.
+
 ## The invoice line of a payroll payee has no identification number (December 2026)
 
 The line that payroll writes on the invoice of a garnishment or other payee (`PayrollServices.process#TimePeriodPay`) names the

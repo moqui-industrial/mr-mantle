@@ -159,6 +159,11 @@ spec({
         user("SPL_NOMETHOD", ["SUPPLY_PLAN_RUN"])
         user("SPL_READER", ["PRODUCTION_VIEW"])
         user("SPL_NONE", ["STOCK_ISSUE"])
+        // each works for the other organization; an area's administration reaches every organization
+        for (const area of ["MANUFACTURING", "PURCHASING", "WAREHOUSE"]) {
+            user("SPL_" + area, ["SUPPLY_PLAN_VIEW", "PRODUCTION_PLAN", "PURCHASE_ORDER_EDIT"], other)
+            ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea("SPL_" + area + "_G", area)
+        }
         user("SPL_OUTSIDER", ["SUPPLY_PLAN_RUN", "PRODUCTION_PLAN", "PRODUCTION_VIEW", "METHOD_VIEW"], other)
         for (const facilityId of [warehouse, second])
             call("create#mantle.facility.Facility", {facilityId, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
@@ -469,6 +474,30 @@ feature("conversion needs PRODUCTION_PLAN, a run needs SUPPLY_PLAN_RUN, and anot
         outsider.error.includes("RECORD_UNAVAILABLE")
         outsiderRun.error.includes("RECORD_UNAVAILABLE")
         outsiderConvert.results[0].reasonCode == "RECORD_UNAVAILABLE"
+    }
+})
+
+feature("an administrator of Manufacturing or of Purchasing reads every organization's plan, and converts what is their area's", {
+    when() {
+        const readAs = username => read(username, {planningSuggestionId: state.subSuggestionId})
+        const convert = (username, planningSuggestionId) =>
+            run(username, S + "convert#PlanningSuggestions", {operationKey: key(), planningSuggestionIds: [planningSuggestionId]})
+        return {
+            making: readAs("spl_manufacturing"),
+            buying: readAs("spl_purchasing"),
+            keeping: readAs("spl_warehouse"),
+            makerBuys: convert("spl_manufacturing", state.buySuggestionId),
+            buyerMakes: convert("spl_purchasing", state.subSuggestionId)
+        }
+    },
+    then({making, buying, keeping, makerBuys, buyerMakes}) {
+        making.error == ""
+        making.canConvertMake == true && making.canConvertBuy == false
+        buying.error == ""
+        buying.canConvertBuy == true && buying.canConvertMake == false
+        keeping.error.includes("RECORD_UNAVAILABLE")
+        makerBuys.results[0].reasonCode == "RECORD_UNAVAILABLE"
+        buyerMakes.results[0].reasonCode == "RECORD_UNAVAILABLE"
     }
 })
 
