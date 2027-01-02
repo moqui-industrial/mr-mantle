@@ -268,10 +268,18 @@ feature("a group in external processing exports its approved inputs with a manif
         const manifest = read.batch?.files
             ? JSON.parse(ec.resource.getLocationText(read.batch.files.manifest.location, false))
             : {}
+        // exported again, a batch has the rows that were reviewed
+        const repeated = run(state.payroll, X + "export#InputsTransfer", {
+            targetId: "payrollExchangeInputs",
+            fieldList: ["sourceKey", "amount"],
+            scopeKey: state.ext + ":" + state.period,
+            selection: {batch: previewed.payrollExchangeBatchId},
+            countOnly: true
+        })
         const nativeRun = code(run(state.payroll, R + "create#Run", {payrollGroupId: state.ext, timePeriodId: state.period}))
-        return {previewed, again, early, reconciled, executed, read, fileText, manifest, nativeRun}
+        return {previewed, again, early, reconciled, executed, read, fileText, manifest, repeated, nativeRun}
     },
-    then({previewed, again, early, reconciled, executed, read, fileText, manifest, nativeRun}) {
+    then({previewed, again, early, reconciled, executed, read, fileText, manifest, repeated, nativeRun}) {
         previewed.error == ""
         previewed.readyCount == 2
         again.payrollExchangeBatchId == previewed.payrollExchangeBatchId
@@ -289,6 +297,7 @@ feature("a group in external processing exports its approved inputs with a manif
         !fileText.includes("'-10")
         fileText.includes('"\'=1+2"')
         manifest.rows == 2
+        repeated.rowCount == 2
         Array.from(manifest.sourceKeys).sort() == [prefix + ":ADJ:CAL", prefix + ":HOURS:ANN"]
         manifest.fileSha256.length == 64
         // native calculation is refused for the group
