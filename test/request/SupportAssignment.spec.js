@@ -524,6 +524,18 @@ feature("participation refusals; hours that start later are out of hours; the te
             participation: true,
             calendarId
         })
+        // a calendar of the member's own that has no working hours and that the user does not see
+        const personalId = call("create#mantle.work.calendar.Calendar", {
+            calendarName: "Agent 2's own",
+            ownerPartyId: state.agent2,
+            calendarKindEnumId: "CalkPersonal"
+        }).calendarId
+        const personal = run(state.admin, S + "save#ServiceTeamMember", {
+            teamPartyId: state.team,
+            partyId: state.agent2,
+            participation: true,
+            calendarId: personalId
+        })
         // hours that start in two weeks (Monday 23 November): on Monday 9 November agent 2 is out of hours, not around the clock
         now("2026-11-09", "11:00")
         const laterId = call("create#mantle.work.calendar.Calendar", {
@@ -567,6 +579,7 @@ feature("participation refusals; hours that start later are out of hours; the te
             before,
             substitute,
             calendar,
+            personal,
             max,
             later: later.candidates?.find(row => row.partyId == state.agent2)?.reason,
             joined,
@@ -588,7 +601,7 @@ feature("participation refusals; hours that start later are out of hours; the te
     then(r) {
         r.before == [state.agent1, state.agent2, state.manager].sort()
         code(r.substitute) == "SUBSTITUTE_UNAVAILABLE"
-        code(r.calendar) == "CALENDAR_UNAVAILABLE"
+        code(r.calendar) == "CALENDAR_UNAVAILABLE" && code(r.personal) == "CALENDAR_UNAVAILABLE"
         r.max.participationId != null
         r.later == "OUTSIDE_HOURS"
         r.bounded == r.next

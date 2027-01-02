@@ -741,8 +741,15 @@ function saveRule(p) {
 }
 
 // ===== participation (save#ServiceTeamMember) =====
+// Whether the user may give a member a calendar of the member's: the user's own, one with working hours, or one the user may see,
+// which are the choices of Customer Service's form (mr-boss ironstone/customerservice/Assignment.js calendars)
+function mayUseMembers(calendarId, partyId) {
+    if (!ec.user.userId || partyId === ec.user.userAccount?.partyId || time.workingHours({calendarId}).configured) return true
+    return !!call("mantle.work.CalendarServices.check#CalendarAccess", {calendarIdList: [calendarId]}).permissionMap?.[calendarId]
+}
 // A member's participation from a date (fromDate, else now), replacing the row in effect: eligible, the most open cases, the
-// substitute (another current member of the team) and the calendar (the organization's, the team's or the member's own).
+// substitute (another current member of the team) and the calendar (the one the participation has, the organization's, the team's
+// or one of the member's).
 function saveParticipation(p, teamPartyId, organizationPartyId) {
     const current = participationOf(teamPartyId, p.partyId)
     const value = (field, fallback) => (p[field] !== undefined && p[field] !== null ? p[field] : (current?.[field] ?? fallback))
@@ -754,9 +761,12 @@ function saveParticipation(p, teamPartyId, organizationPartyId) {
     if (substitutePartyId && (substitutePartyId === p.partyId || !cases().isTeamMember(substitutePartyId, teamPartyId)))
         denied("SUBSTITUTE_UNAVAILABLE", partyName(substitutePartyId) + " is not another member of the team")
     const calendarId = text(value("calendarId", null))
-    if (calendarId) {
-        const calendar = one("mantle.work.calendar.Calendar", {calendarId})
-        if (!calendar || ![organizationPartyId, teamPartyId, p.partyId].includes(calendar.ownerPartyId))
+    if (calendarId && calendarId !== current?.calendarId) {
+        const owner = one("mantle.work.calendar.Calendar", {calendarId})?.ownerPartyId
+        const available =
+            !!owner &&
+            ([organizationPartyId, teamPartyId].includes(owner) || (owner === p.partyId && mayUseMembers(calendarId, owner)))
+        if (!available)
             denied("CALENDAR_UNAVAILABLE", "Calendar " + calendarId + " is not the organization's, the team's or the member's")
     }
     const participationId = cases().startRow(

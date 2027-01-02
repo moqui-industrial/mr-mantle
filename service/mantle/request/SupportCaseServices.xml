@@ -464,7 +464,8 @@ along with this software (see the LICENSE.md file). If not, see
             SUPPORT_CASE_MANAGE and to manage the team, or SUPPORT_POLICY_EDIT; the team must be one of the user's
             organizations' (TEAM_UNAVAILABLE) and the member a person (MEMBER_UNAVAILABLE). P5: with participation, the
             member's participation from its date (eligible for assignment, the most open cases, a substitute who is another
-            member: SUBSTITUTE_UNAVAILABLE, a calendar of the organization, the team or the member: CALENDAR_UNAVAILABLE); the
+            member: SUBSTITUTE_UNAVAILABLE, a calendar of the organization or the team, or one of the member's that is the
+            user's own, has working hours or may be seen by the user: CALENDAR_UNAVAILABLE; the participation's own stays); the
             team's user group (its saved replies' audience) follows the members.</description>
         <in-parameters>
             <parameter name="teamPartyId" required="true"/>
