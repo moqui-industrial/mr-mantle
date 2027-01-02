@@ -219,7 +219,6 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Documentation" enumId="RqCntDocumentation" enumTypeId="RequestContentType"/>
             <moqui.basic.Enumeration description="Story" enumId="RqCntStory" enumTypeId="RequestContentType"/>
             <moqui.basic.Enumeration description="Image" enumId="RqCntImage" enumTypeId="RequestContentType"/>
-            <moqui.basic.Enumeration description="Photo" enumId="RqCntPhoto" enumTypeId="RequestContentType"/>
         </seed-data>
     </extend-entity>
 
