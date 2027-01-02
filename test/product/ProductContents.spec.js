@@ -546,6 +546,29 @@ feature("past versions can be compared and the datasheet escapes typed text", {
         !print.printHtml.includes("<script>unsafe()")
     }
 })
+feature("a document whose versions are too large to compare is answered with the reason in place of the difference", {
+    when() {
+        return as("cnd_editor", () => {
+            const line = "A line of a long description.\n",
+                made = call(S + "store#CatalogContent", {
+                    productId: "CND_PROD",
+                    productContentTypeEnumId: "PcntDescription",
+                    contentText: line.repeat(80000)
+                }),
+                d = call(S + "get#CatalogContent", {productContentId: made.contentId})
+            return call(S + "get#CatalogContent", {
+                productContentId: made.contentId,
+                fromVersion: d.versionRows.at(-1).versionName
+            })
+        })
+    },
+    then({document, contentText, versionRows, diff, diffMessage}) {
+        document.contentId != null && versionRows.length === 1
+        contentText.startsWith("A line of a long description.")
+        diff == null
+        diffMessage.includes("up to 2 MB")
+    }
+})
 feature("an external category reference can be replaced by an uploaded owned resource without fetching its old location", {
     when() {
         return as("cnd_editor", () => {
