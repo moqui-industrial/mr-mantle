@@ -664,7 +664,8 @@ feature("get#FullCalendarData answers a year and refuses a range of more than 40
         return {
             year: call(`${EV}.get#FullCalendarData`, {start: "2027-01-01", end: "2027-12-31", partyId: party.Ada}).eventList,
             wide: errorOf(`${EV}.get#FullCalendarData`, {start: "2027-01-01", end: "2029-01-01", partyId: party.Ada}),
-            internal: errorOf(`${EV}.get#FullCalendarData`, {start: "2027-01-01", end: "2029-01-01", partyId: party.Ada, maxRangeDays: 0}),
+            // no limit is for a service's own use, as the booking's below
+            asked: errorOf(`${EV}.get#FullCalendarData`, {start: "2027-01-01", end: "2029-01-01", partyId: party.Ada, maxRangeDays: 0}),
             negative: errorOf(`${EV}.get#FullCalendarData`, {start: "2027-01-01", end: "2029-01-01", partyId: party.Ada, maxRangeDays: -1}),
             // the calendar of tasks is held to the same range
             tasks: errorOf(TASKS, {start: "2027-01-01", end: "2027-12-31", partyId: party.Ada}),
@@ -672,11 +673,11 @@ feature("get#FullCalendarData answers a year and refuses a range of more than 40
             longBooking: errorOf(`${EV}.book#Resource`, {workEffortId: long, facilityId: "CS_ROOM_B"})
         }
     },
-    then({year, wide, internal, negative, tasks, wideTasks, longBooking}) {
+    then({year, wide, asked, negative, tasks, wideTasks, longBooking}) {
         negative.includes("at most 400 days")
         year.length > 0
         wide.includes("at most 400 days")
-        internal == null
+        asked.includes("at most 400 days")
         tasks == null && wideTasks.includes("at most 400 days")
         longBooking == null || !longBooking.includes("at most")
     }

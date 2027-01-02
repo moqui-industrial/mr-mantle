@@ -71,8 +71,8 @@ along with this software (see the LICENSE.md file). If not, see
             an event that is in only because another asked party owns it or is on it, when the user may not open it.
         </description>
         <in-parameters>
-            <parameter name="maxRangeDays" type="Integer"><description>The widest range in days, 400 when empty or negative; 0 for none, for a
-                booking's own checks over its event's span (a caller-facing read never passes it: Marble's calendars set 400)</description></parameter>
+            <parameter name="maxRangeDays" type="Integer"><description>The widest range in days, 400 when empty or negative; 0 for none or more
+                than 400 for a service's own use alone, as a booking's checks over its event's span: a person's call has at most 400</description></parameter>
             <parameter name="facilityId"/>
             <parameter name="facilityIdList" type="List"><parameter name="facilityId"/></parameter>
             <parameter name="partyId"/>
@@ -149,8 +149,11 @@ along with this software (see the LICENSE.md file). If not, see
             if (startTs == null || endTs == null) { ec.message.addError(`The range ${start} to ${end} is not two days (yyyy-MM-dd)`); return }
             // every recurring event is expanded over the range, so a range is at most maxRangeDays (400 by default; SEC-BOS-109):
             // the anonymous published calendar and the signed-in grids ask a month or a year; a booking's own checks (book#Resource,
-            // check#ResourceBookings, the resource policy, capacity) pass 0, no limit, over the event's own span
-            const rangeDays = maxRangeDays == null || maxRangeDays === '' || !(Number(maxRangeDays) >= 0) ? 400 : Number(maxRangeDays)
+            // check#ResourceBookings, the resource policy, capacity) pass 0, no limit, over the event's own span, which a person's
+            // call may not
+            const {personCall} = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+            const givenDays = maxRangeDays == null || maxRangeDays === '' || !(Number(maxRangeDays) >= 0) ? 400 : Number(maxRangeDays)
+            const rangeDays = personCall() && (givenDays === 0 || givenDays > 400) ? 400 : givenDays
             if (rangeDays > 0 && toMillis(endTs) - toMillis(startTs) > rangeDays * 86400000) {
                 ec.message.addError(ec.resource.expand('A calendar range covers at most ${days} days', '', {days: rangeDays})); return }
             const startDate = ec.l10n.parseDate(startText, 'yyyy-MM-dd')
