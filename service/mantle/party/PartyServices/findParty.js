@@ -132,9 +132,11 @@ if (anyText) {
         // four digits may have a separator between them ("555-12" against 555-1234), fewer are taken as they are
         const pattern = "%" + (tail.length === 4 ? tail.split("").join("%") : tail) + "%"
         const phoneRows = []
-        for (const tn of ec.entity.find("mantle.party.contact.PartyContactMechTelecomNumber")
+        const numbers = Array.from(ec.entity.find("mantle.party.contact.PartyContactMechTelecomNumber")
                 .condition(cf.makeCondition("contactNumber", "like", pattern)).condition(cf.makeConditionDate("fromDate", "thruDate", null))
-                .selectField("partyId,contactMechPurposeId,countryCode,areaCode,contactNumber").list()) {
+                .selectField("partyId,contactMechPurposeId,countryCode,areaCode,contactNumber").limit(maxIds).list())
+        if (numbers.length >= maxIds) ec.logger.warn(`find#Party anyField ${anyText}: only the first ${maxIds} numbers like it are read, the result may be short`)
+        for (const tn of numbers) {
             const local = `${tn.areaCode || ""}${tn.contactNumber || ""}`.replace(/\D/g, "")
             const full = `${tn.countryCode || ""}`.replace(/\D/g, "") + local
             // the digits in the number, with or without its country code; or the number with a country code (or an
@@ -196,11 +198,21 @@ const pageIndexInt = Math.trunc(Number(pageIndex))
 const pageSizeInt = Math.trunc(Number(pageSize))
 if (!pageNoLimit) ef = ef.offset(pageIndexInt * pageSizeInt).limit(pageSizeInt)
 
-// a person who is only an applicant is found by who recruits them alone (PartyReach.js), and is not counted for another
-const foundIds = Array.from(ef.list()).map(ev => ev.partyId)
-partyIdList = ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js").withoutApplicants(foundIds)
+// a person who is only an applicant is found by who recruits them alone (PartyReach.js), and is not counted for another, nor is
+// who is here by a household alone for a find that leaves them out
+const partyReach = ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js")
+const shownOf = withoutHousehold ? partyReach.reached : partyReach.withoutApplicants
+const idsOf = find => Array.from(find.list()).map(ev => ev.partyId)
+const foundIds = idsOf(ef)
+partyIdList = shownOf(foundIds)
 
-partyIdListCount = countFind.count() - (foundIds.length - partyIdList.length)
+if (pageNoLimit || (pageIndexInt === 0 && foundIds.length < pageSizeInt)) partyIdListCount = partyIdList.length
+else {
+    // of more than one page: less those left out on any of them
+    const leftOut = partyReach.mayBeLeftOut(!!withoutHousehold)
+    const checkedIds = leftOut ? idsOf(countFind.copy().condition(leftOut)) : []
+    partyIdListCount = countFind.count() - (checkedIds.length - shownOf(checkedIds).length)
+}
 // as the find reports them: page 0 of the default size 20 when there is no limit
 partyIdListPageIndex = pageNoLimit ? 0 : pageIndexInt
 partyIdListPageSize = pageNoLimit ? 20 : pageSizeInt
