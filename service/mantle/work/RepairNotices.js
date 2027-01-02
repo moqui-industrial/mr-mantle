@@ -96,8 +96,8 @@ function passedOn(work, targetName, partyIds, newPartyId) {
         )
     ]
 }
-// A repair or care that somebody else finished, however it went, to who has it
-function finished(work, targetName, partyIds) {
+// A repair or care that somebody else finished, however it went, or dropped, to who has it
+function ended(work, targetName, partyIds, title) {
     const accounts = Array.from(rowsIn("moqui.security.UserAccount", "partyId", partyIds)).filter(row => !closed(row))
     return send(
         "HouseholdRepairGiven",
@@ -110,9 +110,13 @@ function finished(work, targetName, partyIds) {
             workName: work.workEffortName || targetName,
             targetName
         },
-        "${personName} finished this for you: ${workName} (${targetName})"
+        title
     )
 }
+const finished = (work, targetName, partyIds) =>
+    ended(work, targetName, partyIds, "${personName} finished this for you: ${workName} (${targetName})")
+const dropped = (work, targetName, partyIds) =>
+    ended(work, targetName, partyIds, "${personName} dropped this, and you need not do it: ${workName} (${targetName})")
 // Planned care that is due, to who plans the household's repairs
 function due(organizationPartyId, workEffortId, targetName) {
     const workName = one(WORK, {workEffortId})?.workEffortName || targetName
@@ -126,4 +130,4 @@ function due(organizationPartyId, workEffortId, targetName) {
     )
 }
 
-;({reported, given, passedOn, finished, due})
+;({reported, given, passedOn, finished, dropped, due})

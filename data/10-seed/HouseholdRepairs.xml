@@ -9,9 +9,9 @@
             description="Somebody of your household reported a problem" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${personName} reported a problem with ${targetName}: ${problemName}"/>
-    <!-- to who was given it: personName, workName, targetName; and to who had it, when somebody else has it or finished it: without these names, and without a record, for who does not see it any more -->
+    <!-- to who was given it: personName, workName, targetName; and to who had it, when somebody else has it, finished it or dropped it: without these names, and without a record, for who does not see it any more -->
     <moqui.security.user.NotificationTopic topic="HouseholdRepairGiven" inboxEnumId="NinNotifications"
-            description="Somebody of your household gave you a repair or care to do, or has or finished one of yours now" typeString="info" showAlert="Y" persistOnSend="Y"
+            description="Somebody of your household gave you a repair or care to do, or has, finished or dropped one of yours" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${personName} gave you this to do: ${workName} (${targetName})"/>
     <!-- to who plans repairs, as the work of a plan is made: workName, targetName -->
